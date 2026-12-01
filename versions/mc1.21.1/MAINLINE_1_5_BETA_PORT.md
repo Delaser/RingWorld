@@ -2,7 +2,7 @@
 
 ## Scope and guardrails
 
-The source is the 1.5 beta.1 mainline checkpoint `9abac63d124b1941bab1117cdc6d0030cd526b5c`; the backport branch starts from the preserved 1.21.1 release-preparation commit `31dd24d32374e16ad8e42aff5fea954e5ce9cd53`. Work is isolated in `codex/backport-1.5-beta.1-mc1.21.1`.
+The active 1.5.0-beta.1 source is mainline merge `815eed302feeb215adb0ea7913bd57fe6be9d3b7`. The backport branch starts from the preserved 1.21.1 release-preparation commit `31dd24d32374e16ad8e42aff5fea954e5ce9cd53`. Work is isolated in `codex/backport-1.5-beta.1-mc1.21.1`.
 
 Port product behavior across the Fabric and NeoForge 1.21.1 adapters while preserving the Minecraft 1.21.1 / Java 21 ABI, the existing Atlas-11 data contract, and prior rain, cache ownership, streaming-floor, and save/reopen fixes. Do not copy 26.x mixins or shader bindings without matching them to 1.21.1 targets. Do not claim optional renderer compatibility until its exact runtime combination is checked. Main Build is currently using this Windows host; source work may continue in this worktree, but request its coordinator before any Gradle, native, or graphical run. No public push or upload is authorized.
 
@@ -148,7 +148,7 @@ standalone tests on a shared host and cannot establish frame pacing.
 
 ## December 2 Medium sampling check
 
-Production checkpoint `5dc2ff5` matched the pinned `9abac63d` reference on
+Production checkpoint `5dc2ff5` matched the original `9abac63d` reference on
 all 4,096 sample vectors and 32 common mesh streams. The historical 1.4
 oracle produced eight failures at step 2. A single-variable control confirmed
 the change in Medium sample centre introduced by mainline `725a7a0`.
@@ -159,9 +159,9 @@ documented in the [test evidence](../../src/test/fixtures/medium-reference/READM
 
 ## December 2 Atlas recapture and stopped-save regression
 
-The feature reference remains `9abac63d`. Java checkpoint
+The feature reference at this checkpoint was `9abac63d`. Java checkpoint
 `60b59db47f77104490b9cd1f924706c855ca3796` ports the two BitSets and five
-focused tests from the [proposed PR #329](https://github.com/Delaser/RingWorld/pull/329)
+focused tests from the [PR #329](https://github.com/Delaser/RingWorld/pull/329)
 head `f41e66da7c833b45fe4686b83cc6ff24664799dd`. Each world's queue takes
 its Atlas column count. Full chunk capture acknowledges each half-open sampled
 row interval in both the pending and deferred sets. Selective recolour leaves
@@ -209,3 +209,33 @@ failure leaves the existing disk images and copied world available for
 inspection. Synthetic combinations with a partial first or final image each
 failed while preserving both filesets. Both loader ABIs compiled the updated
 client fixture. Native Fabric and NeoForge lifecycle results remain pending.
+
+## December 2 merged reference and evidence reconciliation
+
+Main Build confirmed `815eed302feeb215adb0ea7913bd57fe6be9d3b7` as the
+replacement 1.5.0-beta.1 reference and reported all 11 PR checks passed.
+Git identifies the original reference `9abac63d124b1941bab1117cdc6d0030cd526b5c`
+as the first parent. The merge and proposed head `f41e66d` have the same
+tree, `b9eee3fbeb780eabe478a5fca2918838b06092cc`.
+
+Against the original pin, the production diff touches only
+`RingAtlasRecaptureQueue` and `RingAtlasPregenerationService`. The queue and
+its five tests at local checkpoint `60b59db` are byte-identical to the merge.
+The service diff has the same four edits on the 1.21.1 ABI. It constructs the
+queue with the world's column count and uses the updated drain and defer
+signatures. No additional production edit was needed. The 13/13 focused Java
+result remains attached to that checkpoint. The merge leaves the Medium
+oracle, renderers, shaders and DH inputs unchanged. The earlier checks retain
+their recorded source revisions and scope.
+
+The remaining upstream changes document the queue tests and retain the
+stopped save when lifecycle qualification fails, with a harness test for
+retention. The 1.21.1 packaged fixture at `cb4ce85` retains the copied world
+on failure and independently checks the first-disconnect and stopped images.
+
+Main Build reported that both Minecraft 26.1.1 NeoForge trials ended with
+4,194,304 cells on disk. One intermediate reopen was complete. The other
+was one cell short and recovered by final shutdown. The cause was
+uninstrumented. For 1.21.1, a one-cell deficit in either retained image fails
+the gate even if the other image is complete. Native Fabric and NeoForge
+save/reopen results await the serial host slot.

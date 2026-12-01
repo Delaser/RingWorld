@@ -4,7 +4,7 @@ The prior JAR `d3c2a43ef11c0ce08b106d4003d40b060ce1f597cf0f5f7203aee9701a8a2efc`
 produced the two `*-golden-v1.csv` files. They retain the 1.4 expectations.
 In mainline commit `725a7a049e9f4be31678f7547de240d85e2e0d43` the Medium
 reconstruction moved to the captured block centre, 1.5 blocks into a two-block
-cell. The 1.5 reference is `9abac63d124b1941bab1117cdc6d0030cd526b5c`.
+cell. The frozen 1.5 vectors were generated from `9abac63d124b1941bab1117cdc6d0030cd526b5c`.
 
 ## Reproduction
 
