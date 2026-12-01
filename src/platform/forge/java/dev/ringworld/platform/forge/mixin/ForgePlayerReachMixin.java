@@ -3,30 +3,31 @@ package dev.ringworld.platform.forge.mixin;
 import dev.ringworld.server.RingInteractionReach;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.extensions.IForgePlayer;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/** Both legacy Forge-family loaders delegate packet reach to their player extension. */
-@Mixin(value = IForgePlayer.class, remap = false)
-public interface ForgePlayerReachMixin {
-    @ModifyVariable(method = "canReach(Lnet/minecraft/core/BlockPos;D)Z",
-            at = @At("HEAD"), argsOnly = true)
-    private BlockPos ringworld$nearestBlock(BlockPos pos) {
-        return (Object) this instanceof ServerPlayer player ? RingInteractionReach.nearestBlock(player, pos) : pos;
+/** Player directly implements IForgePlayer on both 47.x loaders. */
+@Mixin(Player.class)
+abstract class ForgePlayerReachMixin implements IForgePlayer {
+    @Override public boolean canReach(BlockPos pos, double padding) {
+        if ((Object)this instanceof ServerPlayer player) pos = RingInteractionReach.nearestBlock(player, pos);
+        return IForgePlayer.super.canReach(pos, padding);
     }
 
-    // Forge 47.4.28 has this raw-attribute path. NeoForge 47.1.106 calls canReach directly.
-    @ModifyVariable(method = "canReachRaw(Lnet/minecraft/core/BlockPos;D)Z",
-            at = @At("HEAD"), argsOnly = true, require = 0)
-    private BlockPos ringworld$nearestRawBlock(BlockPos pos) {
-        return (Object) this instanceof ServerPlayer player ? RingInteractionReach.nearestBlock(player, pos) : pos;
+    @Override public boolean canReach(Vec3 target, double padding) {
+        if ((Object)this instanceof ServerPlayer player) target = RingInteractionReach.nearestPosition(player, target);
+        return IForgePlayer.super.canReach(target, padding);
     }
 
-    @ModifyVariable(method = "isCloseEnough", at = @At("STORE"), ordinal = 0)
-    private AABB ringworld$nearestEntityBox(AABB box) {
-        return (Object) this instanceof ServerPlayer player ? RingInteractionReach.nearestBox(player, box) : box;
+    @Override public boolean isCloseEnough(Entity entity, double distance) {
+        if (!((Object)this instanceof ServerPlayer player) || player.level().dimension() != Level.OVERWORLD)
+            return IForgePlayer.super.isCloseEnough(entity, distance);
+        // Both normal and raw entity reach pass their final attribute-dependent distance here.
+        var box = entity.getBoundingBox().inflate(entity.getPickRadius());
+        return RingInteractionReach.nearestBox(player, box).distanceToSqr(player.getEyePosition()) < distance * distance;
     }
 }
