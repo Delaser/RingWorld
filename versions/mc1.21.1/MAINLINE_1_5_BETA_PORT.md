@@ -156,3 +156,56 @@ The two frozen classes and the three LOD tests now pass 46/46 using the
 independently generated Medium values. The previous vectors, failed output,
 new reference inputs and target-specific intrinsic-coordinate contract are
 documented in the [test evidence](../../src/test/fixtures/medium-reference/README.md).
+
+## December 2 Atlas recapture and stopped-save regression
+
+The feature reference remains `9abac63d`. Java checkpoint
+`60b59db47f77104490b9cd1f924706c855ca3796` ports the two BitSets and five
+focused tests from the [proposed PR #329](https://github.com/Delaser/RingWorld/pull/329)
+head `f41e66da7c833b45fe4686b83cc6ff24664799dd`. Each world's queue takes
+its Atlas column count. Full chunk capture acknowledges each half-open sampled
+row interval in both the pending and deferred sets. Selective recolour leaves
+recaptures pending. Normal drains visit only pending cells and resume from
+the last index, wrapping at the end. A new edit makes a parked cell runnable.
+Draining it clears the old deferred bit. If still unavailable, the service
+parks it again. Shutdown merges outstanding deferred work into the exact
+pending set and records genuinely unavailable dirty cells as missing on disk.
+
+| Standalone Java witness | Before, `23495c5` | After, `60b59db` |
+| --- | ---: | ---: |
+| 6,144 distinct edits in row 2, drained | 36,864 | 6,144 |
+| Untouched cells drained / edited cells lost | 30,720 / 0 | 0 / 0 |
+| Maximum batch with a budget of 64 | 64 | 64 |
+| Refreshed cell (0,1) still pending after row interval [32,48) captured at 32 columns | Yes | No |
+| Deferred neighbour (16,1) retained for shutdown | Yes | Yes |
+| Parked cell revisited successfully after a new edit, then returned again at shutdown | Yes | No |
+
+Both Java 21 loader ABI probes compiled the service, queue and queue tests.
+The five queue tests and eight checkpoint writer tests passed (13/13),
+including the one-cell fairness case with the low index immediately requeued.
+The synthetic disk witness used a Java-written 2,048 by 128 Atlas with layer
+`0x8422`. Java reopened all 262,144 cells. The Python verifier independently
+reported the same count and unsigned content fingerprint `12306942835668107678`.
+The original RGB-only validator rejected that valid file. Its format-11
+reader now accounts for the two high bytes of the layer descriptor when
+counting layers and retains all 32 bits of each colour word in the fingerprint.
+A deliberately unavailable cell produced 262,143 present records and failed
+strict completeness. Nine independent Atlas verifier tests and twelve client
+diagnostic harness tests passed.
+
+### Native save/reopen check reserved for the serial slot
+
+Run the packaged `production-lifecycle` diagnostic on each loader with a
+fresh game root and a copied complete 16,384 by 256 source. After the first
+normal integrated-server disconnect, the fixture preserves `settings.dat`
+and `terrain-atlas.rwat.gz` under `evidence/production-lifecycle/first-disconnect`
+before reopening. After process exit, the harness preserves the second pair
+under `evidence/production-lifecycle/stopped`. Both filesets must independently
+decode to all 4,194,304 present records. The verifier also checks layout,
+world identity and monotonic revision and reports the content fingerprint and
+file hashes for each stage. Live edits may change the contents between stops.
+The two reports are recorded in `terminal.json` under `lifecycleDisk`. A
+failure leaves the existing disk images and copied world available for
+inspection. Synthetic combinations with a partial first or final image each
+failed while preserving both filesets. Both loader ABIs compiled the updated
+client fixture. Native Fabric and NeoForge lifecycle results remain pending.

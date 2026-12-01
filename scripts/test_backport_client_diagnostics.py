@@ -3,10 +3,37 @@ from pathlib import Path
 import tempfile
 from unittest.mock import Mock, patch
 
-from scripts.run_backport_client_diagnostics import cases, required_native_captures, build_identity_arguments, normalize_profile_options, validate_cache_observations, wait_for_native_exit, validate_cloud_cameras
+from scripts.run_backport_client_diagnostics import verify_lifecycle_disk, cases, required_native_captures, build_identity_arguments, normalize_profile_options, validate_cache_observations, wait_for_native_exit, validate_cloud_cameras
 
 
 class BackportClientRecipeTests(unittest.TestCase):
+    def test_lifecycle_retains_both_images_and_requires_each_to_be_complete(self):
+        recipe = next(case for case in cases() if case.name == 'production-lifecycle')
+        self.assertEqual('true', recipe.properties['productionLifecycleDiskEvidence'])
+        for incomplete in ('first-disconnect', 'stopped', None):
+            with self.subTest(incomplete=incomplete), tempfile.TemporaryDirectory() as temp:
+                runtime = Path(temp)
+                evidence = runtime / 'evidence/production-lifecycle'
+                source = runtime / 'saves/Input/data/ringworld'
+                for directory, label in ((evidence / 'first-disconnect', 'first-disconnect'), (source, 'stopped')):
+                    directory.mkdir(parents=True)
+                    (directory / 'settings.dat').write_text('settings')
+                    (directory / 'terrain-atlas.rwat.gz').write_text(label)
+                def verify(settings, atlas, *, require_complete, include_content_identity):
+                    self.assertTrue(require_complete and include_content_identity)
+                    self.assertEqual('settings', settings.read_text())
+                    self.assertEqual(atlas.parent.name, atlas.read_text())
+                    if atlas.read_text() == incomplete:
+                        raise ValueError('incomplete')
+                    return dict(worldHash='10', cells=256, layoutFingerprint='5', revision=1)
+                if incomplete:
+                    with self.assertRaisesRegex(ValueError, 'incomplete'):
+                        verify_lifecycle_disk(runtime, 'Input', verify)
+                else:
+                    self.assertEqual({'first-disconnect', 'stopped'}, set(verify_lifecycle_disk(runtime, 'Input', verify)))
+                for stage in ('first-disconnect', 'stopped'):
+                    self.assertEqual(stage, (evidence / stage / 'terrain-atlas.rwat.gz').read_text())
+
     def test_streaming_native_and_verifier_share_fabulous_policy(self):
         recipe = next(case for case in cases() if case.name == 'streaming')
         self.assertEqual('fabulous', recipe.properties['projectionGraphicsMode'])

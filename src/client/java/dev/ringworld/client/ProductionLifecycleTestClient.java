@@ -5,6 +5,10 @@ import dev.ringworld.server.RingWorldProductionLifecycleTest;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.world.RingWorldSettings;
+import dev.ringworld.world.RingWorldStorageAccess;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
@@ -25,6 +29,7 @@ public final class ProductionLifecycleTestClient {
     private long baselineFingerprint;
     private long baselineAtlasWorldHash;
     private boolean disconnectClearedState;
+    private Path savedAtlasDirectory;
 
     public boolean tick(Minecraft client) {
         if (!Boolean.getBoolean("ringworld.productionLifecycleTest")) return false;
@@ -143,6 +148,10 @@ public final class ProductionLifecycleTestClient {
             finish(client, false, "missing integrated server on overworld return");
             return;
         }
+        if (Boolean.getBoolean("ringworld.productionLifecycleDiskEvidence")) {
+            savedAtlasDirectory = RingWorldStorageAccess.dimensionPath(client.getSingleplayerServer().overworld())
+                    .resolve("data/ringworld");
+        }
         // disconnectFromWorld stops and saves the integrated server on its own
         // thread. Calling MinecraftServer.saveEverything from this render
         // thread races chunk/entity managers and can corrupt the test run.
@@ -179,6 +188,19 @@ public final class ProductionLifecycleTestClient {
             if (stageTicks < 200) return;
             finish(client, false, "disconnect did not clear client RingWorld state");
             return;
+        }
+        if (savedAtlasDirectory != null) {
+            // The first integrated server has stopped. Preserve its files before a reopen can repair them.
+            Path first = client.gameDirectory.toPath().resolve("evidence/production-lifecycle/first-disconnect");
+            try {
+                Files.createDirectories(first.getParent());
+                Files.createDirectory(first);
+                Files.copy(savedAtlasDirectory.resolve("settings.dat"), first.resolve("settings.dat"));
+                Files.copy(savedAtlasDirectory.resolve("terrain-atlas.rwat.gz"), first.resolve("terrain-atlas.rwat.gz"));
+            } catch (IOException failure) {
+                finish(client, false, "could not retain first disconnect: " + failure);
+                return;
+            }
         }
         RingWorldMod.LOGGER.info("[production-lifecycle] reopening copied production world '{}'; client state cleared=true",
                 worldName);

@@ -37,7 +37,18 @@ class BackportAtlasContentTests(unittest.TestCase):
                 self.assertEqual('PARTIAL', report['status'])
                 self.assertEqual(1, report['presentCells'])
                 self.assertEqual(str(cell_content_identity(index, -64, 0x123456, 0x74, 0xABCDEF)), report['contentFingerprint'])
+            self.assertEqual(0, report['layeredCells'])
             self.assertNotIn('contentFingerprint', verify(saved, atlas, require_complete=False))
+
+            # A present 0x8422 descriptor straddles the high bytes of the two RGB words.
+            top, side = 0x84123456, 0x22ABCDEF
+            layered = struct.pack('>BhIBI', 1, -64, top, 0x74, side)
+            atlas.write_bytes(gzip.compress(header + layered + absent * (cells - 1)))
+            with self.assertRaisesRegex(ValueError, 'not durably complete'):
+                verify(saved, atlas)
+            report = verify(saved, atlas, require_complete=False, include_content_identity=True)
+            self.assertEqual((1, 1), (report['presentCells'], report['layeredCells']))
+            self.assertEqual(str(cell_content_identity(0, -64, top, 0x74, side)), report['contentFingerprint'])
 
 
 if __name__ == '__main__': unittest.main()

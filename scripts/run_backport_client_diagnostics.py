@@ -66,7 +66,7 @@ def cases() -> list[Case]:
              master='small', world='RingWorld Floating Atlas Review'),
         Case('production-lifecycle', 'run-production-lifecycle', 'productionLifecycleTest',
              '[production-lifecycle] result=true', 0, verifier='verifyProductionLifecycleClient',
-             master='medium', properties={'productionLifecycleWorld': 'Input'},
+             master='medium', properties={'productionLifecycleWorld': 'Input', 'productionLifecycleDiskEvidence': 'true'},
              gradle_properties={'ProductionLifecycleDestination': 'Input'}),
         Case('layout-switch', 'run-layout-switch', 'layoutSwitchTest', '[layout-switch] result=true', 0,
              verifier='verifyLayoutSwitchClient', master='small', world='First',
@@ -187,6 +187,26 @@ def build_identity_arguments(case: Case, label: str) -> list[str]:
     if case.name not in ('creation-ui', 'atlas-ui'):
         return []
     return ['-Dringworld.' + case.flag.removesuffix('Test') + 'ExpectedBuildLabel=' + label]
+
+
+def verify_lifecycle_disk(runtime: Path, world: str, verify_atlas) -> dict:
+    evidence = runtime / 'evidence/production-lifecycle'
+    source = runtime / 'saves' / world / 'data/ringworld'
+    stopped = evidence / 'stopped'
+    stopped.mkdir(parents=True, exist_ok=False)
+    for name in ('settings.dat', 'terrain-atlas.rwat.gz'):
+        shutil.copyfile(source / name, stopped / name)
+    # Retain both images even when the first one fails completeness.
+    result = {}
+    for stage in ('first-disconnect', 'stopped'):
+        directory = evidence / stage
+        result[stage] = verify_atlas(directory / 'settings.dat', directory / 'terrain-atlas.rwat.gz',
+                                     require_complete=True, include_content_identity=True)
+    first, last = result['first-disconnect'], result['stopped']
+    require(first['worldHash'] == last['worldHash'] and first['cells'] == last['cells']
+            and first['layoutFingerprint'] == last['layoutFingerprint']
+            and first['revision'] <= last['revision'], 'Lifecycle save identity changed or revision regressed')
+    return result
 
 
 def validate_cache_observations(report: dict, original: dict, foreign: dict) -> None:
@@ -361,6 +381,8 @@ def main() -> None:
                 save_json(phase / 'process.json', {'parentPid': os.getpid(), 'pid': child.pid, 'runtime': str(runtime)})
                 require(wait_for_native_exit(child, phase / 'process.log', case.marker) == 0,
                         'Packaged client failed or crashed')
+            lifecycle_disk = (verify_lifecycle_disk(runtime, case.world, verify_atlas)
+                              if case.name == 'production-lifecycle' else None)
             text = (phase / 'process.log').read_text(encoding='utf-8', errors='replace')
             require(case.marker in text and 'Exception in server tick loop' not in text
                     and 'Mixin apply failed' not in text and 'OutOfMemoryError' not in text
@@ -404,7 +426,10 @@ def main() -> None:
             for world in sorted((runtime / 'saves').glob('*')):
                 if not (world / 'level.dat').is_file(): continue
                 cache = world / 'data/ringworld/terrain-atlas.rwat.gz'
-                disk = verify_atlas(world / 'data/ringworld/settings.dat', cache, require_complete=False) if cache.exists() else None
+                if lifecycle_disk is not None and world.name == case.world:
+                    disk = lifecycle_disk['stopped']
+                else:
+                    disk = verify_atlas(world / 'data/ringworld/settings.dat', cache, require_complete=False) if cache.exists() else None
                 if case.master or case.name == 'atlas-ui': require(disk is not None and disk['status'] == 'PASS', 'Missing complete saved Atlas')
                 files = inventory(world)
                 receipt = phase / ('world-' + str(len(worlds)) + '-inventory.json'); save_json(receipt, files)
@@ -421,6 +446,7 @@ def main() -> None:
                       'candidateSha256': sha, 'sourceCommit': source, 'elapsedSeconds': time.monotonic() - started,
                       'processLogSha256': digest(phase / 'process.log'), 'captures': pngs,
                       'frames': frames, 'worlds': worlds, 'cacheEvidence': cache_evidence}
+            if lifecycle_disk is not None: record['lifecycleDisk'] = lifecycle_disk
             if ui_capture_state is not None: record['uiCaptureStateEvidence'] = ui_capture_state
             save_json(phase / 'terminal.json', record); rows.append(record)
             print('PASS', args.loader, case.name, flush=True)
