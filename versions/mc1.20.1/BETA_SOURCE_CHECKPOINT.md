@@ -1,6 +1,14 @@
 # Minecraft 1.20.1 beta source checkpoint
 
-The target is 1.5.0-beta.1 at `9abac63d124b1941bab1117cdc6d0030cd526b5c` with the 1.21.1 Atlas changes at `1d7b23a3e29a051b8edf1336411bf7073ae59ac0`. The build files select Fabric Loader 0.16.14 and Fabric API 0.92.12+1.20.1, and Forge 47.4.28. The same Forge-family JAR requires independent testing on NeoForge 47.1.106.
+The active 26.x reference for 1.5.0-beta.1 is `815eed302feeb215adb0ea7913bd57fe6be9d3b7` with the 1.21.1 Atlas changes at `1d7b23a3e29a051b8edf1336411bf7073ae59ac0`. The build files select Fabric Loader 0.16.14 and Fabric API 0.92.12+1.20.1, and Forge 47.4.28. The same Forge-family JAR requires independent testing on NeoForge 47.1.106.
+
+## Reconciliation with merged PR 329
+
+The merge at `815eed302feeb215adb0ea7913bd57fe6be9d3b7` has the same Git tree as its reviewed second parent, `f41e66da7c833b45fe4686b83cc6ff24664799dd`. Relative to the original reference `9abac63d124b1941bab1117cdc6d0030cd526b5c`, six paths changed. The 1.20.1 queue and its five tests have the same Git blobs as the merge (`836e6b2d2dfab9ebb7825b2dc01439ac76951471` and `97314f261757e572e75b009b778a137a089f31da`). The pregeneration-service change has the same stable patch ID on both branches, `cc94ec4b087a1ee18e58b17dcb8a9003fc094d5f`. Local checkpoint `0b40159` already contains all three changes. The other paths document and test retention of a failed 26.x lifecycle world. The 1.20.1 fixture retains its first-stop files and stopped save in its isolated run directory. [Merged PR 329](https://github.com/Delaser/RingWorld/pull/329)
+
+The six retained evidence files in the exact-recapture section still match their recorded SHA-256 values. The Java 17 6,144-edit witness, five queue cases, enclosing 94-case Atlas run and 515-source compiler result continue to apply. The merge leaves the Atlas sampling, mesh, shader, DH and cache-format inputs unchanged. The earlier vectors, logs and frozen JAR retain their original reference and artifact hashes.
+
+Main Build reported that all 11 PR checks passed. Both Minecraft 26.1.1 NeoForge trials ended with 4,194,304 of 4,194,304 cells on disk. One reopened with every cell present. The other reopened one cell short and recovered it by final shutdown. The trials did not instrument the cause. On 1.20.1, a missing cell at either stop or at server reopen fails the fixture regardless of later recovery. Native results for Fabric, Forge and NeoForge remain pending while Main Build qualifies the replacement JARs.
 
 ## Standalone Java 17 checks
 
@@ -116,7 +124,7 @@ The step-2 tables and updated test readers come from 1.21.1 commit `23495c50fe4f
 
 ### Exact recapture through shutdown
 
-The Java 17 integration uses the shared queue, five regressions and three service call-site adaptations from 1.21.1 commit `60b59db47f77104490b9cd1f924706c855ca3796`. The 26.x feature reference remains `9abac63d124b1941bab1117cdc6d0030cd526b5c`. [PR 329](https://github.com/Delaser/RingWorld/pull/329) is the source of the targeted repair.
+The Java 17 integration uses the shared queue, five regressions and three service call-site adaptations from 1.21.1 commit `60b59db47f77104490b9cd1f924706c855ca3796`. At local checkpoint `0b4015976d954776bc2f967a1384eacb9a85588f`, the 26.x feature reference was `9abac63d124b1941bab1117cdc6d0030cd526b5c`. [PR 329](https://github.com/Delaser/RingWorld/pull/329) is the source of the targeted repair.
 
 On a row of 8,192 columns, enqueue edits for columns 0 through 6,143 at row 2. Drain at most 64 per call. The original 1.20.1 queue emitted 36,864 entries. The fixed queue emitted exactly the 6,144 requested cells once each. Full capture of the first 16 cells at row 1 now clears both queued and deferred work there, preserves (31, 0) as pending and (16, 1) as deferred. A deferred cell edited and successfully recaptured before stop produces zero further shutdown work. The native server still obtains loaded chunks with getChunkNow and invalidates genuinely unavailable dirty cells at stop. Colour-only updates do not acknowledge full capture.
 

@@ -1,6 +1,6 @@
 # Minecraft 1.20.1 backport
 
-The active 1.5.0-beta.1 backport targets Java 17 on Fabric, Forge and NeoForge 47.1.106. The isolated build root is `backports/mc1.20.1`. The Forge-family candidate requires a separate run on each loader. See the [Java 17 compiler and Atlas evidence](BETA_SOURCE_CHECKPOINT.md) for the current implementation and remaining runtime work.
+The active 1.5.0-beta.1 backport follows 26.x commit `815eed302feeb215adb0ea7913bd57fe6be9d3b7` and targets Java 17 on Fabric, Forge and NeoForge 47.1.106. The isolated build root is `backports/mc1.20.1`. The Forge-family candidate requires a separate run on each loader. See the [Java 17 compiler and Atlas evidence](BETA_SOURCE_CHECKPOINT.md) for the current implementation and remaining runtime work.
 
 ## Historical 1.4 intake
 
