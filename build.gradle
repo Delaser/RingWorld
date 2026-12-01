@@ -149,7 +149,11 @@ def fabricRaidSeamPort = {
 repositories {
     exclusiveContent {
         forRepository { maven { url = uri('https://api.modrinth.com/maven') } }
-        filter { includeModule('maven.modrinth', 'distanthorizonsapi') }
+        filter {
+            includeModule('maven.modrinth', 'distanthorizonsapi')
+            includeModule('maven.modrinth', 'iris')
+            includeModule('maven.modrinth', 'sodium')
+        }
     }
 	mavenCentral()
 }
@@ -333,7 +337,7 @@ loom {
 			runDir qualificationRunDirectory("run-atlas-ui")
 			vmArg "-Dringworld.atlasUiTest=true"
 			vmArg "-Dringworld.projectionGpuProbe=true"
-			vmArg "-Dringworld.atlasUiExpectedBuildLabel=${project.release_label} Â· ${project.mod_version}"
+			vmArg "-Dringworld.atlasUiExpectedBuildLabel=${project.release_label} · ${project.mod_version}"
 			// Minecraft login names are limited to 16 characters.
 			programArgs "--username", "AtlasUiTester"
 		}
@@ -3462,6 +3466,8 @@ tasks.register("verifyCurvedObjectCaptureClient") {
 }
 
 dependencies {
+    clientCompileOnly('maven.modrinth:iris:zsoi0dso') { transitive = false }
+    clientCompileOnly('maven.modrinth:sodium:u1OEbNKx') { transitive = false }
     clientCompileOnly('maven.modrinth:distanthorizonsapi:LTP8vW3B') { transitive = false }
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()

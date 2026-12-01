@@ -129,10 +129,12 @@ public final class RingWorldClient implements ClientModInitializer {
         dev.ringworld.client.compat.DhAtlasSupport.initialize(
                 net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("distanthorizons"));
         registerAtlasLightCommand();
-        CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
-                ResourceLocation.fromNamespaceAndPath("ringworld", "ring_surface"),
-                DefaultVertexFormat.POSITION_TEX_COLOR,
-                RingSurfaceTextureRenderer::installShader));
+        CoreShaderRegistrationCallback.EVENT.register(context -> {
+            context.register(ResourceLocation.fromNamespaceAndPath("ringworld", "ring_surface"),
+                    DefaultVertexFormat.POSITION_TEX_COLOR, RingSurfaceTextureRenderer::installShader);
+            context.register(ResourceLocation.fromNamespaceAndPath("ringworld", "ring_star"),
+                    DefaultVertexFormat.POSITION_TEX, RingSurfaceTextureRenderer::installStarShader);
+        });
         RingClientPayloadTransport.configure(new FabricRingClientPayloadTransport());
         ClientRingState.configureCacheDirectory(
                 FabricLoader.getInstance().getGameDir().resolve("ringworld-cache"));
@@ -278,6 +280,26 @@ public final class RingWorldClient implements ClientModInitializer {
 
     private static void registerAtlasLightCommand() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            dispatcher.register(ClientCommandManager.literal("ringworld").then(
+                dev.ringworld.world.RingLodCommandSuggestions.shaderSupport(
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.summary()));
+                        return 1;
+                    },
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.select(true)));
+                        return 1;
+                    },
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.select(false)));
+                        return 1;
+                    })));
+            dispatcher.register(ClientCommandManager.literal("ringworld").then(
+                dev.ringworld.world.RingLodCommandSuggestions.atlasContrast((source, value) -> {
+                    String message = dev.ringworld.client.RingAtlasContrast.command(value);
+                    source.sendFeedback(Component.literal(message));
+                    return 1;
+                })));
             var lod = ClientCommandManager.literal("lod").executes(context -> {
                 String message = dev.ringworld.client.RingClientLodTuning.summary();
                 context.getSource().sendFeedback(Component.literal(message));

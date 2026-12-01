@@ -111,6 +111,10 @@ public final class NeoForgeRingWorldClient {
                             ResourceLocation.fromNamespaceAndPath("ringworld", "ring_surface"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     dev.ringworld.client.render.RingSurfaceTextureRenderer::installShader);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                            ResourceLocation.fromNamespaceAndPath("ringworld", "ring_star"),
+                            DefaultVertexFormat.POSITION_TEX),
+                    dev.ringworld.client.render.RingSurfaceTextureRenderer::installStarShader);
         } catch (IOException failure) {
             throw new UncheckedIOException("Could not load the RingWorld surface shader", failure);
         }
@@ -118,6 +122,29 @@ public final class NeoForgeRingWorldClient {
 
     @SubscribeEvent
     public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("ringworld").then(
+            dev.ringworld.world.RingLodCommandSuggestions.shaderSupport(
+                context -> {
+                    String message = dev.ringworld.client.RingShaderSupport.summary();
+                    context.getSource().sendSuccess(() -> Component.literal(message), false);
+                    return 1;
+                },
+                context -> {
+                    String message = dev.ringworld.client.RingShaderSupport.select(true);
+                    context.getSource().sendSuccess(() -> Component.literal(message), false);
+                    return 1;
+                },
+                context -> {
+                    String message = dev.ringworld.client.RingShaderSupport.select(false);
+                    context.getSource().sendSuccess(() -> Component.literal(message), false);
+                    return 1;
+                })));
+        event.getDispatcher().register(Commands.literal("ringworld").then(
+            dev.ringworld.world.RingLodCommandSuggestions.atlasContrast((source, value) -> {
+                String message = dev.ringworld.client.RingAtlasContrast.command(value);
+                source.sendSuccess(() -> Component.literal(message), false);
+                return 1;
+            })));
         var lod = Commands.literal("lod").executes(context -> {
             String message = dev.ringworld.client.RingClientLodTuning.summary();
             context.getSource().sendSuccess(() -> Component.literal(message), false);

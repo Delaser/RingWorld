@@ -69,10 +69,79 @@ SHA-256 `864e70def5b0d54d619b940b66bb2784e91d3f3fc253064fdc1b3fc5786cbfab`.
 Local bytecode inspection confirmed API major 7 and minor 2. First-join notice,
 flat-render cancellation, reader restart and completion handoff await a game run.
 
-### Remaining work
+### Work remaining at the first checkpoint
 
 Incremental GPU transfer, optional Iris/Sodium integration, remaining gameplay
 hooks and their target descriptors still require implementation or validation.
 The full dual-loader build, dependency enforcement, graphical smoke and review
 remain pending the coordinator's serial host slot. Existing published artifacts
 and the 1.4 staging directory remain the previous release.
+
+## December 1 renderer and gameplay checkpoint
+
+Fabric and NeoForge now target the 1.21.1 core shader ABI and the optional
+Sodium 0.6.13 / Iris 1.8.8 terrain pipelines. The native water pass samples
+the displayed complete Atlas, with explicit texture LOD and 3D distance for the
+water-bed transition. Medium replacement faces and shoreline details share the
+terrain handoff. A cold or unproven destination retains 1.21.1's opaque floor
+until its existing drawable-window proof passes. Partial Atlas samples remain
+visible over the neutral placeholder before a seed preview arrives.
+
+The surface builder hashes mip rows on its worker. Each render call transfers
+one mesh slice (up to 8 MiB) or up to 524,288 texture texels into a privately
+owned replacement. The renderer publishes the matching texture, mesh and wall
+together. Old complete surfaces can supply an exclusive spare texture after
+their crossfade. A resource reload or world teardown retires pending work.
+The cache writer pins copy-on-write pages during submission and materializes
+their native channel buffers on its serial worker.
+
+The Iris adapter takes a primary view's projection into the lit translucent
+target and leaves pack-owned colour attachments and depth storage in place.
+A separately registered centre-star program uses the vanilla position/texture
+stages. The new client commands are `/ringworld shadersupport`,
+`/ringworld atlascontrast` and `/ringworld lod band`. Dripstone offsets, entity
+selector bounds and distance-based game events map onto the 1.21.1 methods.
+DH's reader skips exterior columns of partial rim chunks.
+
+| Optional compile-only dependency | Fabric version ID | NeoForge version ID |
+| --- | --- | --- |
+| Sodium 0.6.13 | `u1OEbNKx` | `Pb3OXVqC` |
+| Iris 1.8.8 | `zsoi0dso` | `oXIoDcGE` |
+| Distant Horizons API 7.2.0 | `LTP8vW3B` | `LTP8vW3B` |
+
+### Source and dependency checks
+
+Two direct Java 21 compilations covered all 76 changed or added Java files
+applicable to each loader since `31dd24d`. Each compiled shared production,
+client, loader entrypoint and test sources against its respective mapped
+1.21.1 classes and optional JARs. Retained class outputs supplied unchanged
+RingWorld classes. Annotation processing and game startup require the build
+slot. The standalone JUnit run passed all 174 cases in 21 selected classes
+in 12.25 seconds, with zero skipped, aborted or failed. Cache queue ordering,
+active/pending native ownership, write failures, session switching, placeholder
+composition, commands and shader rewrites are included.
+
+An independent XML/JSON check counted 378 components, 770 artifacts and 770
+SHA-256 pins, matched all 14 required artifacts, and rehashed the five
+optional compile JARs. A Java probe applied the shipped transforms to the
+vertex/fragment pair from both Sodium JARs and the terrain decoder from each
+Iris JAR. All six transformed sources were idempotent. This is a source probe.
+Driver shader compilation, Mixin application, framebuffer contents, camera
+transitions, gameplay and DH generation still require in-game observation.
+
+The cache-submission probe logged one 58.7 ms cold submission following the
+worker change. The earlier run reported 895.6 ms. These timings came from
+standalone tests on a shared host and cannot establish frame pacing.
+
+### Coordinated runtime acceptance
+
+1. Build both pinned Java 21 loaders with dependency verification. Check the
+   packaged JARs for the shader descriptors, both Mixin lists, MPL licence,
+   version and absence of bundled optional dependencies.
+2. On each loader, open a disposable or copied world in a separate game root.
+   Check the native Atlas, a live revision, water/shoreline, resource reload,
+   crossing and reconnect. Keep 1.4 cache and production save inputs read-only.
+3. For each optional stack use its own game directory and cache. Check Sodium
+   curvature, active Iris pack terrain and lit ring, pack toggle, DH first-join
+   notice and flat-render cancellation, sparse progress and 100% handoff.
+   Report exactly which pack, loader and optional versions ran.

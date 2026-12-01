@@ -11,16 +11,12 @@ public final class RingCompatibilityContract {
     public static final int VERSION = 1;
 
     private static final List<Conflict> KNOWN_CONFLICTS = List.of(
-            new Conflict("sodium", "Sodium", Area.RENDERER,
-                    "replaces the chunk renderer and terrain shader path RingWorld bends"),
             new Conflict("iris", "Iris", Area.SHADERS,
-                    "owns a shader pipeline that does not implement RingWorld's extended globals"),
+                    "some packs obscure the distant ring during post-processing. Check /ringworld shadersupport and compare the same view with the pack turned off"),
             new Conflict("vulkanmod", "VulkanMod", Area.RENDERER,
                     "replaces the OpenGL renderer and RingWorld shader contract"),
             new Conflict("canvas", "Canvas Renderer", Area.RENDERER,
                     "replaces Fabric's vanilla-compatible renderer path"),
-            new Conflict("distanthorizons", "Distant Horizons", Area.DISTANT_TERRAIN,
-                    "adds an independent flat-world LOD that conflicts with the atlas ring"),
             new Conflict("bobby", "Bobby", Area.CHUNK_CHART,
                     "retains client chunks outside RingWorld's transient presentation chart"),
             new Conflict("imm_ptl_core", "Immersive Portals", Area.TOPOLOGY,

@@ -63,7 +63,8 @@ final class DhSurfaceReader extends Thread {
                         checked++;
                         // A complete chunk must have its first column. Avoid decoding all 256 on a
                         // miss.
-                        var first = repo.getColumnDataAtBlockPos(level, cx * 16, cz * 16, cache);
+                        int firstZ = Math.max(cz * 16, geometry.minWidthZ());
+                        var first = repo.getColumnDataAtBlockPos(level, cx * 16, firstZ, cache);
                         if (!first.success || first.payload == null || first.payload.length == 0)
                             continue;
                         var result = repo.getAllTerrainDataAtChunkPos(level, cx, cz, cache);
@@ -97,9 +98,13 @@ final class DhSurfaceReader extends Thread {
     private boolean readChunk(int cx, int cz, DhApiTerrainDataPoint[][][] chunk) {
         if (chunk == null || chunk.length != 16) return false;
         int step = building.sampleStep();
-        for (int x = 0; x < 16; x++) {
+        var geometry = building.geometry();
+        int fromZ = Math.max(0, geometry.minWidthZ() - cz * 16);
+        int untilZ = Math.min(16, geometry.maxWidthZ() + 1 - cz * 16);
+        for (int x = step / 2; x < 16; x += step) {
             if (chunk[x] == null || chunk[x].length != 16) return false;
-            for (int z = 0; z < 16; z++) {
+            for (int z = fromZ; z < untilZ; z++) {
+                if (Math.floorMod(cz * 16 + z - geometry.minWidthZ(), step) != step / 2) continue;
                 var spans = chunk[x][z];
                 if (spans == null || spans.length == 0) return false;
                 DhApiTerrainDataPoint roof = null;
@@ -110,7 +115,6 @@ final class DhSurfaceReader extends Thread {
                             && (roof == null || span.topYBlockPos > roof.topYBlockPos)) roof = span;
                 }
                 if (roof == null) return false;
-                if (x % step != step / 2 || z % step != step / 2) continue;
                 if (!(roof.blockStateWrapper.getWrappedMcObject() instanceof BlockState state))
                     return false;
                 int bx = cx * 16 + x, bz = cz * 16 + z;

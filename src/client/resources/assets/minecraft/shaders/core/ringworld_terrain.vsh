@@ -26,6 +26,7 @@ out vec4 vertexColor;
 out vec2 texCoord0;
 out float ringIntrinsicDistance;
 out float ringHandoffDistance;
+out vec2 ringWaterUv;
 
 const float TAU = 6.28318530717958647692;
 const float RING_FOG_DISTANCE_SCALE = 1.02;
@@ -35,9 +36,12 @@ void main() {
     vec3 pos = vanillaPos;
     ringIntrinsicDistance = -1.0;
     ringHandoffDistance = -1.0;
+    ringWaterUv = vec2(0.0);
     if (RingWorldLayout.x != 0) {
         vec3 cameraCanonical = RingWorldCamera.xyz;
         vec3 vertexCanonical = cameraCanonical + vanillaPos;
+        ringWaterUv = vec2(vertexCanonical.x / float(RingWorldLayout.y),
+                          (vertexCanonical.z + float(RingWorldLayout.z / 2)) / float(RingWorldLayout.z));
         pos = ring_project_position(vertexCanonical, cameraCanonical);
         ringIntrinsicDistance = length(vanillaPos.xz);
         ringHandoffDistance = length(vanillaPos);

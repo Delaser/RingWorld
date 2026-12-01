@@ -108,6 +108,13 @@ abstract class GlobalSettingsMixin {
                 profile == null ? 0.0F : profile.visualProfileVersion(),
                 cloudBounds == null ? 0.0F : (float)cloudBounds.minimumZ(),
                 cloudBounds == null ? 0.0F : (float)cloudBounds.maximumZ());
+        Uniform waterReady = shader.getUniform("RingWorldWaterReady");
+        if (waterReady != null) {
+            int surface = active == 1 ? RingSurfaceTextureRenderer.waterSurfaceTexture() : 0;
+            waterReady.set(surface == 0 ? 0.0F : 1.0F);
+            shader.setSampler("RingWorldSurface", surface == 0
+                    ? com.mojang.blaze3d.systems.RenderSystem.getShaderTexture(0) : surface);
+        }
         waterBounds(shader, client, "RingWorldWaterStill", "block/water_still", active == 1);
         waterBounds(shader, client, "RingWorldWaterFlow", "block/water_flow", active == 1);
         var atlasLight = RingAtlasLightTuning.profile();

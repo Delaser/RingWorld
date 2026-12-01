@@ -34,6 +34,11 @@ abstract class MinecraftMixin {
         dev.ringworld.client.RingRuntimeFrameEvidence.frame((Minecraft)(Object)this);
     }
 
+    @Inject(method = "close", at = @At("HEAD"))
+    private void ringworld$releaseAtlas(CallbackInfo ci) {
+        dev.ringworld.client.render.RingSurfaceTextureRenderer.clear();
+    }
+
     @Inject(method = "close", at = @At("TAIL"))
     private void ringworld$flushRuntimeMeasurements(CallbackInfo ci) {
         dev.ringworld.client.RingRuntimeFrameEvidence.finish();

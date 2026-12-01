@@ -31,9 +31,7 @@ public final class RingSurfacePlaceholder {
         int cells = Math.multiplyExact(targetColumns, targetRows);
         int[] argb = new int[cells];
         float[] heights = new float[cells];
-        if (preview == null) {
-            // Keep the initial ring coherent until the first seed preview arrives;
-            // scattered captured cells must not grow into coloured strips.
+        if (preview == null && atlas.presentCount() == 0) {
             Arrays.fill(argb, 0xFF000000 | NEUTRAL_GREY);
             Arrays.fill(heights, (float)RingGeometry.SURFACE_Y);
             return new Surface(targetColumns, targetRows, argb, heights);
@@ -47,6 +45,9 @@ public final class RingSurfacePlaceholder {
                 if (realColor >= 0) {
                     argb[targetIndex] = 0xFF000000 | realColor;
                     heights[targetIndex] = atlas.cellHeight(atlasColumn, atlasRow);
+                } else if (preview == null) {
+                    argb[targetIndex] = 0xFF000000 | NEUTRAL_GREY;
+                    heights[targetIndex] = (float)RingGeometry.SURFACE_Y;
                 } else {
                     // Sample directly at GPU resolution so a higher-resolution
                     // preview is not first collapsed through the Atlas grid.

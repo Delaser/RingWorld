@@ -4,6 +4,10 @@ This file is the first-stop operating guide for coding agents working in this
 repository. Read it before changing topology, networking, world generation, or
 rendering. Detailed design documents live under [`docs/`](docs/README.md).
 
+The local Minecraft 1.21.1 1.5 beta backport has separate source and runtime
+evidence in the [port ledger](versions/mc1.21.1/MAINLINE_1_5_BETA_PORT.md).
+Use its pinned reference and dedicated branch for beta work.
+
 Last playable code audit: 2026-07-28, covering the final Minecraft 1.21.11
 implementation identified in the private development archive as
 `mc-1.21.11-final` at commit `2c98650`. That pre-public ref is provenance only

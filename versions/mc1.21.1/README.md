@@ -11,6 +11,10 @@ compatibility claim.
 
 ## Current feature handoffs
 
+The local 1.5 beta branch targets Fabric and NeoForge. Its
+[port ledger](MAINLINE_1_5_BETA_PORT.md) records the source baseline, optional
+renderer versions, direct compiler checks and pending runtime acceptance.
+
 Implementation of the approved 1.4 plan is active on `codex/backport-1.4`.
 The [implementation ledger](IMPLEMENTATION_1_4_2026-10-15.md) records changes,
 diagnostics and acceptance progress. 1.21.1 must meet its gates before the

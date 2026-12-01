@@ -62,8 +62,8 @@ abstract class SkyRenderingMixin {
         RingGeometry geometry = ClientRingState.geometry();
         Minecraft client = Minecraft.getInstance();
         ClientLevel level = client.level;
-        if (geometry == null || level == null
-                || level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL) return;
+        if (camera != client.gameRenderer.getMainCamera() || dev.ringworld.client.RingShaderSupport.shadowView()
+                || geometry == null || level == null || level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL) return;
 
         setupSkyFog.run();
         if (!renderBlocked && !skyBlockedByCamera(camera)) {
@@ -125,7 +125,8 @@ abstract class SkyRenderingMixin {
             DeltaTracker deltaTracker, boolean renderBlockOutline, Camera camera,
             GameRenderer gameRenderer, LightTexture lightTexture,
             Matrix4f viewMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
-        if (ClientRingState.geometry() != null) {
+        if (camera == Minecraft.getInstance().gameRenderer.getMainCamera()
+                && !dev.ringworld.client.RingShaderSupport.shadowView() && ClientRingState.geometry() != null) {
             RingSurfaceTextureRenderer.beginLegacyProxyFrame();
         }
     }
@@ -157,7 +158,8 @@ abstract class SkyRenderingMixin {
                 && (level.effects().isFoggyAt(
                         Mth.floor(cameraPosition.x), Mth.floor(cameraPosition.y))
                     || client.gui.getBossOverlay().shouldCreateWorldFog());
-        if (geometry == null || level == null || renderBlocked
+        if (camera != client.gameRenderer.getMainCamera() || dev.ringworld.client.RingShaderSupport.shadowView()
+                || geometry == null || level == null || renderBlocked
                 || level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL
                 || skyBlockedByCamera(camera)) return;
 
@@ -165,11 +167,16 @@ abstract class SkyRenderingMixin {
         float weatherAlpha = 1.0F - level.getRainLevel(tickProgress);
         PoseStack poseStack = new PoseStack();
         poseStack.mulPose(viewMatrix);
-        // Terrain remains visible through rain haze. The renderer publishes
-        // this same reveal to the Atlas and live-terrain handoff shaders.
         float terrainReveal = RingSurfaceWeather.reveal(level.getRainLevel(tickProgress));
-        RingSurfaceTextureRenderer.render(poseStack, geometry, cameraPosition, terrainReveal);
+        Runnable draw = () -> {
+            RingSurfaceTextureRenderer.render(poseStack, geometry, cameraPosition, terrainReveal);
+            ringworld$drawCenterStar(poseStack, geometry, cameraPosition, level, tickProgress, weatherAlpha);
+        };
+        if (!dev.ringworld.client.RingShaderSupport.defer(draw)) draw.run();
+    }
 
+    private static void ringworld$drawCenterStar(PoseStack poseStack, RingGeometry geometry,
+            Vec3 cameraPosition, ClientLevel level, float tickProgress, float weatherAlpha) {
         RingSkyProfile profile = ClientRingState.skyProfile();
         if (profile.lightSource() == RingSkyProfile.LightSource.NONE) return;
         RingSkyCycle.SunVisual visual = RingSkyCycle.sunVisual(
@@ -189,7 +196,7 @@ abstract class SkyRenderingMixin {
         RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
                 GlStateManager.DestFactor.ONE, GlStateManager.SourceFactor.ONE,
                 GlStateManager.DestFactor.ZERO);
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        RenderSystem.setShader(RingSurfaceTextureRenderer::starShader);
         RenderSystem.setShaderTexture(0, SUN_LOCATION);
         RenderSystem.setShaderColor(visual.red(), visual.green(), visual.blue(),
                 weatherAlpha * visual.brightness()
