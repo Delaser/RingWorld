@@ -46,7 +46,7 @@ def verify_inputs(target, cache):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scope", choices=["shared", "shared-forge", "test-compile", "atlas", "sections", "shaders", "cache", "dh"])
+    parser.add_argument("scope", choices=["shared", "shared-forge", "test-compile", "atlas", "sections", "shaders", "cache", "dh", "topology", "mesh"])
     parser.add_argument("--jdk", type=Path, required=True, help="Java 17 installation root")
     parser.add_argument("--inputs", type=Path, required=True, help="directory with verified target inputs")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".gradle/caches/modules-2/files-2.1")
@@ -82,6 +82,13 @@ def main():
         test_root = REPO / "src/test/java"
         names = {
             "atlas": TESTS,
+            "mesh": ("RingSurfaceMeshFrozenStreamTest", "RingTerrainAtlasSampleAllocationTest",
+                     "RingSurfaceMeshBytesTest", "RingSurfaceIntrinsicStreamTest",
+                     "RingSurfaceBuildWorkspaceTest", "RingSurfaceBuildSnapshotTest",
+                     "RingSurfaceSamplingContextTest", "RingSurfaceMeshRefreshPolicyTest",
+                     "RingSurfacePlaceholderTest", "RingSurfaceMorphTest"),
+            "topology": ("RingChunkTopologyTest", "RingEntityTrackingTest", "RingMapCompassSupportTest",
+                         "RingPortalDestinationBoundsTest", "RingChunkWriteTrackerTest"),
             "dh": (),
             "sections": ("RingAtlasSectionDecoderTest",),
             "shaders": ("LegacyTerrainShadersTest", "SodiumListCoverageTest"),
@@ -136,7 +143,7 @@ def main():
         if hashlib.sha256(dh.read_bytes()).hexdigest() != "a537a71171d935540b56b7598d0de2c106f6f5026336c713d89a1d9ea0ea14e3":
             raise ValueError(f"input checksum mismatch {dh}")
         libs.append(dh)
-    cmd = [*jvm, "-cp", classpath([mapped, client, REPO / "src/client/resources", *libs]), "org.junit.platform.console.ConsoleLauncher",
+    cmd = [*jvm, "-cp", classpath([mapped, client, REPO / "src/client/resources", REPO / "src/test/resources", *libs]), "org.junit.platform.console.ConsoleLauncher",
            "execute", "--disable-ansi-colors", "--details=summary", "--fail-if-no-tests"]
     for source in sources:
         name = (source.read_text(encoding="utf-8").split("package ", 1)[1].split(";", 1)[0]
