@@ -54,7 +54,7 @@ public final class CurvedObjectCaptureClient {
             WorldCreationUiState creator = screen.getUiState();
             creator.setName("RingWorld Curved Object Capture");
             creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-            creator.setAllowCommands(true);
+            creator.setAllowCheats(true);
             creator.setSeed("-2162056627494116761");
             ((CreateWorldScreenInvoker) screen).ringworld$createLevel();
             worldStarted = true;
@@ -94,7 +94,7 @@ public final class CurvedObjectCaptureClient {
             client.player.setYRot(-90.0F);
             client.player.setXRot(0.0F);
             if (++settleTicks < SETTLE_TICKS || !fixtureIsPresent(client)
-                    || !client.levelRenderer.hasRenderedAllSections()) return true;
+                    || !client.levelRenderer.hasRenderedAllChunks()) return true;
             capture(client, "ringworld-curved-objects-far.png", "far");
             settleTicks = 0;
             stage = 1;
@@ -105,7 +105,7 @@ public final class CurvedObjectCaptureClient {
             client.player.setYRot(-90.0F);
             client.player.setXRot(8.0F);
             if (++settleTicks < SETTLE_TICKS || !fixtureIsPresent(client)
-                    || !client.levelRenderer.hasRenderedAllSections()) return true;
+                    || !client.levelRenderer.hasRenderedAllChunks()) return true;
             capture(client, "ringworld-curved-objects-near.png", "near");
             stage = 2;
         }

@@ -36,7 +36,7 @@ public final class RingUnderwaterCaptureClient {
                 + " reload=" + (reload == null ? "not requested" : reload.isDone()));
         if (failure != null) return fail(client, failure);
         if (client.level == null || client.player == null) {
-            if (!client.isGameLoadFinished() || creating) return true;
+            if (client.getOverlay() != null || creating) return true;
             if (!opening && client.screen instanceof TitleScreen) {
                 opening = true;
                 CreateWorldScreen.openFresh(client, client.screen);
@@ -45,7 +45,7 @@ public final class RingUnderwaterCaptureClient {
                 creator.setName("RingWorld Underwater Regression");
                 creator.setSeed("259");
                 creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-                creator.setAllowCommands(true);
+                creator.setAllowCheats(true);
                 creating = true;
                 ((CreateWorldScreenInvoker) screen).ringworld$createLevel();
             }
@@ -109,7 +109,7 @@ public final class RingUnderwaterCaptureClient {
         FogType expected = stage == 0 || stage == 3 || stage == 5 ? FogType.NONE : FogType.WATER;
         if (client.gameRenderer.getMainCamera().getFluidInCamera() != expected
                 || !client.level.getChunkSource().hasChunk(32, 0)
-                || !client.levelRenderer.hasRenderedAllSections()) { settle = 0; return true; }
+                || !client.levelRenderer.hasRenderedAllChunks()) { settle = 0; return true; }
         if (++settle < 120) return true;
         if (expected == FogType.WATER && RingSurfaceTextureRenderer.legacyProxyDrawnThisFrame() != 0.0F)
             return fail(client, "Atlas was drawn for a submerged render camera");

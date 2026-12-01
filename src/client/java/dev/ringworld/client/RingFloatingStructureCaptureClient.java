@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
 import dev.ringworld.world.RingGeometry;
@@ -42,10 +43,10 @@ public final class RingFloatingStructureCaptureClient {
         if (++ticks > 9000) throw new IllegalStateException("Atlas wall capture timed out at " + stage
                 + " screen=" + client.screen);
         if (client.level == null || client.player == null) {
-            if (!opening && client.isGameLoadFinished()
+            if (!opening && client.getOverlay() == null
                     && client.screen instanceof TitleScreen) {
                 opening = true;
-                client.createWorldOpenFlows().openWorld("Atlas Wall Review",
+                ClientWorldLifecycle.openWorld(client, "Atlas Wall Review",
                         () -> { throw new IllegalStateException("Atlas wall review cancelled"); });
             }
             return true;
@@ -174,10 +175,10 @@ public final class RingFloatingStructureCaptureClient {
         client.options.pauseOnLostFocus = false;
         client.options.onboardAccessibility = false;
         if (client.level == null || client.player == null) {
-            if (!reviewOpening && client.isGameLoadFinished()
+            if (!reviewOpening && client.getOverlay() == null
                     && client.screen instanceof TitleScreen) {
                 reviewOpening = true;
-                client.createWorldOpenFlows().openWorld("RingWorld Floating Structure Study (1)",
+                ClientWorldLifecycle.openWorld(client, "RingWorld Floating Structure Study (1)",
                         () -> { throw new IllegalStateException("Floating study review cancelled"); });
             }
             return true;
@@ -213,7 +214,7 @@ public final class RingFloatingStructureCaptureClient {
         client.options.framerateLimit().set(60);
         if (++ticks > 9000) throw new IllegalStateException("Floating structure capture timed out at " + stage);
         if (client.level == null || client.player == null) {
-            if (!client.isGameLoadFinished() || creating) return true;
+            if (client.getOverlay() != null || creating) return true;
             if (!opening && client.screen instanceof TitleScreen) {
                 opening = true;
                 CreateWorldScreen.openFresh(client, client.screen);
@@ -221,7 +222,7 @@ public final class RingFloatingStructureCaptureClient {
                 screen.getUiState().setName("RingWorld Floating Structure Study");
                 screen.getUiState().setSeed("255");
                 screen.getUiState().setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-                screen.getUiState().setAllowCommands(true);
+                screen.getUiState().setAllowCheats(true);
                 creating = true;
                 ((CreateWorldScreenInvoker) screen).ringworld$createLevel();
             }

@@ -5,6 +5,7 @@ import dev.ringworld.world.RingMonumentPlacement;
 import dev.ringworld.world.RingMonumentResolution;
 import dev.ringworld.world.RingStrongholdPlacement;
 import dev.ringworld.world.RingStructureStateAccess;
+import dev.ringworld.world.RingStructurePlacementAccess;
 import dev.ringworld.world.RingStructurePolicy;
 import dev.ringworld.world.RingStructureDensity;
 import java.util.List;
@@ -82,9 +83,7 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
         if (geometry == null) return RingMonumentResolution.unsatisfied(
                 RingMonumentResolution.Reason.BUILTIN_REGISTRY_UNAVAILABLE);
         RingMonumentPlacement.SearchResult result = RingMonumentPlacement.findCandidate(levelSeed, geometry,
-                candidate -> ringworld$monumentPlacement.applyAdditionalChunkRestrictions(candidate.chunkX(), candidate.chunkZ(), levelSeed)
-                        && ringworld$monumentPlacement.applyInteractionsWithOtherStructures((ChunkGeneratorStructureState) (Object) this,
-                        candidate.chunkX(), candidate.chunkZ()) && ringworld$validMonumentCandidate(candidate));
+                candidate -> ringworld$allowsMonumentAt(candidate.chunkX(), candidate.chunkZ()) && ringworld$validMonumentCandidate(candidate));
         if (result.candidate() != null) return RingMonumentResolution.satisfied(result.candidate());
         if (result.checkedCandidates() == 0) return RingMonumentResolution.unsatisfied(
                 RingMonumentResolution.Reason.NO_CANDIDATE_IN_BOUNDS);
@@ -101,8 +100,7 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
             return false;
         }
         RingMonumentResolution.Candidate saved = ringworld$monument.candidate();
-        ringworld$monumentCompatible = saved != null && ringworld$monumentPlacement.applyAdditionalChunkRestrictions(saved.chunkX(), saved.chunkZ(), levelSeed)
-                && ringworld$monumentPlacement.applyInteractionsWithOtherStructures((ChunkGeneratorStructureState) (Object) this, saved.chunkX(), saved.chunkZ())
+        ringworld$monumentCompatible = saved != null && ringworld$allowsMonumentAt(saved.chunkX(), saved.chunkZ())
                 && ringworld$validMonumentCandidate(new RingMonumentPlacement.Candidate(saved.chunkX(), saved.chunkZ()));
         return ringworld$monumentCompatible;
     }
@@ -175,6 +173,12 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
         ringworld$monumentPlacement = set.placement();
         ringworld$monumentStructure = structureHolder.value();
         return true;
+    }
+
+    @Unique
+    private boolean ringworld$allowsMonumentAt(int chunkX, int chunkZ) {
+        return ((RingStructurePlacementAccess) ringworld$monumentPlacement).ringworld$allowsCandidate(
+                (ChunkGeneratorStructureState) (Object) this, chunkX, chunkZ);
     }
 
     @Unique

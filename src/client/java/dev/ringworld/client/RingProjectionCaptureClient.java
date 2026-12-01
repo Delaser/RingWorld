@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.world.RingGeometry;
@@ -140,13 +141,13 @@ public final class RingProjectionCaptureClient {
         }
         boolean streamingWindowComplete =
                 RingSurfaceTextureRenderer.legacyStreamingWindowComplete();
-        if (!client.levelRenderer.hasRenderedAllSections() || !streamingWindowComplete) {
+        if (!client.levelRenderer.hasRenderedAllChunks() || !streamingWindowComplete) {
             settleTicks = 0;
             if (renderReadyWaitTicks % 200 == 0) {
                 RingWorldMod.LOGGER.info(
                         "[projection-capture] waiting for complete 2-D drawable window: "
                                 + "renderedAllSections={}, streamingWindowComplete={}",
-                        client.levelRenderer.hasRenderedAllSections(),
+                        client.levelRenderer.hasRenderedAllChunks(),
                         streamingWindowComplete);
             }
             if (++renderReadyWaitTicks > RENDER_TIMEOUT_TICKS) {
@@ -424,7 +425,7 @@ public final class RingProjectionCaptureClient {
     private static StreamingWindowProbe probeStreamingWindow(
             Minecraft client, RingGeometry geometry, int cameraChunkX,
             int cameraChunkZ, int effectiveChunks) {
-        boolean renderedAllSections = client.levelRenderer.hasRenderedAllSections();
+        boolean renderedAllSections = client.levelRenderer.hasRenderedAllChunks();
         int missingChunks = 0;
         boolean missingNonXChunk = false;
         int firstMissingChunkX = cameraChunkX;
@@ -481,12 +482,12 @@ public final class RingProjectionCaptureClient {
             finish(client, false, "timed out opening save '" + projectionWorld() + "'");
             return false;
         }
-        if (!worldOpenRequested && client.isGameLoadFinished()
+        if (!worldOpenRequested && client.getOverlay() == null
                 && client.getSingleplayerServer() == null) {
             worldOpenRequested = true;
             RingWorldMod.LOGGER.info("[projection-capture] opening copied save '{}' in-process",
                     projectionWorld());
-            client.createWorldOpenFlows().openWorld(projectionWorld(),
+            ClientWorldLifecycle.openWorld(client, projectionWorld(),
                     () -> finish(client, false,
                             "save load cancelled for '" + projectionWorld() + "'"));
         }

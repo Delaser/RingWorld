@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.compat.Screenshot;
 import dev.ringworld.client.render.RingDrawableSectionView;
@@ -319,13 +320,13 @@ public final class RingHandoffFoliageCaptureClient {
             fail(client, "timed out opening copied save '" + worldName() + "'");
             return false;
         }
-        if (!worldOpenRequested && client.isGameLoadFinished()
+        if (!worldOpenRequested && client.getOverlay() == null
                 && client.getSingleplayerServer() == null) {
             worldOpenRequested = true;
             RingWorldMod.LOGGER.info(
                     "[handoff-foliage-capture] opening copied save '{}' in-process",
                     worldName());
-            client.createWorldOpenFlows().openWorld(worldName(),
+            ClientWorldLifecycle.openWorld(client, worldName(),
                     () -> fail(client, "save load cancelled for '" + worldName() + "'"));
         }
         return false;
@@ -434,7 +435,7 @@ public final class RingHandoffFoliageCaptureClient {
         setCameraOrientation(client);
         if (!initialPlacementComplete || !atPose(client, INITIAL_Z)
                 || !hasFullRadius(client)
-                || !client.levelRenderer.hasRenderedAllSections()) {
+                || !client.levelRenderer.hasRenderedAllChunks()) {
             if (++renderWaitTicks > RENDER_TIMEOUT_TICKS) {
                 return fail(client, "initial placement did not reach its exact loaded/rendered state");
             }
@@ -473,7 +474,7 @@ public final class RingHandoffFoliageCaptureClient {
         }
         boolean exactPose = atPose(client, INITIAL_Z);
         boolean fullRadius = hasFullRadius(client);
-        boolean renderedAllSections = client.levelRenderer.hasRenderedAllSections();
+        boolean renderedAllSections = client.levelRenderer.hasRenderedAllChunks();
         boolean streamingWindowComplete =
                 RingSurfaceTextureRenderer.legacyStreamingWindowComplete();
         boolean exactFixture = fixtureMatches(client);
@@ -569,7 +570,7 @@ public final class RingHandoffFoliageCaptureClient {
             return fail(client, "section-rebuild probe lost its exact fixture state");
         }
         client.levelRenderer.allChanged();
-        boolean queueEmptyImmediately = client.levelRenderer.hasRenderedAllSections();
+        boolean queueEmptyImmediately = client.levelRenderer.hasRenderedAllChunks();
         boolean bridgeCompleteImmediately = client.levelRenderer instanceof RingDrawableSectionView view
                 && view.ringworld$hasCompiledSectionsInsideProxyHole(
                         geometry, client.gameRenderer.getMainCamera().getPosition(),
@@ -656,7 +657,7 @@ public final class RingHandoffFoliageCaptureClient {
         setCameraOrientation(client);
         int viewDistanceBlocks = client.options.getEffectiveRenderDistance() * 16;
         boolean recovered = atPose(client, INITIAL_Z) && hasFullRadius(client)
-                && client.levelRenderer.hasRenderedAllSections()
+                && client.levelRenderer.hasRenderedAllChunks()
                 && RingSurfaceTextureRenderer.legacyStreamingWindowComplete()
                 && Math.abs(RingSurfaceTextureRenderer.legacyStreamingFadeStartBlocks()
                         - viewDistanceBlocks) <= 0.001F
@@ -809,7 +810,7 @@ public final class RingHandoffFoliageCaptureClient {
         if (!atPose(client, expectedZ)) {
             return fail(client, id + " did not retain its exact pose");
         }
-        if (!hasFullRadius(client) || !client.levelRenderer.hasRenderedAllSections()
+        if (!hasFullRadius(client) || !client.levelRenderer.hasRenderedAllChunks()
                 || !RingSurfaceTextureRenderer.legacyStreamingWindowComplete()) {
             if (++renderWaitTicks > RENDER_TIMEOUT_TICKS) {
                 return fail(client, id + " did not regain the full rendered radius");
@@ -868,7 +869,7 @@ public final class RingHandoffFoliageCaptureClient {
                                    String id, String screenshotName, Stage nextStage) {
         setCameraOrientation(client);
         if (!atPose(client, expectedZ) || !hasFullRadius(client)
-                || !client.levelRenderer.hasRenderedAllSections()
+                || !client.levelRenderer.hasRenderedAllChunks()
                 || !RingSurfaceTextureRenderer.legacyStreamingWindowComplete()
                 || !fixtureMatches(client)) {
             if (++renderWaitTicks > RENDER_TIMEOUT_TICKS) {
@@ -953,7 +954,7 @@ public final class RingHandoffFoliageCaptureClient {
         setCameraOrientation(client);
         if (!positiveTeleportComplete || !atPose(client, POSITIVE_START_Z)
                 || !hasFullRadius(client)
-                || !client.levelRenderer.hasRenderedAllSections()) {
+                || !client.levelRenderer.hasRenderedAllChunks()) {
             if (++renderWaitTicks > RENDER_TIMEOUT_TICKS) {
                 return fail(client, "positive-Z server reset did not settle");
             }
@@ -1081,7 +1082,7 @@ public final class RingHandoffFoliageCaptureClient {
 
     private boolean atlasOnlyReady(Minecraft client) {
         return atlasOnlyServerProof && atPose(client, CENTER_Z) && hasFullRadius(client)
-                && client.levelRenderer.hasRenderedAllSections()
+                && client.levelRenderer.hasRenderedAllChunks()
                 && RingSurfaceTextureRenderer.legacyStreamingWindowComplete()
                 && originalBlocksMatch(client.level);
     }
@@ -1143,7 +1144,7 @@ public final class RingHandoffFoliageCaptureClient {
         setCameraOrientation(client);
         if (!fixtureCleared || !atPose(client, CENTER_Z)
                 || !hasFullRadius(client)
-                || !client.levelRenderer.hasRenderedAllSections()
+                || !client.levelRenderer.hasRenderedAllChunks()
                 || !RingSurfaceTextureRenderer.legacyStreamingWindowComplete()
                 || !fixtureIsCleared(client)) {
             if (++renderWaitTicks > RENDER_TIMEOUT_TICKS) {
@@ -1175,7 +1176,7 @@ public final class RingHandoffFoliageCaptureClient {
                                         RingTerrainAtlas atlas) {
         setCameraOrientation(client);
         if (!atPose(client, CENTER_Z) || !hasFullRadius(client)
-                || !client.levelRenderer.hasRenderedAllSections()
+                || !client.levelRenderer.hasRenderedAllChunks()
                 || !RingSurfaceTextureRenderer.legacyStreamingWindowComplete()
                 || !fixtureIsCleared(client)) {
             if (++renderWaitTicks > RENDER_TIMEOUT_TICKS) {

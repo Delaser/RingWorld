@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.mixin.CompassAngleStateFixtureAccessor;
 import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
@@ -88,7 +89,7 @@ public final class RingMapCompassCaptureClient {
             WorldCreationUiState creator = screen.getUiState();
             creator.setName(WORLD_NAME);
             creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-            creator.setAllowCommands(true);
+            creator.setAllowCheats(true);
             creator.setSeed("-2162056627494116761");
             ((CreateWorldScreenInvoker) screen).ringworld$createLevel();
             worldStarted = true;
@@ -103,7 +104,7 @@ public final class RingMapCompassCaptureClient {
         if (mutationFailure != null) return finish(client, false, mutationFailure);
         if (stage == 10) return reopenWorld(client);
         if (client.player == null || client.level == null || ClientRingState.geometry() == null
-                || !client.isGameLoadFinished()) return true;
+                || client.getOverlay() != null) return true;
 
         RingGeometry geometry = ClientRingState.geometry();
         switch (stage) {
@@ -662,7 +663,7 @@ public final class RingMapCompassCaptureClient {
             RingWorldMod.LOGGER.info("[map-compass-capture] reopening '{}' after clean client teardown", WORLD_NAME);
             stage = 11;
             stageTicks = 0;
-            client.createWorldOpenFlows().openWorld(WORLD_NAME,
+            ClientWorldLifecycle.openWorld(client, WORLD_NAME,
                     () -> finish(client, false, "persistence reopen cancelled"));
         }
         return true;

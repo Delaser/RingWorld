@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingWorldProductionLifecycleTest;
 import dev.ringworld.world.RingGeometry;
@@ -43,7 +44,7 @@ public final class ProductionLifecycleTestClient {
             safetyServer.execute(() -> RingWorldProductionLifecycleTest.markPlayerForSafety(playerId));
             safetyRegistrationRequested = true;
         }
-        if (!client.isGameLoadFinished() && client.level == null) {
+        if (client.getOverlay() != null && client.level == null) {
             stageTicks = 0;
             return true;
         }
@@ -72,7 +73,7 @@ public final class ProductionLifecycleTestClient {
             RingWorldMod.LOGGER.info(
                     "[production-lifecycle] opening copied production world '{}' in-process",
                     worldName);
-            client.createWorldOpenFlows().openWorld(worldName,
+            ClientWorldLifecycle.openWorld(client, worldName,
                     () -> finish(client, false, "initial save load cancelled"));
             return;
         }
@@ -183,7 +184,7 @@ public final class ProductionLifecycleTestClient {
         RingWorldMod.LOGGER.info("[production-lifecycle] reopening copied production world '{}'; client state cleared=true",
                 worldName);
         advance(6);
-        client.createWorldOpenFlows().openWorld(worldName,
+        ClientWorldLifecycle.openWorld(client, worldName,
                 () -> finish(client, false, "reopen cancelled"));
     }
 

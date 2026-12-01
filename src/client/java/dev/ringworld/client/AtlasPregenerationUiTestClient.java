@@ -130,7 +130,7 @@ public final class AtlasPregenerationUiTestClient {
             creator.setName(optionalVisualEnabled()
                     ? OptionalVisualPhase.WORLD_NAME : "RingWorld Atlas UI Regression");
             creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-            creator.setAllowCommands(true);
+            creator.setAllowCheats(true);
             creator.setSeed("-2162056627494116761");
             RingWorldMod.LOGGER.info("[atlas-ui-test] creating disposable world");
             ((CreateWorldScreenInvoker) screen).ringworld$createLevel();
@@ -303,7 +303,7 @@ public final class AtlasPregenerationUiTestClient {
                 if (effectiveChunks != PARTIAL_HANDOFF_VIEW_DISTANCE_CHUNKS
                         || loadedPositiveX != effectiveChunks
                         || loadedNegativeX != effectiveChunks
-                        || !client.levelRenderer.hasRenderedAllSections()
+                        || !client.levelRenderer.hasRenderedAllChunks()
                         || !RingSurfaceTextureRenderer
                                 .legacyStreamingWindowComplete()) return true;
 
@@ -1129,13 +1129,13 @@ public final class AtlasPregenerationUiTestClient {
 
         private void visualReopen(Minecraft client) {
             if (client.level != null || client.getSingleplayerServer() != null) return;
-            if (!reopenRequested && client.isGameLoadFinished()) {
+            if (!reopenRequested && client.getOverlay() == null) {
                 reopenRequested = true;
                 reopenRequestedFrame = renderedFrames;
                 RingWorldMod.LOGGER.info(
                         "[optional-visual-smoke] reopening same disposable world '{}'",
                         WORLD_NAME);
-                client.createWorldOpenFlows().openWorld(WORLD_NAME,
+                ClientWorldLifecycle.openWorld(client, WORLD_NAME,
                         () -> visualFail(client, "same-world reopen was cancelled"));
                 visualAdvance(VisualStage.WAIT_REOPEN_READY);
             }
@@ -1187,7 +1187,7 @@ public final class AtlasPregenerationUiTestClient {
             client.player.setXRot(pitch);
             RingTerrainAtlas atlas = ClientRingState.terrainAtlas();
             boolean incompleteAtlas = atlas == null || !atlas.isComplete();
-            if ((incompleteAtlas && !client.levelRenderer.hasRenderedAllSections())
+            if ((incompleteAtlas && !client.levelRenderer.hasRenderedAllChunks())
                     || RingSurfaceTextureRenderer.legacyProxyDrawnThisFrame() < 0.5F) {
                 captureSettling = false;
                 return false;

@@ -32,7 +32,7 @@ abstract class RaidsMixin {
     private Stream<PoiRecord> ringworld$periodicVillagePois(
             PoiManager poiManager, Predicate<Holder<PoiType>> typePredicate,
             BlockPos raidPosition, int range, PoiManager.Occupancy occupancy,
-            ServerPlayer player, BlockPos triggerPosition) {
+            ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         if (level.dimension() != Level.OVERWORLD) {
             return poiManager.getInRange(typePredicate, raidPosition, range, occupancy);
@@ -48,12 +48,12 @@ abstract class RaidsMixin {
                 canonicalPois.putIfAbsent(canonical, poi);
             });
         }
-        // In 26.1.2 createOrExtendRaid consumes only PoiRecord.getPos() after
+        // In 1.20.1 createOrExtendRaid consumes only PoiRecord.getPos() after
         // this call. These synthetic records must remain transient averaging
         // inputs and must never be inserted back into PoiManager.
         return canonicalPois.entrySet().stream().map(entry -> {
             BlockPos canonical = entry.getKey();
-            int nearestX = (int) geometry.nearestImageX(canonical.getX(), triggerPosition.getX());
+            int nearestX = (int) geometry.nearestImageX(canonical.getX(), raidPosition.getX());
             BlockPos nearest = new BlockPos(nearestX, canonical.getY(), canonical.getZ());
             PoiRecord original = entry.getValue();
             return nearest.equals(original.getPos()) ? original

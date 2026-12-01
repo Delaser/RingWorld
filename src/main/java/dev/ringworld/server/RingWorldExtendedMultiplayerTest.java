@@ -25,7 +25,6 @@ import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.LecternBlock;
-import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
@@ -476,8 +475,7 @@ final class RingWorldExtendedMultiplayerTest {
         playerA.teleportTo(overworld, overworldNetherPortal.getX() + 0.5,
                 overworldNetherPortal.getY(), overworldNetherPortal.getZ() + 0.5,
                 Set.<RelativeMovement>of(), playerA.getYRot(), playerA.getXRot());
-        expectedPortalWait = ((Portal) Blocks.NETHER_PORTAL)
-                .getPortalTransitionTime(overworld, playerA);
+        expectedPortalWait = playerA.getPortalWaitTime();
         portalWaitStarted = overworld.getGameTime();
         RingWorldMod.LOGGER.info(
                 "[multiplayer-extended] ordinary Nether portal wait armed source={} expectedTicks={}",
@@ -495,8 +493,8 @@ final class RingWorldExtendedMultiplayerTest {
             COLD_TELEMETRY.record("nether-entered", nether);
             long elapsed = overworld.getGameTime() - portalWaitStarted;
             outboundPortalWaitPassed = elapsed >= expectedPortalWait;
-            Optional<BlockPos> exit = nether.getPortalForcer().findClosestPortalPosition(
-                    playerA.blockPosition(), true, nether.getWorldBorder());
+            Optional<BlockPos> exit = nether.getPortalForcer().findPortalAround(
+                    playerA.blockPosition(), true, nether.getWorldBorder()).map(rect -> rect.minCorner);
             if (exit.isEmpty()) {
                 RingWorldMod.LOGGER.error("[multiplayer-extended] Nether portal result=false reason=no-linked-exit");
                 advance(12);
@@ -511,18 +509,18 @@ final class RingWorldExtendedMultiplayerTest {
                     targetX + geometry.circumferenceBlocks() * 4,
                     120,
                     geometry.maxWidthZ() + 10_000);
-            Optional<BlockPos> seamFound = overworld.getPortalForcer().findClosestPortalPosition(
+            Optional<BlockPos> seamFound = overworld.getPortalForcer().findPortalAround(
                     new BlockPos(2, overworldNetherPortal.getY(), overworldNetherPortal.getZ()),
                     false,
-                    overworld.getWorldBorder());
+                    overworld.getWorldBorder()).map(rect -> rect.minCorner);
             Optional<BlockUtil.FoundRectangle> lowCreated =
                     overworld.getPortalForcer().createPortal(lowRawTarget, Direction.Axis.Z);
             Optional<BlockUtil.FoundRectangle> highCreated =
                     overworld.getPortalForcer().createPortal(highRawTarget, Direction.Axis.Z);
-            Optional<BlockPos> lowFound = overworld.getPortalForcer().findClosestPortalPosition(
-                    lowRawTarget, false, overworld.getWorldBorder());
-            Optional<BlockPos> highFound = overworld.getPortalForcer().findClosestPortalPosition(
-                    highRawTarget, false, overworld.getWorldBorder());
+            Optional<BlockPos> lowFound = overworld.getPortalForcer().findPortalAround(
+                    lowRawTarget, false, overworld.getWorldBorder()).map(rect -> rect.minCorner);
+            Optional<BlockPos> highFound = overworld.getPortalForcer().findPortalAround(
+                    highRawTarget, false, overworld.getWorldBorder()).map(rect -> rect.minCorner);
             int rimThickness = RingWorldSettings.get(overworld).wallStyle().thicknessBlocks();
             boolean routing = seamFound.isPresent()
                     && Math.abs(geometry.shortestCircumferenceDelta(
@@ -556,14 +554,9 @@ final class RingWorldExtendedMultiplayerTest {
                     playerA.getY(),
                     highRawTarget.getZ() / 8.0,
                     Set.<RelativeMovement>of(), playerA.getYRot(), playerA.getXRot());
-            var transition = ((Portal) Blocks.NETHER_PORTAL)
-                    .getPortalDestination(nether, playerA, exit.get());
-            if (transition == null) {
-                RingWorldMod.LOGGER.error("[multiplayer-extended] Nether portal result=false reason=no-return-transition");
-                advance(12);
-                return;
-            }
-            playerA.changeDimension(transition);
+            // The native Nether transfer computes a scaled anchor and uses the portal forcer.
+            playerA.handleInsidePortal(exit.get());
+            playerA.changeDimension(overworld);
             playerA.setPortalCooldown();
             RingWorldMod.LOGGER.info(
                     "[multiplayer-extended] ordinary Nether portal wait result={} elapsedTicks={} expectedTicks={}",
@@ -601,14 +594,11 @@ final class RingWorldExtendedMultiplayerTest {
             overworld.setBlock(endPortal, Blocks.END_PORTAL.defaultBlockState(), 3);
             playerA.teleportTo(overworld, endPortal.getX() + 0.5, endPortal.getY() + 1.0,
                     endPortal.getZ() + 0.5, Set.<RelativeMovement>of(), 0.0F, 0.0F);
-            var transition = ((Portal) Blocks.END_PORTAL)
-                    .getPortalDestination(overworld, playerA, endPortal);
-            if (transition == null) {
-                RingWorldMod.LOGGER.error("[multiplayer-extended] End portal result=false reason=no-outbound-transition");
-                advance(12);
-                return;
-            }
-            playerA.changeDimension(transition);
+            // Let the actual End portal block choose its destination and run the native transfer.
+            playerA.teleportTo(overworld, endPortal.getX() + 0.5, endPortal.getY(), endPortal.getZ() + 0.5,
+                    Set.<RelativeMovement>of(), playerA.getYRot(), playerA.getXRot());
+            var portalState = overworld.getBlockState(endPortal);
+            portalState.entityInside(overworld, endPortal, playerA);
             playerA.setPortalCooldown();
             RingWorldMod.LOGGER.info("[multiplayer-extended] physical Nether portal result=true returnX={}; End outbound armed",
                     netherReturnX);
@@ -630,14 +620,11 @@ final class RingWorldExtendedMultiplayerTest {
             COLD_TELEMETRY.record("end-entered", end);
             BlockPos returnPortal = playerA.blockPosition();
             end.setBlock(returnPortal, Blocks.END_PORTAL.defaultBlockState(), 3);
-            var transition = ((Portal) Blocks.END_PORTAL)
-                    .getPortalDestination(end, playerA, returnPortal);
-            if (transition == null) {
-                RingWorldMod.LOGGER.error("[multiplayer-extended] End portal result=false reason=no-return-transition");
-                advance(12);
-                return;
-            }
-            playerA.changeDimension(transition);
+            // Let the actual End portal block choose its destination and run the native transfer.
+            playerA.teleportTo(end, returnPortal.getX() + 0.5, returnPortal.getY(), returnPortal.getZ() + 0.5,
+                    Set.<RelativeMovement>of(), playerA.getYRot(), playerA.getXRot());
+            var portalState = end.getBlockState(returnPortal);
+            portalState.entityInside(end, returnPortal, playerA);
             playerA.setPortalCooldown();
             COLD_TELEMETRY.record("end-return-armed", overworld);
             advance(10);
@@ -863,13 +850,13 @@ final class RingWorldExtendedMultiplayerTest {
             return false;
         }
         initialCanonicalChest.setItem(0, new ItemStack(Items.GOLD_INGOT, 2));
-        CompoundTag savedCanonical = initialCanonicalChest.saveWithFullMetadata(world.registryAccess());
+        CompoundTag savedCanonical = initialCanonicalChest.saveWithFullMetadata();
         LevelChunk chunk = world.getChunkAt(canonical);
         chunk.removeBlockEntity(canonical);
 
         ChestBlockEntity aliasChest = new ChestBlockEntity(alias, chestState);
         aliasChest.setItem(0, new ItemStack(Items.IRON_INGOT, 4));
-        CompoundTag savedAlias = aliasChest.saveWithFullMetadata(world.registryAccess());
+        CompoundTag savedAlias = aliasChest.saveWithFullMetadata();
         RingBlockEntityLoadContext.withGeometry(geometry, chunk.getPos(), () -> {
             // Deliberately queue and promote the alias first. Recovery must
             // not depend on the serialized list or pending-map iteration order.
@@ -878,11 +865,11 @@ final class RingWorldExtendedMultiplayerTest {
         });
         // Exercise the real save boundary before either packed entry is read.
         // The alias and canonical payloads must serialize independently.
-        CompoundTag pendingAliasNbt = chunk.getBlockEntityNbtForSaving(alias, world.registryAccess());
-        CompoundTag pendingCanonicalNbt = chunk.getBlockEntityNbtForSaving(canonical, world.registryAccess());
+        CompoundTag pendingAliasNbt = chunk.getBlockEntityNbtForSaving(alias);
+        CompoundTag pendingCanonicalNbt = chunk.getBlockEntityNbtForSaving(canonical);
         BlockEntity loadedAlias = chunk.getBlockEntity(alias);
         BlockEntity loadedCanonical = chunk.getBlockEntity(canonical);
-        CompoundTag aliasNbt = chunk.getBlockEntityNbtForSaving(alias, world.registryAccess());
+        CompoundTag aliasNbt = chunk.getBlockEntityNbtForSaving(alias);
         ChestBlockEntity canonicalChest = loadedCanonical instanceof ChestBlockEntity chest
                 ? chest : null;
         ChestBlockEntity loadedAliasChest = loadedAlias instanceof ChestBlockEntity chest
@@ -937,7 +924,7 @@ final class RingWorldExtendedMultiplayerTest {
         repairedChunk.removeBlockEntity(repairedCanonical);
         ChestBlockEntity loneAlias = new ChestBlockEntity(repairedAlias, chestState);
         loneAlias.setItem(0, new ItemStack(Items.COPPER_INGOT, 6));
-        CompoundTag savedLoneAlias = loneAlias.saveWithFullMetadata(world.registryAccess());
+        CompoundTag savedLoneAlias = loneAlias.saveWithFullMetadata();
         RingBlockEntityLoadContext.withGeometry(
                 geometry, repairedChunk.getPos(), () -> repairedChunk.setBlockEntityNbt(savedLoneAlias));
         BlockEntity repaired = repairedChunk.getBlockEntity(repairedAlias);

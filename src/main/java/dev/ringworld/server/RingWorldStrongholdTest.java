@@ -321,7 +321,7 @@ public final class RingWorldStrongholdTest {
                         });
                 for (BlockPos position : chunk.getBlockEntitiesPos()) {
                     if (chunk.getBlockEntity(position) instanceof RandomizableContainerBlockEntity container
-                            && container.getLootTable() != null) {
+                            && container.saveWithoutMetadata().contains("LootTable", net.minecraft.nbt.Tag.TAG_STRING)) {
                         String lootKey = geometry.wrapBlockX(position.getX()) + ","
                                 + position.getY() + "," + position.getZ();
                         if (!lootPositions.add(lootKey)) {

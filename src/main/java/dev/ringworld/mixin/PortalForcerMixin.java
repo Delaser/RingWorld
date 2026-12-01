@@ -5,70 +5,59 @@ import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingPortalDestinationBounds;
 import dev.ringworld.world.RingWorldSettings;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
-import java.util.Optional;
-import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+import net.minecraft.core.Holder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiRecord;
-import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.portal.PortalForcer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Makes Overworld portal lookup and creation respect periodic X and finite Z. */
 @Mixin(PortalForcer.class)
 abstract class PortalForcerMixin {
     @Shadow @Final private ServerLevel level;
 
-    /**
-     * Vanilla uses one flat square POI query. Querying the two adjacent X
-     * images as well makes a portal at C-1 visible from an anchor near zero,
-     * while the returned owner remains canonical.
-     */
-    @Inject(method = "findClosestPortalPosition", at = @At("HEAD"), cancellable = true)
-    private void ringworld$findPeriodicPortal(
-            BlockPos approximateExitPos, boolean toNether, WorldBorder worldBorder,
-            CallbackInfoReturnable<Optional<BlockPos>> cir) {
-        if (level.dimension() != Level.OVERWORLD) return;
+    /** Search adjacent images using the native radius, POI predicate, and occupancy. */
+    @Redirect(method = "findPortalAround", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/ai/village/poi/PoiManager;getInSquare(Ljava/util/function/Predicate;Lnet/minecraft/core/BlockPos;ILnet/minecraft/world/entity/ai/village/poi/PoiManager$Occupancy;)Ljava/util/stream/Stream;"))
+    private Stream<PoiRecord> ringworld$periodicPortalPois(PoiManager pois, Predicate<Holder<PoiType>> predicate,
+            BlockPos anchor, int radius, PoiManager.Occupancy occupancy) {
+        if (level.dimension() != Level.OVERWORLD) return pois.getInSquare(predicate, anchor, radius, occupancy);
         RingGeometry geometry = RingWorldServer.geometryFor(level);
-        int rimThickness = RingWorldSettings.get(level).wallStyle().thicknessBlocks();
-        BlockPos anchor = RingPortalDestinationBounds.normalizeSearchAnchor(
-                geometry, approximateExitPos, rimThickness);
-        int radius = toNether ? 16 : 128;
-        PoiManager pois = level.getPoiManager();
-        Set<BlockPos> candidates = new LinkedHashSet<>();
+        int rim = RingWorldSettings.get(level).wallStyle().thicknessBlocks();
+        return RingPortalDestinationBounds.periodicQueryAnchors(geometry, anchor).stream()
+                .flatMap(query -> {
+                    if (!query.equals(anchor)) pois.ensureLoadedAndValid(level, query, radius);
+                    return pois.getInSquare(predicate, query, radius, occupancy);
+                })
+                .filter(poi -> RingPortalDestinationBounds.isSafePortalBlock(geometry, poi.getPos(), rim));
+    }
 
-        for (BlockPos query : RingPortalDestinationBounds.periodicQueryAnchors(geometry, anchor)) {
-            pois.ensureLoadedAndValid(level, query, radius);
-            pois.getInSquare(type -> type.is(PoiTypes.NETHER_PORTAL), query, radius,
-                            PoiManager.Occupancy.ANY)
-                    .map(PoiRecord::getPos)
-                    .map(pos -> new BlockPos(geometry.wrapBlockX(pos.getX()), pos.getY(), pos.getZ()))
-                    .filter(worldBorder::isWithinBounds)
-                    .filter(pos -> RingPortalDestinationBounds.isSafePortalBlock(
-                            geometry, pos, rimThickness))
-                    .filter(pos -> level.getBlockState(pos).hasProperty(BlockStateProperties.HORIZONTAL_AXIS))
-                    .forEach(candidates::add);
-        }
-
-        cir.setReturnValue(candidates.stream()
-                .min(Comparator.<BlockPos>comparingDouble(pos ->
-                                RingPortalDestinationBounds.periodicDistanceSquared(geometry, anchor, pos))
-                        .thenComparingInt(BlockPos::getY)));
+    /** Preserve border, portal-axis, ticket and rectangle checks in the original method. */
+    @Redirect(method = "findPortalAround", at = @At(value = "INVOKE",
+            target = "Ljava/util/stream/Stream;sorted(Ljava/util/Comparator;)Ljava/util/stream/Stream;"))
+    private Stream<PoiRecord> ringworld$sortByNearestImage(Stream<PoiRecord> pois, Comparator<PoiRecord> flat,
+            BlockPos anchor, boolean toNether, WorldBorder border) {
+        if (level.dimension() != Level.OVERWORLD) return pois.sorted(flat);
+        RingGeometry geometry = RingWorldServer.geometryFor(level);
+        return pois.sorted(Comparator.<PoiRecord>comparingDouble(poi ->
+                        RingPortalDestinationBounds.periodicDistanceSquared(geometry, anchor, poi.getPos()))
+                .thenComparingInt(poi -> poi.getPos().getY()));
     }
 
     /** Keeps the full vanilla 16-block placement sweep clear of either rim. */
-    @ModifyVariable(method = "createPortal", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    @ModifyVariable(method = {"findPortalAround", "createPortal"}, at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private BlockPos ringworld$normalizePortalCreationAnchor(BlockPos origin) {
         if (level.dimension() != Level.OVERWORLD) return origin;
         return RingPortalDestinationBounds.normalizeSearchAnchor(

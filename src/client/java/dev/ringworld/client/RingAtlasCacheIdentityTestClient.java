@@ -54,13 +54,13 @@ public final class RingAtlasCacheIdentityTestClient {
             client.options.pauseOnLostFocus = false;
             client.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER).set(0.0);
             if (stage == 0 || stage == 3 || stage == 6) {
-                if (!client.isGameLoadFinished() || !(client.screen instanceof TitleScreen)
+                if (client.getOverlay() != null || !(client.screen instanceof TitleScreen)
                         || client.level != null || client.getSingleplayerServer() != null) return true;
                 opens++;
                 safety = new RingIntegratedCaptureControl.PlayerSafety();
                 normalizationRequested = normalized = sampleRequested = sampleReady = false;
                 stage++; settle = 0;
-                client.createWorldOpenFlows().openWorld(world, () -> failure = "world open cancelled");
+                ClientWorldLifecycle.openWorld(client, world, () -> failure = "world open cancelled");
                 return true;
             }
             if (stage == 2 || stage == 5 || stage == 8) {

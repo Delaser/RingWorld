@@ -223,8 +223,8 @@ public final class RingWorldRaidSeamTest {
         ensureOccupiedPois(world, geometry);
         if (terminal) return;
 
-        playerA.addEffect(new MobEffectInstance(MobEffects.RAID_OMEN, 1_200, 0));
-        raid = world.getRaids().createOrExtendRaid(playerA, highSideProbe(geometry));
+        playerA.addEffect(new MobEffectInstance(MobEffects.BAD_OMEN, 1_200, 0));
+        raid = world.getRaids().createOrExtendRaid(playerA);
         BlockPos expectedCenter = new BlockPos(1, Y, Z);
         boolean centre = raid != null && raid.getCenter().equals(expectedCenter)
                 && world.getRaidAt(highSideProbe(geometry)) == raid

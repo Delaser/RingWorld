@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingTerrainAtlas;
@@ -62,10 +63,10 @@ public final class LayoutSwitchTestClient {
     }
 
     private void startFirstWorld(Minecraft client) {
-        if (!client.isGameLoadFinished() || client.level != null || client.getSingleplayerServer() != null) return;
+        if (client.getOverlay() != null || client.level != null || client.getSingleplayerServer() != null) return;
         RingWorldMod.LOGGER.info("[layout-switch] opening first save '{}'", firstWorld);
         advanceTo(1);
-        client.createWorldOpenFlows().openWorld(firstWorld,
+        ClientWorldLifecycle.openWorld(client, firstWorld,
                 () -> finish(client, false, "first save load cancelled"));
     }
 
@@ -111,7 +112,7 @@ public final class LayoutSwitchTestClient {
         RingWorldMod.LOGGER.info("[layout-switch] opening second save '{}'", secondWorld);
         playerSafety = new RingIntegratedCaptureControl.PlayerSafety();
         advanceTo(3);
-        client.createWorldOpenFlows().openWorld(secondWorld,
+        ClientWorldLifecycle.openWorld(client, secondWorld,
                 () -> finish(client, false, "second save load cancelled"));
     }
 

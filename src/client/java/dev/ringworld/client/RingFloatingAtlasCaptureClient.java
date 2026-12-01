@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.server.RingAtlasPregenerationService;
@@ -73,10 +74,10 @@ public final class RingFloatingAtlasCaptureClient {
             opening = false;
         }
         if (client.level == null || client.player == null) {
-            if (!opening && client.isGameLoadFinished()
+            if (!opening && client.getOverlay() == null
                     && client.screen instanceof TitleScreen) {
                 opening = true;
-                client.createWorldOpenFlows().openWorld(WORLD,
+                ClientWorldLifecycle.openWorld(client, WORLD,
                         () -> { throw new IllegalStateException("Floating Atlas open cancelled"); });
             }
             return true;

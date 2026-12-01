@@ -156,7 +156,7 @@ public final class MultiplayerTestClient {
             }
             return true;
         }
-        if (!readySent && client.isGameLoadFinished()) {
+        if (!readySent && client.getOverlay() == null) {
             if (Boolean.getBoolean("ringworld.multiplayerDifferentLod")) {
                 var selected = role.equals("A") ? dev.ringworld.world.RingLodQuality.LOW
                         : dev.ringworld.world.RingLodQuality.HIGH;
@@ -221,7 +221,7 @@ public final class MultiplayerTestClient {
         // still running. Joining a world before it finishes can let random
         // display ticks request particle sprite providers whose prepared
         // sprite list has not been installed yet.
-        if (!client.isGameLoadFinished()) {
+        if (client.getOverlay() != null) {
             menuTicks = 0;
             return;
         }
@@ -247,13 +247,12 @@ public final class MultiplayerTestClient {
         int port = Integer.getInteger("ringworld.multiplayerTestPort", 25566);
         String addressText = "127.0.0.1:" + port;
         ServerData server = new ServerData("RingWorld automated multiplayer", addressText,
-                ServerData.Type.OTHER);
+                false);
         connectionRequested = true;
         ServerAddress address = ServerAddress.parseString(addressText);
         RingWorldMod.LOGGER.info("[multiplayer:{}] connecting to {} from {}; resolved={}", role, addressText,
                 parent.getClass().getSimpleName(), ServerNameResolver.DEFAULT.resolveAddress(address));
-        // A non-null cookie store marks this as a 1.21 server-transfer login.
-        ConnectScreen.startConnecting(parent, client, address, server, false, null);
+        ConnectScreen.startConnecting(parent, client, address, server, false);
     }
 
     private void runSeamScenario(Minecraft client) {
