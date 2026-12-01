@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent, bounded disk verification for the 1.21.1 format-11 candidate."""
+"""Independent, bounded disk verification for format-11 backport saves."""
 import argparse
 import gzip
 import hashlib
@@ -61,7 +61,7 @@ def verify(settings_path, atlas_path, *, require_complete=True, include_content_
     if reader.offset != len(data) or settings["format"] != 5:
         raise ValueError("trailing settings bytes or unexpected settings format")
     fingerprint, expected_hash = identity(settings)
-    present = water_cells = light_cells = 0
+    present = water_cells = light_cells = layered_cells = 0
     content_fingerprint = 0
     with gzip.open(atlas_path, "rb") as stream:
         header = stream.read(44)
@@ -85,8 +85,11 @@ def verify(settings_path, atlas_path, *, require_complete=True, include_content_
                 raise ValueError("truncated Atlas cells")
             for index, (exists, height, color, packed, side_color) in enumerate(
                     struct.iter_unpack(">BhIBI", payload), start=cells - remaining):
-                if exists not in (0, 1) or color > 0xFFFFFF or side_color > 0xFFFFFF:
-                    raise ValueError("invalid Atlas presence or RGB value")
+                if exists not in (0, 1):
+                    raise ValueError("invalid Atlas presence flag")
+                # The low 24 bits hold RGB. The upper bytes carry the optional
+                # 16-bit layer descriptor and participate in the content fingerprint.
+                layered_cells += bool(exists and ((color | side_color) >> 24))
                 present += exists
                 water_cells += bool(exists and packed >> 4)
                 light_cells += bool(exists and packed & 15)
@@ -96,11 +99,12 @@ def verify(settings_path, atlas_path, *, require_complete=True, include_content_
         if stream.read(1):
             raise ValueError("trailing Atlas bytes")
     if require_complete and present != cells:
-        raise ValueError("Atlas is not durably complete")
+        raise ValueError(f"Atlas is not durably complete: {present}/{cells} cells in {atlas_path}")
     return {"schemaVersion": 1, "status": "PASS" if present == cells else "PARTIAL", "settings": settings,
             "layoutFingerprint": str(fingerprint), "worldHash": str(world_hash),
             "atlasFormat": version, "sampleStep": step, "cells": cells,
             "presentCells": present, "waterCells": water_cells, "litCells": light_cells,
+            "layeredCells": layered_cells,
             "revision": revision, "atlasSha256": hashlib.sha256(atlas_path.read_bytes()).hexdigest(),
             "settingsSha256": hashlib.sha256(settings_path.read_bytes()).hexdigest(),
             **({"contentFingerprint": str(content_fingerprint)} if include_content_identity else {})}

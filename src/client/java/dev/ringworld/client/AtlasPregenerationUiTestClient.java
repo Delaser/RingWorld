@@ -30,6 +30,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
+import net.minecraft.world.level.storage.LevelResource;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /** Opt-in real-client GUI-scale-4 acceptance fixture for the player atlas map. */
 public final class AtlasPregenerationUiTestClient {
@@ -700,6 +705,7 @@ public final class AtlasPregenerationUiTestClient {
         private volatile String operationFailure;
         private boolean reopenRequested;
         private int disconnectCount;
+        private Path firstStopData;
         private int lightColumn;
         private int lightRow;
         private int baselineBlockLight;
@@ -1096,6 +1102,9 @@ public final class AtlasPregenerationUiTestClient {
             RingWorldMod.LOGGER.info(
                     "[optional-visual-smoke] requesting normal disconnect final={}",
                     finalDisconnect);
+            if (!finalDisconnect) {
+                firstStopData = client.getSingleplayerServer().getWorldPath(LevelResource.ROOT).resolve("data/ringworld");
+            }
             disconnectCount++;
             ClientWorldLifecycle.disconnect(client, Component.literal(
                     finalDisconnect ? "Optional visual smoke complete"
@@ -1123,6 +1132,16 @@ public final class AtlasPregenerationUiTestClient {
                 visualStage = VisualStage.DONE;
                 client.stop();
             } else {
+                // Preserve both authoritative files before a reopened server can repair missing cells.
+                Path snapshot = client.gameDirectory.toPath().resolve("ringworld-first-stop");
+                try {
+                    Files.createDirectory(snapshot);
+                    Files.copy(firstStopData.resolve("settings.dat"), snapshot.resolve("settings.dat"));
+                    Files.copy(firstStopData.resolve("terrain-atlas.rwat.gz"), snapshot.resolve("terrain-atlas.rwat.gz"));
+                } catch (IOException e) {
+                    visualFail(client, "could not retain first stopped Atlas: " + e);
+                    return;
+                }
                 visualAdvance(VisualStage.REOPEN);
             }
         }

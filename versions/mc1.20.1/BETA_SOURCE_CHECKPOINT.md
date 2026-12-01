@@ -113,3 +113,28 @@ The first `mesh` run preserved the legacy 1.4 expectations and passed 71/79. All
 An independent probe read the local frozen 26.3 reference JAR (SHA-256 `83847a8ff3a5f696e89a1e06b3c02d65e4d610b11f20c4e030770afc67875284`) from run `20261201T122048Z-38f21196b168`. The Atlas, mesh, geometry, LOD quality and render-profile sources in its sibling sources JAR match commit `9abac63d124b1941bab1117cdc6d0030cd526b5c`. Running the same probe against this JAR on Java 25 and the backported classes on Java 17 returned identical results for 4,096 sampling rows and all 32 physical XYZ/UV/material stream digests and vertex counts. The probe under `medium-oracle-qjdkwze_` retains both runs. The LF result SHA-256s are `860d3a36cfaea25a4391f557221a47fece9b73582db3cccac43996773987a787` for sampling and `8eeb1c2c1cb7333fa2dab94c735baeafd49bc17126b9312e9cc78edc33bd40fa` for the mesh comparison.
 
 The step-2 tables and updated test readers come from 1.21.1 commit `23495c50fe4fe4b6bb83b55e26983786ef4eb553`. Its `src/test/fixtures/medium-reference` directory records their generation and independent reconstruction of the extra intrinsic coordinates used by the backport. The 1.20.1 suite validates those coordinates in the complete ordered stream, including all six changed variants. The new tables' SHA-256s are `b8f253081df1cb390b136541baea998fe5010de58863dbd066174e6a3af8e452` (sampling) and `68b454f546602b71b4843fca879bf7f7857ac8ad1df52d3f2296da1eb27b480f` (mesh). The old tables remain available. Running `check.py mesh` now passes 79/79 on Java 17. The original `mesh-m9iiiq_x/junit.log` SHA-256 is `1a6cb27e86db7515d8f532fbc969b99cbb1583c9635e0884d454ba4b219ec623`. The passing `mesh-_kbv3tig/junit.log` SHA-256 is `f070faafae5ad37dde99ec190b8f52dd1a3e4eeb8b997c5cbffe2c1cb643a5b3`.
+
+### Exact recapture through shutdown
+
+The Java 17 integration uses the shared queue, five regressions and three service call-site adaptations from 1.21.1 commit `60b59db47f77104490b9cd1f924706c855ca3796`. The 26.x feature reference remains `9abac63d124b1941bab1117cdc6d0030cd526b5c`. [PR 329](https://github.com/Delaser/RingWorld/pull/329) is the source of the targeted repair.
+
+On a row of 8,192 columns, enqueue edits for columns 0 through 6,143 at row 2. Drain at most 64 per call. The original 1.20.1 queue emitted 36,864 entries. The fixed queue emitted exactly the 6,144 requested cells once each. Full capture of the first 16 cells at row 1 now clears both queued and deferred work there, preserves (31, 0) as pending and (16, 1) as deferred. A deferred cell edited and successfully recaptured before stop produces zero further shutdown work. The native server still obtains loaded chunks with getChunkNow and invalidates genuinely unavailable dirty cells at stop. Colour-only updates do not acknowledge full capture.
+
+Run `check.py recapture` with the Java 17 paths above for the five queue cases. The full `atlas` scope also passes 94/94, including those five. The `test-compile` run reports 515 sources with zero production and fixture compiler diagnostics.
+
+The opt-in native visual fixture retains the authoritative settings and Atlas files under `ringworld-first-stop` after the server has stopped and before same-process reopen. At final shutdown the verifier independently parses both this pair and the reopened world's `data/ringworld` pair. Each must match its immutable settings and contain all 262,144 cells of the 2048 by 128 Atlas. The verifier also requires the reopened server to report loading all 262,144 cells from disk before the client becomes ready. It checks world identity and revision across the two stops. Both pairs remain under the isolated run directory if verification fails. Set `-PringPython=<executable>` for a Python 3 interpreter other than `python`. The same manual check for an isolated packaged run is:
+
+```powershell
+python scripts/verify_backport_atlas_v11.py <stopped-directory>/settings.dat <stopped-directory>/terrain-atlas.rwat.gz --content-identity
+```
+
+The independent format-11 parser uses the packed-layer logic from 1.21.1 checkpoint `cb4ce85535192da2d4998057aa74f15c4d4be36a`. All nine Python disk-verifier tests pass. A separate Java 17 codec probe used Minecraft 1.20.1's SavedData writer and the actual RingTerrainAtlas writer to generate a 262,144-cell synthetic pair with both packed layer bytes set. The verifier counted every cell and derived the same saved-world identity as the writer. These are unit and codec checks. The real first-stop/reopen/final-stop gate for Fabric, Forge and NeoForge awaits the serial slot.
+
+| Evidence under `.codex-tmp/mc1201-abi` | SHA-256 |
+| --- | --- |
+| `recapture-legacy-yzd4nwai/result.log` | `8454c3dac964e56563106d06413f2adc1c77e0cbafe94bfce828c4e258636aeb` |
+| `recapture-fixed-3cs5slia/result.log` | `c64d6208abcadf99bf3203cc382d83d14461a29e4b37f10fd87ac58eae6b7276` |
+| `recapture-ohxfu1kd/junit.log` | `51c04784facda35eae5ecffc64e33e1798f5ad59cba6f67c844cc55319d8308f` |
+| `atlas-h_h6gjxd/junit.log` | `df25e467494f3e4005df928c24d194e51a215b8ff1c04d6e559bdb243fedb3e7` |
+| `test-compile-n5obaxm6/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
+| `native-disk-codec-gr3wrnqq/layered-report.json` | `282d008d4afb2da32b213b437949ce54686cba1846e52a49cbabdadda3b3f793` |

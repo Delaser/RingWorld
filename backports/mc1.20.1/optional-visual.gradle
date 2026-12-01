@@ -14,7 +14,7 @@ def expected = [
 tasks.register('prepareOptionalVisualSmokeRun') {
     doLast {
         def config = new File(runDirectory, 'config/ringworld.properties')
-        if (config.exists() || ['saves', 'screenshots', 'logs/latest.log', 'ringworld-cache', 'options.txt'].any {
+        if (config.exists() || ['saves', 'screenshots', 'logs/latest.log', 'ringworld-cache', 'options.txt', 'ringworld-first-stop'].any {
             new File(runDirectory, it).exists()
         }) throw new GradleException("Choose a fresh ringSmokeId. Evidence already exists in $runDirectory")
         config.parentFile.mkdirs()
@@ -111,6 +111,34 @@ def verifyOptionalVisualSmokeOutputs = {
     }.files
     if (createdLevels.size() != 1) {
         throw new GradleException("${label} must create and reopen exactly one world: ${createdLevels}")
+    }
+    int reopen = log.indexOf('[optional-visual-smoke] reopening same disposable world')
+    int ready = log.indexOf('[optional-visual-smoke] reopen-ready', Math.max(0, reopen))
+    if (reopen < 0 || ready <= reopen || !log.substring(reopen, ready).readLines().any { line ->
+        line.contains('Loaded RingWorld terrain atlas ') && line.contains('(262144/262144 cells,')
+    }) throw new GradleException("Reopened server did not load a complete Atlas from disk: $logFile")
+
+    def checkpoints = [firstStop: new File(runDirectory, 'ringworld-first-stop'),
+                       finalStop: new File(createdLevels.first().parentFile, 'data/ringworld')]
+    def reports = checkpoints.collectEntries { stage, dir ->
+        def output = providers.exec {
+            commandLine providers.gradleProperty('ringPython').getOrElse('python'),
+                    new File(rootProject.checkout, 'scripts/verify_backport_atlas_v11.py'),
+                    new File(dir, 'settings.dat'), new File(dir, 'terrain-atlas.rwat.gz'), '--content-identity'
+        }.standardOutput.asText.get()
+        def report = new groovy.json.JsonSlurper().parseText(output)
+        if (report.status != 'PASS' || report.settings.width != 128 || report.settings.circumference != 2048 ||
+                report.presentCells != report.cells) {
+            throw new GradleException("Incomplete stopped Atlas at $stage in $dir")
+        }
+        logger.lifecycle("{} {} persisted {}/{} cells with SHA-256 {}", label, stage,
+                report.presentCells, report.cells, report.atlasSha256)
+        [(stage): report]
+    }
+    if (reports.firstStop.worldHash != reports.finalStop.worldHash ||
+            reports.firstStop.layoutFingerprint != reports.finalStop.layoutFingerprint ||
+            reports.firstStop.revision > reports.finalStop.revision) {
+        throw new GradleException("Stopped Atlas identity or revision disagrees across reopen in $runDirectory")
     }
     def config = new Properties()
     def configFile = new File(runDirectory, "config/ringworld.properties")
