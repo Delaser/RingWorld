@@ -296,6 +296,10 @@ public final class RingAtlasPregenerationService {
         if (cell == null || !atlas.hasCell(cell.column(), cell.row())) return;
         boolean reachesStoredSurface = RingAtlasSurfaceInvalidation.mayAffectSurface(
                 position.getY(), atlas.cellHeight(cell.column(), cell.row()));
+        if (!reachesStoredSurface && RingAtlasSurfaceInvalidation.mayAffectSide(
+                position.getY(), atlas.cellHeight(cell.column(), cell.row()))) {
+            state.recaptures.enqueue(cell);
+        }
         // A support edit can change omission without touching the highest block.
         // Inspect only the current top here; defer the column scan to the bounded writer.
         boolean manufacturedTop = !reachesStoredSurface && RingAtlasSurfaceSampler.hasManufacturedTop(
