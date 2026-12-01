@@ -93,3 +93,13 @@ Each output directory contains `javac.args`, `target.srg`, `output.srg`, `proces
 | `ap-fabric-6fr9mz97/refmap.json` | `12cb48da68fcdeb823733cb3440d29557eb1443e0425980653cc8d8ff588282e` |
 | `ap-forge-1uc4lnio/refmap.json` | `61dd84efa5d883bf3fe1105af44e25d8fac62709fdd3c5d1edc05bd1ac0b9572` |
 | `platforms-5698mpz9/forge-family.json` | `66261b0d1934c0b1f7b41382ef736d47282ba6100d703203d2b5761423b01661` |
+
+### Offline GLSL linking
+
+All eight core shader programs linked with Khronos glslangValidator 11.13.0 (Windows executable SHA-256 `64df5da3b9b496b764fe7884fb730814639bf4b200da6fc4ed5fb1d6fc506302`). Reflection matched the program JSON uniforms, samplers and shader-declared vertex attributes. The same compiler linked twelve patched terrain pairs from the pinned Sodium and Embeddium JARs with their own includes. Both exercised compact vertices with fog and fragment discard independently enabled or disabled. Embeddium also exercised its ordinary vertex format. Each retained active layout and handoff uniforms.
+
+Run the `shaders` scope first, then pass its output directory to the link check. The retained input was `shaders-jp1y2i1x` (9/9 cases) and `glsl-u8vhd9y3` holds the 20 link and reflection logs. Third-party shader sources stay in the local evidence directory. In-game shader packs, GL drivers, and render ordering still require client runs.
+
+```powershell
+python versions/mc1.20.1/diagnostics/glsl.py --compiler .codex-tmp/mc1201-abi/glsl/glslangValidator.exe --shaders .codex-tmp/mc1201-abi/shaders-jp1y2i1x
+```

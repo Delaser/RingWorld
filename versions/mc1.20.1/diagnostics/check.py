@@ -125,6 +125,9 @@ def main():
     if code:
         return code
     if args.scope == "shaders":
+        shader_output = work / "patched"
+        shader_output.mkdir()
+        jvm.append(f"-Dringworld.shader.output={shader_output}")
         for path in jars["optional"]:
             mod = path.name.split("-")[0]
             jvm.append(f"-Dringworld.shader.{mod}={path}")

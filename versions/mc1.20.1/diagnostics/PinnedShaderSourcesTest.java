@@ -2,6 +2,8 @@ package dev.ringworld.client.compat;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.jar.JarFile;
@@ -26,6 +28,8 @@ class PinnedShaderSourcesTest {
                         .readAllBytes(), StandardCharsets.UTF_8);
                 var id = new ResourceLocation("sodium", path);
                 String patched = LegacyTerrainShaders.sodium(id, source);
+                var output = Path.of(System.getProperty("ringworld.shader.output"));
+                Files.writeString(output.resolve(loader + "." + extension), patched, StandardCharsets.UTF_8);
                 int decode = patched.indexOf("_vert_position + translation;");
                 if (extension.equals("vsh")) {
                     int distances = patched.indexOf("vec2(length(position.xz), length(position))");
