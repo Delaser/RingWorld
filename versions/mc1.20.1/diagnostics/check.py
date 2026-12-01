@@ -46,7 +46,7 @@ def verify_inputs(target, cache):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scope", choices=["shared", "test-compile", "atlas", "sections", "shaders"])
+    parser.add_argument("scope", choices=["shared", "shared-forge", "test-compile", "atlas", "sections", "shaders", "cache", "dh"])
     parser.add_argument("--jdk", type=Path, required=True, help="Java 17 installation root")
     parser.add_argument("--inputs", type=Path, required=True, help="directory with verified target inputs")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".gradle/caches/modules-2/files-2.1")
@@ -69,27 +69,37 @@ def main():
     out = work / "classes"
     out.mkdir()
     roots = [REPO / "src/main/java", REPO / "src/client/java"]
-    deps = [signatures, *jars["libraries"], *jars["dh"], *jars["junit"], *jars["optional"][:2],
+    renderers = jars["optional"][2:] if args.scope == "shared-forge" else jars["optional"][:2]
+    deps = [signatures, *jars["libraries"], *jars["dh"], *jars["junit"], *renderers,
             *jars["mixin"], *jars["annotations"], *jars["asm"], *jars["loader"]]
     options = ["--release", "17", "-proc:none", "-encoding", "UTF-8", "-Xmaxerrs", "2000",
                "-classpath", classpath(deps), "-d", str(out)]
-    if args.scope in {"shared", "test-compile"}:
+    if args.scope in {"shared", "shared-forge", "test-compile"}:
         if args.scope == "test-compile":
             roots.append(REPO / "src/test/java")
         sources = sorted(path for root in roots for path in root.rglob("*.java"))
     else:
         test_root = REPO / "src/test/java"
-        names = {"atlas": TESTS, "sections": ("RingAtlasSectionDecoderTest",), "shaders": ("LegacyTerrainShadersTest",)}[args.scope]
+        names = {
+            "atlas": TESTS,
+            "dh": (),
+            "sections": ("RingAtlasSectionDecoderTest",),
+            "shaders": ("LegacyTerrainShadersTest", "SodiumListCoverageTest"),
+            "cache": ("RingAtlasContentIdentityTest", "RingAtlasCacheImageTest", "RingAtlasCacheWriterTest",
+                      "RingWorldSettingsStorageTest", "RingProtocolIdentityTest"),
+        }[args.scope]
         sources = [next(test_root.rglob(name + ".java")) for name in names]
         if args.scope == "shaders":
             sources.append(HERE / "PinnedShaderSourcesTest.java")
+        if args.scope == "dh":
+            sources.append(HERE / "PinnedDhSurfaceTest.java")
         options.extend(["-sourcepath", classpath([*roots, test_root])])
     argfile = work / "javac.args"
     quoted = ['"' + str(arg).replace(os.sep, "/") + '"' for arg in options + sources]
     argfile.write_text(os.linesep.join(quoted), encoding="utf-8")
     compile_log = work / "javac.log"
     code = run([javac, "-J-Xmx256m", "-J-XX:ActiveProcessorCount=1", "@" + str(argfile)], compile_log)
-    if args.scope in {"shared", "test-compile"}:
+    if args.scope in {"shared", "shared-forge", "test-compile"}:
         errors = re.findall(r"^(.+?\.java):\d+: error:", compile_log.read_text(encoding="utf-8"), re.M)
         if code and not errors:
             print(compile_log.read_text(encoding="utf-8"))
@@ -118,6 +128,11 @@ def main():
         for path in jars["optional"]:
             mod = path.name.split("-")[0]
             jvm.append(f"-Dringworld.shader.{mod}={path}")
+    if args.scope == "dh":
+        dh = inputs / "DistantHorizons-3.3.3-1.20.1-fabric-forge.jar"
+        if hashlib.sha256(dh.read_bytes()).hexdigest() != "a537a71171d935540b56b7598d0de2c106f6f5026336c713d89a1d9ea0ea14e3":
+            raise ValueError(f"input checksum mismatch {dh}")
+        libs.append(dh)
     cmd = [*jvm, "-cp", classpath([mapped, client, REPO / "src/client/resources", *libs]), "org.junit.platform.console.ConsoleLauncher",
            "execute", "--disable-ansi-colors", "--details=summary", "--fail-if-no-tests"]
     for source in sources:

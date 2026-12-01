@@ -1,0 +1,37 @@
+package dev.ringworld.client.compat;
+
+import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingStreamingProxyCoverage;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.function.LongPredicate;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.phys.Vec3;
+
+/** First-build gaps captured alongside one renderer-owned terrain draw list. */
+public final class SodiumListCoverage {
+    private final LongArrayList unbuilt = new LongArrayList();
+    private boolean visited;
+
+    public void visit(int x, int y, int z, boolean built) {
+        visited = true;
+        if (!built) unbuilt.add(SectionPos.asLong(x, y, z));
+    }
+
+    public boolean ready(RingGeometry geometry, Vec3 eye, double opaqueFrom, LongPredicate emptySection) {
+        if (!visited) return false;
+        for (int i = 0; i < unbuilt.size(); i++) {
+            long key = unbuilt.getLong(i);
+            int x = SectionPos.x(key), z = SectionPos.z(key);
+            if (geometry.isExteriorChunkZ(z)) continue;
+            if (!RingStreamingProxyCoverage.intersectsNonOpaqueProxyRegion(geometry, eye.x, eye.z,
+                    x * 16.0, x * 16.0 + 16, z * 16.0, z * 16.0 + 16, opaqueFrom)) continue;
+            if (!emptySection.test(key)) return false;
+        }
+        return true;
+    }
+
+    public interface Owner {
+        SodiumListCoverage ringworld$coverage();
+        void ringworld$setCoverage(SodiumListCoverage coverage);
+    }
+}

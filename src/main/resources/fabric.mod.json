@@ -12,6 +12,9 @@
   },
   "custom": {
     "ringworld:compatibility_api": 1,
+    "sodium:options": {
+      "mixin.features.render.world.clouds": false
+    },
     "lithium:options": {
       "mixin.ai.poi.tasks": false
     }

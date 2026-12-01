@@ -31,6 +31,7 @@ sourceSets {
 }
 
 dependencies {
+    modClientCompileOnly 'maven.modrinth:sodium:ryOMVRuG'
     modClientCompileOnly 'maven.modrinth:iris:s5eFLITc'
     minecraft "com.mojang:minecraft:${minecraft_version}"
     mappings loom.officialMojangMappings()

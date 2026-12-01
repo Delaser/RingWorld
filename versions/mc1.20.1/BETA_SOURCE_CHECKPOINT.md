@@ -55,3 +55,21 @@ For the loader command, pass the directory from a successful `shared` invocation
 | `shared-epb21fzz/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
 | `test-compile-uqix7dpl/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
 | `platforms-p7iej2hr/forge-family.json` | `2809e811e8d34398d55757a6130112669e33a69a66b233b82b63bdc944ef7d98` |
+
+### Terrain visibility, cache identities and Distant Horizons
+
+The pinned Sodium and Embeddium implementations replace 1.20.1's terrain graph and layer draw. The client now selects their section/face culling adapter and curves each canonical visibility bound against the renderer's own frustum planes. Both loaders route block-entity transforms through the same RingWorld pose calculation. The native cloud renderer remains selected through the two mods' cloud Mixin option. Vanilla worlds keep vanilla cloud geometry. A first-build coverage snapshot follows each generated terrain draw list, including separate Iris shadow lists. An empty list or a visible unbuilt non-air section in the near region keeps the opaque Atlas floor. The native chunk identity, two-tick and adjacent-fringe checks remain active. Only a client render run can establish visual and frame-pacing behavior.
+
+The Java 17 `test-compile` run passes all 515 source files with Iris/Sodium on its classpath. The new `shared-forge` scope separately compiles the 368 shared files using Oculus/Embeddium. Both report zero production and fixture diagnostics. The `shaders` scope now passes nine cases including near-region readiness, finite rims and a camera moving with a retained renderer list.
+
+The `cache` scope passes 62 cases covering the fixed fingerprint vector, per-cell changes, disk and wire round trips, cache image equality, asynchronous writer behavior, settings migration and protocol identity. The `dh` scope passes six cases using DH 3.3.3's published API implementation on the classpath. They exercise synthesized DH columns at steps 1/2/4/8/16 over both half-chunk rims, sparse-column retries, highest non-air span, native water tags, light and negative surface Y. The packed span's top Y includes the height of the last block and agrees with the native Atlas height convention. These tests use block wrapper stand-ins and vanilla's water tag from the official client. DH data generation, event cancellation, renderer selection and on-screen appearance still need game runs.
+
+Place `DistantHorizons-3.3.3-1.20.1-fabric-forge.jar` (Modrinth version `6UnEfsRQ`, SHA-256 `a537a71171d935540b56b7598d0de2c106f6f5026336c713d89a1d9ea0ea14e3`) in the inputs directory for `dh`. Run each named scope with the same `check.py` command as above. Independently, `javap -s -public` output is identical for all 14 API classes referenced by the compiled DH adapter against API 7.2.0 and this 1.20.1 mod. The sorted class list with member descriptors is 20,189 bytes with normalized LF and SHA-256 `e1414ec5fdc03310dba76bcfb162950d0a5f84f4b54ebeaf394a110dc97ca193`.
+
+| Evidence under `.codex-tmp/mc1201-abi` | SHA-256 |
+| --- | --- |
+| `cache-jvnkx4g5/junit.log` | `844d4c4a7dd61ba254f81c09e79568fc0bd6d90b49be84b55cb22ff10666c88c` |
+| `dh-i_w3a5xa/junit.log` | `dfd7ba62858af9ace9a57d9dfb560b92d7d66ec81877ea8323158a1e29924f3d` |
+| `shaders-xi0nmu93/junit.log` | `f837599eded922ff61047fbb5ee12b126307019051426999d69dbd867a53f3ca` |
+| `test-compile-djkwsqmk/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
+| `shared-forge-agm2x_d7/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |

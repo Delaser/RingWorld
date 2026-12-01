@@ -68,7 +68,7 @@ final class DhSurfaceReader extends Thread {
                         if (!first.success || first.payload == null || first.payload.length == 0)
                             continue;
                         var result = repo.getAllTerrainDataAtChunkPos(level, cx, cz, cache);
-                        if (result.success && readChunk(cx, cz, result.payload)) complete.set(i);
+                        if (result.success && readChunk(building, cx, cz, result.payload)) complete.set(i);
                     }
                 } catch (RuntimeException failure) {
                     if (cancelled) return;
@@ -95,7 +95,7 @@ final class DhSurfaceReader extends Thread {
         }
     }
 
-    private boolean readChunk(int cx, int cz, DhApiTerrainDataPoint[][][] chunk) {
+    static boolean readChunk(RingTerrainAtlas building, int cx, int cz, DhApiTerrainDataPoint[][][] chunk) {
         if (chunk == null || chunk.length != 16) return false;
         int step = building.sampleStep();
         var geometry = building.geometry();
