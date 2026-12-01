@@ -21,7 +21,7 @@ from minecraft_qualification_executor import (
     QualificationExecutionError, QualificationLock, create_contained_directories,
     execute_command, new_run_id, write_terminal_report,
 )
-from minecraft_qualification_model import CommandRecord, PhaseName, Verdict
+from minecraft_qualification_model import CommandRecord, PhaseName, QualificationPaths, Verdict
 from run_atlas_recovery_qualification import _manifest_path, prepare_invocation
 from run_gradle_multiplayer_qualification import (
     _base_argv, _executed_record, _sha256, _stage_loom_seed, _timeout,
@@ -302,6 +302,16 @@ def _verify_outputs(prepared: Any, destination: Path) -> tuple[Path, dict[str, A
     return log, final_world
 
 
+def _retain_failed_world(paths: QualificationPaths, destination: Path) -> Path:
+    # Preserve the stopped save on the same volume before nightly cleanup removes run/.
+    expected = paths.run_directory / "run-production-lifecycle" / "saves" / DESTINATION
+    retained = paths.world_directory / "failed-production-lifecycle"
+    if (destination.resolve() != expected or retained.resolve() != retained
+            or retained.exists() or not destination.is_dir()):
+        raise GradleProductionLifecycleError("cannot retain stopped production save safely")
+    return destination.rename(retained)
+
+
 def _execute(prepared: Any, source_world: Path, dependency_cache: Path | None,
              distribution_zip: Path | None, loom_seed: Sequence[Path]) -> dict[str, Any]:
     paths, cell = prepared.paths, prepared.cell
@@ -325,9 +335,16 @@ def _execute(prepared: Any, source_world: Path, dependency_cache: Path | None,
     )
     result = execute_command(_record(prepared, run_args, timeout, dependency_cache), paths, ordinal=2)
     commands.append(_executed_record("lifecycle", result))
-    if result.verdict is not Verdict.PASS:
-        raise GradleProductionLifecycleError("production lifecycle Gradle run failed")
-    log, final_world = _verify_outputs(prepared, destination)
+    try:
+        if result.verdict is not Verdict.PASS:
+            raise GradleProductionLifecycleError("production lifecycle Gradle run failed")
+        log, final_world = _verify_outputs(prepared, destination)
+    except GradleProductionLifecycleError as error:
+        try:
+            retained = _retain_failed_world(paths, destination)
+        except (GradleProductionLifecycleError, OSError) as retention_error:
+            raise GradleProductionLifecycleError(f"{error}; save retention failed: {retention_error}") from error
+        raise GradleProductionLifecycleError(f"{error}; stopped save retained at {retained}") from error
     return {
         "commands": commands,
         "source_world": source,

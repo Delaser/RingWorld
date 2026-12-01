@@ -609,7 +609,7 @@ public final class RingAtlasPregenerationService {
         RingTerrainAtlas atlas = state.atlas;
         boolean changed = false;
         for (RingAtlasSurfaceInvalidation.Cell cell : state.recaptures.drain(
-                RECAPTURE_CELLS_PER_TICK, atlas.columns(), atlas.rows())) {
+                RECAPTURE_CELLS_PER_TICK)) {
             int blockX = cell.column() * atlas.sampleStep() + atlas.sampleStep() / 2;
             int blockZ = atlas.geometry().minWidthZ()
                     + cell.row() * atlas.sampleStep() + atlas.sampleStep() / 2;
@@ -623,7 +623,7 @@ public final class RingAtlasPregenerationService {
                         changed = true;
                     }
                 } else {
-                    state.recaptures.defer(cell, atlas.columns());
+                    state.recaptures.defer(cell);
                 }
                 continue;
             }
@@ -768,7 +768,7 @@ public final class RingAtlasPregenerationService {
         private final RingAtlasDirtyTileQueue dirtyTiles = new RingAtlasDirtyTileQueue();
         private RingAtlasRecolour recolour;
         private final RingAtlasColours colours = new RingAtlasColours();
-        private final RingAtlasRecaptureQueue recaptures = new RingAtlasRecaptureQueue();
+        private final RingAtlasRecaptureQueue recaptures;
         private final RingAtlasLoadedChunkQueue loadedChunks = new RingAtlasLoadedChunkQueue();
         private final RingAtlasCheckpointWriter checkpoints;
         private final RingAtlasCheckpointProbe probe;
@@ -789,6 +789,7 @@ public final class RingAtlasPregenerationService {
         private WorldState(RingTerrainAtlas atlas, Path path, boolean dirty) {
             this.atlas = atlas;
             this.path = path;
+            this.recaptures = new RingAtlasRecaptureQueue(atlas.columns());
             this.checkpoints = new RingAtlasCheckpointWriter(path, dirty);
             this.probe = Boolean.getBoolean("ringworld.atlasCheckpointProbe") ? new RingAtlasCheckpointProbe(path) : null;
         }

@@ -8,6 +8,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +18,7 @@ if str(SCRIPTS) not in sys.path:
 
 from run_gradle_production_lifecycle_qualification import (  # noqa: E402
     ATLAS_MAGIC, ATLAS_VERSION, GradleProductionLifecycleError,
-    _atlas_observation, _tasks, _validate_source_version, _world_inventory,
+    DESTINATION, _atlas_observation, _retain_failed_world, _tasks, _validate_source_version, _world_inventory,
 )
 
 
@@ -59,6 +60,22 @@ class GradleProductionLifecycleQualificationTest(unittest.TestCase):
             path.write_bytes(gzip.compress(bytes(broken)))
             with self.assertRaisesRegex(GradleProductionLifecycleError, "complete"):
                 _atlas_observation(path, width, circumference)
+
+    def test_failed_world_survives_run_cleanup_without_overwriting_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            paths = SimpleNamespace(run_directory=root / "run", world_directory=root / "world")
+            paths.world_directory.mkdir()
+            stopped = paths.run_directory / "run-production-lifecycle" / "saves" / DESTINATION
+            stopped.mkdir(parents=True)
+            (stopped / "level.dat").write_bytes(b"first stopped save")
+            retained = _retain_failed_world(paths, stopped)
+            self.assertFalse(stopped.exists())
+            self.assertEqual(paths.world_directory, retained.parent)
+            stopped.mkdir()
+            with self.assertRaisesRegex(GradleProductionLifecycleError, "retain"):
+                _retain_failed_world(paths, stopped)
+            self.assertEqual(b"first stopped save", (retained / "level.dat").read_bytes())
 
     def test_world_inventory_is_content_bound_and_rejects_symlinks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
