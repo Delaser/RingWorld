@@ -792,7 +792,7 @@ The active suite passes 338 unit/parameterized cases per loader:
 | `RingTerrainAtlasTest` | Seam interpolation, colour/height interpolation, tile/disk round-trip, durable revision persistence/rollback rejection, idempotent duplicate-tile detection, independent render snapshots, completion, cache monotonicity, mapping-sensitive world hash, and frozen alpha-format incompatible-cache rejection |
 | `RingAtlasHudProgressTest` | Whole-percent incomplete-Atlas label, 99% floor before completion, completion disappearance, and malformed-count rejection |
 | `RingAtlasSurfaceInvalidationTest` | Presentation-X canonicalization, finite-Z exclusion, and stored-top relevance for terrain mutations |
-| `RingAtlasRecaptureQueueTest` | Exact-cell deduplication, 64-cell bounded drain, and bulk overflow collapse into tile work |
+| `RingAtlasRecaptureQueueTest` | Exact-cell deduplication, fair bounded drain under repeated edits, and acknowledgement of queued and deferred cells after full chunk capture |
 | `RingAtlasPregenerationCursorTest` | X-major canonical enumeration, finite-Z coordinates, non-power-of-two circumference, atlas-backed resume/skip, checked totals, options, state transitions, and zero-work/restarted rate/ETA |
 | `RingAtlasPregenerationSelectionTest` | Server-service retry seam: failed and shutdown-discarded selected canonical chunks remain selected without false retry advancement, partial storage resumes at its first missing chunk, and retry exhaustion is explicit without a `ServerLevel` fixture |
 | `RingAtlasChunkRequestTest` | Ticket-backed radius-load retention, completed-result handoff, completed-load teardown without result resolution, exact-once cancellation/release, retryable release failure, and start/null-future cleanup |
