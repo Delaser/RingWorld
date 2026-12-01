@@ -14,7 +14,7 @@ def expected = [
 tasks.register('prepareOptionalVisualSmokeRun') {
     doLast {
         def config = new File(runDirectory, 'config/ringworld.properties')
-        if (config.exists() || ['saves', 'screenshots', 'logs/latest.log', 'ringworld-cache'].any {
+        if (config.exists() || ['saves', 'screenshots', 'logs/latest.log', 'ringworld-cache', 'options.txt'].any {
             new File(runDirectory, it).exists()
         }) throw new GradleException("Choose a fresh ringSmokeId. Evidence already exists in $runDirectory")
         config.parentFile.mkdirs()
@@ -76,8 +76,11 @@ def verifyOptionalVisualSmokeOutputs = {
         throw new GradleException("${label} has invalid authored block-light values: ${logFile}")
     }
 
-    if (!log.contains("[optional-visual-smoke] partial-preview stage=")
-            || !log.contains("mixinRender=true shaderDraw=true")) {
+    def partialDraw = log.readLines().any { line ->
+        line.contains("[optional-visual-smoke] partial-preview stage=") &&
+                line.contains("mixinRender=true shaderDraw=true")
+    }
+    if (!partialDraw) {
         throw new GradleException("${label} partial preview did not prove the runtime renderer path")
     }
 
