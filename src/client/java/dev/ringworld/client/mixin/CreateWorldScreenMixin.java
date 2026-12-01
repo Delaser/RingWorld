@@ -5,9 +5,8 @@ import dev.ringworld.world.RingWorldConfig;
 import dev.ringworld.world.RingWorldCreationUiModel;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
+import net.minecraft.client.gui.layouts.GridLayout;
 import net.minecraft.client.gui.layouts.LayoutElement;
-import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
@@ -17,6 +16,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /** Adds an explicit immutable RingWorld layout editor to world creation. */
 @Mixin(CreateWorldScreen.class)
@@ -31,26 +31,28 @@ abstract class CreateWorldScreenMixin extends Screen
         super(title);
     }
 
-    @Redirect(
-            method = "init",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/layouts/HeaderAndFooterLayout;"
-                            + "addToFooter(Lnet/minecraft/client/gui/layouts/LayoutElement;)"
-                            + "Lnet/minecraft/client/gui/layouts/LayoutElement;"
-            )
-    )
-    private LayoutElement ringworld$addLayoutButton(
-            HeaderAndFooterLayout layout, LayoutElement footerElement) {
+    @ModifyArg(method = "init", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/layouts/GridLayout;createRowHelper(I)Lnet/minecraft/client/gui/layouts/GridLayout$RowHelper;"), index = 0)
+    private int ringworld$footerColumns(int columns) {
+        return columns + 1;
+    }
+
+    @Redirect(method = "init", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/components/Button$Builder;build()Lnet/minecraft/client/gui/components/Button;"))
+    private Button ringworld$fitFooterButton(Button.Builder builder) {
+        return builder.width(Math.min(150, (width - 24) / 3)).build();
+    }
+
+    @Redirect(method = "init", at = @At(value = "INVOKE", ordinal = 1,
+            target = "Lnet/minecraft/client/gui/layouts/GridLayout$RowHelper;addChild(Lnet/minecraft/client/gui/layouts/LayoutElement;)Lnet/minecraft/client/gui/layouts/LayoutElement;"))
+    private LayoutElement ringworld$addLayoutButton(GridLayout.RowHelper footer, LayoutElement cancel) {
+        footer.addChild(cancel);
         RingWorldConfig config = RingWorldConfig.load();
-        LinearLayout footer = (LinearLayout) footerElement;
-        ringworld$layoutButton = footer.addChild(Button.builder(
-                ringworld$buttonLabel(config),
-                button -> minecraft.setScreen(new dev.ringworld.client.RingWorldEditorScreen(this)))
-                .width(120)
-                .build());
+        ringworld$layoutButton = footer.addChild(Button.builder(ringworld$buttonLabel(config),
+                        button -> minecraft.setScreen(new dev.ringworld.client.RingWorldEditorScreen(this)))
+                .width(Math.min(120, (width - 24) / 3)).build());
         ringworld$layoutButton.setTooltip(ringworld$buttonTooltip(config));
-        return layout.addToFooter(footerElement);
+        return cancel;
     }
 
     @Override

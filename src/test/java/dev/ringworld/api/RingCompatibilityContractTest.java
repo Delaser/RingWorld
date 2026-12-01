@@ -18,16 +18,20 @@ class RingCompatibilityContractTest {
         assertEquals(1, RingWorldApi.API_VERSION);
 
         var conflicts = RingCompatibilityContract.findLoadedConflicts(
-                List.of("minecraft", "fabric-api", "SODIUM", "example-safe-mod"));
+                List.of("minecraft", "fabric-api", "CANVAS", "example-safe-mod"));
         assertEquals(1, conflicts.size());
-        assertEquals("sodium", conflicts.get(0).modId());
+        assertEquals("canvas", conflicts.get(0).modId());
         assertEquals(RingCompatibilityContract.Area.RENDERER, conflicts.get(0).area());
     }
 
     @Test
-    void baselineFabricStackHasNoKnownConflict() {
-        assertTrue(RingCompatibilityContract.findLoadedConflicts(
-                List.of("minecraft", "fabricloader", "fabric-api", "ringworld")).isEmpty());
+    void optionalTerrainAdaptersAreNotUnconditionalConflicts() {
+        for (var ids : List.of(
+                List.of("minecraft", "fabricloader", "fabric-api", "ringworld", "sodium", "iris", "distanthorizons"),
+                List.of("minecraft", "forge", "ringworld", "embeddium", "oculus", "distanthorizons"),
+                List.of("minecraft", "neoforge", "ringworld", "embeddium", "oculus", "distanthorizons"))) {
+            assertTrue(RingCompatibilityContract.findLoadedConflicts(ids).isEmpty(), ids.toString());
+        }
     }
 
     @Test

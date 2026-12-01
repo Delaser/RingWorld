@@ -33,7 +33,7 @@ def run(command, log):
 def verify_inputs(target, cache):
     groups = {}
     for group, records in json.loads((HERE / "inputs.json").read_text()).items():
-        base = target if group in {"target", "junit", "dh", "libraries"} else cache
+        base = target if group in {"target", "junit", "dh", "libraries", "optional"} else cache
         files = []
         for record in records:
             path = base / record["path"]
@@ -46,7 +46,7 @@ def verify_inputs(target, cache):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scope", choices=["shared", "atlas"])
+    parser.add_argument("scope", choices=["shared", "test-compile", "atlas", "sections", "shaders"])
     parser.add_argument("--jdk", type=Path, required=True, help="Java 17 installation root")
     parser.add_argument("--inputs", type=Path, required=True, help="directory with verified target inputs")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".gradle/caches/modules-2/files-2.1")
@@ -69,22 +69,27 @@ def main():
     out = work / "classes"
     out.mkdir()
     roots = [REPO / "src/main/java", REPO / "src/client/java"]
-    deps = [signatures, *jars["libraries"], *jars["dh"], *jars["junit"],
+    deps = [signatures, *jars["libraries"], *jars["dh"], *jars["junit"], *jars["optional"][:2],
             *jars["mixin"], *jars["annotations"], *jars["asm"], *jars["loader"]]
     options = ["--release", "17", "-proc:none", "-encoding", "UTF-8", "-Xmaxerrs", "2000",
                "-classpath", classpath(deps), "-d", str(out)]
-    if args.scope == "shared":
+    if args.scope in {"shared", "test-compile"}:
+        if args.scope == "test-compile":
+            roots.append(REPO / "src/test/java")
         sources = sorted(path for root in roots for path in root.rglob("*.java"))
     else:
         test_root = REPO / "src/test/java"
-        sources = [next(test_root.rglob(name + ".java")) for name in TESTS]
-        options.extend(["-sourcepath", classpath([roots[0], test_root])])
+        names = {"atlas": TESTS, "sections": ("RingAtlasSectionDecoderTest",), "shaders": ("LegacyTerrainShadersTest",)}[args.scope]
+        sources = [next(test_root.rglob(name + ".java")) for name in names]
+        if args.scope == "shaders":
+            sources.append(HERE / "PinnedShaderSourcesTest.java")
+        options.extend(["-sourcepath", classpath([*roots, test_root])])
     argfile = work / "javac.args"
     quoted = ['"' + str(arg).replace(os.sep, "/") + '"' for arg in options + sources]
     argfile.write_text(os.linesep.join(quoted), encoding="utf-8")
     compile_log = work / "javac.log"
     code = run([javac, "-J-Xmx256m", "-J-XX:ActiveProcessorCount=1", "@" + str(argfile)], compile_log)
-    if args.scope == "shared":
+    if args.scope in {"shared", "test-compile"}:
         errors = re.findall(r"^(.+?\.java):\d+: error:", compile_log.read_text(encoding="utf-8"), re.M)
         if code and not errors:
             print(compile_log.read_text(encoding="utf-8"))
@@ -101,7 +106,7 @@ def main():
     with zipfile.ZipFile(named, "x", zipfile.ZIP_DEFLATED) as archive:
         for path in out.rglob("*.class"):
             archive.write(path, path.relative_to(out))
-    libs = jars["libraries"] + jars["junit"]
+    libs = jars["libraries"] + jars["junit"] + jars["asm"]
     cmd = [*jvm, "-jar", *jars["art"], "--input", named, "--output", mapped,
            "--map", mapping, "--threads", "1"]
     for jar in [signatures, *libs]:
@@ -109,10 +114,15 @@ def main():
     code = run(cmd, work / "remap.log")
     if code:
         return code
-    cmd = [*jvm, "-cp", classpath([mapped, client, *libs]), "org.junit.platform.console.ConsoleLauncher",
+    if args.scope == "shaders":
+        for path in jars["optional"]:
+            mod = path.name.split("-")[0]
+            jvm.append(f"-Dringworld.shader.{mod}={path}")
+    cmd = [*jvm, "-cp", classpath([mapped, client, REPO / "src/client/resources", *libs]), "org.junit.platform.console.ConsoleLauncher",
            "execute", "--disable-ansi-colors", "--details=summary", "--fail-if-no-tests"]
     for source in sources:
-        name = ".".join(source.relative_to(test_root).with_suffix("").parts)
+        name = (source.read_text(encoding="utf-8").split("package ", 1)[1].split(";", 1)[0]
+                + "." + source.stem)
         cmd.extend(["-c", name])
     log = work / "junit.log"
     code = run(cmd, log)

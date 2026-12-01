@@ -13,6 +13,7 @@ uniform vec4 RingWorldAtmosphere;
 uniform vec2 RingWorldLegacyStreaming;
 uniform vec4 RingWorldAtlasLight;
 uniform float RingWorldLayerBand;
+uniform float RingWorldAtlasContrast;
 uniform vec4 RingWorldCamera;
 uniform sampler2D Sampler3;
 
@@ -137,7 +138,6 @@ void main() {
         pow(farFraction, RingWorldAtmosphere.z)
     );
     reveal *= 1.0 - distanceHaze * terrainDetail;
-    reveal *= 1.0 - clamp(ColorModulator.w, 0.0, 1.0);
 
     // Match 1.21.1 light.glsl and the lightmap's linear sampler exactly.
     // UV2=(0,240) is clamped after division by 256, leaving Y=15/16 halfway
@@ -145,6 +145,10 @@ void main() {
     const vec2 fullSkyNoBlockLight = vec2(0.5 / 16.0, 15.0 / 16.0);
     vec3 surfaceLight = texture(Sampler2, fullSkyNoBlockLight).rgb;
     vec3 litTerrain = sampled.rgb * surfaceLight;
+    if (waterBacking && RingWorldLegacyStreaming.y > 0.0) {
+        float restoreStart = mix(RingWorldHandoff.z, RingWorldHandoff.x, 0.8);
+        litTerrain *= mix(0.30, 1.0, smoothstep(restoreStart, RingWorldHandoff.x, handoffDistance));
+    }
     // Texture alpha is independent server-authored exposed block light, not
     // terrain opacity. Reveal its warm contribution only as daylight falls.
     float skyBrightness = max(surfaceLight.r, max(surfaceLight.g, surfaceLight.b));
@@ -161,6 +165,10 @@ void main() {
         ? RingWorldAtlasLight.z
         : (0.42 + 0.24 * nightVisibility);
     litTerrain += lampColor * artificialLight * lightPeak;
+    float contrast = RingWorldAtlasContrast * smoothstep(0.35, 0.85, surfaceLight.g) * clamp(ColorModulator.y, 0.0, 1.0);
+    reveal = mix(reveal, 1.0, 0.72 * contrast) * (1.0 - clamp(ColorModulator.w, 0.0, 1.0));
+    float materialY = dot(litTerrain, vec3(0.2126, 0.7152, 0.0722));
+    litTerrain *= 1.0 - 0.20 * (1.0 - smoothstep(0.05, 0.80, materialY)) * contrast * (1.0 - nightVisibility);
     // Dark profiles use exact backdrop RGB at the proxy boundary instead of
     // the atmosphere-coloured vanilla fog that would leave a pale outline.
     // Atmosphere retains the live FogColor supplied every frame.

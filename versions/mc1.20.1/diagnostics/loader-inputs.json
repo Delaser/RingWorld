@@ -1,0 +1,27 @@
+{
+  "fabric": {
+    "fabric-api-0.92.12+1.20.1.jar": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e",
+    "intermediary-1.20.1-v2.jar": "26b60a7dac40e19609cdf095f7124a79ea426d8a84344bc8883c7210f0294799"
+  },
+  "forge": {
+    "forge-1.20.1-47.4.28-universal.jar": "9a6e4341cb5fc92ac6efdea4a9bc7e83cdec75c0f996f9af376c58af7ea7bf97",
+    "fmlcore-1.20.1-47.4.28.jar": "2c947ee5f7a9263acf0080a940d1f333f16b0ad2f8a8f63bc1ac0fc123a9836e",
+    "fmlloader-1.20.1-47.4.28.jar": "9c26db7ee5ae50e0d3d493fe2f07dd4a10d61c1e678203af97986e45c269f414",
+    "javafmllanguage-1.20.1-47.4.28.jar": "35e4c955621995a930674496b2b5960d264e5f0519cd7a8c736afa7bc86358f1",
+    "eventbus-6.2.33.jar": "c9c9aab0979e08a0489fc497ba433276648d5192608e53535bad881dfe14d712"
+  },
+  "neoforge": {
+    "forge-1.20.1-47.1.106-universal.jar": "af67e430f39dc742713c94975166fac29c1a49f5ba7c31095a77289931399dc1",
+    "core-47.2.2.jar": "495504ea528bf46614b40b42cd930734ceb55335e3c1d14a9170d2b7ce29a486",
+    "events-47.2.2.jar": "6285e4b6ad4ac46ffd7736e32146a439ebdc76992e624d73b5c157cda7a20251",
+    "language-java-47.2.2.jar": "256af4fd3e885229a82f8e013f2eb81cb539216a6a3431e4790613639d3603e5",
+    "loader-47.2.2.jar": "cb3444ba441d6a0aa0e5d57da0c488e58c3545ffa9f4a5a901a96e78076df1e0",
+    "eventbus-6.0.5.jar": "ae8bd4ea6b32509ace6dba904698b52e13d222625488c8291a05ab870e66c1dd"
+  },
+  "forge_common": {
+    "forgespi-7.0.1.jar": "2298eaba25d066afd9b329de7f75e7bf78ef47f3045e6ecb0e40428d875e4b84",
+    "mergetool-1.1.5-api.jar": "39d9a3d9277c1402b8e7b97f917ce278241cf1796312aec85b87f19a376dd99a",
+    "modlauncher-10.0.9.jar": "a9b3dcde1434d02702a251ef1d0671dbc90250b349778e1c27151d86c2a4aa81",
+    "securejarhandler-2.1.10.jar": "7ec9207f47bc8847a16566b9a3b4ced8d073c49592897eb30ce2aaf643fdfcab"
+  }
+}

@@ -31,7 +31,6 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -89,12 +88,15 @@ public final class ForgeRingWorldClient {
         try {
             event.registerShader(new ShaderInstance(
                             event.getResourceProvider(),
-                            new ResourceLocation("ringworld", "ring_surface"),
+                            "ringworld:ring_surface",
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     dev.ringworld.client.render.RingSurfaceTextureRenderer::installShader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                            new ResourceLocation("ringworld", "ring_clouds"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL),
+                            "ringworld:ring_clouds", DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL),
                     dev.ringworld.client.render.RingCloudShaderState::installShader);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                            "ringworld:ring_star", DefaultVertexFormat.POSITION_TEX),
+                    dev.ringworld.client.render.RingSurfaceTextureRenderer::installStarShader);
         } catch (IOException failure) {
             throw new UncheckedIOException("Could not load the RingWorld surface shader", failure);
         }
@@ -102,6 +104,29 @@ public final class ForgeRingWorldClient {
 
     @SubscribeEvent
     public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("ringworld").then(
+            dev.ringworld.world.RingLodCommandSuggestions.shaderSupport(
+                context -> {
+                    String message = dev.ringworld.client.RingShaderSupport.summary();
+                    context.getSource().sendSuccess(() -> Component.literal(message), false);
+                    return 1;
+                },
+                context -> {
+                    String message = dev.ringworld.client.RingShaderSupport.select(true);
+                    context.getSource().sendSuccess(() -> Component.literal(message), false);
+                    return 1;
+                },
+                context -> {
+                    String message = dev.ringworld.client.RingShaderSupport.select(false);
+                    context.getSource().sendSuccess(() -> Component.literal(message), false);
+                    return 1;
+                })));
+        event.getDispatcher().register(Commands.literal("ringworld").then(
+            dev.ringworld.world.RingLodCommandSuggestions.atlasContrast((source, value) -> {
+                String message = dev.ringworld.client.RingAtlasContrast.command(value);
+                source.sendSuccess(() -> Component.literal(message), false);
+                return 1;
+            })));
         var lod = Commands.literal("lod").executes(context -> {
             String message = dev.ringworld.client.RingClientLodTuning.summary();
             context.getSource().sendSuccess(() -> Component.literal(message), false);

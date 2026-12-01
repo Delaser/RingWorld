@@ -12,16 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Clears static RingWorld state whenever Minecraft tears down a world. */
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {
-    @Inject(
-            method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V",
-            at = @At("HEAD"))
-    private void ringworld$clearDisconnectSession(Screen nextScreen,
-                                                  boolean keepResourcePacks,
-                                                  CallbackInfo ci) {
-        RingWorldClientSession.clear();
-    }
-
-    @Inject(method = "clearClientLevel", at = @At("HEAD"))
+    @Inject(method = "clearLevel(Lnet/minecraft/client/gui/screens/Screen;)V", at = @At("HEAD"))
     private void ringworld$clearClientSession(Screen nextScreen, CallbackInfo ci) {
         RingWorldClientSession.clear();
     }
@@ -32,6 +23,11 @@ abstract class MinecraftMixin {
         RingWorldCreationUiTestClient.frameRendered();
         dev.ringworld.client.RingFloatingAtlasCaptureClient.frameRendered();
         dev.ringworld.client.RingRuntimeFrameEvidence.frame((Minecraft)(Object)this);
+    }
+
+    @Inject(method = "close", at = @At("HEAD"))
+    private void ringworld$releaseAtlas(CallbackInfo ci) {
+        dev.ringworld.client.render.RingSurfaceTextureRenderer.clear();
     }
 
     @Inject(method = "close", at = @At("TAIL"))

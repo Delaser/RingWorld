@@ -64,16 +64,9 @@ abstract class ServerWorldMixin {
      * only chunks vanilla intends the nearby player to simulate.
      */
     @Redirect(
-            method = {
-                    "method_31420(Lnet/minecraft/world/TickRateManager;"
-                            + "Lnet/minecraft/util/profiling/ProfilerFiller;"
-                            + "Lnet/minecraft/world/entity/Entity;)V",
-                    "lambda$tick$2(Lnet/minecraft/world/TickRateManager;"
-                            + "Lnet/minecraft/util/profiling/ProfilerFiller;"
-                            + "Lnet/minecraft/world/entity/Entity;)V"
-            },
+            method = {"lambda$tick$6", "method_31420", "m_184063_"}, remap = false,
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/server/level/DistanceManager;inEntityTickingRange(J)Z"))
+                    remap = true, target = "Lnet/minecraft/server/level/DistanceManager;inEntityTickingRange(J)Z"))
     private boolean ringworld$periodicEntityTickEligibility(DistanceManager manager, long packedPos) {
         ServerLevel world = (ServerLevel) (Object) this;
         if (world.dimension() != Level.OVERWORLD) return manager.inEntityTickingRange(packedPos);

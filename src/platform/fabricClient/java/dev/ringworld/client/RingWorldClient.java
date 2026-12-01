@@ -135,6 +135,9 @@ public final class RingWorldClient implements ClientModInitializer {
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
                 new ResourceLocation("ringworld", "ring_clouds"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL,
                 dev.ringworld.client.render.RingCloudShaderState::installShader));
+        CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
+                new ResourceLocation("ringworld", "ring_star"), DefaultVertexFormat.POSITION_TEX,
+                RingSurfaceTextureRenderer::installStarShader));
         RingClientPayloadTransport.configure(new FabricRingClientPayloadTransport());
         ClientRingState.configureCacheDirectory(
                 FabricLoader.getInstance().getGameDir().resolve("ringworld-cache"));
@@ -193,6 +196,26 @@ public final class RingWorldClient implements ClientModInitializer {
 
     private static void registerAtlasLightCommand() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            dispatcher.register(ClientCommandManager.literal("ringworld").then(
+                dev.ringworld.world.RingLodCommandSuggestions.shaderSupport(
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.summary()));
+                        return 1;
+                    },
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.select(true)));
+                        return 1;
+                    },
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.select(false)));
+                        return 1;
+                    })));
+            dispatcher.register(ClientCommandManager.literal("ringworld").then(
+                dev.ringworld.world.RingLodCommandSuggestions.atlasContrast((source, value) -> {
+                    String message = dev.ringworld.client.RingAtlasContrast.command(value);
+                    source.sendFeedback(Component.literal(message));
+                    return 1;
+                })));
             var lod = ClientCommandManager.literal("lod").executes(context -> {
                 String message = dev.ringworld.client.RingClientLodTuning.summary();
                 context.getSource().sendFeedback(Component.literal(message));
@@ -269,7 +292,7 @@ public final class RingWorldClient implements ClientModInitializer {
                 || diagnosticJoinScreenshotSaved || client.player == null) return;
         if (client.screen instanceof PauseScreen) client.setScreen(null);
         if (client.screen != null || ++diagnosticJoinTicks < 160) return;
-        if (!client.levelRenderer.hasRenderedAllSections() && diagnosticJoinTicks < 600) return;
+        if (!client.levelRenderer.hasRenderedAllChunks() && diagnosticJoinTicks < 600) return;
 
         diagnosticJoinScreenshotSaved = true;
         Screenshot.grab(client.gameDirectory, "ringworld-join-diagnostic.png",
@@ -322,7 +345,7 @@ public final class RingWorldClient implements ClientModInitializer {
             WorldCreationUiState creator = screen.getUiState();
             creator.setName("RingWorld Automated Test");
             creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-            creator.setAllowCommands(true);
+            creator.setAllowCheats(true);
             creator.setSeed(AUTOMATED_TEST_SEED);
             RingWorldConfig config = RingWorldConfig.load();
             RingWorldMod.LOGGER.info("[test] creating a creative {}x{}-chunk test world",
@@ -356,7 +379,7 @@ public final class RingWorldClient implements ClientModInitializer {
             testCameraPositioned = true;
         }
         if (testWorldTicks < 640) return;
-        if (!client.levelRenderer.hasRenderedAllSections() && testWorldTicks < 1_200) return;
+        if (!client.levelRenderer.hasRenderedAllChunks() && testWorldTicks < 1_200) return;
         testScreenshotSaved = true;
         resetFrameMetrics();
         RingWorldMod.LOGGER.info("[test] renderer camera: x={}, y={}, z={}, yaw={}, pitch={}",
@@ -426,7 +449,7 @@ public final class RingWorldClient implements ClientModInitializer {
             // long teleport followed immediately by a crossing.
             testSeamPrefetchTicks++;
             if (!testSeamEntityProjected || testSeamPrefetchTicks < 100
-                    || (!client.levelRenderer.hasRenderedAllSections() && testSeamPrefetchTicks < 300)) return;
+                    || (!client.levelRenderer.hasRenderedAllChunks() && testSeamPrefetchTicks < 300)) return;
             // Do not count the deliberate server setup teleport as the short
             // packet-backed seam crossing this test is about to exercise.
             ClientRingState.resetCameraContinuity(client.player.getX());
@@ -576,7 +599,7 @@ public final class RingWorldClient implements ClientModInitializer {
                 ClientRingState.resetCameraContinuity(client.player.getX());
             }
             if (++testSecondCircuitPrefetchTicks < 100
-                    || (!client.levelRenderer.hasRenderedAllSections() && testSecondCircuitPrefetchTicks < 400)) return;
+                    || (!client.levelRenderer.hasRenderedAllChunks() && testSecondCircuitPrefetchTicks < 400)) return;
             client.player.setPos(Math.min(targetX, client.player.getX() + 0.25),
                     client.player.getY(), client.player.getZ());
             return;

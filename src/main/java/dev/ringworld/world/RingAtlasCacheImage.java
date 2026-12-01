@@ -23,6 +23,7 @@ final class RingAtlasCacheImage implements AutoCloseable {
     private ShortBuffer heights;
     private IntBuffer colors, sideColors;
     private ByteBuffer lights, presence;
+    private RingTerrainAtlas queuedPages;
     private long revision;
     private boolean closed;
 
@@ -53,7 +54,22 @@ final class RingAtlasCacheImage implements AutoCloseable {
                 && sampleStep==source.sampleStep();
     }
 
-    /** Caller-owned source capture; the writer's lock excludes active encoders. */
+    /** The caller only pins page references. The writer owns native channel copies and encoding. */
+    void captureForWriter(RingTerrainAtlas source) {
+        requireOpen();
+        if (queuedPages == null) queuedPages = new RingTerrainAtlas(geometry, worldHash, sampleStep);
+        source.copySnapshotTo(queuedPages);
+        revision = queuedPages.revision();
+    }
+
+    void materializeOnWorker() {
+        requireOpen();
+        queuedPages.copyCacheImageTo(this);
+        // Keep only the reusable directory. Old pages can retire as soon as the copy finishes.
+        queuedPages.clear();
+    }
+
+    /** Copies an immutable page into the native channel buffers. */
     void capturePage(int first, int count, short[] sourceHeights, int[] sourceColors,
                      int[] sourceSides, byte[] sourceLights, boolean[] sourcePresence, long sourceRevision) {
         requireOpen();
@@ -112,6 +128,7 @@ final class RingAtlasCacheImage implements AutoCloseable {
     @Override public void close() {
         if(closed)return;
         closed=true;
+        queuedPages=null;
         heights=null;colors=null;sideColors=null;lights=null;presence=null;
         memory.close();
     }

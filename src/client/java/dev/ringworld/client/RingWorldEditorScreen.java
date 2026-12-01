@@ -371,7 +371,7 @@ public final class RingWorldEditorScreen extends Screen {
                     validWallStyle(), new RingSkyProfile(backdrop, sun, RingSkyProfile.FORMAT_VERSION),
                     generation, monument);
             if (previewSeedUsed) owner.ringworld$setPreviewSeedText(selectedSeed);
-            else owner.ringworld$setSeedText(selectedSeed);
+            else if (!selectedSeed.equals(owner.ringworld$seedText())) owner.ringworld$setSeedText(selectedSeed);
             owner.ringworld$refreshLayoutButton();
             minecraft.setScreen(parent);
         } catch (RuntimeException exception) {

@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Measures outside tickServer so loader tail callbacks cannot escape the budget. */
 @Mixin(MinecraftServer.class)
-abstract class ServerTickEvidenceMixin {
+abstract class ServerTickEvidenceMixin implements dev.ringworld.server.RingServerIdleObserver {
     @Unique private static final boolean ringworld$measure = Boolean.getBoolean("ringworld.measureServerTicks");
     @Unique private RingServerTickEvidence ringworld$evidence;
     @Unique private long ringworld$shutdownStarted;
@@ -45,12 +45,12 @@ abstract class ServerTickEvidenceMixin {
     private void ringworld$leaveTask(CallbackInfoReturnable<Boolean> cir) {
         if (ringworld$evidence != null) ringworld$evidence.taskFinished();
     }
-    @Inject(method = "waitForTasks", at = @At("HEAD"))
-    private void ringworld$enterIdle(CallbackInfo ci) {
+    @Override
+    public void ringworld$enterIdle() {
         if (ringworld$evidence != null) ringworld$evidence.idleStarted();
     }
-    @Inject(method = "waitForTasks", at = @At("RETURN"))
-    private void ringworld$leaveIdle(CallbackInfo ci) {
+    @Override
+    public void ringworld$leaveIdle() {
         if (ringworld$evidence != null) ringworld$evidence.idleFinished();
     }
     @Inject(method = "stopServer", at = @At("HEAD"))

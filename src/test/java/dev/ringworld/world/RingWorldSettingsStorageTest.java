@@ -82,16 +82,16 @@ class RingWorldSettingsStorageTest {
         alphaJson.addProperty("format", 2);
 
         RingWorldSettings alpha = RingWorldSettings.codecForTests()
-                .parse(JsonOps.INSTANCE, alphaJson).getOrThrow();
+                .parse(JsonOps.INSTANCE, alphaJson).result().orElseThrow();
         RingWorldSettings upgraded = RingWorldSettings.upgradeToCurrentFormat(alpha);
         JsonObject upgradedJson = RingWorldSettings.codecForTests()
-                .encodeStart(JsonOps.INSTANCE, upgraded).getOrThrow().getAsJsonObject();
+                .encodeStart(JsonOps.INSTANCE, upgraded).result().orElseThrow().getAsJsonObject();
         RingWorldSettings reopened = RingWorldSettings.codecForTests()
-                .parse(JsonOps.INSTANCE, upgradedJson).getOrThrow();
+                .parse(JsonOps.INSTANCE, upgradedJson).result().orElseThrow();
         RingWorldSettings current = new RingWorldSettings(
                 256, 16_384, 42L, 160, RingWorldSettings.FORMAT_VERSION);
         JsonObject currentJson = RingWorldSettings.codecForTests()
-                .encodeStart(JsonOps.INSTANCE, current).getOrThrow().getAsJsonObject();
+                .encodeStart(JsonOps.INSTANCE, current).result().orElseThrow().getAsJsonObject();
 
         assertEquals(RingTerrainNoiseMapping.LEGACY_AXIAL, alpha.terrainNoiseMapping());
         assertEquals(RingWorldSettings.FORMAT_VERSION, reopened.formatVersion());
@@ -125,9 +125,9 @@ class RingWorldSettingsStorageTest {
                 256, 16_384, 42L, 160, 64,
                 RingTerrainNoiseMapping.CURRENT, custom, 4);
         var encoded = RingWorldSettings.codecForTests()
-                .encodeStart(JsonOps.INSTANCE, current).getOrThrow();
+                .encodeStart(JsonOps.INSTANCE, current).result().orElseThrow();
         RingWorldSettings reopened = RingWorldSettings.codecForTests()
-                .parse(JsonOps.INSTANCE, encoded).getOrThrow();
+                .parse(JsonOps.INSTANCE, encoded).result().orElseThrow();
 
         assertEquals(custom, reopened.wallStyle());
         assertEquals(RingWorldGenerationSettings.DEFAULT, reopened.generationSettings());
@@ -149,9 +149,9 @@ class RingWorldSettingsStorageTest {
                 RingTerrainNoiseMapping.CURRENT, RingWallStyle.DEFAULT,
                 generation, RingWorldSettings.FORMAT_VERSION);
         var encoded = RingWorldSettings.codecForTests()
-                .encodeStart(JsonOps.INSTANCE, current).getOrThrow();
+                .encodeStart(JsonOps.INSTANCE, current).result().orElseThrow();
         assertEquals(generation, RingWorldSettings.codecForTests()
-                .parse(JsonOps.INSTANCE, encoded).getOrThrow().generationSettings());
+                .parse(JsonOps.INSTANCE, encoded).result().orElseThrow().generationSettings());
         assertThrows(IllegalArgumentException.class, () -> new RingWorldSettings(
                 256, 16_384, 42L, 160, 64,
                 RingTerrainNoiseMapping.CURRENT, RingWallStyle.DEFAULT, generation, 4));

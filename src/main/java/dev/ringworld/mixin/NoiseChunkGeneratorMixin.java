@@ -153,7 +153,7 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
     }
 
     @Inject(method = "fillFromNoise", at = @At("HEAD"), cancellable = true)
-    private void ringworld$skipExteriorNoise(Blender blender, RandomState noiseConfig,
+    private void ringworld$skipExteriorNoise(java.util.concurrent.Executor executor, Blender blender, RandomState noiseConfig,
                                              StructureManager structures, ChunkAccess chunk,
                                              CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir) {
         if (ringworld$geometry != null && RingGenerationBoundary.isExterior(chunk, ringworld$geometry)) {

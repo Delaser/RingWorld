@@ -119,6 +119,8 @@ abstract class ServerChunkLoadingManagerMixin {
             cancellable = true)
     private void ringworld$resizeWatch(int distance, CallbackInfo ci) {
         if (level.dimension() != Level.OVERWORLD) return;
+        // Vanilla also sets the initial distance during ChunkMap construction.
+        if (ringworld$filters == null) return;
         ringworld$filters.keySet().forEach(this::ringworld$updateWatch);
         ci.cancel();
     }

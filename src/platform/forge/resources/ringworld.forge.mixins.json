@@ -3,6 +3,6 @@
   "package": "dev.ringworld.platform.forge.mixin",
   "refmap": "ringworld.refmap.json",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["ForgePlayerListMixin", "ForgePlayerReachMixin"],
+  "mixins": ["ForgeConnectionAccessor", "ForgePlayerListMixin", "ForgePlayerReachMixin"],
   "injectors": {"defaultRequire": 1}
 }

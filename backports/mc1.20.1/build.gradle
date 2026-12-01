@@ -13,6 +13,7 @@ subprojects {
             }
         }
         sourceSets.test.java.srcDir new File(rootProject.checkout, 'src/test/java')
+        sourceSets.test.resources.srcDir new File(rootProject.checkout, 'src/test/resources')
         tasks.withType(JavaCompile).configureEach {
             options.release = 17
             options.encoding = 'UTF-8'

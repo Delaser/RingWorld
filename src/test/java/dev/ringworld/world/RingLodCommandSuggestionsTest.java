@@ -19,9 +19,12 @@ class RingLodCommandSuggestionsTest {
             assertFalse(parsed.getReader().canRead());
             assertNotNull(parsed.getContext().getCommand());
         }
+        assertEquals(0, dispatcher.execute("ringworld lod band 1.25", new Object()));
+        assertEquals(0, dispatcher.execute("ringworld shadersupport off", new Object()));
+        assertEquals(0, dispatcher.execute("ringworld atlascontrast 75", new Object()));
         var choices = dispatcher.getCompletionSuggestions(
                 dispatcher.parse("ringworld lod ", new Object())).get();
-        assertEquals(java.util.Set.of("low", "medium", "high", "show", "reset"),
+        assertEquals(java.util.Set.of("low", "medium", "high", "show", "reset", "band"),
                 choices.getList().stream().map(s -> s.getText()).collect(java.util.stream.Collectors.toSet()));
         var suggestions = dispatcher.getCompletionSuggestions(
                 dispatcher.parse("ringworld ", new Object())).get();

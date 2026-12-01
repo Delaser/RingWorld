@@ -88,7 +88,7 @@ class RingGenerationBoundaryTest {
                 Blocks.PRISMARINE_BRICKS);
         assertPalette(RingWallStyle.Palette.INDUSTRIAL,
                 Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_TILES, Blocks.POLISHED_BASALT,
-                Blocks.TUFF_BRICKS, Blocks.RAW_COPPER_BLOCK);
+                Blocks.CRACKED_DEEPSLATE_BRICKS, Blocks.RAW_COPPER_BLOCK);
         assertPalette(RingWallStyle.Palette.OVERGROWN,
                 Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
                 Blocks.CRACKED_STONE_BRICKS, Blocks.COBBLESTONE, Blocks.MOSS_BLOCK);

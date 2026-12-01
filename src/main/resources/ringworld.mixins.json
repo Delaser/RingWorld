@@ -6,6 +6,7 @@
   "mixins": [
     "AtlasChunkCacheInvoker",
     "ServerTickEvidenceMixin",
+    "ServerIdleWaitMixin",
     "MobFixtureGoalsAccessor",
     "BlockEntityMixin",
     "BlockEntityPositionAccessor",
@@ -18,6 +19,9 @@
     "ChunkPosDistanceLevelPropagatorMixin",
     "ChunkRegionMixin",
     "DensityCoordinateConsumerMixin",
+    "EntitySelectorMixin",
+    "GameEventDispatcherMixin",
+    "GameEventListenerRegistryMixin",
     "EntityDistanceMixin",
     "EntityNavigationMixin",
     "EntityTrackingSectionMixin",

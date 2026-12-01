@@ -31,6 +31,7 @@ legacyForge {
 }
 
 dependencies {
+    compileOnly 'maven.modrinth:oculus:iQ1SwGc3'
     compileOnly "maven.modrinth:distanthorizonsapi:${dh_api_version}"
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }

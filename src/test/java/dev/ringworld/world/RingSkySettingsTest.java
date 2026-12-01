@@ -15,10 +15,10 @@ class RingSkySettingsTest {
                 RingSkyProfile.FORMAT_VERSION);
         RingSkySettings source = new RingSkySettings(profile);
         var encoded = RingSkySettings.codecForTests()
-                .encodeStart(JsonOps.INSTANCE, source).getOrThrow();
+                .encodeStart(JsonOps.INSTANCE, source).result().orElseThrow();
 
         RingSkySettings decoded = RingSkySettings.codecForTests()
-                .parse(JsonOps.INSTANCE, encoded).getOrThrow();
+                .parse(JsonOps.INSTANCE, encoded).result().orElseThrow();
 
         assertEquals(profile, decoded.profile());
     }

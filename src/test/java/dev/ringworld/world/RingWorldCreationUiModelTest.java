@@ -72,16 +72,16 @@ class RingWorldCreationUiModelTest {
                 Integer.toString(small.circumferenceBlocks()),
                 Integer.toString(small.widthBlocks()),
                 Integer.toString(small.wallHeightBlocks())).canApply());
-        assertTrue(RingWorldCreationUiModel.validate(
+        var smallMetrics = RingWorldCreationUiModel.validate(
                 Integer.toString(small.circumferenceBlocks()),
                 Integer.toString(small.widthBlocks()),
-                Integer.toString(small.wallHeightBlocks()))
-                .metricLines().getLast().startsWith("Small is experimental:"));
-        assertTrue(RingWorldCreationUiModel.validate(
+                Integer.toString(small.wallHeightBlocks())).metricLines();
+        assertTrue(smallMetrics.get(smallMetrics.size() - 1).startsWith("Small is experimental:"));
+        var largeMetrics = RingWorldCreationUiModel.validate(
                 Integer.toString(large.circumferenceBlocks()),
                 Integer.toString(large.widthBlocks()),
-                Integer.toString(large.wallHeightBlocks()))
-                .metricLines().getLast().startsWith("High cost:"));
+                Integer.toString(large.wallHeightBlocks())).metricLines();
+        assertTrue(largeMetrics.get(largeMetrics.size() - 1).startsWith("High cost:"));
     }
 
     @Test

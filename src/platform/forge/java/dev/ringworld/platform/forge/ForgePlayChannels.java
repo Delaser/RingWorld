@@ -12,6 +12,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkDirection;
+import dev.ringworld.platform.forge.mixin.ForgeConnectionAccessor;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.event.EventNetworkChannel;
@@ -80,12 +81,12 @@ public final class ForgePlayChannels implements RingTerrainAtlasServer.PayloadTr
 
     @Override
     public boolean canSend(ServerPlayer player, RingPayload.Type<?> type) {
-        return canSend(player.connection.connection, type);
+        return canSend(((ForgeConnectionAccessor) player.connection).ringworld$connection(), type);
     }
 
     @Override
     public void send(ServerPlayer player, RingPayload payload) {
-        send(player.connection.connection, NetworkDirection.PLAY_TO_CLIENT, payload);
+        send(((ForgeConnectionAccessor) player.connection).ringworld$connection(), NetworkDirection.PLAY_TO_CLIENT, payload);
     }
 
     public static void send(Connection connection, NetworkDirection direction, RingPayload payload) {

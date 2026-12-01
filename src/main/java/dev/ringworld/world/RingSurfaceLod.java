@@ -164,7 +164,7 @@ public final class RingSurfaceLod {
     private static void buildNextMip(int[] source, int sourceWidth, int sourceHeight, boolean alphaWeighted, int[] target) {
         int targetWidth = Math.max(1, sourceWidth >> 1);
         int targetHeight = Math.max(1, sourceHeight >> 1);
-        if (sourceWidth <= 0 || sourceHeight <= 0 || source.length != sourceWidth * sourceHeight
+        if (sourceWidth <= 0 || sourceHeight <= 0 || source.length != (long)sourceWidth * sourceHeight
                 || target.length != targetWidth * targetHeight || target == source)
             throw new IllegalArgumentException("invalid mip buffers");
 
@@ -190,7 +190,6 @@ public final class RingSurfaceLod {
                         : averageChannels(first, second, third, fourth);
             }
         }
-        return;
     }
 
     // An odd dimension makes a destination texel overlap up to three source texels
