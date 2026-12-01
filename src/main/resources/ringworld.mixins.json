@@ -1,7 +1,8 @@
 {
   "required": true,
   "package": "dev.ringworld.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "refmap": "ringworld.refmap.json",
+  "compatibilityLevel": "JAVA_17",
   "mixins": [
     "AtlasChunkCacheInvoker",
     "ServerTickEvidenceMixin",

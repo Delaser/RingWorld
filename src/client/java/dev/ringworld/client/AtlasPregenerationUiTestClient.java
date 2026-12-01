@@ -1012,7 +1012,7 @@ public final class AtlasPregenerationUiTestClient {
 
         private void selectUnlitCell(RingTerrainAtlas atlas, RingGeometry geometry) {
             int preferred = (geometry.circumferenceBlocks() / 2) / atlas.sampleStep();
-            lightRow = Math.clamp(
+            lightRow = net.minecraft.util.Mth.clamp(
                     Math.floorDiv(-geometry.minWidthZ(), atlas.sampleStep()),
                     0, atlas.rows() - 1);
             lightColumn = -1;
@@ -1023,7 +1023,7 @@ public final class AtlasPregenerationUiTestClient {
                     break;
                 }
             }
-            if (lightColumn < 0) lightColumn = Math.clamp(
+            if (lightColumn < 0) lightColumn = net.minecraft.util.Mth.clamp(
                     preferred, 0, atlas.columns() - 1);
             baselineBlockLight = atlas.cellBlockLight(lightColumn, lightRow);
             int x = lightColumn * atlas.sampleStep() + atlas.sampleStep() / 2;

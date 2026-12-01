@@ -1,11 +1,10 @@
 package dev.ringworld.client.render;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.ShaderInstance;
+import org.joml.Matrix4f;
+import org.lwjgl.system.MemoryUtil;
 import dev.ringworld.world.RingSurfaceMesh;
 import dev.ringworld.world.RingSurfaceMeshBytes;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -14,17 +13,17 @@ import java.nio.ByteBuffer;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
 
-/** Minecraft 1.21.1 vertex-buffer adapter for the shared CPU surface mesh. */
+/** Minecraft 1.20.1 OpenGL vertex-buffer adapter for the shared CPU surface mesh. */
 final class RingSurfaceGpu {
     private RingSurfaceGpu() { }
 
     /** Native bytes are prepared on the serial worker; no GL calls occur here. */
     static PackedMesh packMesh(RingSurfaceMesh.Mesh mesh, int vertexArgb) {
         int count = mesh.vertexCount();
-        VertexFormat format = DefaultVertexFormat.POSITION_TEX_COLOR;
-        ByteBufferBuilder allocator = new ByteBufferBuilder(Math.multiplyExact(count, format.getVertexSize()));
+        int stride = DefaultVertexFormat.POSITION_TEX_COLOR.getVertexSize();
+        if (stride != 24) throw new IllegalStateException("Unexpected POSITION_TEX_COLOR stride " + stride);
+        ByteBuffer bytes = MemoryUtil.memAlloc(Math.multiplyExact(count, stride));
         try {
-            BufferBuilder builder = new BufferBuilder(allocator, VertexFormat.Mode.TRIANGLES, format);
             mesh.emitTriangles(new RingSurfaceMesh.VertexConsumer() {
                 private int sideColor = -1;
                 private float intrinsicX, intrinsicY, intrinsicZ;
@@ -37,59 +36,80 @@ final class RingSurfaceGpu {
                 @Override public void vertex(float x, float y, float z, float u, float v) {
                     if (!intrinsicReady) throw new IllegalStateException("surface vertex lacks intrinsic coordinates");
                     intrinsicReady = false;
-                    builder.addVertex(intrinsicX, intrinsicY, intrinsicZ).setUv(u, v)
-                            .setColor(sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor);
+                    int color = sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor;
+                    bytes.putFloat(intrinsicX).putFloat(intrinsicY).putFloat(intrinsicZ);
+                    bytes.putFloat(u).putFloat(v);
+                    bytes.put((byte)(color >>> 16)).put((byte)(color >>> 8)).put((byte)color).put((byte)(color >>> 24));
                 }
             });
-            MeshData data = builder.buildOrThrow();
-            try { return new PackedMesh(allocator, data, count); }
-            catch (RuntimeException | Error failure) { data.close(); throw failure; }
-        } catch (RuntimeException | Error failure) { allocator.close(); throw failure; }
+            if (bytes.hasRemaining()) throw new IllegalStateException("Surface mesh emitted too few vertices");
+            bytes.flip();
+            return new PackedMesh(bytes, count);
+        } catch (RuntimeException | Error failure) {
+            MemoryUtil.memFree(bytes);
+            throw failure;
+        }
     }
 
-    /** Allocate draw state first; transfer at most one bounded slice on later render calls. */
+    /** The target VAO has three attributes and draws unindexed triangles. */
     static Upload beginUpload(PackedMesh packed) {
         RenderSystem.assertOnRenderThread();
-        MeshData data = packed.data;
-        if (data == null || data.indexBuffer() != null
-                || data.drawState().mode() != VertexFormat.Mode.TRIANGLES) {
-            throw new IllegalArgumentException("surface upload requires an owned unindexed triangle mesh");
-        }
-        ByteBuffer source = data.vertexBuffer().asReadOnlyBuffer();
-        VertexBuffer replacement = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        var replacement = new GpuMesh(packed.vertexCount);
         try {
-            replacement.bind();
-            // Pinned 1.21.1 VertexBuffer sets up its VAO, format and sequential
-            // indices while skipping vertex transfer when this view is null.
-            // Only the header is submitted/closed here. PackedMesh continues to
-            // own the real MeshData and allocator until the entire build retires.
-            replacement.upload(new DrawStateOnly(data.drawState()));
-            int bufferId = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
-            if (bufferId <= 0) throw new IllegalStateException("surface vertex buffer was not bound");
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, (long) source.remaining(), GL15.GL_STATIC_DRAW);
-            return new Upload(replacement, bufferId, source);
-        } catch (RuntimeException | Error failure) { replacement.close(); throw failure; }
-        finally {
+            BufferUploader.invalidate();
+            GlStateManager._glBindVertexArray(replacement.vao);
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, replacement.vbo);
+            DefaultVertexFormat.POSITION_TEX_COLOR.setupBufferState();
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, (long) packed.bytes.remaining(), GL15.GL_STATIC_DRAW);
+            return new Upload(replacement, replacement.vbo, packed.bytes.asReadOnlyBuffer());
+        } catch (RuntimeException | Error failure) {
+            replacement.close();
+            throw failure;
+        } finally {
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
-            VertexBuffer.unbind();
+            GlStateManager._glBindVertexArray(0);
         }
     }
 
-    private static final class DrawStateOnly extends MeshData {
-        DrawStateOnly(DrawState state) { super(null, state); }
-        @Override public ByteBuffer vertexBuffer() { return null; }
-        @Override public void close() { /* Header owns no vertex or index storage. */ }
+    static final class GpuMesh implements AutoCloseable {
+        private final int vertexCount;
+        private final int vao = GlStateManager._glGenVertexArrays();
+        private final int vbo = GlStateManager._glGenBuffers();
+
+        private GpuMesh(int vertexCount) { this.vertexCount = vertexCount; }
+
+        void draw(Matrix4f modelView, Matrix4f projection, ShaderInstance shader) {
+            BufferUploader.invalidate();
+            GlStateManager._glBindVertexArray(vao);
+            try {
+                for (int unit = 0; unit < 4; unit++) shader.setSampler("Sampler" + unit, RenderSystem.getShaderTexture(unit));
+                shader.safeGetUniform("ModelViewMat").set(modelView);
+                shader.safeGetUniform("ProjMat").set(projection);
+                shader.safeGetUniform("ColorModulator").set(RenderSystem.getShaderColor());
+                shader.safeGetUniform("FogColor").set(RenderSystem.getShaderFogColor());
+                shader.apply();
+                GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, vertexCount);
+            } finally {
+                shader.clear();
+                GlStateManager._glBindVertexArray(0);
+            }
+        }
+
+        @Override public void close() {
+            GlStateManager._glDeleteBuffers(vbo);
+            GlStateManager._glDeleteVertexArrays(vao);
+        }
     }
 
     /** Never drawable until every byte has transferred; the previous matched surface stays active. */
     static final class Upload implements AutoCloseable {
         static final int BYTES_PER_RENDER_CALL = 8 * 1024 * 1024;
-        private VertexBuffer replacement;
+        private GpuMesh replacement;
         private final int bufferId;
         private ByteBuffer source;
         private int offset;
 
-        private Upload(VertexBuffer replacement, int bufferId, ByteBuffer source) {
+        private Upload(GpuMesh replacement, int bufferId, ByteBuffer source) {
             this.replacement = replacement;
             this.bufferId = bufferId;
             this.source = source;
@@ -112,10 +132,10 @@ final class RingSurfaceGpu {
             } finally { GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0); }
         }
 
-        VertexBuffer take() {
+        GpuMesh take() {
             RenderSystem.assertOnRenderThread();
             if (!complete() || replacement == null) throw new IllegalStateException("surface upload is incomplete");
-            VertexBuffer ready = replacement;
+            GpuMesh ready = replacement;
             replacement = null;
             source = null;
             return ready;
@@ -123,7 +143,7 @@ final class RingSurfaceGpu {
 
         @Override public void close() {
             RenderSystem.assertOnRenderThread();
-            VertexBuffer abandoned = replacement;
+            GpuMesh abandoned = replacement;
             replacement = null;
             source = null;
             if (abandoned != null) abandoned.close();
@@ -131,23 +151,21 @@ final class RingSurfaceGpu {
     }
 
     static final class PackedMesh implements AutoCloseable {
-        private ByteBufferBuilder allocator;
-        private MeshData data;
+        private ByteBuffer bytes;
         private final int vertexCount;
         private final RingSurfaceMeshBytes identity;
-        PackedMesh(ByteBufferBuilder allocator, MeshData data, int vertexCount) {
-            this.allocator = allocator; this.data = data; this.vertexCount = vertexCount;
-            identity = RingSurfaceMeshBytes.identify(data.vertexBuffer(), vertexCount,
-                    DefaultVertexFormat.POSITION_TEX_COLOR.getVertexSize());
+
+        private PackedMesh(ByteBuffer bytes, int vertexCount) {
+            this.bytes = bytes;
+            this.vertexCount = vertexCount;
+            identity = RingSurfaceMeshBytes.identify(bytes, vertexCount, DefaultVertexFormat.POSITION_TEX_COLOR.getVertexSize());
         }
+
         int vertexCount() { return vertexCount; }
         RingSurfaceMeshBytes identity() { return identity; }
         @Override public void close() {
-            try { if (data != null) data.close(); } finally {
-                data = null;
-                if (allocator != null) allocator.close();
-                allocator = null;
-            }
+            if (bytes != null) MemoryUtil.memFree(bytes);
+            bytes = null;
         }
     }
 }

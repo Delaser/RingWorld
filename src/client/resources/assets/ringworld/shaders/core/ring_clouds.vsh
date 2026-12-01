@@ -56,5 +56,5 @@ void main() {
 
     gl_Position = ProjMat * ModelViewMat * vec4(shaderPosition, 1.0);
     texCoord0 = UV0;
-    vertexDistance = fog_distance(flatPos, FogShape);
+    vertexDistance = fog_distance(ModelViewMat, flatPos, FogShape);
 }

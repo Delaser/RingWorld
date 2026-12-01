@@ -4,7 +4,7 @@ import dev.ringworld.server.HeadlessPrewarmCoordinator;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.ServerCommonPacketListenerImpl;
+import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 
 import java.util.Objects;
 
@@ -22,7 +22,7 @@ public final class FabricHeadlessPlayerAdmission {
         return rejectIfActive(
                 HeadlessPrewarmCoordinator.rejectPlayerJoins(player.level().getServer()),
                 () -> {
-                    if (connection.getPacketListener() instanceof ServerCommonPacketListenerImpl listener) {
+                    if (connection.getPacketListener() instanceof ServerLoginPacketListenerImpl listener) {
                         listener.disconnect(REJECTION_REASON);
                     } else {
                         connection.disconnect(REJECTION_REASON);

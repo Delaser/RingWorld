@@ -38,7 +38,7 @@ class RingProtocolTransportSurfaceTest {
             if (isPresent(candidate.serverClass())) present.add(candidate);
         }
         assertEquals(1, present.size(), "each loader test graph must expose exactly its own transport");
-        Platform platform = present.getFirst();
+        Platform platform = present.get(0);
 
         ClassSignals server = read(platform.serverClass());
         MethodSignals registrations = server.method("registerPayloads");

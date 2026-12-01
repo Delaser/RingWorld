@@ -26,7 +26,7 @@ class RingAtlasPregenerationCursorTest {
 
         assertEquals(geometry.circumferenceChunks() * geometry.widthChunks(), chunks.size());
         assertEquals(new RingAtlasPregenerationCursor.Chunk(0, 0, 0, geometry.minChunkZ()),
-                chunks.getFirst());
+                chunks.get(0));
         assertEquals(new RingAtlasPregenerationCursor.Chunk(1, 0, 1, geometry.minChunkZ() + 1),
                 chunks.get(1));
         assertEquals(new RingAtlasPregenerationCursor.Chunk(16, 1, 0, geometry.minChunkZ()),
@@ -36,6 +36,31 @@ class RingAtlasPregenerationCursorTest {
             assertTrue(chunk.chunkX() >= 0 && chunk.chunkX() < geometry.circumferenceChunks());
             assertTrue(chunk.chunkZ() >= geometry.minChunkZ() && chunk.chunkZ() <= geometry.maxChunkZ());
             assertTrue(coordinates.add(chunk.chunkX() + ":" + chunk.chunkZ()));
+        }
+    }
+
+    @Test
+    void splitEdgeChunksCoverAnOddChunkWidthAtEverySampleStep() {
+        var geometry = new RingGeometry(144, 2048);
+        assertEquals(10, geometry.widthChunks());
+        for (int step : List.of(1, 2, 4, 8, 16)) {
+            var atlas = new RingTerrainAtlas(geometry, HASH, step);
+            var cursor = new RingAtlasPregenerationCursor(geometry, atlas);
+            Optional<RingAtlasPregenerationCursor.Chunk> next;
+            while ((next = cursor.nextChunk()).isPresent()) {
+                var chunk = next.get();
+                int startZ = chunk.chunkZ() * 16;
+                for (int row = atlas.firstSampleRowAt(startZ); row < atlas.firstSampleRowAt(startZ + 16); row++) {
+                    int blockZ = geometry.minWidthZ() + row * step + step / 2;
+                    assertEquals(chunk.chunkZ(), Math.floorDiv(blockZ, 16));
+                    for (int x = step / 2; x < 16; x += step) {
+                        assertTrue(atlas.putBlockSample(chunk.chunkX() * 16 + x, blockZ, 65, 0x123456));
+                    }
+                }
+                assertTrue(atlas.isChunkPresent(chunk.chunkX(), chunk.chunkRow()));
+            }
+            assertTrue(atlas.isComplete());
+            assertEquals(1280, atlas.presentChunkCount());
         }
     }
 

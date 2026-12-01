@@ -1,26 +1,33 @@
 package dev.ringworld.net;
 
 import dev.ringworld.RingWorldMod;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /** Opt-in development result packet used by the two-client seam regression. */
 public record RingMultiplayerTestPayload(String role, String phase, boolean passed, double value)
-        implements CustomPacketPayload {
+        implements RingPayload {
     public static final Type<RingMultiplayerTestPayload> ID =
-            new Type<>(ResourceLocation.fromNamespaceAndPath(RingWorldMod.MOD_ID, "multiplayer_test"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, RingMultiplayerTestPayload> CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, RingMultiplayerTestPayload::role,
-            ByteBufCodecs.STRING_UTF8, RingMultiplayerTestPayload::phase,
-            ByteBufCodecs.BOOL, RingMultiplayerTestPayload::passed,
-            ByteBufCodecs.DOUBLE, RingMultiplayerTestPayload::value,
-            RingMultiplayerTestPayload::new);
+            new Type<>(new ResourceLocation(RingWorldMod.MOD_ID, "multiplayer_test"), RingMultiplayerTestPayload::decode);
 
     @Override
-    public Type<? extends CustomPacketPayload> type() {
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeUtf(role);
+        buffer.writeUtf(phase);
+        buffer.writeBoolean(passed);
+        buffer.writeDouble(value);
+    }
+
+    private static RingMultiplayerTestPayload decode(FriendlyByteBuf buffer) {
+        return new RingMultiplayerTestPayload(
+                buffer.readUtf(),
+                buffer.readUtf(),
+                buffer.readBoolean(),
+                buffer.readDouble());
+    }
+
+    @Override
+    public Type<? extends RingPayload> type() {
         return ID;
     }
 }

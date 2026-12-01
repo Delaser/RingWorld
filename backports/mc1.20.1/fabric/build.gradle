@@ -1,0 +1,44 @@
+plugins {
+    id 'fabric-loom' version '1.8.13'
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        ringworld {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+    mixin {
+        add sourceSets.main, 'ringworld.refmap.json'
+        add sourceSets.client, 'ringworld.client.refmap.json'
+    }
+    runs {
+        client { runDir 'run/client' }
+        server { runDir 'run/server' }
+    }
+}
+
+def src = new File(rootProject.checkout, 'src')
+sourceSets {
+    main.java.srcDirs = [new File(src, 'main/java'), new File(src, 'platform/fabric/java')]
+    main.resources.srcDirs = [new File(src, 'main/resources'), new File(src, 'platform/fabric/resources')]
+    client.java.srcDirs = [new File(src, 'client/java'), new File(src, 'platform/fabricClient/java')]
+    client.resources.srcDirs = [new File(src, 'client/resources')]
+    test.compileClasspath += client.output + client.compileClasspath
+    test.runtimeClasspath += client.output + client.runtimeClasspath
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    clientCompileOnly "maven.modrinth:distanthorizonsapi:${dh_api_version}"
+}
+
+processResources {
+    inputs.properties(version: project.version, minecraft_version: minecraft_version)
+    filesMatching('fabric.mod.json') { expand(version: project.version, minecraft_version: project.minecraft_version) }
+}

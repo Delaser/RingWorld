@@ -1,7 +1,8 @@
 {
   "required": true,
   "package": "dev.ringworld.client.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "refmap": "ringworld.client.refmap.json",
+  "compatibilityLevel": "JAVA_17",
   "client": [
     "CompassAngleStateFixtureAccessor",
     "CompassAngleStateMixin",
@@ -18,6 +19,7 @@
     "GuiGraphicsInvoker",
     "LegacyTerrainHandoffBlendMixin",
     "LevelRendererMixin",
+    "RenderChunkInfoAccessor",
     "ClientChunkMapMixin",
     "ClientConnectionMixin",
     "ClientPlayNetworkHandlerMixin",

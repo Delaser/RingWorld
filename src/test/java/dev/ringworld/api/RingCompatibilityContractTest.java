@@ -20,8 +20,8 @@ class RingCompatibilityContractTest {
         var conflicts = RingCompatibilityContract.findLoadedConflicts(
                 List.of("minecraft", "fabric-api", "SODIUM", "example-safe-mod"));
         assertEquals(1, conflicts.size());
-        assertEquals("sodium", conflicts.getFirst().modId());
-        assertEquals(RingCompatibilityContract.Area.RENDERER, conflicts.getFirst().area());
+        assertEquals("sodium", conflicts.get(0).modId());
+        assertEquals(RingCompatibilityContract.Area.RENDERER, conflicts.get(0).area());
     }
 
     @Test

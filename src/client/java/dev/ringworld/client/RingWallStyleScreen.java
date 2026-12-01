@@ -161,7 +161,7 @@ public final class RingWallStyleScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float deltaTicks) {
-        renderBackground(graphics, mouseX, mouseY, deltaTicks);
+        renderBackground(graphics);
         Layout layout = layout();
         graphics.fill(layout.left(), layout.top(), layout.right(), layout.bottom(), PANEL_COLOR);
         graphics.renderOutline(layout.left(), layout.top(), layout.width(), layout.height(),

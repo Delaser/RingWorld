@@ -67,7 +67,7 @@ class RingAtlasCacheWriterReuseTest {
         for(var source:new RingTerrainAtlas[]{new RingTerrainAtlas(GEOMETRY,42,8),new RingTerrainAtlas(GEOMETRY,43,8),
                 new RingTerrainAtlas(GEOMETRY,43,4),new RingTerrainAtlas(new RingGeometry(416,2048),43,4)}) {
             writer.submit(directory.resolve("atlas.gz"),source);tasks.remove().run();
-            var actual=snapshots.getLast();assertEquals(source.geometry(),actual.geometry());
+            var actual=snapshots.get(snapshots.size() - 1);assertEquals(source.geometry(),actual.geometry());
             assertEquals(source.worldHash(),actual.worldHash());assertEquals(source.sampleStep(),actual.sampleStep());
         }
         for(int i=1;i<snapshots.size();i++)assertNotSame(snapshots.get(i-1),snapshots.get(i));

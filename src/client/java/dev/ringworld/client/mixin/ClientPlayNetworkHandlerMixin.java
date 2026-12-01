@@ -230,10 +230,9 @@ abstract class ClientPlayNetworkHandlerMixin {
 
     @Redirect(
             method = {"handleForgetLevelChunk", "queueLightRemoval"},
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundForgetLevelChunkPacket;pos()Lnet/minecraft/world/level/ChunkPos;"))
-    private ChunkPos ringworld$mapUnloadChunk(ClientboundForgetLevelChunkPacket packet) {
-        ChunkPos pos = packet.pos();
-        return new ChunkPos(mapChunkX(pos.x), pos.z);
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundForgetLevelChunkPacket;getX()I"))
+    private int ringworld$mapUnloadChunk(ClientboundForgetLevelChunkPacket packet) {
+        return mapChunkX(packet.getX());
     }
 
     @Redirect(
@@ -363,7 +362,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         double referenceX = damagedEntity == null ? client.player.getX() : damagedEntity.getX();
         double logicalX = geometry.nearestImageX(position.x, referenceX);
         if (logicalX == position.x) return packet;
-        return new ClientboundDamageEventPacket(packet.entityId(), packet.sourceType(),
+        return new ClientboundDamageEventPacket(packet.entityId(), packet.sourceTypeId(),
                 packet.sourceCauseId(), packet.sourceDirectId(),
                 Optional.of(new Vec3(logicalX, position.y, position.z)));
     }

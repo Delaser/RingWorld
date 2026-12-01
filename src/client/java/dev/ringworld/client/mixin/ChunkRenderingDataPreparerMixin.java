@@ -5,7 +5,6 @@ import dev.ringworld.client.render.CurvedRingFrustum;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.SectionOcclusionGraph;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /** Makes terrain visibility use the same cylindrical space as its shader. */
-@Mixin(SectionOcclusionGraph.class)
+@Mixin(LevelRenderer.class)
 abstract class ChunkRenderingDataPreparerMixin {
     /**
      * Vanilla's smart section occlusion propagates visibility through a flat
@@ -24,30 +23,15 @@ abstract class ChunkRenderingDataPreparerMixin {
      * render distance and the curved frustum still reject irrelevant
      * sections.
      */
-    @ModifyVariable(
-            method = "update",
-            at = @At("HEAD"),
-            argsOnly = true,
-            ordinal = 0)
-    private boolean ringworld$disableFlatSectionOcclusion(boolean useOcclusionCulling) {
-        return ClientRingState.geometry() == null && useOcclusionCulling;
+    @Redirect(method = "setupRender", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;smartCull:Z"))
+    private boolean ringworld$useFlatSectionOcclusion(Minecraft client) {
+        return ClientRingState.geometry() == null && client.smartCull;
     }
 
-    @ModifyVariable(
-            method = "addSectionsInFrustum",
-            at = @At("HEAD"),
-            argsOnly = true,
-            ordinal = 0)
+    @ModifyVariable(method = "applyFrustum", at = @At("HEAD"), argsOnly = true)
     private Frustum ringworld$curveCollectedChunkFrustum(Frustum frustum) {
         return ringworld$wrap(frustum);
-    }
-
-    @Redirect(
-            method = "runPartialUpdate",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/LevelRenderer;offsetFrustum(Lnet/minecraft/client/renderer/culling/Frustum;)Lnet/minecraft/client/renderer/culling/Frustum;"))
-    private Frustum ringworld$curveNewChunkFrustum(Frustum frustum) {
-        return ringworld$wrap(LevelRenderer.offsetFrustum(frustum));
     }
 
     private static Frustum ringworld$wrap(Frustum frustum) {

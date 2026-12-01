@@ -34,7 +34,7 @@ public enum RingLodQuality {
                 int sourceCol = Math.min(source.columns() - 1, (col * sampleStep + sampleStep / 2) / source.sampleStep());
                 result.putCell(col, row, source.cellHeight(sourceCol, sourceRow),
                         source.cellColor(sourceCol, sourceRow), source.cellBlockLight(sourceCol, sourceRow),
-                        source.cellSideColor(sourceCol, sourceRow), waterCoverage(source, col, row));
+                        source.cellSideColor(sourceCol, sourceRow), waterCoverage(source, col, row), source.cellLayer(sourceCol, sourceRow));
             }
         }
         return result;
@@ -49,7 +49,9 @@ public enum RingLodQuality {
                 count++;
             }
         }
-        return count == 0 ? 0 : (int)Math.round((double)sum / count);
+        if (sum == 0 || sum == count * 15) return sum == 0 ? 0 : 15;
+        // Keep even a single wet or dry block distinguishable at Low.
+        return Math.max(1, Math.min(14, (int) Math.round((double) sum / count)));
     }
 
     /** Replaces an exclusively owned complete display buffer; never share it with an active build. */
@@ -65,7 +67,7 @@ public enum RingLodQuality {
                 int sourceCol = Math.min(source.columns() - 1, (col * sampleStep + sampleStep / 2) / source.sampleStep());
                 destination.putCell(col, row, source.cellHeight(sourceCol, sourceRow),
                         source.cellColor(sourceCol, sourceRow), source.cellBlockLight(sourceCol, sourceRow),
-                        source.cellSideColor(sourceCol, sourceRow), waterCoverage(source, col, row));
+                        source.cellSideColor(sourceCol, sourceRow), waterCoverage(source, col, row), source.cellLayer(sourceCol, sourceRow));
             }
         }
     }

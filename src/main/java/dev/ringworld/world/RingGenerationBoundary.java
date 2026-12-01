@@ -194,7 +194,7 @@ public final class RingGenerationBoundary {
                 || state.is(Blocks.SMOOTH_STONE) || state.is(Blocks.POLISHED_DIORITE)
                 || state.is(Blocks.QUARTZ_BLOCK) || state.is(Blocks.PRISMARINE_BRICKS)
                 || state.is(Blocks.DEEPSLATE_BRICKS) || state.is(Blocks.DEEPSLATE_TILES)
-                || state.is(Blocks.POLISHED_BASALT) || state.is(Blocks.TUFF_BRICKS)
+                || state.is(Blocks.POLISHED_BASALT) || state.is(Blocks.DEEPSLATE_BRICKS)
                 || state.is(Blocks.RAW_COPPER_BLOCK) || state.is(Blocks.MOSS_BLOCK)
                 || state.is(Blocks.SEA_LANTERN)
                 || state.is(Blocks.CALCITE) || state.is(Blocks.POLISHED_ANDESITE)
@@ -261,7 +261,7 @@ public final class RingGenerationBoundary {
             case INDUSTRIAL -> roll < 40 ? Blocks.DEEPSLATE_BRICKS.defaultBlockState()
                     : roll < 68 ? Blocks.DEEPSLATE_TILES.defaultBlockState()
                     : roll < 86 ? Blocks.POLISHED_BASALT.defaultBlockState()
-                    : roll < 97 ? Blocks.TUFF_BRICKS.defaultBlockState()
+                    : roll < 97 ? Blocks.DEEPSLATE_BRICKS.defaultBlockState()
                     : Blocks.RAW_COPPER_BLOCK.defaultBlockState();
             case OVERGROWN -> roll < 38 ? Blocks.STONE_BRICKS.defaultBlockState()
                     : roll < 60 ? Blocks.MOSSY_STONE_BRICKS.defaultBlockState()

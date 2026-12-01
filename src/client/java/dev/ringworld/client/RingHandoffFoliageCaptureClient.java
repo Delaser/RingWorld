@@ -785,7 +785,7 @@ public final class RingHandoffFoliageCaptureClient {
             renderWaitTicks = 0;
             return true;
         }
-        double nextZ = currentZ + Math.clamp(remaining, -NATURAL_STEP, NATURAL_STEP);
+        double nextZ = currentZ + net.minecraft.util.Mth.clamp(remaining, -NATURAL_STEP, NATURAL_STEP);
         double step = Math.abs(nextZ - currentZ);
         maximumNaturalStep = Math.max(maximumNaturalStep, step);
         if (step > MAX_NATURAL_STEP) {

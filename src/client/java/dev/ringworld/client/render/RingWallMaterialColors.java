@@ -54,7 +54,7 @@ final class RingWallMaterialColors {
         var average = new RingMaterialColorAverage();
         for (int y = 0; y < image.getHeight(); y++)
             for (int x = 0; x < image.getWidth(); x++)
-                average.add(FastColor.ABGR32.fromArgb32(image.getPixelRGBA(x, y)));
+                average.add(dev.ringworld.world.RingSurfaceLod.swapRedBlue(image.getPixelRGBA(x, y)));
         return average.rgbOr(-1);
     }
 }

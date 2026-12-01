@@ -3,7 +3,6 @@ package dev.ringworld.mixin;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingMapCompassSupport;
-import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -12,7 +11,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.saveddata.maps.MapBanner;
 import net.minecraft.world.level.saveddata.maps.MapFrame;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
-import net.minecraft.world.level.saveddata.maps.MapDecorationType;
+import net.minecraft.world.level.saveddata.maps.MapDecoration;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -36,14 +35,14 @@ abstract class MapItemSavedDataMixin {
 
     @Shadow
     protected abstract void addDecoration(
-            Holder<MapDecorationType> type, LevelAccessor level, String key,
+            MapDecoration.Type type, LevelAccessor level, String key,
             double xPos, double zPos, double yRot, Component name);
 
     /** Selects the nearest periodic source image before vanilla computes its float delta. */
     @ModifyVariable(method = "addDecoration", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private double ringworld$nearestDecorationImage(
             double xPos,
-            Holder<MapDecorationType> type, LevelAccessor level, String key,
+            MapDecoration.Type type, LevelAccessor level, String key,
             double originalXPos, double zPos, double yRot, Component name) {
         if (!(level instanceof ServerLevel world)
                 || world.dimension() != Level.OVERWORLD || dimension != Level.OVERWORLD) {
@@ -83,10 +82,10 @@ abstract class MapItemSavedDataMixin {
 
         for (MapBanner banner : bannerMarkers.values()) {
             addDecoration(banner.getDecoration(), world, banner.getId(),
-                    banner.pos().getX(), banner.pos().getZ(), 180.0, banner.name().orElse(null));
+                    banner.getPos().getX(), banner.getPos().getZ(), 180.0, banner.getName());
         }
         for (MapFrame storedFrame : frameMarkers.values()) {
-            addDecoration(net.minecraft.world.level.saveddata.maps.MapDecorationTypes.FRAME, world,
+            addDecoration(MapDecoration.Type.FRAME, world,
                     "frame-" + storedFrame.getEntityId(), storedFrame.getPos().getX(),
                     storedFrame.getPos().getZ(), storedFrame.getRotation(), null);
         }

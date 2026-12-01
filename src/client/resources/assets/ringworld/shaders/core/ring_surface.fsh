@@ -12,6 +12,8 @@ uniform vec4 RingWorldDetail;
 uniform vec4 RingWorldAtmosphere;
 uniform vec2 RingWorldLegacyStreaming;
 uniform vec4 RingWorldAtlasLight;
+uniform float RingWorldLayerBand;
+uniform vec4 RingWorldCamera;
 uniform sampler2D Sampler3;
 
 in vec2 texCoord0;
@@ -50,11 +52,26 @@ vec4 filteredWall(vec2 uv, float strip) {
 
 void main() {
     vec2 surfaceUv = texCoord0;
-    if (surfaceUv.x >= 2.0) surfaceUv.x -= 2.0;
+    bool water = surfaceUv.x < 0.0;
+    if (water) surfaceUv.x = -1.0 - surfaceUv.x;
+    bool replacement = surfaceUv.x >= 8.0;
+    bool covered = surfaceUv.x >= 4.0 && !replacement;
+    // Retain the distant single surface outside the transition neighbourhood.
+    // Near coverage continues to use the regular native-to-Atlas fade below.
+    if (covered || replacement) {
+        // Scale the width from the near edge, leaving the native handoff fixed.
+        float outer = mix(RingWorldHandoff.z, RingWorldHandoff.y * 1.4, RingWorldLayerBand);
+        bool useLayers = handoffDistance >= RingWorldHandoff.z && handoffDistance < outer;
+        if (replacement != useLayers) discard;
+        surfaceUv.x -= replacement ? 8.0 : 4.0;
+    }
+    bool side = surfaceUv.x >= 2.0;
+    if (side) surfaceUv.x -= 2.0;
+
     vec4 previous = texture(Sampler1, surfaceUv);
     vec4 current = texture(Sampler0, surfaceUv);
     vec4 sampled = mix(previous, current, clamp(ColorModulator.z, 0.0, 1.0));
-    if (texCoord0.x >= 2.0) sampled.rgb = vertexColor.rgb * 0.85;
+    if (side || replacement) sampled.rgb = vertexColor.rgb * (replacement ? 1.0 : 0.85);
     bool rimBridge = texCoord0.y < 0.0 || texCoord0.y > 1.0;
     if (rimBridge) {
         float worldY = RingWorldVertical.w - intrinsicHeight;
@@ -89,11 +106,19 @@ void main() {
         handoffDistance
     );
     proxyAlpha = max(proxyAlpha, streamingProxyAlpha);
-    if (proxyAlpha <= 0.001) discard;
+    bool waterBacking = water && proxyAlpha < 1.0
+            && RingWorldCamera.y > RingWorldVertical.w - intrinsicHeight;
+    float coverageAlpha = waterBacking ? 1.0 : proxyAlpha;
+    if (coverageAlpha <= 0.001) discard;
 
     float nativeDepth = depthMapping.x + depthMapping.y * gl_FragCoord.w;
     float surfaceDepth = min(nativeDepth, 1.0 + depthMapping.z * gl_FragCoord.w);
     gl_FragDepth = mix(1.0, surfaceDepth, proxyAlpha);
+    if (waterBacking) {
+        float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / (1.05 * RingWorldHandoff.y));
+        float backDepth = min(depthMapping.x + depthMapping.y * inverseW, 1.0 + depthMapping.z * inverseW);
+        gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha);
+    }
     float terrainDetail = smootherstep(
         RingWorldDetail.x, RingWorldDetail.y, intrinsicDistance);
     float reveal = mix(RingWorldDetail.z, RingWorldDetail.w, terrainDetail)
@@ -145,5 +170,5 @@ void main() {
     } else if (ColorModulator.x > 0.5) {
         edgeColor = vec3(5.0 / 255.0, 8.0 / 255.0, 16.0 / 255.0);
     }
-    fragColor = vec4(mix(edgeColor, litTerrain, reveal), proxyAlpha);
+    fragColor = vec4(mix(edgeColor, litTerrain, reveal), coverageAlpha);
 }

@@ -2,11 +2,9 @@ package dev.ringworld.world;
 
 import com.mojang.serialization.Codec;
 import dev.ringworld.RingWorldMod;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
 
 /** Mutable player-placement policy, saved independently of immutable terrain identity. */
@@ -15,9 +13,6 @@ public final class RingBuildingSettings extends SavedData {
     private static final Codec<RingBuildingSettings> CODEC = Codec.BOOL
             .optionalFieldOf("outsideBuilding", true).codec()
             .xmap(RingBuildingSettings::new, RingBuildingSettings::outsideBuilding);
-    private static final SavedData.Factory<RingBuildingSettings> FACTORY = new SavedData.Factory<>(
-            () -> new RingBuildingSettings(true), RingBuildingSettings::load,
-            DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
     private boolean outsideBuilding;
 
     public RingBuildingSettings(boolean enabled) { outsideBuilding = enabled; }
@@ -27,12 +22,12 @@ public final class RingBuildingSettings extends SavedData {
         if (outsideBuilding != enabled) { outsideBuilding = enabled; setDirty(); }
     }
 
-    private static RingBuildingSettings load(CompoundTag tag, HolderLookup.Provider registries) {
+    private static RingBuildingSettings load(CompoundTag tag) {
         return CODEC.parse(NbtOps.INSTANCE, tag).result().orElseThrow(
                 () -> new IllegalStateException("Could not decode RingWorld building settings"));
     }
 
-    @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+    @Override public CompoundTag save(CompoundTag tag) {
         return CODEC.encodeStart(NbtOps.INSTANCE, this).result()
                 .filter(CompoundTag.class::isInstance).map(CompoundTag.class::cast).orElseThrow(
                         () -> new IllegalStateException("Could not encode RingWorld building settings"));
@@ -40,7 +35,7 @@ public final class RingBuildingSettings extends SavedData {
 
     public static RingBuildingSettings get(ServerLevel world) {
         var storage = world.getDataStorage();
-        RingBuildingSettings saved = RingSavedDataGuard.get(world, FACTORY, STORAGE_KEY);
+        RingBuildingSettings saved = RingSavedDataGuard.get(world, RingBuildingSettings::load, STORAGE_KEY);
         if (saved != null) return saved;
         RingBuildingSettings created = new RingBuildingSettings(true);
         created.setDirty();

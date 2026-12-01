@@ -1,5 +1,8 @@
 package dev.ringworld.world;
 
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
@@ -7,10 +10,17 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 public final class RingLodCommandSuggestions {
     private RingLodCommandSuggestions() {}
 
+    public static <S> LiteralArgumentBuilder<S> band(Command<S> show, Command<S> set) {
+        return LiteralArgumentBuilder.<S>literal("band").executes(show)
+                .then(RequiredArgumentBuilder.<S, Float>argument("width",
+                        FloatArgumentType.floatArg(RingLayerBand.MIN_BAND, RingLayerBand.MAX_BAND)).executes(set));
+    }
+
     public static <S> void ensurePresent(CommandDispatcher<S> dispatcher) {
         var root = dispatcher.getRoot().getChild("ringworld");
-        if (root != null && root.getChild("lod") != null) return;
+        if (root != null && root.getChild("lod") != null && root.getChild("lod").getChild("band") != null) return;
         var lod = LiteralArgumentBuilder.<S>literal("lod").executes(context -> 0);
+        lod.then(band(context -> 0, context -> 0));
         lod.then(LiteralArgumentBuilder.<S>literal("show").executes(context -> 0));
         lod.then(LiteralArgumentBuilder.<S>literal("reset").executes(context -> 0));
         for (var quality : RingLodQuality.values()) {

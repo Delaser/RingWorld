@@ -1,6 +1,7 @@
 {
-  "vertex": "rendertype_clouds",
-  "fragment": "rendertype_clouds",
+  "attributes": ["Position", "UV0", "Color", "Normal"],
+  "vertex": "ringworld:ring_clouds",
+  "fragment": "ringworld:ring_clouds",
   "samplers": [
     { "name": "Sampler0" }
   ],

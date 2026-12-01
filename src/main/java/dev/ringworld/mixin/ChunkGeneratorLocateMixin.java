@@ -18,7 +18,7 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureCheckResult;
@@ -89,7 +89,7 @@ abstract class ChunkGeneratorLocateMixin {
                                 || !placement.isStructureChunk(state, chunkX, chunkZ)) continue;
                         ChunkPos candidateChunk = new ChunkPos(chunkX, chunkZ);
                         StructureCheckResult presence = manager.checkStructurePresence(
-                                candidateChunk, structure.value(), placement, skipKnownStructures);
+                                candidateChunk, structure.value(), skipKnownStructures);
                         if (presence == StructureCheckResult.START_NOT_PRESENT) continue;
                         ChunkAccess chunk = world.getChunk(
                                 chunkX, chunkZ, ChunkStatus.STRUCTURE_STARTS);
@@ -158,7 +158,7 @@ abstract class ChunkGeneratorLocateMixin {
 
         StructureManager manager = world.structureManager();
         StructureCheckResult presence = manager.checkStructurePresence(
-                candidateChunk, monument.value(), placement, skipKnownStructures);
+                candidateChunk, monument.value(), skipKnownStructures);
         if (presence == StructureCheckResult.START_NOT_PRESENT) return null;
         if (!skipKnownStructures && presence == StructureCheckResult.START_PRESENT) {
             return Pair.of(imagePos, monument);

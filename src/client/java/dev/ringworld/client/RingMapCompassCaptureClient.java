@@ -13,7 +13,7 @@ import net.minecraft.client.renderer.item.CompassItemPropertyFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
@@ -26,15 +26,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.CompassItem;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
-import net.minecraft.world.item.component.LodestoneTracker;
-import net.minecraft.world.item.component.MapPostProcessing;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.saveddata.maps.MapDecoration;
-import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
-import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 import java.util.Optional;
@@ -58,10 +54,7 @@ public final class RingMapCompassCaptureClient {
     private static final CompassItemPropertyFunction.CompassTarget SPAWN_TARGET =
             (level, stack, entity) -> CompassItem.getSpawnPosition(level);
     private static final CompassItemPropertyFunction.CompassTarget LODESTONE_TARGET =
-            (level, stack, entity) -> {
-                LodestoneTracker tracker = stack.get(DataComponents.LODESTONE_TRACKER);
-                return tracker == null ? null : tracker.target().orElse(null);
-            };
+            (level, stack, entity) -> lodestoneTarget(stack);
     private static final CompassItemPropertyFunction.CompassTarget RECOVERY_TARGET =
             (level, stack, entity) -> entity instanceof net.minecraft.world.entity.player.Player player
                     ? player.getLastDeathLocation().orElse(null) : null;
@@ -279,8 +272,8 @@ public final class RingMapCompassCaptureClient {
             refreshMap(world, player, high, 2, true);
             sendMap(world, player, low);
             RingWorldMod.LOGGER.info("[map-compass-capture] server fixture ready highId={} highCenter={} lowId={} lowCenter={}",
-                    high.get(DataComponents.MAP_ID), MapItem.getSavedData(high, world).centerX,
-                    low.get(DataComponents.MAP_ID), MapItem.getSavedData(low, world).centerX);
+                    MapItem.getMapId(high), MapItem.getSavedData(high, world).centerX,
+                    MapItem.getMapId(low), MapItem.getSavedData(low, world).centerX);
         });
     }
 
@@ -328,7 +321,7 @@ public final class RingMapCompassCaptureClient {
     }
 
     private static void sendMap(ServerLevel world, ServerPlayer player, ItemStack stack) {
-        MapId id = stack.get(DataComponents.MAP_ID);
+        Integer id = MapItem.getMapId(stack);
         MapItemSavedData data = MapItem.getSavedData(stack, world);
         var packet = data.getUpdatePacket(id, player);
         if (packet != null) player.connection.send(packet);
@@ -364,8 +357,8 @@ public final class RingMapCompassCaptureClient {
             ServerPlayer player = server.getPlayerList().getPlayer(playerId);
             ServerLevel world = server.overworld();
             ItemStack map = player.getInventory().getItem(SCALED_MAP);
-            map.set(DataComponents.MAP_POST_PROCESSING, MapPostProcessing.SCALE);
-            ((MapItem) map.getItem()).onCraftedPostProcess(map, world);
+            map.getOrCreateTag().putInt("map_scale_direction", 1);
+            ((MapItem) map.getItem()).onCraftedBy(map, world, player);
             MapItemSavedData data = MapItem.getSavedData(map, world);
             if (data == null || data.scale != 1 || data.locked) {
                 throw new IllegalStateException("map scaling did not create an unlocked scale-one map");
@@ -414,8 +407,8 @@ public final class RingMapCompassCaptureClient {
             ServerPlayer player = server.getPlayerList().getPlayer(playerId);
             ServerLevel world = server.overworld();
             ItemStack map = player.getInventory().getItem(SCALED_MAP);
-            map.set(DataComponents.MAP_POST_PROCESSING, MapPostProcessing.LOCK);
-            ((MapItem) map.getItem()).onCraftedPostProcess(map, world);
+            map.getOrCreateTag().putBoolean("map_to_lock", true);
+            ((MapItem) map.getItem()).onCraftedBy(map, world, player);
             MapItemSavedData data = MapItem.getSavedData(map, world);
             if (data == null || data.scale != 1 || !data.locked) {
                 throw new IllegalStateException("map locking did not create a locked scale-one map");
@@ -449,8 +442,8 @@ public final class RingMapCompassCaptureClient {
             }
             liveFrameId = frame.getUUID();
         }
-        MapId previousId = frame.getItem().get(DataComponents.MAP_ID);
-        MapId replacementId = map.get(DataComponents.MAP_ID);
+        Integer previousId = MapItem.getMapId(frame.getItem());
+        Integer replacementId = MapItem.getMapId(map);
         if (previousId != null && !previousId.equals(replacementId)) {
             MapItemSavedData previous = MapItem.getSavedData(previousId, world);
             if (previous != null) previous.removedFromFrame(frame.getPos(), frame.getId());
@@ -461,10 +454,20 @@ public final class RingMapCompassCaptureClient {
         data.tickCarriedBy(player, map);
     }
 
+    private static GlobalPos lodestoneTarget(ItemStack stack) {
+        return stack.hasTag() ? CompassItem.getLodestonePosition(stack.getTag()) : null;
+    }
+
+    private static void setLodestoneTarget(ItemStack stack, int targetX) {
+        var tag = stack.getOrCreateTag();
+        tag.put(CompassItem.TAG_LODESTONE_POS, NbtUtils.writeBlockPos(new BlockPos(targetX, FIXTURE_Y + 2, 0)));
+        tag.putString(CompassItem.TAG_LODESTONE_DIMENSION, Level.OVERWORLD.location().toString());
+        tag.putBoolean(CompassItem.TAG_LODESTONE_TRACKED, false);
+    }
+
     private static ItemStack lodestoneCompass(int targetX) {
         ItemStack stack = new ItemStack(Items.COMPASS);
-        stack.set(DataComponents.LODESTONE_TRACKER, new LodestoneTracker(Optional.of(
-                GlobalPos.of(Level.OVERWORLD, new BlockPos(targetX, FIXTURE_Y + 2, 0))), false));
+        setLodestoneTarget(stack, targetX);
         return stack;
     }
 
@@ -514,10 +517,8 @@ public final class RingMapCompassCaptureClient {
     private boolean compassSideReady(Minecraft client, RingGeometry geometry, boolean highHolder) {
         int targetX = highHolder ? 2 : geometry.circumferenceBlocks() - 2;
         int holderX = highHolder ? geometry.circumferenceBlocks() - 4 : 4;
-        LodestoneTracker tracker = client.player.getInventory().getItem(LODESTONE_COMPASS)
-                .get(DataComponents.LODESTONE_TRACKER);
-        return tracker != null && tracker.target().map(GlobalPos::pos).map(BlockPos::getX)
-                .filter(x -> x == targetX).isPresent()
+        GlobalPos target = lodestoneTarget(client.player.getInventory().getItem(LODESTONE_COMPASS));
+        return target != null && target.dimension() == Level.OVERWORLD && target.pos().getX() == targetX
                 && client.level.getSharedSpawnPos().getX() == targetX
                 && Math.abs(geometry.shortestCircumferenceDelta(holderX + 0.5, client.player.getX())) < 1.0;
     }
@@ -544,14 +545,14 @@ public final class RingMapCompassCaptureClient {
         int sign = Integer.signum(imageX - expectedCenter);
         boolean player = false, banner = false, frame = false;
         for (MapDecoration decoration : data.getDecorations()) {
-            if (Integer.signum(decoration.x()) != sign) continue;
+            if (Integer.signum(decoration.getX()) != sign) continue;
             RingWorldMod.LOGGER.info("[map-compass-capture] decoration type={} x={} y={}",
-                    decoration.type(), decoration.x(), decoration.y());
-            if (decoration.type().equals(MapDecorationTypes.PLAYER)
-                    || decoration.type().equals(MapDecorationTypes.PLAYER_OFF_MAP)
-                    || decoration.type().equals(MapDecorationTypes.PLAYER_OFF_LIMITS)) player = true;
-            if (decoration.type().equals(MapDecorationTypes.FRAME)) frame = true;
-            if (decoration.type().equals(MapDecorationTypes.WHITE_BANNER)) banner = true;
+                    decoration.getType(), decoration.getX(), decoration.getY());
+            if (decoration.getType().equals(MapDecoration.Type.PLAYER)
+                    || decoration.getType().equals(MapDecoration.Type.PLAYER_OFF_MAP)
+                    || decoration.getType().equals(MapDecoration.Type.PLAYER_OFF_LIMITS)) player = true;
+            if (decoration.getType().equals(MapDecoration.Type.FRAME)) frame = true;
+            if (decoration.getType().equals(MapDecoration.Type.BANNER_WHITE)) banner = true;
         }
         RingWorldMod.LOGGER.info("[map-compass-capture] map centre(client/expected)=({}, {})/({}, {}) scale={} locked={} pixel=({}, {}) hue={}/{} player={} banner={}/{} frame={}",
                 data.centerX, data.centerZ, expectedCenter, expected.centerZ, data.scale, data.locked,
@@ -586,8 +587,7 @@ public final class RingMapCompassCaptureClient {
 
     private boolean matchesNearestImage(Minecraft client, ItemStack canonical, int imageX) {
         ItemStack image = canonical.copy();
-        image.set(DataComponents.LODESTONE_TRACKER, new LodestoneTracker(Optional.of(
-                GlobalPos.of(Level.OVERWORLD, new BlockPos(imageX, FIXTURE_Y + 2, 0))), false));
+        setLodestoneTarget(image, imageX);
         return circularDistance(calculate(client, canonical, LODESTONE_TARGET, 31),
                 calculate(client, image, LODESTONE_TARGET, 31)) < 0.001F;
     }
@@ -632,14 +632,14 @@ public final class RingMapCompassCaptureClient {
     }
 
     private boolean mapsReady(Minecraft client) {
-        boolean ready = client.player.getInventory().getItem(SCALED_MAP).get(DataComponents.MAP_ID) != null
-                && client.player.getInventory().getItem(UNSCALED_MAP).get(DataComponents.MAP_ID) != null
+        boolean ready = MapItem.getMapId(client.player.getInventory().getItem(SCALED_MAP)) != null
+                && MapItem.getMapId(client.player.getInventory().getItem(UNSCALED_MAP)) != null
                 && MapItem.getSavedData(client.player.getInventory().getItem(SCALED_MAP), client.level) != null
                 && MapItem.getSavedData(client.player.getInventory().getItem(UNSCALED_MAP), client.level) != null;
         if (ready) RingWorldMod.LOGGER.info("[map-compass-capture] client maps ready slot0={} center0={} slot1={} center1={}",
-                client.player.getInventory().getItem(SCALED_MAP).get(DataComponents.MAP_ID),
+                MapItem.getMapId(client.player.getInventory().getItem(SCALED_MAP)),
                 MapItem.getSavedData(client.player.getInventory().getItem(SCALED_MAP), client.level).centerX,
-                client.player.getInventory().getItem(UNSCALED_MAP).get(DataComponents.MAP_ID),
+                MapItem.getMapId(client.player.getInventory().getItem(UNSCALED_MAP)),
                 MapItem.getSavedData(client.player.getInventory().getItem(UNSCALED_MAP), client.level).centerX);
         return ready;
     }
@@ -679,7 +679,7 @@ public final class RingMapCompassCaptureClient {
             ServerPlayer player = server.getPlayerList().getPlayer(playerId);
             ItemStack expectedMap = player == null ? ItemStack.EMPTY
                     : player.getInventory().getItem(SCALED_MAP);
-            MapId expectedMapId = expectedMap.get(DataComponents.MAP_ID);
+            Integer expectedMapId = MapItem.getMapId(expectedMap);
             MapItemSavedData serverMap = MapItem.getSavedData(expectedMap, server.overworld());
             MapItemSavedData expected = MapItemSavedData.createFresh(
                     geometry.circumferenceBlocks() - 2, 0, (byte) 1,
@@ -691,7 +691,7 @@ public final class RingMapCompassCaptureClient {
                     : server.overworld().getEntity(expectedFrameId);
             boolean frameLoaded = entity instanceof ItemFrame;
             boolean frameMatches = frameLoaded && expectedMapId != null
-                    && expectedMapId.equals(((ItemFrame)entity).getItem().get(DataComponents.MAP_ID));
+                    && expectedMapId.equals(MapItem.getMapId(((ItemFrame)entity).getItem()));
             persistedFrameVerified = !mapMatches ? Boolean.FALSE
                     : frameLoaded ? frameMatches : null;
             persistedVerificationPending = false;
@@ -702,10 +702,8 @@ public final class RingMapCompassCaptureClient {
     }
 
     private boolean persistedCompassTargets(Minecraft client, int targetX) {
-        LodestoneTracker tracker = client.player.getInventory().getItem(LODESTONE_COMPASS)
-                .get(DataComponents.LODESTONE_TRACKER);
-        boolean lodestone = tracker != null && tracker.target().map(GlobalPos::pos).map(BlockPos::getX)
-                .filter(x -> x == targetX).isPresent();
+        GlobalPos target = lodestoneTarget(client.player.getInventory().getItem(LODESTONE_COMPASS));
+        boolean lodestone = target != null && target.dimension() == Level.OVERWORLD && target.pos().getX() == targetX;
         boolean spawn = client.level.getSharedSpawnPos().getX() == targetX;
         boolean recovery = client.player.getLastDeathLocation().map(GlobalPos::pos).map(BlockPos::getX)
                 .filter(x -> x == targetX).isPresent();

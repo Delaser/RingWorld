@@ -1,9 +1,17 @@
 package dev.ringworld.mixin;
 
-import dev.ringworld.world.RingRegionContext;
-import net.minecraft.util.StaticCache2D;
+import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.RingChunkCoordinates;
+import dev.ringworld.world.RingGeometry;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -11,25 +19,37 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Lets a generation region address canonical holders through a local seam alias. */
-@Mixin(StaticCache2D.class)
+/** Keeps the flat generation-region index local while its cached holders have canonical positions. */
+@Mixin(WorldGenRegion.class)
 abstract class BoundedRegionArrayMixin {
-    @Shadow @Final private int minX;
-    @Shadow @Final private int sizeX;
-    @Unique private int ringworld$circumferenceChunks;
+    @Shadow @Final private ServerLevel level;
+    @Shadow @Final private ChunkAccess center;
+    @Shadow @Final private int size;
+    @Shadow @Final @Mutable private ChunkPos firstPos;
+    @Shadow @Final @Mutable private ChunkPos lastPos;
+    @Unique private RingGeometry ringworld$regionGeometry;
 
     @Inject(method = "<init>", at = @At("TAIL"))
-    private void ringworld$markPeriodicRegion(CallbackInfo ci) {
-        ringworld$circumferenceChunks = RingRegionContext.activeCircumferenceChunks();
+    private void ringworld$setLocalBounds(CallbackInfo ci) {
+        if (level.dimension() != Level.OVERWORLD) return;
+        ringworld$regionGeometry = RingWorldServer.geometryFor(level);
+        int radius = size / 2;
+        int x = center.getPos().x;
+        if (firstPos.x != x - radius) firstPos = new ChunkPos(x - radius, firstPos.z);
+        if (lastPos.x != x + radius) lastPos = new ChunkPos(x + radius, lastPos.z);
     }
 
-    @ModifyVariable(method = {"get", "contains"}, at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private int ringworld$projectPeriodicXIntoRegion(int x) {
-        int circumference = ringworld$circumferenceChunks;
-        if (circumference <= 0 || (x >= minX && x < minX + sizeX)) return x;
-        int projected = x - Math.floorDiv(x - minX, circumference) * circumference;
-        if (projected < minX) projected += circumference;
-        if (projected >= minX + sizeX) projected -= circumference;
-        return projected;
+    @ModifyVariable(method = {"getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;", "hasChunk"},
+            at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private int ringworld$localChunkX(int x) {
+        return ringworld$regionGeometry == null ? x : RingChunkCoordinates.nearestImageChunkX(
+                x, center.getPos().x, ringworld$regionGeometry);
+    }
+
+    @ModifyVariable(method = "ensureCanWrite", at = @At("HEAD"), argsOnly = true)
+    private BlockPos ringworld$localWriteCheck(BlockPos pos) {
+        if (ringworld$regionGeometry == null) return pos;
+        int x = (int) Math.floor(ringworld$regionGeometry.nearestImageX(pos.getX(), center.getPos().getMiddleBlockX()));
+        return x == pos.getX() ? pos : new BlockPos(x, pos.getY(), pos.getZ());
     }
 }

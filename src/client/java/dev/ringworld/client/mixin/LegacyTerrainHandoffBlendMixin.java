@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Narrow compositor adapter for Minecraft 1.21.1's opaque chunk layers.
+ * Narrow compositor adapter for Minecraft 1.20.1's opaque chunk layers.
  *
  * <p>The legacy solid and cutout render types disable blending, so shader
  * alpha alone cannot continuously hand their visible surface to the Atlas.
@@ -26,14 +26,14 @@ abstract class LegacyTerrainHandoffBlendMixin {
     private boolean ringworld$terrainHandoffBlendActive;
 
     @Inject(
-            method = "renderSectionLayer",
+            method = "renderChunkLayer",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/renderer/RenderType;setupRenderState()V",
                     shift = At.Shift.AFTER))
     private void ringworld$beginTerrainHandoffBlend(
-            RenderType renderType, double cameraX, double cameraY, double cameraZ,
-            Matrix4f modelView, Matrix4f projection, CallbackInfo ci) {
+            RenderType renderType, com.mojang.blaze3d.vertex.PoseStack poseStack, double cameraX, double cameraY, double cameraZ,
+            Matrix4f projection, CallbackInfo ci) {
         ringworld$terrainHandoffBlendActive = false;
         if (ClientRingState.geometry() == null
                 || !ringworld$usesLegacyHandoffBlend(renderType)) {
@@ -52,14 +52,14 @@ abstract class LegacyTerrainHandoffBlendMixin {
     // after-layer render-stage callback later in this method but before
     // RenderType.clearRenderState(), and that callback must not inherit blend.
     @Inject(
-            method = "renderSectionLayer",
+            method = "renderChunkLayer",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/renderer/ShaderInstance;clear()V",
                     shift = At.Shift.BEFORE))
     private void ringworld$endTerrainHandoffBlend(
-            RenderType renderType, double cameraX, double cameraY, double cameraZ,
-            Matrix4f modelView, Matrix4f projection, CallbackInfo ci) {
+            RenderType renderType, com.mojang.blaze3d.vertex.PoseStack poseStack, double cameraX, double cameraY, double cameraZ,
+            Matrix4f projection, CallbackInfo ci) {
         if (!ringworld$terrainHandoffBlendActive) return;
         ringworld$terrainHandoffBlendActive = false;
         RenderSystem.disableBlend();

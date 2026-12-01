@@ -124,7 +124,7 @@ public final class MultiplayerTestClient {
         if (Boolean.getBoolean("ringworld.offRingVisibilityTest")
                 && OffRingVisibilityTestClient.finishIfDisconnected(client)) return true;
         if (!optionsApplied) {
-            client.options.renderDistance().set(Math.clamp(Integer.getInteger(
+            client.options.renderDistance().set(net.minecraft.util.Mth.clamp(Integer.getInteger(
                     "ringworld.multiplayerTestViewDistanceChunks", 2), 2, 32));
             client.options.simulationDistance().set(5);
             client.options.enableVsync().set(false);
@@ -559,7 +559,7 @@ public final class MultiplayerTestClient {
         }
         if (!vehicleSeen) {
             if (boat.getPassengers().size() != 1) return;
-            Entity passenger = boat.getPassengers().getFirst();
+            Entity passenger = boat.getPassengers().get(0);
             vehicleSeen = true;
             vehicleId = boat.getId();
             vehiclePassengerId = passenger.getId();
@@ -582,7 +582,7 @@ public final class MultiplayerTestClient {
             previousVehicleYaw = boat.getYRot();
             previousVehiclePitch = boat.getXRot();
             Entity passenger = boat.getPassengers().size() == 1
-                    ? boat.getPassengers().getFirst()
+                    ? boat.getPassengers().get(0)
                     : null;
             if (boat.getId() != vehicleId || passenger == null
                     || passenger.getId() != vehiclePassengerId

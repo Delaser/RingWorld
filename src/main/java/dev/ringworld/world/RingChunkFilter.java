@@ -3,13 +3,13 @@ package dev.ringworld.world;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.function.Consumer;
-import net.minecraft.server.level.ChunkTrackingView;
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.world.level.ChunkPos;
 
 /** A bounded periodic view window; generation width does not limit player builds. */
 public record RingChunkFilter(ChunkPos center, int logicalCenterX,
                               int viewDistance, int circumferenceChunks,
-                              int minChunkZ, int maxChunkZ) implements ChunkTrackingView {
+                              int minChunkZ, int maxChunkZ) {
     public RingChunkFilter(ChunkPos logicalCenter, int viewDistance, RingGeometry geometry) {
         this(logicalCenter, viewDistance, geometry.circumferenceChunks(),
                 geometry.minChunkZ(), geometry.maxChunkZ());
@@ -27,26 +27,19 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
         center = new ChunkPos(Math.floorMod(center.x, circumferenceChunks), center.z);
     }
 
-    @Override
     public boolean contains(int x, int z, boolean includeEdge) {
         return isWithinRingDistance(circumferenceChunks, center.x, center.z,
                 viewDistance, minChunkZ, maxChunkZ, x, z, includeEdge);
     }
 
-    /** Same bounded periodic window, including entities over the exterior void. */
-    public boolean containsEntity(int x, int z) {
-        return RingChunkTopology.isWithinVanillaDistance(circumferenceChunks,
-                center.x, center.z, viewDistance, x, z, true);
-    }
-
     static boolean isWithinRingDistance(int circumferenceChunks, int centerX, int centerZ,
                                         int viewDistance, int minChunkZ, int maxChunkZ,
                                         int x, int z, boolean includeEdge) {
-        return RingChunkTopology.isWithinVanillaDistance(
-                circumferenceChunks, centerX, centerZ, viewDistance, x, z, includeEdge);
+        int raw = Math.abs(Math.floorMod(centerX, circumferenceChunks) - Math.floorMod(x, circumferenceChunks));
+        int dx = Math.min(raw, circumferenceChunks - raw);
+        return ChunkMap.isChunkInRange(dx, z, 0, centerZ, viewDistance);
     }
 
-    @Override
     public void forEach(Consumer<ChunkPos> consumer) {
         LongSet emitted = new LongOpenHashSet();
         int extent = viewDistance + 1;
@@ -55,7 +48,7 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
             int firstZ = center.z - extent;
             int lastZ = center.z + extent;
             for (int z = firstZ; z <= lastZ; z++) {
-                if (!contains(x, z)) continue;
+                if (!contains(x, z, true)) continue;
                 long packed = ChunkPos.asLong(x, z);
                 if (emitted.add(packed)) consumer.accept(new ChunkPos(packed));
             }
@@ -63,22 +56,16 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
     }
 
     /** Diffs any two filters without relying on vanilla's flat-cylinder fast path. */
-    public static void forEachChanged(ChunkTrackingView oldFilter, ChunkTrackingView newFilter,
+    public static void forEachChanged(RingChunkFilter oldFilter, RingChunkFilter newFilter,
                                       Consumer<ChunkPos> newlyIncluded, Consumer<ChunkPos> justRemoved) {
         if (oldFilter.equals(newFilter)) return;
-        if (oldFilter instanceof RingChunkFilter oldRing && newFilter instanceof RingChunkFilter newRing) {
-            if (requiresFullRekey(oldRing.center.x, newRing.center.x,
-                    oldRing.viewDistance, newRing.viewDistance,
-                    oldRing.circumferenceChunks, newRing.circumferenceChunks,
-                    oldRing.minChunkZ, oldRing.maxChunkZ,
-                    newRing.minChunkZ, newRing.maxChunkZ)) {
-                // An intentional long teleport needs a full chart re-key.
-                // A natural C-1 -> 0 seam step has periodic distance one and
-                // must remain an incremental window update.
-                oldFilter.forEach(justRemoved);
-                newFilter.forEach(newlyIncluded);
-                return;
-            }
+        if (requiresFullRekey(oldFilter.center.x, newFilter.center.x,
+                oldFilter.viewDistance, newFilter.viewDistance,
+                oldFilter.circumferenceChunks, newFilter.circumferenceChunks,
+                oldFilter.minChunkZ, oldFilter.maxChunkZ, newFilter.minChunkZ, newFilter.maxChunkZ)) {
+            oldFilter.forEach(justRemoved);
+            newFilter.forEach(newlyIncluded);
+            return;
         }
         LongSet oldChunks = collect(oldFilter);
         LongSet newChunks = collect(newFilter);
@@ -103,7 +90,7 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
         return periodicDistance > overlapDiameter;
     }
 
-    private static LongSet collect(ChunkTrackingView filter) {
+    private static LongSet collect(RingChunkFilter filter) {
         LongSet chunks = new LongOpenHashSet();
         filter.forEach(pos -> chunks.add(pos.toLong()));
         return chunks;

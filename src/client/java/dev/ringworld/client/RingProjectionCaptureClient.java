@@ -10,7 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.GraphicsStatus;
 import dev.ringworld.client.compat.Screenshot;
 import net.minecraft.client.gui.screens.PauseScreen;
-import net.minecraft.server.level.ChunkTrackingView;
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.world.level.GameRules;
 
 /**
@@ -434,8 +434,8 @@ public final class RingProjectionCaptureClient {
              chunkX <= cameraChunkX + effectiveChunks; chunkX++) {
             for (int chunkZ = cameraChunkZ - effectiveChunks;
                  chunkZ <= cameraChunkZ + effectiveChunks; chunkZ++) {
-                if (!ChunkTrackingView.isInViewDistance(
-                        cameraChunkX, cameraChunkZ, effectiveChunks, chunkX, chunkZ)
+                if (!ChunkMap.isChunkInRange(
+                        chunkX, chunkZ, cameraChunkX, cameraChunkZ, effectiveChunks)
                         || geometry.isExteriorChunkZ(chunkZ)
                         || client.level.getChunkSource().hasChunk(chunkX, chunkZ)) {
                     continue;
@@ -687,7 +687,7 @@ public final class RingProjectionCaptureClient {
         String configured = System.getProperty(VIEW_DISTANCE_PROPERTY,
                 Integer.toString(DEFAULT_VIEW_DISTANCE_CHUNKS)).trim();
         try {
-            return Math.clamp(Integer.parseInt(configured),
+            return net.minecraft.util.Mth.clamp(Integer.parseInt(configured),
                     MIN_VIEW_DISTANCE_CHUNKS, MAX_VIEW_DISTANCE_CHUNKS);
         } catch (NumberFormatException exception) {
             RingWorldMod.LOGGER.warn(

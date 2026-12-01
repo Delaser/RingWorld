@@ -2,7 +2,7 @@ package dev.ringworld.client.mixin;
 
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.world.RingGeometry;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * exterior section positions as ready; every interior neighbour retains the
  * vanilla lighting/full-chunk requirement.</p>
  */
-@Mixin(SectionRenderDispatcher.RenderSection.class)
+@Mixin(ChunkRenderDispatcher.RenderChunk.class)
 abstract class ChunkBuilderBuiltChunkMixin {
     @Shadow
     private boolean doesChunkExistAt(BlockPos blockPos) {
@@ -30,8 +30,8 @@ abstract class ChunkBuilderBuiltChunkMixin {
     @Redirect(
             method = "hasAllNeighbors",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection;doesChunkExistAt(Lnet/minecraft/core/BlockPos;)Z"))
-    private boolean ringworld$treatExteriorVoidAsReady(SectionRenderDispatcher.RenderSection instance,
+                    target = "Lnet/minecraft/client/renderer/chunk/ChunkRenderDispatcher$RenderChunk;doesChunkExistAt(Lnet/minecraft/core/BlockPos;)Z"))
+    private boolean ringworld$treatExteriorVoidAsReady(ChunkRenderDispatcher.RenderChunk instance,
                                                        BlockPos blockPos) {
         RingGeometry geometry = ClientRingState.geometry();
         if (geometry != null

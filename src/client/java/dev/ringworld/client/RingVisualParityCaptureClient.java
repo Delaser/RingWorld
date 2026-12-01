@@ -315,7 +315,7 @@ public final class RingVisualParityCaptureClient {
         String configured = System.getProperty(VIEW_DISTANCE_PROPERTY,
                 Integer.toString(DEFAULT_VIEW_DISTANCE_CHUNKS)).trim();
         try {
-            return Math.clamp(Integer.parseInt(configured),
+            return net.minecraft.util.Mth.clamp(Integer.parseInt(configured),
                     MIN_VIEW_DISTANCE_CHUNKS, MAX_VIEW_DISTANCE_CHUNKS);
         } catch (NumberFormatException exception) {
             RingWorldMod.LOGGER.warn(

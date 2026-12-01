@@ -75,6 +75,6 @@ abstract class ServerTickEvidenceMixin {
             LockSupport.parkNanos(remaining);
         }
         RingWorldMod.LOGGER.info("[server-tick-probe] tick=40 lateHookNanos={} vanillaNanos={}",
-                System.nanoTime() - started, server.getTickTimesNanos()[40 % 100]);
+                System.nanoTime() - started, server.tickTimes[40 % 100]);
     }
 }

@@ -1,6 +1,5 @@
 package dev.ringworld.platform.fabric;
 
-import dev.ringworld.net.RingWorldNetworking;
 import dev.ringworld.server.FabricRingWorldServer;
 import dev.ringworld.world.RingWorldConfig;
 import net.fabricmc.api.ModInitializer;
@@ -13,7 +12,6 @@ public final class FabricRingWorldMod implements ModInitializer {
         RingWorldConfig.configureDirectory(FabricLoader.getInstance().getConfigDir());
         FabricCompatibilityProbe.logLoadedConflicts();
         RingWorldConfig.load();
-        RingWorldNetworking.registerPayloads();
         FabricRingWorldServer.register();
     }
 }

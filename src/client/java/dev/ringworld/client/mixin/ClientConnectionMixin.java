@@ -6,7 +6,7 @@ import dev.ringworld.world.RingInteractionCoordinates;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQueryPacket;
+import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQuery;
 import net.minecraft.network.protocol.game.ServerboundJigsawGeneratePacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCommandBlockPacket;
@@ -51,8 +51,8 @@ abstract class ClientConnectionMixin {
             return new ServerboundSignUpdatePacket(canonical(sign.getPos(), geometry), sign.isFrontText(),
                     lines[0], lines[1], lines[2], lines[3]);
         }
-        if (packet instanceof ServerboundBlockEntityTagQueryPacket query) {
-            return new ServerboundBlockEntityTagQueryPacket(
+        if (packet instanceof ServerboundBlockEntityTagQuery query) {
+            return new ServerboundBlockEntityTagQuery(
                     query.getTransactionId(), canonical(query.getPos(), geometry));
         }
         if (packet instanceof ServerboundSetCommandBlockPacket commandBlock) {
@@ -74,8 +74,7 @@ abstract class ClientConnectionMixin {
             return new ServerboundSetJigsawBlockPacket(
                     canonical(jigsawBlock.getPos(), geometry), jigsawBlock.getName(),
                     jigsawBlock.getTarget(), jigsawBlock.getPool(), jigsawBlock.getFinalState(),
-                    jigsawBlock.getJoint(), jigsawBlock.getSelectionPriority(),
-                    jigsawBlock.getPlacementPriority());
+                    jigsawBlock.getJoint());
         }
         if (packet instanceof ServerboundJigsawGeneratePacket jigsawGenerate) {
             return new ServerboundJigsawGeneratePacket(

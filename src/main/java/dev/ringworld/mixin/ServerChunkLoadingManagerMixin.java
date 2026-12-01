@@ -1,17 +1,20 @@
 package dev.ringworld.mixin;
 
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import org.apache.commons.lang3.mutable.MutableObject;
+import org.spongepowered.asm.mixin.Unique;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkFilter;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingWorldConfig;
-import dev.ringworld.world.RingRegionContext;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -19,17 +22,12 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import net.minecraft.network.protocol.game.ClientboundSetChunkCacheCenterPacket;
-import net.minecraft.server.level.ChunkGenerationTask;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
-import net.minecraft.server.level.ChunkTrackingView;
-import net.minecraft.server.level.GeneratingChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.entity.EntityAccess;
 
 /** Makes chunk visibility use the nearest periodic image for each player. */
@@ -49,14 +47,6 @@ abstract class ServerChunkLoadingManagerMixin {
         }
     }
 
-    @ModifyVariable(method = "acquireGeneration", at = @At("HEAD"), argsOnly = true)
-    private long ringworld$canonicalGenerationAcquire(long packedPos) {
-        if (level.dimension() != Level.OVERWORLD) return packedPos;
-        ChunkPos pos = new ChunkPos(packedPos);
-        RingGeometry geometry = RingWorldServer.geometryFor(level);
-        return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), pos.z);
-    }
-
     @Redirect(
             method = "getChunkRangeFuture",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkMap;getUpdatingChunkIfPresent(J)Lnet/minecraft/server/level/ChunkHolder;"))
@@ -69,16 +59,6 @@ abstract class ServerChunkLoadingManagerMixin {
         RingGeometry geometry = RingWorldServer.geometryFor(level);
         long canonical = ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), pos.z);
         return accessor.ringworld$getUpdatingChunkIfPresent(canonical);
-    }
-
-    @Redirect(
-            method = "scheduleGenerationTask",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkGenerationTask;create(Lnet/minecraft/server/level/GeneratingChunkMap;Lnet/minecraft/world/level/chunk/status/ChunkStatus;Lnet/minecraft/world/level/ChunkPos;)Lnet/minecraft/server/level/ChunkGenerationTask;"))
-    private ChunkGenerationTask ringworld$createPeriodicLoader(GeneratingChunkMap manager,
-                                                       ChunkStatus status, ChunkPos pos) {
-        if (level.dimension() != Level.OVERWORLD) return ChunkGenerationTask.create(manager, status, pos);
-        int circumferenceChunks = RingWorldServer.geometryFor(level).circumferenceChunks();
-        return RingRegionContext.run(circumferenceChunks, () -> ChunkGenerationTask.create(manager, status, pos));
     }
 
     /** Keep the player's loading/watch center in the finite canonical graph. */
@@ -94,86 +74,77 @@ abstract class ServerChunkLoadingManagerMixin {
                 actual.y(), actual.z());
     }
 
-    @Redirect(
-            method = "updateChunkTracking(Lnet/minecraft/server/level/ServerPlayer;)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkTrackingView;of(Lnet/minecraft/world/level/ChunkPos;I)Lnet/minecraft/server/level/ChunkTrackingView;"))
-    private ChunkTrackingView ringworld$periodicWatchFilter(ChunkPos center, int viewDistance,
-                                                       ServerPlayer player) {
-        if (level.dimension() != Level.OVERWORLD) return ChunkTrackingView.of(center, viewDistance);
-        RingGeometry geometry = RingWorldServer.geometryFor(level);
-        // The client maps this canonical centre into whichever nearby visual
-        // chart it currently occupies, so a 99 -> 0 server fold remains a
-        // smooth 99 -> 100 presentation update.
-        ChunkPos canonicalCenter = new ChunkPos(
-                ((int)Math.floor(player.getX())) >> 4,
-                center.z);
-        return new RingChunkFilter(canonicalCenter, viewDistance, geometry);
+    @Shadow private int viewDistance;
+    @Shadow protected abstract void updateChunkTracking(ServerPlayer player, ChunkPos pos,
+            MutableObject<ClientboundLevelChunkWithLightPacket> packet, boolean wasTracked, boolean isTracked);
+
+    @Unique private final Map<ServerPlayer, RingChunkFilter> ringworld$filters = new IdentityHashMap<>();
+
+    @Unique
+    private void ringworld$updateWatch(ServerPlayer player) {
+        RingChunkFilter next = new RingChunkFilter(player.getLastSectionPos().chunk(), viewDistance,
+                RingWorldServer.geometryFor(level));
+        RingChunkFilter previous = ringworld$filters.put(player, next);
+        Consumer<ChunkPos> add = pos -> updateChunkTracking(player, pos, new MutableObject<>(), false, true);
+        if (previous == null) next.forEach(add);
+        else RingChunkFilter.forEachChanged(previous, next, add,
+                pos -> updateChunkTracking(player, pos, new MutableObject<>(), true, false));
     }
 
-    @Inject(
-            method = "applyChunkTrackingView(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/level/ChunkTrackingView;)V",
-            at = @At("HEAD"))
-    private void ringworld$sendPeriodicWatchCenter(ServerPlayer player, ChunkTrackingView next, CallbackInfo ci) {
-        if (level.dimension() != Level.OVERWORLD || !(next instanceof RingChunkFilter ring)) return;
-        ChunkTrackingView previous = player.getChunkTrackingView();
-        if (!(previous instanceof RingChunkFilter old) || old.logicalCenterX() != ring.logicalCenterX()
-                || old.center().z != ring.center().z) {
-            player.connection.send(
-                    new ClientboundSetChunkCacheCenterPacket(ring.logicalCenterX(), ring.center().z));
-        }
-    }
-
-    @Redirect(
-            method = "applyChunkTrackingView(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/level/ChunkTrackingView;)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkTrackingView;difference(Lnet/minecraft/server/level/ChunkTrackingView;Lnet/minecraft/server/level/ChunkTrackingView;Ljava/util/function/Consumer;Ljava/util/function/Consumer;)V"))
-    private void ringworld$diffPeriodicWatchFilter(ChunkTrackingView oldFilter, ChunkTrackingView newFilter,
-                                                   Consumer<ChunkPos> newlyIncluded,
-                                                   Consumer<ChunkPos> justRemoved) {
-        if (level.dimension() == Level.OVERWORLD
-                && (oldFilter instanceof RingChunkFilter || newFilter instanceof RingChunkFilter)) {
-            RingChunkFilter.forEachChanged(oldFilter, newFilter, newlyIncluded, justRemoved);
-        } else {
-            ChunkTrackingView.difference(oldFilter, newFilter, newlyIncluded, justRemoved);
-        }
-    }
-
-    @Inject(method = "isChunkTracked", at = @At("HEAD"), cancellable = true)
-    private void ringworld$isTrackedPeriodically(ServerPlayer player, int chunkX, int chunkZ,
-                                                  CallbackInfoReturnable<Boolean> cir) {
+    // Vanilla has already registered the player and updated distance-manager tickets here.
+    @Inject(method = "updatePlayerStatus", at = @At(value = "FIELD", ordinal = 0,
+            target = "Lnet/minecraft/server/level/ChunkMap;viewDistance:I"), cancellable = true)
+    private void ringworld$watchOnJoinOrLeave(ServerPlayer player, boolean tracking, CallbackInfo ci) {
         if (level.dimension() != Level.OVERWORLD) return;
-        RingGeometry geometry = RingWorldServer.geometryFor(level);
-        int canonicalX = RingChunkCoordinates.wrapChunkX(chunkX, geometry);
-        long canonicalChunk = ChunkPos.asLong(canonicalX, chunkZ);
-        cir.setReturnValue(player.getChunkTrackingView().contains(canonicalX, chunkZ)
-                && !player.connection.chunkSender.isPending(canonicalChunk));
+        if (tracking) ringworld$updateWatch(player);
+        else {
+            RingChunkFilter previous = ringworld$filters.remove(player);
+            if (previous != null) previous.forEach(pos ->
+                    updateChunkTracking(player, pos, new MutableObject<>(), true, false));
+        }
+        ci.cancel();
     }
 
-    @Inject(method = "getPlayersCloseForSpawning", at = @At("HEAD"), cancellable = true)
-    private void ringworld$periodicChunkWatchers(ChunkPos pos,
-                                                 CallbackInfoReturnable<List<ServerPlayer>> cir) {
+    // The entity tracker, ticket graph, and vanilla center packet run before the flat watch diff.
+    @Inject(method = "move", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/core/SectionPos;x()I"), cancellable = true)
+    private void ringworld$watchOnMove(ServerPlayer player, CallbackInfo ci) {
         if (level.dimension() != Level.OVERWORLD) return;
-        RingGeometry geometry = RingWorldServer.geometryFor(level);
-        List<ServerPlayer> result = new ArrayList<>();
-        int canonicalX = RingChunkCoordinates.wrapChunkX(pos.x, geometry);
-        for (ServerPlayer player : level.players()) {
-            if (player.getChunkTrackingView().contains(canonicalX, pos.z)) result.add(player);
-        }
-        cir.setReturnValue(List.copyOf(result));
+        ringworld$updateWatch(player);
+        ci.cancel();
+    }
+
+    @Inject(method = "setViewDistance", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/server/level/ChunkMap;updatingChunkMap:Lit/unimi/dsi/fastutil/longs/Long2ObjectLinkedOpenHashMap;"),
+            cancellable = true)
+    private void ringworld$resizeWatch(int distance, CallbackInfo ci) {
+        if (level.dimension() != Level.OVERWORLD) return;
+        ringworld$filters.keySet().forEach(this::ringworld$updateWatch);
+        ci.cancel();
     }
 
     @Inject(method = "getPlayers(Lnet/minecraft/world/level/ChunkPos;Z)Ljava/util/List;",
             at = @At("HEAD"), cancellable = true)
-    private void ringworld$periodicUpdateWatchers(ChunkPos pos, boolean onlyOnWatchDistanceEdge,
+    private void ringworld$periodicUpdateWatchers(ChunkPos pos, boolean borderOnly,
                                                   CallbackInfoReturnable<List<ServerPlayer>> cir) {
         if (level.dimension() != Level.OVERWORLD) return;
-        RingGeometry geometry = RingWorldServer.geometryFor(level);
         List<ServerPlayer> result = new ArrayList<>();
-        int canonicalX = RingChunkCoordinates.wrapChunkX(pos.x, geometry);
-        for (ServerPlayer player : level.players()) {
-            if (!player.getChunkTrackingView().contains(canonicalX, pos.z)) continue;
-            if (!onlyOnWatchDistanceEdge || isCanonicalTrackEdge(player, canonicalX, pos.z, geometry)) result.add(player);
+        ringworld$filters.forEach((player, filter) -> {
+            if (filter.contains(pos.x, pos.z, true) && (!borderOnly || ringworld$isBorder(filter, pos))) {
+                result.add(player);
+            }
+        });
+        cir.setReturnValue(result);
+    }
+
+    @Unique
+    private static boolean ringworld$isBorder(RingChunkFilter filter, ChunkPos pos) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!filter.contains(pos.x + dx, pos.z + dz, true)) return true;
+            }
         }
-        cir.setReturnValue(List.copyOf(result));
+        return false;
     }
 
     @Inject(method = "playerIsCloseEnoughForSpawning", at = @At("HEAD"), cancellable = true)
@@ -190,19 +161,6 @@ abstract class ServerChunkLoadingManagerMixin {
         double dx = geometry.shortestCircumferenceDelta(player.getX(), chunkCenterX);
         double dz = chunkCenterZ - player.getZ();
         cir.setReturnValue(dx * dx + dz * dz < 16_384.0);
-    }
-
-    private static boolean isCanonicalTrackEdge(ServerPlayer player, int chunkX, int chunkZ,
-                                                RingGeometry geometry) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                int neighborX = RingChunkCoordinates.wrapChunkX(chunkX + dx, geometry);
-                if ((dx != 0 || dz != 0) && !player.getChunkTrackingView().contains(neighborX, chunkZ + dz)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
 }

@@ -23,7 +23,7 @@ final class RingAtlasConcurrencyMetrics {
         var server = world.getServer();
         int current = server.getTickCount();
         if (current != lastTick) {
-            long[] times = server.getTickTimesNanos();
+            long[] times = server.tickTimes;
             long previous = times[Math.floorMod(current - 1, times.length)];
             if (previous > 0) tickDurations.add(previous);
             lastTick = current;

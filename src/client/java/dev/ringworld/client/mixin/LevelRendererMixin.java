@@ -12,11 +12,11 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
@@ -29,8 +29,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 /** Curves object and interaction passes that bypass the terrain shader. */
 @Mixin(LevelRenderer.class)
 abstract class LevelRendererMixin implements RingDrawableSectionView {
-    @Shadow @Final private ObjectArrayList<SectionRenderDispatcher.RenderSection>
-            visibleSections;
+    @Shadow @Final private ObjectArrayList<?> renderChunksInFrustum;
     @Shadow @Nullable private Frustum capturedFrustum;
 
     @Shadow
@@ -109,11 +108,12 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
             RingGeometry geometry, Vec3 cameraPosition, int effectiveChunks,
             double baseProxyOpaqueFromBlocks) {
         ClientLevel level = Minecraft.getInstance().level;
-        if (capturedFrustum != null || level == null || visibleSections.isEmpty()) {
+        if (capturedFrustum != null || level == null || renderChunksInFrustum.isEmpty()) {
             return false;
         }
 
-        for (SectionRenderDispatcher.RenderSection section : visibleSections) {
+        for (Object info : renderChunksInFrustum) {
+            var section = ((RenderChunkInfoAccessor) info).ringworld$chunk();
             BlockPos origin = section.getOrigin();
             int chunkX = origin.getX() >> 4;
             int chunkZ = origin.getZ() >> 4;
@@ -123,8 +123,8 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
             if (geometry.isExteriorChunkZ(chunkZ)) {
                 continue;
             }
-            if (section.getCompiled()
-                    != SectionRenderDispatcher.CompiledSection.UNCOMPILED) {
+            if (section.getCompiledChunk()
+                    != ChunkRenderDispatcher.CompiledChunk.UNCOMPILED) {
                 continue;
             }
             var bounds = section.getBoundingBox();

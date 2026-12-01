@@ -54,18 +54,15 @@ final class RingAtlasCacheImage implements AutoCloseable {
     }
 
     /** Caller-owned source capture; the writer's lock excludes active encoders. */
-    void capture(short[] sourceHeights,int[] sourceColors,int[] sourceSides,byte[] sourceLights,
-                 boolean[] sourcePresence,long sourceRevision) {
+    void capturePage(int first, int count, short[] sourceHeights, int[] sourceColors,
+                     int[] sourceSides, byte[] sourceLights, boolean[] sourcePresence, long sourceRevision) {
         requireOpen();
-        if(sourceHeights.length!=cells || sourceColors.length!=cells || sourceSides.length!=cells
-                || sourceLights.length!=cells || sourcePresence.length!=cells || sourceRevision<0)
-            throw new IllegalArgumentException("cache capture dimensions/revision differ");
-        heights.clear();heights.put(sourceHeights);
-        colors.clear();colors.put(sourceColors);
-        sideColors.clear();sideColors.put(sourceSides);
-        lights.clear();lights.put(sourceLights);
-        for(int i=0;i<cells;i++) presence.put(i,sourcePresence[i]?(byte)1:(byte)0);
-        revision=sourceRevision;
+        heights.put(first, sourceHeights, 0, count);
+        colors.put(first, sourceColors, 0, count);
+        sideColors.put(first, sourceSides, 0, count);
+        lights.put(first, sourceLights, 0, count);
+        for (int i = 0; i < count; i++) presence.put(first + i, sourcePresence[i] ? (byte)1 : (byte)0);
+        revision = sourceRevision;
     }
 
     RingGeometry geometry() { return geometry; }

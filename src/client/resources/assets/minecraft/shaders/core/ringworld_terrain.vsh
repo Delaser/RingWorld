@@ -45,9 +45,9 @@ void main() {
 
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
     vertexDistance = RingWorldLayout.x == 0
-        ? fog_distance(vanillaPos, FogShape)
+        ? fog_distance(ModelViewMat, vanillaPos, FogShape)
         : RING_FOG_DISTANCE_SCALE * max(
-            fog_distance(pos, FogShape), fog_distance(vanillaPos, FogShape));
+            fog_distance(ModelViewMat, pos, FogShape), fog_distance(ModelViewMat, vanillaPos, FogShape));
     vertexColor = Color * minecraft_sample_lightmap(Sampler2, UV2);
     texCoord0 = UV0;
 }

@@ -2,23 +2,28 @@ package dev.ringworld.net;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingSkyProfile;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /** Live server-authoritative sky presentation update; terrain identity is unchanged. */
 public record RingSkyProfilePayload(int backdrop, int lightSource, int formatVersion)
-        implements CustomPacketPayload {
+        implements RingPayload {
     public static final Type<RingSkyProfilePayload> ID = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(RingWorldMod.MOD_ID, "sky_profile_v1"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, RingSkyProfilePayload> CODEC =
-            StreamCodec.composite(
-                    ByteBufCodecs.VAR_INT, RingSkyProfilePayload::backdrop,
-                    ByteBufCodecs.VAR_INT, RingSkyProfilePayload::lightSource,
-                    ByteBufCodecs.VAR_INT, RingSkyProfilePayload::formatVersion,
-                    RingSkyProfilePayload::new);
+            new ResourceLocation(RingWorldMod.MOD_ID, "sky_profile_v1"), RingSkyProfilePayload::decode);
+
+    @Override
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeVarInt(backdrop);
+        buffer.writeVarInt(lightSource);
+        buffer.writeVarInt(formatVersion);
+    }
+
+    private static RingSkyProfilePayload decode(FriendlyByteBuf buffer) {
+        return new RingSkyProfilePayload(
+                buffer.readVarInt(),
+                buffer.readVarInt(),
+                buffer.readVarInt());
+    }
 
     public RingSkyProfilePayload {
         new RingSkyProfile(RingSkyProfile.Backdrop.fromId(backdrop),
@@ -37,5 +42,5 @@ public record RingSkyProfilePayload(int backdrop, int lightSource, int formatVer
     }
 
     @Override
-    public Type<? extends CustomPacketPayload> type() { return ID; }
+    public Type<? extends RingPayload> type() { return ID; }
 }

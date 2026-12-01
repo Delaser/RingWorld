@@ -477,7 +477,7 @@ public final class RingWorldServer {
                 var reloadedMovingEntities = world.getEntities(player,
                         player.getBoundingBox().inflate(8.0),
                         entity -> entity instanceof ItemEntity item && item.getItem().is(Items.EMERALD));
-                var movingEntity = reloadedMovingEntities.isEmpty() ? null : reloadedMovingEntities.getFirst();
+                var movingEntity = reloadedMovingEntities.isEmpty() ? null : reloadedMovingEntities.get(0);
                 boolean lateMovingEntity = reloadedMovingEntities.size() == 1
                         && Math.abs(geometry.shortestCircumferenceDelta(player.getX(), movingEntity.getX())) < 8.0;
                 AABB wrappedBlockBox = new AABB(
@@ -589,8 +589,7 @@ public final class RingWorldServer {
                 }
             }
         }
-        Arrow arrow = new Arrow(world, circumference - 2.5, 200.9, 8.5,
-                new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+        Arrow arrow = new Arrow(world, circumference - 2.5, 200.9, 8.5);
         arrow.setNoGravity(true);
         arrow.setDeltaMovement(0.55, 0.0, 0.0);
         boolean arrowSpawned = world.addFreshEntity(arrow);

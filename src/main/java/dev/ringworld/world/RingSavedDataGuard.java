@@ -3,6 +3,8 @@ package dev.ringworld.world;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.function.Function;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -10,8 +12,8 @@ import net.minecraft.world.level.saveddata.SavedData;
 final class RingSavedDataGuard {
     private RingSavedDataGuard() {}
 
-    static <T extends SavedData> T get(ServerLevel world, SavedData.Factory<T> factory, String key) {
-        T saved = world.getDataStorage().get(factory, key);
+    static <T extends SavedData> T get(ServerLevel world, Function<CompoundTag, T> reader, String key) {
+        T saved = world.getDataStorage().get(reader, key);
         if (saved == null) requireMissing(path(world, key));
         return saved;
     }

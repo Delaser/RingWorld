@@ -117,7 +117,7 @@ abstract class GlobalSettingsMixin {
     }
 
     private static void waterBounds(ShaderInstance shader, Minecraft client, String uniform, String path, boolean active) {
-        var texture = net.minecraft.resources.ResourceLocation.withDefaultNamespace(path);
+        var texture = new net.minecraft.resources.ResourceLocation(path);
         var sprite = active && client.level != null ? client.getTextureAtlas(
                 net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS).apply(texture) : null;
         if (sprite == null || !sprite.contents().name().equals(texture)) {

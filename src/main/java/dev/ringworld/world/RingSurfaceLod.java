@@ -8,10 +8,52 @@ package dev.ringworld.world;
  * testable.</p>
  */
 public final class RingSurfaceLod {
-    /** Vanilla's top texture colour; the map colour is the unrelated purple tint. */
+    /**
+     * Mean RGB of Minecraft 26.1.2's vanilla
+     * {@code textures/block/mycelium_top.png}. Mycelium's generic map colour
+     * is deliberately much more saturated than the block players actually
+     * see, so the distant surface uses this texture-derived representative
+     * colour instead.
+     */
     public static final int VANILLA_MYCELIUM_TOP_RGB = 0x6F6365;
 
+    public static final int VANILLA_SAND_TOP_RGB = 0xdbcfa3;
+
+    /** Converts between native image ABGR and Atlas ARGB while preserving alpha and green. */
+    public static int swapRedBlue(int color) {
+        return (color & 0xFF00FF00) | ((color >>> 16) & 0xFF) | ((color & 0xFF) << 16);
+    }
+
     private RingSurfaceLod() { }
+
+    /** Resolve source light and, when requested, surface colour inside one display texel. */
+    public static int detailTexel(RingTerrainAtlas source, int x, int y, int width, int height,
+                                  int terrainRgb, boolean sourceColor) {
+        int left = (int)((long)x * source.columns() / width);
+        int top = (int)((long)y * source.rows() / height);
+        int right = Math.max(left + 1, (int)((long)(x + 1) * source.columns() / width));
+        int bottom = Math.max(top + 1, (int)((long)(y + 1) * source.rows() / height));
+        int count = (right - left) * (bottom - top);
+        int red = 0, green = 0, blue = 0, light = 0, peak = 0;
+        for (int row = top; row < bottom; row++) {
+            for (int col = left; col < right; col++) {
+                int level = source.cellBlockLight(col, row);
+                light += level;
+                peak = Math.max(peak, level);
+                if (sourceColor) {
+                    int rgb = RingWaterColor.tint(source.cellColor(col, row), source.cellWaterCoverage(col, row) / 15.0);
+                    red += rgb >> 16 & 255;
+                    green += rgb >> 8 & 255;
+                    blue += rgb & 255;
+                }
+            }
+        }
+        if (sourceColor) terrainRgb = (red / count << 16) | (green / count << 8) | blue / count;
+        // Preserve a sub-texel lamp at reduced brightness, only in the texel containing it.
+        double level = (peak + light / (double)count) * 0.5;
+        int alpha = (int)Math.round(level * 255.0 / 15.0);
+        return alpha << 24 | terrainRgb;
+    }
 
     /** Encodes atlas coverage as transparency without inventing missing terrain. */
     public static int surfaceArgb(int rgb, double coverage) {
@@ -80,30 +122,18 @@ public final class RingSurfaceLod {
      * finite band edges, matching the sampler used by the renderer.
      */
     public static int[] buildNextMipArgb(int[] source, int sourceWidth, int sourceHeight) {
-        if (sourceWidth <= 0 || sourceHeight <= 0
-                || source.length != sourceWidth * sourceHeight) {
-            throw new IllegalArgumentException("invalid source mip dimensions");
-        }
-        int targetWidth = Math.max(1, sourceWidth >> 1);
-        int targetHeight = Math.max(1, sourceHeight >> 1);
-        int[] target = new int[targetWidth * targetHeight];
-        for (int y = 0; y < targetHeight; y++) {
-            int y0 = Math.min(sourceHeight - 1, y * 2);
-            int y1 = Math.min(sourceHeight - 1, y0 + 1);
-            for (int x = 0; x < targetWidth; x++) {
-                int x0 = Math.floorMod(x * 2, sourceWidth);
-                int x1 = Math.floorMod(x0 + 1, sourceWidth);
-                target[y * targetWidth + x] = averageArgb(
-                        source[y0 * sourceWidth + x0],
-                        source[y0 * sourceWidth + x1],
-                        source[y1 * sourceWidth + x0],
-                        source[y1 * sourceWidth + x1]);
-            }
-        }
-        return target;
+        return buildNextMip(source, sourceWidth, sourceHeight, true);
     }
 
-    /** Converts a sampled vanilla block-light level to the texture alpha byte. */
+    /**
+     * Box-filters a terrain texture whose RGB is opaque surface colour and
+     * whose alpha byte is independent block-light intensity. Unlike ordinary
+     * alpha filtering, unlit terrain must still contribute its RGB.
+     */
+    public static int[] buildNextMipRgbLight(int[] source, int sourceWidth, int sourceHeight) {
+        return buildNextMip(source, sourceWidth, sourceHeight, false);
+    }
+
     public static int blockLightAlpha(double blockLight) {
         if (!Double.isFinite(blockLight)) {
             throw new IllegalArgumentException("block light must be finite");
@@ -115,49 +145,82 @@ public final class RingSurfaceLod {
      * Box-filters terrain RGB and independent block-light alpha. Unlit terrain
      * contributes its colour normally instead of behaving like transparency.
      */
-    public static int[] buildNextMipRgbLight(
-            int[] source, int sourceWidth, int sourceHeight) {
+    private static int[] buildNextMip(int[] source, int sourceWidth, int sourceHeight, boolean alphaWeighted) {
         if (sourceWidth <= 0 || sourceHeight <= 0
-                || source.length != sourceWidth * sourceHeight) {
+                || source.length != (long)sourceWidth * sourceHeight) {
             throw new IllegalArgumentException("invalid source mip dimensions");
         }
         int targetWidth = Math.max(1, sourceWidth >> 1);
         int targetHeight = Math.max(1, sourceHeight >> 1);
         int[] target = new int[targetWidth * targetHeight];
-        for (int y = 0; y < targetHeight; y++) {
-            int y0 = Math.min(sourceHeight - 1, y * 2);
-            int y1 = Math.min(sourceHeight - 1, y0 + 1);
-            for (int x = 0; x < targetWidth; x++) {
-                int x0 = Math.floorMod(x * 2, sourceWidth);
-                int x1 = Math.floorMod(x0 + 1, sourceWidth);
-                target[y * targetWidth + x] = averageChannels(
-                        source[y0 * sourceWidth + x0],
-                        source[y0 * sourceWidth + x1],
-                        source[y1 * sourceWidth + x0],
-                        source[y1 * sourceWidth + x1]);
-            }
-        }
+        buildNextMip(source, sourceWidth, sourceHeight, alphaWeighted, target);
         return target;
     }
 
-    /** Same box filter into exclusively owned scratch storage; every output element is overwritten. */
     public static void buildNextMipRgbLight(int[] source, int sourceWidth, int sourceHeight, int[] target) {
-        if (sourceWidth <= 0 || sourceHeight <= 0 || source.length != sourceWidth * sourceHeight
-                || target == source || target.length != Math.max(1, sourceWidth >> 1) * Math.max(1, sourceHeight >> 1)) {
-            throw new IllegalArgumentException("invalid source or destination mip dimensions");
-        }
+        buildNextMip(source, sourceWidth, sourceHeight, false, target);
+    }
+
+    private static void buildNextMip(int[] source, int sourceWidth, int sourceHeight, boolean alphaWeighted, int[] target) {
         int targetWidth = Math.max(1, sourceWidth >> 1);
         int targetHeight = Math.max(1, sourceHeight >> 1);
+        if (sourceWidth <= 0 || sourceHeight <= 0 || source.length != sourceWidth * sourceHeight
+                || target.length != targetWidth * targetHeight || target == source)
+            throw new IllegalArgumentException("invalid mip buffers");
+
+        if ((sourceWidth > 1 && sourceWidth % 2 != 0) || (sourceHeight > 1 && sourceHeight % 2 != 0)) {
+            for (int y = 0; y < targetHeight; y++) {
+                for (int x = 0; x < targetWidth; x++) {
+                    target[y * targetWidth + x] = areaSample(source, sourceWidth, sourceHeight,
+                            targetWidth, targetHeight, x, y, alphaWeighted);
+                }
+            }
+            return;
+        }
         for (int y = 0; y < targetHeight; y++) {
             int y0 = Math.min(sourceHeight - 1, y * 2);
             int y1 = Math.min(sourceHeight - 1, y0 + 1);
             for (int x = 0; x < targetWidth; x++) {
                 int x0 = Math.floorMod(x * 2, sourceWidth);
                 int x1 = Math.floorMod(x0 + 1, sourceWidth);
-                target[y * targetWidth + x] = averageChannels(source[y0 * sourceWidth + x0],
-                        source[y0 * sourceWidth + x1], source[y1 * sourceWidth + x0], source[y1 * sourceWidth + x1]);
+                int first = source[y0 * sourceWidth + x0], second = source[y0 * sourceWidth + x1];
+                int third = source[y1 * sourceWidth + x0], fourth = source[y1 * sourceWidth + x1];
+                target[y * targetWidth + x] = alphaWeighted
+                        ? averageArgb(first, second, third, fourth)
+                        : averageChannels(first, second, third, fourth);
             }
         }
+        return;
+    }
+
+    // An odd dimension makes a destination texel overlap up to three source texels
+    // on that axis. Integer overlap lengths keep both ends in the correct UV footprint.
+    private static int areaSample(int[] source, int width, int height, int targetWidth, int targetHeight,
+                                  int x, int y, boolean alphaWeighted) {
+        long left = (long)x * width, top = (long)y * height;
+        long right = left + width, bottom = top + height;
+        long red = 0, green = 0, blue = 0, alpha = 0;
+        for (int sy = (int)(top / targetHeight); (long)sy * targetHeight < bottom; sy++) {
+            long rowStart = (long)sy * targetHeight;
+            long overlapY = Math.min(bottom, rowStart + targetHeight) - Math.max(top, rowStart);
+            for (int sx = (int)(left / targetWidth); (long)sx * targetWidth < right; sx++) {
+                long colStart = (long)sx * targetWidth;
+                long weight = overlapY * (Math.min(right, colStart + targetWidth) - Math.max(left, colStart));
+                int pixel = source[sy * width + sx];
+                alpha += weight * (pixel >>> 24);
+                long colorWeight = alphaWeighted ? weight * (pixel >>> 24) : weight;
+                red += colorWeight * (pixel >> 16 & 255);
+                green += colorWeight * (pixel >> 8 & 255);
+                blue += colorWeight * (pixel & 255);
+            }
+        }
+        long area = (long)width * height;
+        long colorWeight = alphaWeighted ? alpha : area;
+        if (colorWeight == 0) return 0;
+        return (int)((alpha + area / 2) / area) << 24
+                | (int)((red + colorWeight / 2) / colorWeight) << 16
+                | (int)((green + colorWeight / 2) / colorWeight) << 8
+                | (int)((blue + colorWeight / 2) / colorWeight);
     }
 
     private static int averageChannels(int first, int second, int third, int fourth) {

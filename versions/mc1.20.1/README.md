@@ -1,4 +1,8 @@
-# Minecraft 1.20.1 port intake
+# Minecraft 1.20.1 backport
+
+The active 1.5.0-beta.1 backport targets Java 17 on Fabric, Forge and NeoForge 47.1.106. The isolated build root is `backports/mc1.20.1`. The Forge-family candidate requires a separate run on each loader. See the [Java 17 compiler and Atlas evidence](BETA_SOURCE_CHECKPOINT.md) for the current implementation and remaining runtime work.
+
+## Historical 1.4 intake
 
 Status on 15 October 2026: **planned; no build, runtime support or release claimed**.
 

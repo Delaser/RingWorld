@@ -1,0 +1,52 @@
+plugins {
+    id 'net.neoforged.moddev.legacyforge' version '2.0.143'
+}
+
+def src = new File(rootProject.checkout, 'src')
+sourceSets.main {
+    java.srcDirs = ['main/java', 'client/java', 'platform/forge/java', 'platform/forgeClient/java'].collect {
+        new File(src, it)
+    }
+    resources.srcDirs = ['main/resources', 'client/resources', 'platform/forge/resources'].collect {
+        new File(src, it)
+    }
+    resources.exclude 'fabric.mod.json'
+}
+
+legacyForge {
+    version = forge_version
+    runs {
+        client {
+            client()
+            gameDirectory = file('run/client')
+        }
+        server {
+            server()
+            gameDirectory = file('run/server')
+        }
+    }
+    mods {
+        ringworld { sourceSet sourceSets.main }
+    }
+}
+
+dependencies {
+    compileOnly "maven.modrinth:distanthorizonsapi:${dh_api_version}"
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+def mixinConfigs = ['ringworld.mixins.json', 'ringworld.client.mixins.json', 'ringworld.forge.mixins.json']
+mixin {
+    add sourceSets.main, 'ringworld.refmap.json'
+    mixinConfigs.each { config it }
+}
+
+processResources {
+    inputs.property('mod_version', project.version)
+    filesMatching('META-INF/mods.toml') { expand(mod_version: project.version) }
+    // Forge compiles client and common code in a single source set.
+    filesMatching('ringworld.client.mixins.json') {
+        filter { line -> line.replace('ringworld.client.refmap.json', 'ringworld.refmap.json') }
+    }
+}
+jar { manifest.attributes('MixinConfigs': mixinConfigs.join(',')) }

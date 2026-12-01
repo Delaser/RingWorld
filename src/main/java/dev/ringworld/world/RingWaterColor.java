@@ -1,7 +1,25 @@
 package dev.ringworld.world;
 
-/** Accepted 26.3 water appearance, applied before texture mip filtering. */
+/** Distant water target, applied before mip filtering. Keep material.glsl in sync. */
 public final class RingWaterColor {
+    public static final int MAX_BED_DEPTH = 7;
+
+    /** A shallow bed reflects light back through the water. Red attenuates fastest. */
+    public static int overBed(int water, int bed, int depth) {
+        if (depth < 1 || depth > MAX_BED_DEPTH) return water;
+        double transmission = (MAX_BED_DEPTH + 1.0 - depth) / MAX_BED_DEPTH;
+        transmission *= transmission;
+        int r = reflectedChannel(water >> 16, bed >> 16, 0.27 * transmission);
+        int g = reflectedChannel(water >> 8, bed >> 8, 0.36 * transmission);
+        int b = reflectedChannel(water, bed, 0.50 * transmission);
+        return r << 16 | g << 8 | b;
+    }
+
+    private static int reflectedChannel(int water, int bed, double amount) {
+        int base = water & 255;
+        return base + (int)Math.round((255 - base) * ((bed & 255) / 255.0) * amount);
+    }
+
     private RingWaterColor() { }
 
     public static int tint(int rgb, double coverage) {
@@ -14,7 +32,7 @@ public final class RingWaterColor {
     }
 
     private static int channel(int value, int peak, double amount) {
-        double water = (value * 0.88 + peak * 0.12) * 1.15;
+        double water = (value * 0.94 + peak * 0.06) * 0.89;
         return Math.max(0, Math.min(255, (int)Math.round(value + (water - value) * amount)));
     }
 }

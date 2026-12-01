@@ -42,7 +42,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.chunk.ChunkStatus;
 
 /** Client entrypoint. Rendering and pose mixins consume ClientRingState. */
 public final class RingWorldClient implements ClientModInitializer {
@@ -126,101 +126,19 @@ public final class RingWorldClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        dev.ringworld.client.compat.DhAtlasSupport.initialize(FabricLoader.getInstance().isModLoaded("distanthorizons"));
         registerAtlasLightCommand();
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
-                ResourceLocation.fromNamespaceAndPath("ringworld", "ring_surface"),
+                new ResourceLocation("ringworld", "ring_surface"),
                 DefaultVertexFormat.POSITION_TEX_COLOR,
                 RingSurfaceTextureRenderer::installShader));
+        CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
+                new ResourceLocation("ringworld", "ring_clouds"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL,
+                dev.ringworld.client.render.RingCloudShaderState::installShader));
         RingClientPayloadTransport.configure(new FabricRingClientPayloadTransport());
         ClientRingState.configureCacheDirectory(
                 FabricLoader.getInstance().getGameDir().resolve("ringworld-cache"));
-        // Fabric 1.21.1 invokes play payload handlers on the render thread.
-        // Apply immutable geometry in packet order: re-queuing it lets later
-        // vanilla position/chunk handlers overtake the settings packet.
-        ClientPlayNetworking.registerGlobalReceiver(RingSettingsPayload.ID, (payload, context) -> {
-                    if (payload.formatVersion() != dev.ringworld.world.RingWorldSettings.FORMAT_VERSION) {
-                        var handler = context.client().getConnection();
-                        if (handler != null) {
-                            handler.getConnection().disconnect(Component.literal(
-                                    "Incompatible RingWorld format: server=" + payload.formatVersion()
-                                            + ", client=" + dev.ringworld.world.RingWorldSettings.FORMAT_VERSION));
-                        }
-                        return;
-                    }
-                    // A SkyRenderer instance survives the trip back through
-                    // the menus. Destroy the previous world's static GPU ring
-                    // before installing another session, even when both worlds
-                    // happen to use identical dimensions.
-                    if (!RingSettingsHandshake.hasMatchingPayloadFingerprint(payload)) {
-                        var handler = context.client().getConnection();
-                        if (handler != null) {
-                            handler.getConnection().disconnect(Component.literal(
-                                    "RingWorld layout fingerprint mismatch."));
-                        }
-                        return;
-                    }
-                    long fingerprint = RingSettingsHandshake.fingerprintFor(payload);
-                    if (!RingClientPayloadTransport.canSend(dev.ringworld.net.RingBuildingControlPayload.ID)
-                            || !RingClientPayloadTransport.canSend(RingSettingsAckPayload.ID)
-                            || !RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)
-                            || !RingClientPayloadTransport.canSend(RingAtlasPregenerationStatusRequestPayload.ID)
-                            || !RingClientPayloadTransport.canSend(RingAtlasPregenerationControlPayload.ID)) {
-                        var handler = context.client().getConnection();
-                        if (handler != null) {
-                            handler.getConnection().disconnect(Component.literal(
-                                    "Server RingWorld feature channels are missing or out of date."));
-                        }
-                        return;
-                    }
-                    clearRingSession();
-                    ClientRingState.set(
-                            new RingGeometry(payload.width(), payload.circumference()),
-                            payload.wallHeight(), payload.surfaceReferenceY(),
-                            payload.terrainNoiseMapping(), payload.wallStyle(), payload.skyProfile(),
-                            payload.generationSettings(), payload.seed(),
-                            payload.formatVersion(), fingerprint);
-                    RingClientPayloadTransport.send(RingSettingsHandshake.acknowledgementFor(payload));
-                });
-        ClientPlayNetworking.registerGlobalReceiver(dev.ringworld.net.RingBuildingSettingsPayload.ID,
-                (payload, context) -> ClientRingState.setBuildingSettings(payload));
-        ClientPlayNetworking.registerGlobalReceiver(RingSkyProfilePayload.ID, (payload, context) -> {
-                    try {
-                        ClientRingState.setSkyProfile(payload.profile());
-                    } catch (IllegalArgumentException exception) {
-                        var handler = context.client().getConnection();
-                        if (handler != null) {
-                            handler.getConnection().disconnect(Component.literal(
-                                    "Invalid RingWorld sky profile from server."));
-                        }
-                    }
-                });
-        ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasMetadataPayload.ID, (payload, context) -> {
-                    boolean cacheComplete = ClientRingState.installTerrainAtlas(payload);
-                    // This short-lived capture validates live object/terrain
-                    // alignment and intentionally does not download the LOD
-                    // atlas while its two frames are settling.
-                    if (Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) return;
-                    if (!RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)) {
-                        var handler = context.client().getConnection();
-                        if (handler != null) {
-                            handler.getConnection().disconnect(Component.literal(
-                                    "Server RingWorld terrain-atlas protocol is missing or out of date."));
-                        }
-                        return;
-                    }
-                    RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
-                            payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete,
-                            ClientRingState.terrainAtlas().contentFingerprint()));
-                });
-        ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasTilePayload.ID, (payload, context) ->
-                ClientRingState.applyTerrainAtlasTile(
-                        payload.worldHash(), payload.tileX(), payload.tileZ(), payload.data()));
-        ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasRevisionPayload.ID, (payload, context) ->
-                ClientRingState.commitTerrainAtlasRevision(payload.worldHash(), payload.revision()));
-        ClientPlayNetworking.registerGlobalReceiver(RingTerrainPreviewPayload.ID, (payload, context) ->
-                ClientRingState.installTerrainPreview(payload));
-        ClientPlayNetworking.registerGlobalReceiver(RingAtlasPregenerationStatusPayload.ID, (payload, context) ->
-                AtlasPregenerationClientState.install(context.client(), payload));
+        RingClientPlay.register(FabricRingClientPayloadTransport::receive, RingWorldClient::clearRingSession);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
                 // Fabric may fire this callback on Netty's local I/O thread.
                 // Cache saves and GPU teardown must stay on the client thread;

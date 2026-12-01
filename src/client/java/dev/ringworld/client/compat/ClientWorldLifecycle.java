@@ -12,6 +12,6 @@ public final class ClientWorldLifecycle {
     public static void disconnect(Minecraft client, Component reason) {
         RingWorldMod.LOGGER.info("Disconnecting test client: {}", reason.getString());
         if (client.level != null) client.level.disconnect();
-        client.disconnect(new TitleScreen());
+        client.clearLevel(new TitleScreen());
     }
 }

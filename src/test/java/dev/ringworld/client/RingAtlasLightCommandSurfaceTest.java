@@ -29,7 +29,7 @@ class RingAtlasLightCommandSurfaceTest {
             if (isPresent(candidate.className())) present.add(candidate);
         }
         assertEquals(1, present.size(), "each loader test graph must expose one client adapter");
-        Platform platform = present.getFirst();
+        Platform platform = present.get(0);
         ClassSignals client = read(platform.className());
         MethodSignals registration = client.methodFamily(platform.registrationMethod());
         assertNotNull(registration);

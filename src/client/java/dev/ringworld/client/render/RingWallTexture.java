@@ -52,7 +52,7 @@ final class RingWallTexture {
             int height = rows * 4;
             int[] pixels = new int[width * height];
             for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) pixels[y * width + x] = net.minecraft.util.FastColor.ABGR32.fromArgb32(levels[0].getPixelRGBA(x, y));
+                for (int x = 0; x < width; x++) pixels[y * width + x] = dev.ringworld.world.RingSurfaceLod.swapRedBlue(levels[0].getPixelRGBA(x, y));
             }
             for (int level = 1; level < levels.length; level++) {
                 if (cancelled.getAsBoolean())
@@ -65,7 +65,7 @@ final class RingWallTexture {
                 NativeImage image = new NativeImage(width, height, false);
                 levels[level] = image;
                 for (int y = 0; y < height; y++) {
-                    for (int x = 0; x < width; x++) image.setPixelRGBA(x, y, net.minecraft.util.FastColor.ABGR32.fromArgb32(pixels[y * width + x]));
+                    for (int x = 0; x < width; x++) image.setPixelRGBA(x, y, dev.ringworld.world.RingSurfaceLod.swapRedBlue(pixels[y * width + x]));
                 }
             }
             return levels;
@@ -116,7 +116,7 @@ final class RingWallTexture {
                             color = 0xFF000000 | (int)((rgb >>> 16 & 255) * shade) << 16
                                     | (int)((rgb >>> 8 & 255) * shade) << 8 | (int)((rgb & 255) * shade);
                         }
-                        image.setPixelRGBA(col, strip * rows + row, net.minecraft.util.FastColor.ABGR32.fromArgb32(color));
+                        image.setPixelRGBA(col, strip * rows + row, dev.ringworld.world.RingSurfaceLod.swapRedBlue(color));
                     }
                 }
             }

@@ -1,0 +1,33 @@
+ext.checkout = file('../..')
+subprojects {
+    group = 'dev.ringworld'
+    version = rootProject.mod_version
+    plugins.withId('java') {
+        base.archivesName = "ringworld-${project.name}"
+        java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+        repositories {
+            mavenCentral()
+            maven {
+                url = 'https://api.modrinth.com/maven'
+                content { includeGroup 'maven.modrinth' }
+            }
+        }
+        sourceSets.test.java.srcDir new File(rootProject.checkout, 'src/test/java')
+        tasks.withType(JavaCompile).configureEach {
+            options.release = 17
+            options.encoding = 'UTF-8'
+        }
+        dependencies {
+            testImplementation platform('org.junit:junit-bom:5.11.4')
+            testImplementation 'org.junit.jupiter:junit-jupiter'
+            testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        }
+        test {
+            useJUnitPlatform()
+            workingDir rootProject.checkout
+        }
+        jar {
+            from(new File(rootProject.checkout, 'LICENSE')) { rename { 'LICENSE-RINGWORLD.txt' } }
+        }
+    }
+}

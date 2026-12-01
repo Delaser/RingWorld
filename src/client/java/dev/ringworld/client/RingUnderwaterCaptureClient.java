@@ -51,7 +51,7 @@ public final class RingUnderwaterCaptureClient {
             }
             return true;
         }
-        client.options.renderDistance().set(Math.clamp(
+        client.options.renderDistance().set(net.minecraft.util.Mth.clamp(
                 Integer.getInteger("ringworld.underwaterViewDistance", 8), 2, 32));
         client.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
         
