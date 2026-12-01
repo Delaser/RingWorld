@@ -28,7 +28,7 @@ class RingOptionalVisualSmokeSourceContractTest {
         assertTrue(source.contains(
                 "Atlas completed before mandatory staged-preview capture"));
         assertTrue(source.contains(
-                "incompleteAtlas && !client.levelRenderer.hasRenderedAllSections()"));
+                "incompleteAtlas && !client.levelRenderer.hasRenderedAllChunks()"));
         assertFalse(source.contains("partial-preview skipped"));
     }
 
@@ -53,18 +53,19 @@ class RingOptionalVisualSmokeSourceContractTest {
 
     @Test
     void bothLoaderRunsUseTheSameOptInPropertyAndVerifier() throws IOException {
-        String fabric = read("build.gradle");
-        String neoForge = read("neoforge/build.gradle");
+        String fabric = read("backports/mc1.20.1/fabric/build.gradle");
+        String forge = read("backports/mc1.20.1/forge/build.gradle");
+        String verifier = read("backports/mc1.20.1/optional-visual.gradle");
 
         assertTrue(fabric.contains("optionalVisualSmokeClient"));
         assertTrue(fabric.contains("-Dringworld.optionalVisualSmoke=true"));
-        assertTrue(fabric.contains("verifyOptionalVisualSmokeOutputs"));
-        assertTrue(fabric.contains("optional-visual-01-partial-preview"));
-        assertTrue(fabric.contains("optional-visual-08-reopen-void-none"));
-        assertTrue(neoForge.contains("optionalVisualSmokeClient"));
-        assertTrue(neoForge.contains(
+        assertTrue(fabric.contains("apply from: rootProject.file('optional-visual.gradle')"));
+        assertTrue(verifier.contains("optional-visual-01-partial-preview"));
+        assertTrue(verifier.contains("optional-visual-08-reopen-void-none"));
+        assertTrue(forge.contains("optionalVisualSmokeClient"));
+        assertTrue(forge.contains(
                 "systemProperty 'ringworld.optionalVisualSmoke', 'true'"));
-        assertTrue(neoForge.contains("rootProject.ext.verifyOptionalVisualSmokeOutputs"));
+        assertTrue(forge.contains("apply from: rootProject.file('optional-visual.gradle')"));
     }
 
     private static String read(String relative) throws IOException {

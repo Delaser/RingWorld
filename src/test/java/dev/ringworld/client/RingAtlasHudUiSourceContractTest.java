@@ -14,10 +14,10 @@ import org.objectweb.asm.Opcodes;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exact 1.21.1 GUI descriptor and source-policy guard for compact Atlas UI. */
+/** Exact 1.20.1 GUI descriptor and source-policy guard for compact Atlas UI. */
 class RingAtlasHudUiSourceContractTest {
     private static final String GUI_RENDER_DESCRIPTOR =
-            "(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V";
+            "(Lnet/minecraft/client/gui/GuiGraphics;F)V";
     private static final Path ROOT = findProjectRoot();
 
     @Test
@@ -38,7 +38,7 @@ class RingAtlasHudUiSourceContractTest {
                 }
             }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
-        assertTrue(found.get(), "official 1.21.1 Gui.render descriptor changed");
+        assertTrue(found.get(), "official 1.20.1 Gui.render descriptor changed");
     }
 
     @Test
@@ -47,7 +47,7 @@ class RingAtlasHudUiSourceContractTest {
         String renderer = read("src/client/java/dev/ringworld/client/RingAtlasHudRenderer.java");
         String map = read("src/client/java/dev/ringworld/client/RingWorldMapScreen.java");
 
-        assertTrue(mixin.contains("method = \"render(Lnet/minecraft/client/gui/GuiGraphics;\""));
+        assertTrue(mixin.contains("method = \"render(Lnet/minecraft/client/gui/GuiGraphics;F)V\""));
         assertTrue(mixin.contains("RingAtlasHudRenderer.render(graphics, minecraft)"));
         assertFalse(mixin.contains("RingAtlasHudProgress"));
         assertFalse(mixin.contains("graphics.fill"));

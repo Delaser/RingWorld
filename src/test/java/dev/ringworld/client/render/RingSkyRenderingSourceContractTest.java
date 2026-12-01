@@ -14,10 +14,10 @@ import org.objectweb.asm.Opcodes;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exact 1.21.1 descriptor and source-policy guard for the profile sky hook. */
+/** Exact 1.20.1 descriptor and source-policy guard for the profile sky hook. */
 class RingSkyRenderingSourceContractTest {
     private static final String RENDER_SKY_DESCRIPTOR =
-            "(Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;FLnet/minecraft/client/Camera;"
+            "(Lcom/mojang/blaze3d/vertex/PoseStack;Lorg/joml/Matrix4f;FLnet/minecraft/client/Camera;"
                     + "ZLjava/lang/Runnable;)V";
     private static final Path ROOT = findProjectRoot();
 
@@ -39,7 +39,7 @@ class RingSkyRenderingSourceContractTest {
                 }
             }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
-        assertTrue(found.get(), "official 1.21.1 renderSky descriptor changed");
+        assertTrue(found.get(), "official 1.20.1 renderSky descriptor changed");
     }
 
     @Test
@@ -48,7 +48,7 @@ class RingSkyRenderingSourceContractTest {
                 "src/client/java/dev/ringworld/client/mixin/SkyRenderingMixin.java"))
                 .replace("\r\n", "\n");
 
-        assertTrue(source.contains("method = \"renderSky(Lorg/joml/Matrix4f;"));
+        assertTrue(source.contains("method = \"renderSky(Lcom/mojang/blaze3d/vertex/PoseStack;"));
         assertTrue(source.contains("RingGeometry geometry = ClientRingState.geometry()"));
         assertTrue(source.contains("ClientRingState.skyProfile()"));
         assertTrue(source.contains("RingSkyCycle.starBrightness("));
@@ -61,7 +61,7 @@ class RingSkyRenderingSourceContractTest {
 
         int upper = source.indexOf("skyBuffer.drawWithShader(");
         int lower = source.indexOf("darkBuffer.drawWithShader(");
-        int ring = source.indexOf("RingSurfaceTextureRenderer.render(poseStack");
+        int ring = source.indexOf("RingSurfaceTextureRenderer.render(view");
         int selectedSun = source.indexOf("RenderSystem.setShaderTexture(0, SUN_LOCATION)");
         assertTrue(upper < 0 && lower < 0, "flat sky discs must not restore a horizontal horizon");
         assertTrue(ring >= 0 && selectedSun > ring, "ring proxy must precede selected sun");

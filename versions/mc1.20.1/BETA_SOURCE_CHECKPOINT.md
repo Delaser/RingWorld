@@ -73,3 +73,9 @@ Place `DistantHorizons-3.3.3-1.20.1-fabric-forge.jar` (Modrinth version `6UnEfsR
 | `shaders-xi0nmu93/junit.log` | `f837599eded922ff61047fbb5ee12b126307019051426999d69dbd867a53f3ca` |
 | `test-compile-djkwsqmk/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
 | `shared-forge-agm2x_d7/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
+
+### Transport, metadata and local acceptance
+
+Twenty-seven loader contract tests passed independently on the Fabric, Forge and NeoForge compiler outputs. The tests inspect registration, direction and thread dispatch, the shared settings/preview protocol, shader and UI contracts, chunk-future admission and active loader metadata. The target classes used for four bytecode inspections came from the official 1.20.1 JAR and mappings. The retained per-loader JUnit logs are in `.codex-tmp/mc1201-abi/transport-_zovrfte`. The headless-admission test now inspects the active Forge-family bootstrap in the normal loader test graph.
+
+Both modules expand the embedded beta identity and expose `runOptionalVisualSmokeClient`. Each invocation gets its own module-local game directory. Supply `-PringSmokeId=<name>` to retain an identifiable run. Preparation checks for existing saves, config, logs and caches. The verifier requires eight nonuniform screenshots, the partial and complete shader-draw markers, wall faces, authored lighting on/off, sky changes, a single reopened save, and both disconnect cleanups. These tasks have been checked as source. Running Gradle and the clients still requires the coordinated slot.

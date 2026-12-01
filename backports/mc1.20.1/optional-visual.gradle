@@ -1,0 +1,132 @@
+// Shared by the 1.20.1 Loom and legacy Forge run configurations.
+def runDirectory = project.file(rootProject.optionalVisualRun)
+def label = "$project.name 1.20.1 optional visual smoke"
+def expected = [
+    "circumferenceBlocks": "2048", "widthBlocks": "128",
+    "wallHeightBlocks": "160", "wallThicknessBlocks": "9",
+    "wallPalette": "4", "wallPattern": "6", "wallDecayPercent": "37",
+    "skyBackdrop": "ATMOSPHERE", "sunStyle": "SMALL",
+    "atlasFidelity": "HIGH", "worldLayout": "ARCHIPELAGO",
+    "continuousRingRiver": "true", "moreStructures": "true",
+    "testMode": "false", "pregenerateTerrainAtlas": "false"
+]
+
+tasks.register('prepareOptionalVisualSmokeRun') {
+    doLast {
+        def config = new File(runDirectory, 'config/ringworld.properties')
+        if (config.exists() || ['saves', 'screenshots', 'logs/latest.log', 'ringworld-cache'].any {
+            new File(runDirectory, it).exists()
+        }) throw new GradleException("Choose a fresh ringSmokeId. Evidence already exists in $runDirectory")
+        config.parentFile.mkdirs()
+        def settings = new Properties()
+        settings.putAll(expected)
+        settings.setProperty('testViewDistanceChunks', '6')
+        config.withOutputStream { settings.store(it, label) }
+        new File(runDirectory, 'options.txt').text = 'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderClouds:"false"\ngraphicsMode:1\nfov:0.0\n'
+        logger.lifecycle("Running {} in {}", label, runDirectory)
+    }
+}
+
+def optionalVisualScreenshotPrefixes = [
+        "optional-visual-01-partial-preview",
+        "optional-visual-02-complete-atmosphere-small",
+        "optional-visual-03-custom-wall-inner-top-seam",
+        "optional-visual-04-custom-wall-outer-top-seam",
+        "optional-visual-05-night-large-light-on",
+        "optional-visual-06-night-large-light-off",
+        "optional-visual-07-void-none",
+        "optional-visual-08-reopen-void-none"
+]
+
+def verifyOptionalVisualSmokeOutputs = {
+    def logFile = new File(runDirectory, 'logs/latest.log')
+    def log = logFile.getText('UTF-8')
+    if (!log.contains('[optional-visual-smoke] PASS') || log.contains('[optional-visual-smoke] FAIL')) {
+        throw new GradleException("Missing clean visual smoke completion in $logFile")
+    }
+    [
+            "[optional-visual-smoke] client-ready",
+            "[optional-visual-smoke] complete-atlas",
+            "[optional-visual-smoke] renderer-runtime completeAtlas=true mixinRender=true shaderDraw=true",
+            "[optional-visual-smoke] custom-wall face=inner-top",
+            "[optional-visual-smoke] custom-wall face=outer-top",
+            "[optional-visual-smoke] live-profile commands=sky-night,sun-large applied=NIGHT+LARGE",
+            "[optional-visual-smoke] live-profile commands=sky-void,sun-none applied=VOID+NONE",
+            "[optional-visual-smoke] reopen-ready completeAtlas=true wallPersisted=true profile=VOID+NONE",
+            "[optional-visual-smoke] disconnect-clear ordinal=1 clientSession=true renderer=true textures=true",
+            "[optional-visual-smoke] disconnect-clear ordinal=2 clientSession=true renderer=true textures=true"
+    ].each { marker ->
+        if (!log.contains(marker)) {
+            throw new GradleException("${label} is missing marker '${marker}': ${logFile}")
+        }
+    }
+    def lightMarkers = log.readLines().findAll {
+        it.contains("[optional-visual-smoke] authored-block-light lit=")
+    }
+    if (lightMarkers.size() != 2
+            || !lightMarkers[0].contains("lit=true")
+            || !lightMarkers[1].contains("lit=false")) {
+        throw new GradleException("${label} did not prove ordered authored block-light on/off: ${logFile}")
+    }
+    def on = (lightMarkers[0] =~ /blockLight=(\d+) baseline=(\d+)/)
+    def off = (lightMarkers[1] =~ /blockLight=(\d+) baseline=(\d+)/)
+    if (!on.find() || !off.find()
+            || on.group(1).toInteger() <= on.group(2).toInteger()
+            || off.group(1) != off.group(2)) {
+        throw new GradleException("${label} has invalid authored block-light values: ${logFile}")
+    }
+
+    if (!log.contains("[optional-visual-smoke] partial-preview stage=")
+            || !log.contains("mixinRender=true shaderDraw=true")) {
+        throw new GradleException("${label} partial preview did not prove the runtime renderer path")
+    }
+
+    def captureFiles = []
+    optionalVisualScreenshotPrefixes.each { prefix ->
+        def screenshots = fileTree(new File(runDirectory, "screenshots")).matching {
+            include prefix + "*.png"
+        }.files
+        if (screenshots.size() != 1) {
+            throw new GradleException("${label} needs exactly one screenshot ${prefix}*.png")
+        }
+        def screenshot = screenshots.first()
+        def image = javax.imageio.ImageIO.read(screenshot)
+        if (image == null || image.width < 2 || image.height < 2) throw new GradleException("Invalid capture: $screenshot")
+        int firstPixel = image.getRGB(0, 0)
+        boolean varying = (0..<image.height).any { y -> (0..<image.width).any { x -> image.getRGB(x, y) != firstPixel } }
+        if (!varying) throw new GradleException("Uniform capture: $screenshot")
+        captureFiles.add([prefix: prefix, file: screenshot])
+    }
+    def lightOn = captureFiles.find { it.prefix == optionalVisualScreenshotPrefixes[4] }.file
+    def lightOff = captureFiles.find { it.prefix == optionalVisualScreenshotPrefixes[5] }.file
+    if (java.util.Arrays.equals(lightOn.bytes, lightOff.bytes)) {
+        throw new GradleException("${label} block-light on/off captures are byte-identical")
+    }
+
+    def createdLevels = fileTree(new File(runDirectory, "saves")).matching {
+        include "**/level.dat"
+    }.files
+    if (createdLevels.size() != 1) {
+        throw new GradleException("${label} must create and reopen exactly one world: ${createdLevels}")
+    }
+    def config = new Properties()
+    def configFile = new File(runDirectory, "config/ringworld.properties")
+    configFile.withInputStream { config.load(it) }
+
+    expected.each { key, value ->
+        if (config.getProperty(key) != value) {
+            throw new GradleException("${label} did not retain ${key}=${value}: ${configFile}")
+        }
+    }
+
+    logger.lifecycle("{} verified {} captures in {}", label, captureFiles.size(), runDirectory)
+}
+
+tasks.register('verifyOptionalVisualSmokeClient') {
+    mustRunAfter 'runOptionalVisualSmokeClient'
+    doLast { verifyOptionalVisualSmokeOutputs() }
+}
+tasks.matching { it.name == 'runOptionalVisualSmokeClient' }.configureEach {
+    dependsOn 'prepareOptionalVisualSmokeRun'
+    finalizedBy 'verifyOptionalVisualSmokeClient'
+}

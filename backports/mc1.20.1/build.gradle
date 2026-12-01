@@ -1,4 +1,7 @@
 ext.checkout = file('../..')
+def smokeId = providers.gradleProperty('ringSmokeId').getOrElse(UUID.randomUUID().toString())
+if (!(smokeId ==~ /[A-Za-z0-9][A-Za-z0-9_-]{0,80}/)) throw new GradleException('Invalid ringSmokeId')
+ext.optionalVisualRun = ".codex-tmp/optional-visual-smoke/$smokeId"
 subprojects {
     group = 'dev.ringworld'
     version = rootProject.mod_version
@@ -14,6 +17,12 @@ subprojects {
         }
         sourceSets.test.java.srcDir new File(rootProject.checkout, 'src/test/java')
         sourceSets.test.resources.srcDir new File(rootProject.checkout, 'src/test/resources')
+        processResources {
+            inputs.properties(version: project.version, release_label: project.release_label)
+            filesMatching('ringworld-build.properties') {
+                expand version: project.version, release_label: project.release_label
+            }
+        }
         tasks.withType(JavaCompile).configureEach {
             options.release = 17
             options.encoding = 'UTF-8'

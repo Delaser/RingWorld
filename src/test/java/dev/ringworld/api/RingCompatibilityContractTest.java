@@ -41,15 +41,31 @@ class RingCompatibilityContractTest {
     }
 
     @Test
-    void fabricMetadataAdvertisesTheSameCompatibilityApiVersion() throws Exception {
-        try (var stream = RingCompatibilityContractTest.class.getClassLoader()
-                .getResourceAsStream("fabric.mod.json")) {
-            if (stream == null) throw new IllegalStateException("fabric.mod.json is missing");
-            var root = JsonParser.parseReader(
-                    new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
-            assertEquals(RingCompatibilityContract.VERSION,
-                    root.getAsJsonObject("custom")
+    void activeMetadataAdvertisesTheSameCompatibilityApiVersion() throws Exception {
+        var loader = getClass().getClassLoader();
+        if (loader.getResource("dev/ringworld/platform/forge/ForgePlayChannels.class") != null) {
+            var files = loader.getResources("META-INF/mods.toml");
+            while (files.hasMoreElements()) {
+                try (var stream = files.nextElement().openStream()) {
+                    String metadata = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                    if (metadata.lines().noneMatch(line -> line.equals("modId=\"ringworld\""))) continue;
+                    assertTrue(metadata.lines().anyMatch(line -> line.equals(
+                            "\"ringworld:compatibility_api\"=" + RingCompatibilityContract.VERSION)));
+                    return;
+                }
+            }
+        } else {
+            var files = loader.getResources("fabric.mod.json");
+            while (files.hasMoreElements()) {
+                try (var stream = files.nextElement().openStream()) {
+                    var root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+                    if (!root.get("id").getAsString().equals("ringworld")) continue;
+                    assertEquals(RingCompatibilityContract.VERSION, root.getAsJsonObject("custom")
                             .get("ringworld:compatibility_api").getAsInt());
+                    return;
+                }
+            }
         }
+        throw new AssertionError("RingWorld loader metadata is missing");
     }
 }

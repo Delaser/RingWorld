@@ -19,7 +19,8 @@ class RingWallAppearanceSourceContractTest {
                 "src/client/java/dev/ringworld/client/render/RingSurfaceTextureRenderer.java");
 
         assertTrue(gpu.contains("DefaultVertexFormat.POSITION_TEX_COLOR"));
-        assertTrue(gpu.contains(".setColor(sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor)"));
+        assertTrue(gpu.contains("int color = sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor;"));
+        assertTrue(gpu.contains("bytes.put((byte)(color >>> 16)).put((byte)(color >>> 8)).put((byte)color).put((byte)(color >>> 24))"));
         assertTrue(renderer.contains("RingWallShaderStyle.encode("));
         assertTrue(renderer.contains("RingSurfaceGpu.packMesh("));
         assertTrue(renderer.contains("inputs.wallStyle()"));
@@ -40,7 +41,7 @@ class RingWallAppearanceSourceContractTest {
         assertTrue(fragment.contains("vec4 wall = filteredWall("));
         assertFalse(fragment.contains("weather * 0.35"),
                 "rim palette colours must not receive an extra green decay tint");
-        assertTrue(fragment.contains("sampled.rgb = vertexColor.rgb * 0.85"));
+        assertTrue(fragment.contains("sampled.rgb = vertexColor.rgb * (replacement ? 1.0 : 0.85)"));
         assertFalse(fragment.contains("* vertexColor;"),
                 "ordinary terrain must not be tinted by packed wall metadata");
         assertTrue(descriptor.contains("\"Sampler3\""));

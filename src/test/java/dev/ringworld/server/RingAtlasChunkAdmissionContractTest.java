@@ -45,7 +45,7 @@ class RingAtlasChunkAdmissionContractTest {
         assertTrue(calls(minecraft, "getChunkFuture").stream().anyMatch(c -> c.name.equals("managedBlock")),
                 "re-audit this ABI if the public acquisition contract changes");
         var admission = calls(minecraft, "getChunkFutureMainThread");
-        assertTrue(admission.stream().anyMatch(c -> c.name.equals("scheduleChunkGenerationTask")));
+        assertTrue(admission.stream().anyMatch(c -> c.owner.equals("net/minecraft/server/level/ChunkHolder") && c.name.equals("getOrScheduleFuture")));
         assertFalse(admission.stream().anyMatch(c -> c.name.equals("managedBlock")
                 || c.owner.equals("java/util/concurrent/CompletableFuture")
                 && (c.name.equals("join") || c.name.equals("get"))));

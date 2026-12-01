@@ -1,4 +1,4 @@
-package dev.ringworld.platform.neoforge;
+package dev.ringworld.platform.forge;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.AnnotationVisitor;
@@ -14,30 +14,28 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-final class NeoForgeHeadlessPlayerAdmissionTest {
+final class ForgeHeadlessPlayerAdmissionTest {
     private static final String MIXIN_CLASS =
-            "dev.ringworld.platform.neoforge.mixin.NeoForgePlayerListMixin";
+            "dev.ringworld.platform.forge.mixin.ForgePlayerListMixin";
     private static final String MIXIN_RESOURCE = MIXIN_CLASS.replace('.', '/') + ".class";
     private static final String HELPER_CLASS =
-            "dev.ringworld.platform.neoforge.NeoForgeHeadlessPlayerAdmission";
+            "dev.ringworld.platform.forge.ForgeHeadlessPlayerAdmission";
     private static final String INJECT_DESCRIPTOR =
             "Lorg/spongepowered/asm/mixin/injection/Inject;";
 
     @Test
-    void rejectsBeforeTheBufferedPlayLoginOnlyOnNeoForgeHeadlessRuns() throws Exception {
+    void rejectsBeforePlayLoginAndQueuesSettingsBeforeInitialWorldPackets() throws Exception {
         InputStream platformMixin = getClass().getClassLoader().getResourceAsStream(MIXIN_RESOURCE);
         if (platformMixin == null) {
             // The same source test suite runs against both platform modules.
-            // Fabric must not package NeoForge admission code.
+            // Fabric has its own admission hook.
             assertFalse(isPresent(HELPER_CLASS));
             return;
         }
 
         Class<?> helper = Class.forName(HELPER_CLASS);
-
         Method decision = helper.getDeclaredMethod("rejectIfActive", boolean.class, Runnable.class);
         decision.setAccessible(true);
         AtomicInteger disconnects = new AtomicInteger();
@@ -46,23 +44,25 @@ final class NeoForgeHeadlessPlayerAdmissionTest {
         assertTrue((boolean) decision.invoke(null, true, (Runnable) disconnects::incrementAndGet));
         assertEquals(1, disconnects.get());
 
-        InjectionMetadata earlyAt;
+        InjectionMetadata admission;
         try (InputStream mixinBytes = platformMixin) {
-            earlyAt = readInjection(mixinBytes, "ringworld$rejectHeadlessBeforePlayLogin");
+            admission = readInjection(mixinBytes, "ringworld$rejectHeadlessBeforePlayLogin");
         }
-        assertNotNull(earlyAt);
-        assertTrue(earlyAt.cancellable);
-        assertEquals("HEAD", earlyAt.atValue);
-        assertNull(earlyAt.shift);
-        assertNull(earlyAt.target);
+        assertNotNull(admission);
+        assertTrue(admission.cancellable);
+        assertEquals("HEAD", admission.atValue);
 
         try (InputStream secondRead = getClass().getClassLoader().getResourceAsStream(MIXIN_RESOURCE)) {
-            InjectionMetadata settingsAt = readInjection(
+            InjectionMetadata settings = readInjection(
                     secondRead, "ringworld$sendSettingsBeforeInitialWorldPackets");
-            assertNotNull(settingsAt);
-            assertFalse(settingsAt.cancellable);
-            assertEquals("AFTER", settingsAt.shift);
-            assertEquals(0, settingsAt.ordinal);
+            assertNotNull(settings);
+            assertFalse(settings.cancellable);
+            assertEquals("INVOKE", settings.atValue);
+            assertEquals("AFTER", settings.shift);
+            assertEquals(0, settings.ordinal);
+            assertEquals(
+                    "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;send(Lnet/minecraft/network/protocol/Packet;)V",
+                    settings.target);
         }
     }
 
@@ -76,8 +76,8 @@ final class NeoForgeHeadlessPlayerAdmissionTest {
                 if (!name.equals(methodName)) return null;
                 return new MethodVisitor(Opcodes.ASM9) {
                     @Override
-                    public AnnotationVisitor visitAnnotation(String annotationDescriptor, boolean visible) {
-                        if (!annotationDescriptor.equals(INJECT_DESCRIPTOR)) return null;
+                    public AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
+                        if (!descriptor.equals(INJECT_DESCRIPTOR)) return null;
                         metadata.found = true;
                         return injectVisitor(metadata);
                     }
@@ -126,15 +126,6 @@ final class NeoForgeHeadlessPlayerAdmissionTest {
         };
     }
 
-    private static final class InjectionMetadata {
-        private boolean found;
-        private boolean cancellable;
-        private String atValue;
-        private String target;
-        private String shift;
-        private int ordinal = -1;
-    }
-
     private static boolean isPresent(String className) {
         try {
             Class.forName(className);
@@ -142,5 +133,14 @@ final class NeoForgeHeadlessPlayerAdmissionTest {
         } catch (ClassNotFoundException absent) {
             return false;
         }
+    }
+
+    private static final class InjectionMetadata {
+        private boolean found;
+        private boolean cancellable;
+        private String atValue;
+        private String target;
+        private String shift;
+        private int ordinal = -1;
     }
 }

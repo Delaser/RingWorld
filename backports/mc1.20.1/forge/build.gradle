@@ -20,6 +20,17 @@ legacyForge {
             client()
             gameDirectory = file('run/client')
         }
+        optionalVisualSmokeClient {
+            client()
+            gameDirectory = project.file(rootProject.optionalVisualRun)
+            systemProperty 'ringworld.optionalVisualSmoke', 'true'
+            programArgument '--username'
+            programArgument 'VisualSmoke'
+            programArgument '--width'
+            programArgument '1280'
+            programArgument '--height'
+            programArgument '720'
+        }
         server {
             server()
             gameDirectory = file('run/server')
@@ -52,3 +63,5 @@ processResources {
     }
 }
 jar { manifest.attributes('MixinConfigs': mixinConfigs.join(',')) }
+
+apply from: rootProject.file('optional-visual.gradle')

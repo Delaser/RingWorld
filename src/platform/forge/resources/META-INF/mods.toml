@@ -10,6 +10,8 @@ authors="Delaser"
 displayURL="https://modrinth.com/mod/ringworld"
 description="Turns the Overworld into a finite, seamless cylindrical ringworld."
 
+"ringworld:compatibility_api"=1
+
 [mods."sodium:options"]
 "mixin.features.render.world.clouds"=false
 
