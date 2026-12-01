@@ -126,6 +126,8 @@ public final class RingWorldClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        dev.ringworld.client.compat.DhAtlasSupport.initialize(
+                net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("distanthorizons"));
         registerAtlasLightCommand();
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
                 ResourceLocation.fromNamespaceAndPath("ringworld", "ring_surface"),
@@ -195,22 +197,23 @@ public final class RingWorldClient implements ClientModInitializer {
                     }
                 });
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasMetadataPayload.ID, (payload, context) -> {
-                    boolean cacheComplete = ClientRingState.installTerrainAtlas(payload);
-                    // This short-lived capture validates live object/terrain
-                    // alignment and intentionally does not download the LOD
-                    // atlas while its two frames are settling.
-                    if (Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) return;
-                    if (!RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)) {
-                        var handler = context.client().getConnection();
-                        if (handler != null) {
-                            handler.getConnection().disconnect(Component.literal(
-                                    "Server RingWorld terrain-atlas protocol is missing or out of date."));
+                    ClientRingState.installTerrainAtlas(payload, cacheComplete -> {
+                        // This short-lived capture validates live object/terrain
+                        // alignment and intentionally does not download the LOD
+                        // atlas while its two frames are settling.
+                        if (Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) return;
+                        if (!RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)) {
+                            var handler = context.client().getConnection();
+                            if (handler != null) {
+                                handler.getConnection().disconnect(Component.literal(
+                                        "Server RingWorld terrain-atlas protocol is missing or out of date."));
+                            }
+                            return;
                         }
-                        return;
-                    }
-                    RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
-                            payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete,
-                            ClientRingState.terrainAtlas().contentFingerprint()));
+                        RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
+                                payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete,
+                                ClientRingState.terrainAtlas().contentFingerprint()));
+                    });
                 });
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasTilePayload.ID, (payload, context) ->
                 ClientRingState.applyTerrainAtlasTile(
@@ -280,6 +283,15 @@ public final class RingWorldClient implements ClientModInitializer {
                 context.getSource().sendFeedback(Component.literal(message));
                 return 1;
             });
+            lod.then(dev.ringworld.world.RingLodCommandSuggestions.band(context -> {
+                String message = dev.ringworld.client.RingClientLodTuning.band(null);
+                context.getSource().sendFeedback(Component.literal(message));
+                return 1;
+            }, context -> {
+                String message = dev.ringworld.client.RingClientLodTuning.band(FloatArgumentType.getFloat(context, "width"));
+                context.getSource().sendFeedback(Component.literal(message));
+                return 1;
+            }));
             lod.then(ClientCommandManager.literal("show").executes(context -> {
                 String message = dev.ringworld.client.RingClientLodTuning.summary();
                 context.getSource().sendFeedback(Component.literal(message));

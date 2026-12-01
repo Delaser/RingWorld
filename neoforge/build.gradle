@@ -117,7 +117,7 @@ neoForge {
             systemProperty 'ringworld.atlasUiTest', 'true'
             systemProperty 'ringworld.projectionGpuProbe', 'true'
             systemProperty 'ringworld.atlasUiExpectedBuildLabel',
-                    "${rootProject.release_label} · ${rootProject.mod_version}"
+                    "${rootProject.release_label} Â· ${rootProject.mod_version}"
             programArgument '--username'
             programArgument 'AtlasUiTester'
         }
@@ -687,6 +687,7 @@ neoForge {
 }
 
 dependencies {
+    compileOnly('maven.modrinth:distanthorizonsapi:LTP8vW3B') { transitive = false }
     compileOnly("maven.modrinth:create:${rootProject.create_version}") {
         transitive = false
     }
@@ -881,6 +882,7 @@ tasks.register('verifyCreateCompatibilityDependencyIsolation') {
     group = 'ringworld verification'
     description = 'Fails unless exact Create compile inputs and the isolated outer runtime jar remain bounded.'
     doLast {
+        def dhApiCoordinates = 'maven.modrinth:distanthorizonsapi:LTP8vW3B'
         def createCoordinates = 'maven.modrinth:create:' + rootProject.create_version
         def flywheelCoordinates = 'dev.engine-room.flywheel:flywheel-neoforge-1.21.1:' +
                 rootProject.flywheel_version
@@ -890,10 +892,10 @@ tasks.register('verifyCreateCompatibilityDependencyIsolation') {
         def compileOnlyCoordinates = compileOnlyDependencies.collect {
             "${it.group}:${it.name}:${it.version}"
         } as Set
-        if (compileOnlyCoordinates != [createCoordinates, flywheelCoordinates] as Set
+        if (compileOnlyCoordinates != [createCoordinates, flywheelCoordinates, dhApiCoordinates] as Set
                 || compileOnlyDependencies.any { it.transitive }) {
             throw new GradleException(
-                    "Create compatibility compile inputs must be exactly two non-transitive modules: "
+                    "Create compatibility compile inputs must be the pinned non-transitive optional modules: "
                             + compileOnlyCoordinates)
         }
 
@@ -926,9 +928,9 @@ tasks.register('verifyCreateCompatibilityDependencyIsolation') {
 
         def compileCompatibility = moduleCoordinates(configurations.compileClasspath)
                 .findAll { coordinate -> compatibilityGroups.contains(coordinate.split(':', 2)[0]) }
-        if (compileCompatibility as Set != [createCoordinates, flywheelCoordinates] as Set) {
+        if (compileCompatibility as Set != [createCoordinates, flywheelCoordinates, dhApiCoordinates] as Set) {
             throw new GradleException(
-                    "Create compatibility compile graph is not the exact non-transitive pair: "
+                    "Create compatibility compile graph is not the pinned non-transitive module set: "
                             + compileCompatibility)
         }
 

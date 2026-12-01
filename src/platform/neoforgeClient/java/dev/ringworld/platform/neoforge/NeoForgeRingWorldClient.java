@@ -93,6 +93,9 @@ public final class NeoForgeRingWorldClient {
     }
 
     public static void register(IEventBus modEventBus) {
+        modEventBus.addListener((net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) ->
+                event.enqueueWork(() -> dev.ringworld.client.compat.DhAtlasSupport.initialize(
+                        net.neoforged.fml.ModList.get().isLoaded("distanthorizons"))));
         ClientRingState.configureCacheDirectory(FMLPaths.GAMEDIR.get().resolve("ringworld-cache"));
         RingClientPayloadTransport.configure(new NeoForgePayloadTransport());
         NeoForgeRingWorldNetworking.configureClientPayloadHandler(
@@ -120,6 +123,15 @@ public final class NeoForgeRingWorldClient {
             context.getSource().sendSuccess(() -> Component.literal(message), false);
             return 1;
         });
+        lod.then(dev.ringworld.world.RingLodCommandSuggestions.band(context -> {
+            String message = dev.ringworld.client.RingClientLodTuning.band(null);
+            context.getSource().sendSuccess(() -> Component.literal(message), false);
+            return 1;
+        }, context -> {
+            String message = dev.ringworld.client.RingClientLodTuning.band(FloatArgumentType.getFloat(context, "width"));
+            context.getSource().sendSuccess(() -> Component.literal(message), false);
+            return 1;
+        }));
         lod.then(Commands.literal("show").executes(context -> {
             String message = dev.ringworld.client.RingClientLodTuning.summary();
             context.getSource().sendSuccess(() -> Component.literal(message), false);
@@ -249,16 +261,17 @@ public final class NeoForgeRingWorldClient {
 
     private static void handleAtlasMetadataOnClientThread(
             RingTerrainAtlasMetadataPayload payload, IPayloadContext context) {
-        boolean cacheComplete = ClientRingState.installTerrainAtlas(payload);
-        if (Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) return;
-        if (!RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)) {
-            context.disconnect(Component.literal(
-                    "Server RingWorld terrain-atlas protocol is missing or out of date."));
-            return;
-        }
-        RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
-                payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete,
-                ClientRingState.terrainAtlas().contentFingerprint()));
+        ClientRingState.installTerrainAtlas(payload, cacheComplete -> {
+            if (Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) return;
+            if (!RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)) {
+                context.disconnect(Component.literal(
+                        "Server RingWorld terrain-atlas protocol is missing or out of date."));
+                return;
+            }
+            RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
+                    payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete,
+                    ClientRingState.terrainAtlas().contentFingerprint()));
+        });
     }
 
     private static void handleAtlasTile(RingTerrainAtlasTilePayload payload, IPayloadContext context) {

@@ -17,6 +17,7 @@ import dev.ringworld.world.RingSurfaceLod;
 import dev.ringworld.world.RingSurfaceBuildSnapshot;
 import dev.ringworld.world.RingSurfaceBuildWorkspace;
 import dev.ringworld.world.RingSurfaceMesh;
+import dev.ringworld.client.compat.DhAtlasSupport;
 import dev.ringworld.world.RingSurfaceMeshBytes;
 import dev.ringworld.world.RingSurfaceMeshRefreshPolicy;
 import dev.ringworld.world.RingSurfaceGenerationFog;
@@ -115,7 +116,7 @@ public final class RingSurfaceTextureRenderer {
         beginLegacyProxyFrame();
         if (Minecraft.getInstance().gameRenderer.getMainCamera().getFluidInCamera()
                 == net.minecraft.world.level.material.FogType.WATER) return;
-        RingTerrainAtlas atlas = ClientRingState.terrainAtlas();
+        RingTerrainAtlas atlas = DhAtlasSupport.select();
         // Never fall through to buffers left by another world while the
         // current world's atlas is absent or has no trustworthy cells. Session
         // callbacks normally destroy those resources; this guard makes the
@@ -171,6 +172,7 @@ public final class RingSurfaceTextureRenderer {
                         effectiveChunks, legacyStreamingWindowComplete);
         legacyStreamingFadeStartBlocks = (float)streamingCoverage.fadeStartBlocks();
         legacyStreamingOpaqueFromBlocks = (float)streamingCoverage.opaqueFromBlocks();
+        shader.safeGetUniform("RingWorldLayerBand").set(dev.ringworld.world.RingLayerBand.bandWidth());
         Uniform legacyStreaming = shader.getUniform("RingWorldLegacyStreaming");
         if (legacyStreaming != null) {
             legacyStreaming.set(
@@ -226,7 +228,7 @@ public final class RingSurfaceTextureRenderer {
 
     private static void ensureResources(RingGeometry geometry, RingTerrainAtlas atlas) {
         if (atlas == null) return;
-        int revision = ClientRingState.terrainAtlasRevision();
+        int revision = DhAtlasSupport.revision();
         boolean sameAtlas = geometry.equals(bufferedGeometry)
                 && atlas.worldHash() == bufferedWorldHash;
         if (sameAtlas
@@ -424,7 +426,7 @@ public final class RingSurfaceTextureRenderer {
         RingTerrainAtlas displayAtlas = lease.displayAtlas(quality);
         RingSurfaceBuildSnapshot displaySnapshot = displayAtlas == sourceSnapshot.atlas() ? sourceSnapshot
                 : new RingSurfaceBuildSnapshot(displayAtlas, sourceSnapshot.renderRevision());
-        RingSurfaceBuildSnapshot preparedSnapshot = displaySnapshot.resolveDetailedHeightFingerprint();
+        RingSurfaceBuildSnapshot preparedSnapshot = displaySnapshot.resolveDetailedHeightFingerprint(inputs.savedStyle().thicknessBlocks());
         RingTerrainAtlas atlas = preparedSnapshot.atlas();
         long meshStarted = System.nanoTime();
         RingSurfaceGpu.PackedMesh packed = null;
@@ -436,7 +438,7 @@ public final class RingSurfaceTextureRenderer {
                     atlas.isComplete(), inputs.detailed(), preparedSnapshot.heightFingerprint(), inputs.fingerprint())) {
                 RingSurfaceMesh.Mesh mesh = RingSurfaceMesh.build(atlas.geometry(), atlas, atlas.isComplete(),
                         inputs.referenceY(), inputs.wallTopY(), inputs.wallHeightBlocks(),
-                        inputs.savedStyle(), inputs.seed(), profile);
+                        inputs.savedStyle(), inputs.seed(), profile, quality == dev.ringworld.world.RingLodQuality.MEDIUM);
                 packed = RingSurfaceGpu.packMesh(mesh, inputs.wallStyle().vertexArgb());
                 meshIdentity = packed.identity();
                 // A changed full-Atlas key can concern cells outside the mesh's
@@ -459,7 +461,7 @@ public final class RingSurfaceTextureRenderer {
             }
             if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
             return new TextureBuild(preparedSnapshot,
-                    buildTexturePixels(atlas, generation, profile, preview, lease), packed, inputs.wallStyle(), wallImages, wallKey, meshIdentity, lease);
+                    buildTexturePixels(sourceSnapshot.atlas(), atlas, generation, profile, preview, lease), packed, inputs.wallStyle(), wallImages, wallKey, meshIdentity, lease);
         } catch (RuntimeException | Error exception) {
             if (packed != null) packed.close();
             if (wallImages != null) for (NativeImage image : wallImages) image.close();
@@ -467,7 +469,7 @@ public final class RingSurfaceTextureRenderer {
         }
     }
 
-    private static TextureImages buildTexturePixels(RingTerrainAtlas atlas, long generation,
+    private static TextureImages buildTexturePixels(RingTerrainAtlas source, RingTerrainAtlas atlas, long generation,
                                                      RingRenderProfile profile, RingTerrainPreview preview,
                                                      RingSurfaceBuildWorkspace.Lease lease) {
         RingGeometry geometry = atlas.geometry();
@@ -508,7 +510,16 @@ public final class RingSurfaceTextureRenderer {
                     int index = row * targetColumns + column;
                     heights[index] = (float)sample.height();
                     pixels[index] = RingWaterColor.tint(sample.color(), sample.waterCoverage());
-                    blockLights[index] = RingSurfaceLod.blockLightAlpha(sample.blockLight());
+                    if (source != atlas) {
+                        boolean sourceColor = atlas.sampleStep() == dev.ringworld.world.RingLodQuality.MEDIUM.sampleStep()
+                                || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);
+                        int texel = RingSurfaceLod.detailTexel(source, column, row, targetColumns, targetRows,
+                                pixels[index], sourceColor);
+                        pixels[index] = texel & 0xFFFFFF;
+                        blockLights[index] = texel >>> 24;
+                    } else {
+                        blockLights[index] = RingSurfaceLod.blockLightAlpha(sample.blockLight());
+                    }
                 }
             }
         } else {
@@ -924,7 +935,7 @@ public final class RingSurfaceTextureRenderer {
      * Newer complete revisions may still be building; they do not invalidate
      * the coherent complete scene already displayed. Client-thread only. */
     public static boolean captureReady() {
-        var atlas = ClientRingState.terrainAtlas();
+        var atlas = DhAtlasSupport.displayedSource();
         return atlas != null && atlas.isComplete() && shader != null
                 && vertexBuffer != null && vertexCount > 0 && surfaceTexture != null && bufferedMeshDetailed
                 && bufferedWorldHash == atlas.worldHash()
@@ -935,10 +946,11 @@ public final class RingSurfaceTextureRenderer {
 
     public static boolean displayReady() {
         return vertexBuffer != null && surfaceTexture != null && pendingTextureBuild == null && stagedTextureBuild == null
-                && bufferedAtlasRevision == ClientRingState.terrainAtlasRevision();
+                && bufferedAtlasRevision == DhAtlasSupport.revision();
     }
 
     public static void clear() {
+        DhAtlasSupport.clear();
         textureBuildGeneration++;
         StagedTextureBuild staged = stagedTextureBuild;
         stagedTextureBuild = null;

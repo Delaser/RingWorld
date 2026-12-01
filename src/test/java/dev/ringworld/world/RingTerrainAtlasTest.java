@@ -21,6 +21,82 @@ class RingTerrainAtlasTest {
     private static final long HASH = 0x1234_5678_9ABC_DEF0L;
 
     @Test
+    void cacheIdentityTracksContentAcrossCopiesAndRestart(@TempDir Path dir) throws Exception {
+        var first = new RingTerrainAtlas(GEOMETRY, HASH);
+        first.putCell(3, 0, 60, 42, 2, 11, 4);
+        var fork = first.snapshot();
+        fork.putCell(3, 0, 60, 42, 2, 12, 4);
+        first.advanceRevision();
+        fork.advanceRevision();
+        var path = dir.resolve("cache.gz");
+        first.save(path);
+        assertTrue(RingTerrainAtlas.loadMatchingCache(path, GEOMETRY, HASH, fork.revision(), 1, fork.contentFingerprint()).isEmpty());
+        assertTrue(RingTerrainAtlas.loadMatchingCache(path, GEOMETRY, HASH, first.revision(), 1, first.contentFingerprint()).isPresent());
+        fork.putCell(3, 0, 60, 42, 2, 11, 4);
+        assertEquals(first.contentFingerprint(), fork.contentFingerprint());
+        fork.invalidateCell(3, 0);
+        assertEquals(0L, fork.contentFingerprint());
+        assertTrue(fork.populatedTiles().isEmpty());
+        assertEquals(1, first.populatedTiles().cardinality());
+    }
+
+    @Test
+    void partialChunkCountsFollowSnapshotRepairAndReload(@TempDir Path dir) throws Exception {
+        var geometry = new RingGeometry(144, 2048);
+        var live = new RingTerrainAtlas(geometry, HASH, 8);
+        live.putCell(0, 0, 70, 1);
+        var checkpoint = live.snapshot();
+        live.putCell(1, 0, 70, 1);
+        assertEquals(1, live.presentChunkCount());
+        assertEquals(0, checkpoint.presentChunkCount());
+        live.copyCheckpointCells(checkpoint, 1, 1);
+        checkpoint.finishCheckpointCopy(live);
+        assertEquals(1, checkpoint.presentChunkCount());
+        live.invalidateCell(0, 0);
+        assertEquals(0, live.presentChunkCount());
+        assertEquals(1, checkpoint.presentChunkCount());
+        Path path = dir.resolve("partial.gz");
+        checkpoint.save(path);
+        assertEquals(1, RingTerrainAtlas.load(path, geometry, HASH).presentChunkCount());
+        live.copyCheckpointCells(checkpoint, 0, 1);
+        assertEquals(0, checkpoint.presentChunkCount());
+    }
+
+    @Test
+    void anUnavailableDirtyCellStaysMissingAfterCheckpointAndIsRetried(@TempDir Path dir) throws Exception {
+        var atlas = new RingTerrainAtlas(GEOMETRY, HASH, 1);
+        atlas.putCell(8, 7, 91, 0x123456);
+        var before = atlas.snapshot();
+        assertTrue(atlas.invalidateCell(8, 7));
+        assertFalse(atlas.invalidateCell(8, 7));
+        assertTrue(before.hasCell(8, 7));
+        assertEquals(0, atlas.presentCount());
+        Path path = dir.resolve("atlas.gz");
+        atlas.save(path);
+        var reopened = RingTerrainAtlas.load(path, GEOMETRY, HASH);
+        assertFalse(reopened.hasCell(8, 7));
+        assertFalse(reopened.isChunkPresent(0, 0));
+    }
+
+    @Test
+    void sharedPagesStayIndependentThroughCheckpointWritesAndClear() {
+        RingTerrainAtlas original = new RingTerrainAtlas(GEOMETRY, HASH);
+        original.putCell(1023, 0, 80, 0x010203);
+        original.putCell(0, 1, 81, 0x123456);
+        RingTerrainAtlas first = original.snapshot();
+        RingTerrainAtlas second = first.snapshot();
+        first.putCell(0, 1, 82, 0xffffff);
+        original.clear();
+        original.copyCheckpointCells(first, 1023, 2);
+        assertEquals(0, first.presentCount());
+        assertEquals(0x010203, second.cellColor(1023, 0));
+        assertEquals(0x123456, second.cellColor(0, 1));
+        second.putCell(1023, 0, 77, 0xaabbcc);
+        assertFalse(original.hasCell(1023, 0));
+        assertFalse(first.hasCell(1023, 0));
+    }
+
+    @Test
     void fixedMasterIdentityMatchesQualificationReader() {
         var production = new RingWorldSettings(256, 16384, -4161752564562038919L,
                 160, 64, 4, 5);
@@ -88,6 +164,24 @@ class RingTerrainAtlasTest {
         assertEquals(77.0, loaded.sample(4, z).height(), 1.0e-9);
         assertEquals(13, loaded.cellBlockLight(0, 0));
         assertFalse(loaded.hasCell(1, 0));
+    }
+
+    @Test
+    void staleCacheSkipsCellBodyButMatchingRevisionRequiresIt(@TempDir Path directory) throws Exception {
+        RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        Path cache = directory.resolve("client.rwat.gz");
+        atlas.save(cache);
+        assertTrue(RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 0).isPresent());
+        byte[] header;
+        try (var input = new java.util.zip.GZIPInputStream(Files.newInputStream(cache))) {
+            header = input.readNBytes(44);
+        }
+        try (var output = new GZIPOutputStream(Files.newOutputStream(cache))) {
+            output.write(header);
+        }
+        assertTrue(RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 1).isEmpty());
+        assertThrows(java.io.EOFException.class,
+                () -> RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 0));
     }
 
     @Test

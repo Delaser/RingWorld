@@ -33,7 +33,7 @@ class ClientRingStateTest {
         RingTerrainAtlas coarse = new RingTerrainAtlas(geometry, worldHash, 8);
         coarse.putCell(0, 0, 90, 0x123456, 7, 0x123456, 15);
         coarse.save(cacheDirectory.resolve("terrain-" + Long.toUnsignedString(worldHash, 16) + ".rwat.gz"));
-        ClientRingState.installTerrainAtlas(new RingTerrainAtlasMetadataPayload(worldHash, 1,
+        install(new RingTerrainAtlasMetadataPayload(worldHash, 1,
                 2048, 128, RingTerrainAtlas.TILE_SIZE, 0, false, 0, 0));
         assertEquals(1, ClientRingState.terrainAtlas().sampleStep());
         assertEquals(0, ClientRingState.terrainAtlas().presentCount());
@@ -57,7 +57,7 @@ class ClientRingStateTest {
         ClientRingState.set(geometry, 160, (int) RingGeometry.SURFACE_Y,
                 RingTerrainNoiseMapping.CURRENT, wallStyle, skyProfile,
                 0x5EEDL, RingWorldSettings.FORMAT_VERSION, 0xABCDL);
-        ClientRingState.installTerrainAtlas(new RingTerrainAtlasMetadataPayload(
+        install(new RingTerrainAtlasMetadataPayload(
                 worldHash, RingTerrainAtlas.SAMPLE_STEP_BLOCKS,
                 geometry.circumferenceBlocks() / RingTerrainAtlas.SAMPLE_STEP_BLOCKS,
                 geometry.widthBlocks() / RingTerrainAtlas.SAMPLE_STEP_BLOCKS,
@@ -107,7 +107,7 @@ class ClientRingStateTest {
                 worldHash, server.sampleStep(), server.columns(), server.rows(),
                 RingTerrainAtlas.TILE_SIZE, server.presentCount(), false, server.revision(), server.contentFingerprint());
 
-        ClientRingState.installTerrainAtlas(metadata);
+        install(metadata);
         ClientRingState.applyTerrainAtlasTile(worldHash, 0, 0, server.encodeTile(0, 0));
         ClientRingState.commitTerrainAtlasRevision(worldHash, server.revision());
         assertEquals(13, ClientRingState.terrainAtlas().cellBlockLight(0, 0));
@@ -120,7 +120,7 @@ class ClientRingStateTest {
                 .get(10, java.util.concurrent.TimeUnit.SECONDS);
         ClientRingState.clear();
         setSession(geometry);
-        ClientRingState.installTerrainAtlas(metadata);
+        install(metadata);
 
         assertEquals(server.revision(), ClientRingState.terrainAtlasDurableRevision());
         assertEquals(13, ClientRingState.terrainAtlas().cellBlockLight(0, 0));
@@ -134,7 +134,7 @@ class ClientRingStateTest {
         long worldHash = 0x5052_4556L;
         ClientRingState.configureCacheDirectory(cacheDirectory);
         setSession(geometry);
-        ClientRingState.installTerrainAtlas(new RingTerrainAtlasMetadataPayload(
+        install(new RingTerrainAtlasMetadataPayload(
                 worldHash, RingTerrainAtlas.SAMPLE_STEP_BLOCKS,
                 geometry.circumferenceBlocks() / RingTerrainAtlas.SAMPLE_STEP_BLOCKS,
                 geometry.widthBlocks() / RingTerrainAtlas.SAMPLE_STEP_BLOCKS,
@@ -172,14 +172,20 @@ class ClientRingStateTest {
         ClientRingState.configureCacheDirectory(cache);
         setSession(geometry);
         first.save(cache.resolve("terrain-" + Long.toUnsignedString(hash, 16) + ".rwat.gz"));
-        assertTrue(ClientRingState.installTerrainAtlas(new RingTerrainAtlasMetadataPayload(
+        assertTrue(install(new RingTerrainAtlasMetadataPayload(
                 hash, 1, first.columns(), first.rows(), RingTerrainAtlas.TILE_SIZE,
                 first.presentCount(), true, 42, first.contentFingerprint())));
         setSession(geometry);
-        assertFalse(ClientRingState.installTerrainAtlas(new RingTerrainAtlasMetadataPayload(
+        assertFalse(install(new RingTerrainAtlasMetadataPayload(
                 hash, 1, second.columns(), second.rows(), RingTerrainAtlas.TILE_SIZE,
                 second.presentCount(), true, 42, second.contentFingerprint())));
         assertEquals(0, ClientRingState.terrainAtlas().presentCount(), "foreign content must not be rendered provisionally");
+    }
+
+    private static boolean install(RingTerrainAtlasMetadataPayload metadata) {
+        var complete = new java.util.concurrent.atomic.AtomicBoolean();
+        ClientRingState.installTerrainAtlas(metadata, complete::set, Runnable::run, Runnable::run);
+        return complete.get();
     }
 
     private static void setSession(RingGeometry geometry) {

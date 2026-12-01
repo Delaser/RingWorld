@@ -72,9 +72,9 @@
     "metadataPath": "gradle/verification-metadata.xml",
     "verifyMetadata": true,
     "verifySignatures": false,
-    "componentCount": 373,
-    "artifactCount": 760,
-    "sha256PinCount": 760,
+    "componentCount": 374,
+    "artifactCount": 762,
+    "sha256PinCount": 762,
     "requiredArtifacts": [
       {
         "group": "net.fabricmc",
@@ -138,6 +138,13 @@
         "version": "1.0.6",
         "artifact": "flywheel-neoforge-1.21.1-1.0.6.jar",
         "sha256": "31dda15c205eb596d3b3449ef03f6af7363a6cd35b3da4bfe916b304f9e5337e"
+      },
+      {
+        "group": "maven.modrinth",
+        "name": "distanthorizonsapi",
+        "version": "LTP8vW3B",
+        "artifact": "distanthorizonsapi-LTP8vW3B.jar",
+        "sha256": "eda4a8bec214b12a931fe82ab16478e064b4b491bf7c19ed2e4a9b1a03789d21"
       }
     ]
   }
