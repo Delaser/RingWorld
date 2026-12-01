@@ -145,3 +145,14 @@ standalone tests on a shared host and cannot establish frame pacing.
    curvature, active Iris pack terrain and lit ring, pack toggle, DH first-join
    notice and flat-render cancellation, sparse progress and 100% handoff.
    Report exactly which pack, loader and optional versions ran.
+
+## December 2 Medium sampling check
+
+Production checkpoint `5dc2ff5` matched the pinned `9abac63d` reference on
+all 4,096 sample vectors and 32 common mesh streams. The historical 1.4
+oracle produced eight failures at step 2. A single-variable control confirmed
+the change in Medium sample centre introduced by mainline `725a7a0`.
+The two frozen classes and the three LOD tests now pass 46/46 using the
+independently generated Medium values. The previous vectors, failed output,
+new reference inputs and target-specific intrinsic-coordinate contract are
+documented in the [test evidence](../../src/test/fixtures/medium-reference/README.md).
