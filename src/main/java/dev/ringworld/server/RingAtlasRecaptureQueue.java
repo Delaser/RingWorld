@@ -25,6 +25,15 @@ final class RingAtlasRecaptureQueue {
         deferred.set(cell.row() * columns + cell.column());
     }
 
+    /** Look up exact work owned by a chunk row without acknowledging it. */
+    int nextWorkInRange(int first, int end) {
+        int pendingIndex = pending.nextSetBit(first);
+        int deferredIndex = deferred.nextSetBit(first);
+        int next = pendingIndex < 0 ? deferredIndex : deferredIndex < 0 ? pendingIndex
+                : Math.min(pendingIndex, deferredIndex);
+        return next < end ? next : -1;
+    }
+
     /** The full capture sampled every cell in this interval on the owning thread. */
     void capturedRange(int first, int count) {
         pending.clear(first, first + count);

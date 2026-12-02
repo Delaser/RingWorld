@@ -264,3 +264,46 @@ A changed future reschedules the unload. A failed matching-holder removal or a n
 These are eviction hooks. An ordinary save can write resident chunks without firing them. The callback observes the object before later subscribers and the subsequent save attempt. It gives no evidence that block light has finished publishing or that neighboring chunks remain resident. Current 1.20.1 callbacks register chunk load and level unload. The recapture queue's pending and deferred sets combine direct and lighting work, and its final drain can already consume a missing cell. An exact flush of pending direct edits would need to account for those boundaries before acknowledging work. The native first-stop result and the cause of the 1.21.1 deficit are still open.
 
 Binary reconstruction, event disassembly and the ordering verifier are retained under `.codex-tmp/mc1201-abi/chunk-unload-ktq_45ir`. The verifier output SHA-256 is `37feed29f2a9a2347e34f74716b45eb6727b88f00c2560b6d86eeadd7f2f5cfa`.
+
+### Published block light and exact save-time terrain edits
+
+The Java 17 port incorporates the two Atlas behaviors from 1.21.1 revisions `f9ac35d` and `d13401321b10781746fd6844b7f1231855f8af47`. The 26.x reference remains `815eed302feeb215adb0ea7913bd57fe6be9d3b7`. The former distance-based behavior and its historical tests are recorded above at `c671531`.
+
+A successful surface, side or layer edit queues its own terrain cell. The 1.20.1 light engine schedules a separate owner-thread callback through `ServerChunkCache.onLightUpdate`. The new strict injection runs at the return of that scheduled method, after vanilla's holder notification. Block publications coalesce by chunk. The service processes up to four chunks per tick and drains pending publications at stop. It compares available light at the stored surface and the block above it, preserves packed terrain fields, skips missing layer storage and skips a resident owner whose lighting is incomplete. Fabric uses native state emission. Forge and NeoForge use their position-sensitive `IForgeBlockState.getLightEmission(BlockGetter, BlockPos)` through the common Forge-family bootstrap.
+
+The common save hook inspects the actual `ChunkMap.save` argument at entry. It samples only pending or deferred cells whose captured block belongs to the supplied completed chunk. It accepts both `LevelChunk` and a completed chunk wrapped by `ImposterProtoChunk`. It acknowledges each exact cell after sampling succeeds. A normal recapture can use the completed owner retained by the lighting view after demotion. If both lookups lack a completed owner, the edit is parked during play. At final drain its missing Atlas cell remains the durable retry marker.
+
+| Actual 1.20.1 ABI | Fabric | Forge 47.4.28 and NeoForge 47.1.106, each inspected |
+| --- | --- | --- |
+| Owner-thread light callback, single return at byte 25 | `method_14118(SectionPos, LightLayer)` | `m_184023_(SectionPos, LightLayer)` |
+| Save entry, argument is ChunkAccess | `method_17228` | `m_140258_` |
+| Ordinary eager-save call / unload-save call | bytes 75 / 56 | bytes 80 / 76 |
+
+The compiled Fabric and Forge refmaps resolve the light and save selectors to the pinned binaries, including the full-save method reference. The standalone Forge Mixin processor warns when validating the synthetic callback against the declaration classpath. Its generated mapping and the callback's executor binding were checked in both patched classfiles. Both processors completed with zero errors. All 518 shared production, fixture and test sources compiled on Java 17. Separate adapter compilations passed for Fabric (12 sources), Forge (10) and NeoForge (the same 10 Forge-family sources).
+
+The focused light/queue suite passed 14/14 and the broader Atlas suite passed 95/95, with overlapping cases. A separate three-case Java 17 witness exercised the actual service and Atlas with controlled Minecraft world, chunk and light collaborators. It established the following outcomes.
+
+- An ordinary full owner sampled a pending edit before a second sample threw. The first cell retained its new stone color and height, and the deferred second cell survived. A wrapper retry acknowledged the second cell. Unrelated cells across both chunk boundaries, a clean cell and duplicate saves behaved as expected. An unfinished proto owner acknowledged nothing.
+- When the full lookup failed, a completed owner from the lighting view supplied terrain. A second owner available only as an unfinished proto left its cell queued. Final drain invalidated only that missing cell.
+- With a surface and upper sample spanning two light sections, missing published data and an unready resident owner each preserved the stored light. Published upper light, emission addition/removal and published zero updated the light while retaining direct terrain work. An absent Atlas cell stayed absent.
+
+The fixture and its Java 17 runner are in `.codex-tmp/mc1201-abi/published-save-yxyjfk0f`. Run its `service-check.py light` with the same JDK and input arguments as `diagnostics/check.py light`. Mockito and its dependencies are local witness tools. The production JAR and Gradle dependency graph have no dependency on them.
+
+| Independent native gate still pending | Disk acceptance |
+| --- | --- |
+| Fabric 0.16.14 with Sodium and Iris | First disconnect and final shutdown each contain 262,144/262,144 cells, and reopen loads the complete disk Atlas. |
+| Forge 47.4.28 with Embeddium and Oculus | Same assertions in a fresh, separate profile and save. |
+| NeoForge 47.1.106 with Embeddium and Oculus | Same assertions in its own profile and save using the identical Forge-family candidate hash. |
+
+The packaged Fabric/Iris recovery on 1.21.1 is cross-version provenance. The native 1.20.1 results await the serial host.
+
+| Evidence under `.codex-tmp/mc1201-abi` | SHA-256 |
+| --- | --- |
+| `light-1jim_t7x/junit.log` | `58e8ed1ae4e57c43678cafa36c39b69f3bbdf0e57148e8295e707417b10e47b7` |
+| `atlas-dlq1bism/junit.log` | `b65c9d898ac6920da2dfd21b3ee945e1f8462961d84bdc79f343759844b6e326` |
+| `light-649n7t1g/junit.log` | `d28eda49363e02547803f55ef13b65293b46433af33bd37f9f2141e2592ef5ec` |
+| `published-save-yxyjfk0f/ServiceWitness.java` | `a33e4ec0f4e00bcc7cd0767f08a4fc00d3777f5195bd466e16a1dc74ee52f790` |
+| `published-save-yxyjfk0f/abi.txt` | `3b07de9b46bca050cce6d3d82e832e15f00912bb7dc484e89523ba681a4370d1` |
+| `test-compile-bkqjwrzh/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
+| `ap-fabric-swifxp1g/refmap.json` | `fa2d94af90abf75a4cce00a1f9cc3713319e5c9483dc29981bc85078763a6815` |
+| `ap-forge-qdtngm_s/refmap.json` | `1525d81b4d726d17d8839bb4d3ab69d745e5a115e0c263417db6ec8b78a8181a` |

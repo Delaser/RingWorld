@@ -2,6 +2,8 @@ package dev.ringworld.platform.forge;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.HeadlessPrewarmCoordinator;
+import dev.ringworld.server.RingAtlasPregenerationService;
+import net.minecraftforge.common.extensions.IForgeBlockState;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingWorldConfig;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -15,6 +17,8 @@ import net.minecraftforge.common.MinecraftForge;
 @Mod(RingWorldMod.MOD_ID)
 public final class ForgeRingWorldMod {
     public ForgeRingWorldMod() {
+        RingAtlasPregenerationService.configureBlockEmission((state, world, pos) ->
+                ((IForgeBlockState) state).getLightEmission(world, pos));
         RingWorldConfig.configureDirectory(FMLPaths.CONFIGDIR.get());
         logLoadedConflicts();
         RingWorldConfig.load();

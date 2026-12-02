@@ -321,6 +321,13 @@ public final class RingTerrainAtlas {
         return putCell(column, row, surfaceY, mapColor, blockLight, sideColor, waterCoverage);
     }
 
+    /** Refresh a published block-light sample while preserving its material and layer. */
+    public boolean updateCellLight(int column, int row, int blockLight) {
+        if (!hasCell(column, row) || cellBlockLight(column, row) == blockLight) return false;
+        return putCell(column, row, cellHeight(column, row), cellColor(column, row), blockLight,
+                cellSideColor(column, row), cellWaterCoverage(column, row), cellLayer(column, row));
+    }
+
     public boolean putCell(int column, int row, int surfaceY, int mapColor) {
         return putCell(column, row, surfaceY, mapColor, 0);
     }

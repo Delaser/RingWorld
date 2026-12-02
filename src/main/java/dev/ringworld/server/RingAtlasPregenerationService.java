@@ -16,6 +16,7 @@ import dev.ringworld.world.RingWorldConfig;
 import dev.ringworld.world.RingWorldSettings;
 import dev.ringworld.world.RingWorldStorageAccess;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
@@ -28,9 +29,9 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ImposterProtoChunk;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.lighting.LightEngine;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
@@ -64,6 +65,16 @@ public final class RingAtlasPregenerationService {
     private static final String CACHE_DIRECTORY = RingWorldMod.MOD_ID;
     private static final Map<ServerLevel, WorldState> WORLDS = new IdentityHashMap<>();
     private static final AtlasPregenerationListener NOOP_LISTENER = progress -> { };
+    @FunctionalInterface
+    public interface BlockEmission {
+        int at(BlockState state, BlockGetter world, BlockPos position);
+    }
+    private static BlockEmission emission = (state, world, position) -> state.getLightEmission();
+
+    public static void configureBlockEmission(BlockEmission adapter) {
+        emission = Objects.requireNonNull(adapter);
+    }
+
     private RingAtlasPregenerationService() { }
 
     /**
@@ -221,6 +232,7 @@ public final class RingAtlasPregenerationService {
             state.captureNanos += elapsed;
             state.maxCaptureNanos = Math.max(state.maxCaptureNanos, elapsed);
         }
+        refreshPublishedLight(world, state, 4);
         processRecaptures(world, state);
         if (!state.stopping && state.recolour != null && !state.recolour.complete()) {
             state.recolour.tick(world, chunk -> captureChunk(world, chunk, state, true).changed());
@@ -288,6 +300,7 @@ public final class RingAtlasPregenerationService {
 
     private static void drainBeforeStop(ServerLevel world, WorldState state) {
         state.stopping = true;
+        refreshPublishedLight(world, state, state.lightChunks.size());
         drainLoadedCaptures(world, state);
         state.recaptures.beginFinalDrain();
         while (state.recaptures.hasPending()) processRecaptures(world, state);
@@ -295,7 +308,7 @@ public final class RingAtlasPregenerationService {
     }
 
     /** Queues one potentially surface-affecting block mutation without rescanning inline. */
-    public static void blockChanged(ServerLevel world, BlockPos position, BlockState previous, BlockState updated) {
+    public static void blockChanged(ServerLevel world, BlockPos position) {
         if (world.dimension() != Level.OVERWORLD) return;
         requireServerThread(world);
         WorldState state = WORLDS.get(world);
@@ -320,30 +333,56 @@ public final class RingAtlasPregenerationService {
         boolean manufacturedTop = !reachesStoredSurface && RingAtlasSurfaceSampler.hasManufacturedTop(
                 world.getChunkAt(position), position.getX() & 15, position.getZ() & 15);
         if (RingAtlasSurfaceInvalidation.mayAffectSurface(position.getY(), storedHeight, manufacturedTop)) {
-            enqueueSurfaceRecapture(atlas, state.recaptures, cell, world, position, previous, updated);
+            state.recaptures.enqueue(cell);
         }
     }
 
-    static void enqueueSurfaceRecapture(RingTerrainAtlas atlas, RingAtlasRecaptureQueue queue,
-                                        RingAtlasSurfaceInvalidation.Cell cell, BlockGetter world, BlockPos position,
-                                        BlockState previous, BlockState updated) {
-        queue.enqueue(cell); // The caller has verified the edited cell is present. Its surface can move.
-        if (!LightEngine.hasDifferentLightProperties(world, position, previous, updated)) return;
+    /** Vanilla publishes light after propagation. A neighbouring light change updates
+     * only the light sample and never makes a stored terrain column unavailable. */
+    public static void blockLightPublished(ServerLevel world, int chunkX, int chunkZ) {
+        requireServerThread(world);
+        WorldState state = WORLDS.get(world);
+        if (state == null || state.stopping) return;
+        var geometry = state.atlas.geometry();
+        if (chunkX >= 0 && chunkX < geometry.circumferenceChunks() && chunkZ >= geometry.minChunkZ()
+                && chunkZ < geometry.minChunkZ() + geometry.widthChunks()) {
+            state.lightChunks.enqueue(chunkX, chunkZ);
+        }
+    }
 
+    private static void refreshPublishedLight(ServerLevel world, WorldState state, int budget) {
+        for (int count = 0; count < budget; count++) {
+            var next = state.lightChunks.poll();
+            if (next == null) return;
+            refreshChunkLight(world, state, next.x(), next.z());
+        }
+    }
+
+    private static void refreshChunkLight(ServerLevel world, WorldState state, int chunkX, int chunkZ) {
+        var atlas = state.atlas;
         int step = atlas.sampleStep();
-        int radius = Math.floorDiv(15 + step - 1, step);
-        // Keep X offsets in the edit's local image while wrapping only the Atlas lookup.
-        int localX = cell.column() * step + step / 2 - atlas.geometry().wrapBlockX(position.getX());
-        int localZ = atlas.geometry().minWidthZ() + cell.row() * step + step / 2 - position.getZ();
-        for (int dz = -radius; dz <= radius; dz++) {
-            int row = cell.row() + dz;
-            if (row < 0 || row >= atlas.rows()) continue;
-            for (int dx = -radius; dx <= radius; dx++) {
-                if (dx == 0 && dz == 0) continue;
-                int column = Math.floorMod(cell.column() + dx, atlas.columns());
-                if (atlas.hasCell(column, row) && RingAtlasSurfaceInvalidation.lightCanReachSample(
-                        localX + dx * step, localZ + dz * step, position.getY(), atlas.cellHeight(column, row))) {
-                    queue.enqueue(new RingAtlasSurfaceInvalidation.Cell(column, row));
+        int endRow = atlas.firstSampleRowAt((chunkZ + 1) * 16);
+        var engine = world.getChunkSource().getLightEngine();
+        var published = engine.getLayerListener(LightLayer.BLOCK);
+        LevelChunk chunk = world.getChunkSource().getChunkNow(chunkX, chunkZ);
+        if (chunk != null && !chunk.isLightCorrect()) return;
+        for (int row = atlas.firstSampleRowAt(chunkZ * 16); row < endRow; row++) {
+            int z = atlas.geometry().minWidthZ() + row * step + step / 2;
+            for (int x = chunkX * 16 + step / 2; x < (chunkX + 1) * 16; x += step) {
+                int column = x / step;
+                if (!atlas.hasCell(column, row)) continue;
+                BlockPos surface = new BlockPos(x, atlas.cellHeight(column, row) - 1, z);
+                BlockPos above = surface.above();
+                // Unloading removes light storage. Missing data gives no new observation.
+                if (published.getDataLayerData(SectionPos.of(surface)) == null
+                        || published.getDataLayerData(SectionPos.of(above)) == null) continue;
+                int emitted = chunk == null ? 0 : emission.at(chunk.getBlockState(surface), world, surface);
+                int light = exposedBlockLight(emitted, published.getLightValue(surface), published.getLightValue(above));
+                if (atlas.updateCellLight(column, row, light)) {
+                    state.checkpoints.changedCell(column, row, atlas.columns());
+                    state.dirtyTiles.publish(new TileCoordinate(column / RingTerrainAtlas.TILE_SIZE,
+                            row / RingTerrainAtlas.TILE_SIZE));
+                    state.revisionPending = true;
                 }
             }
         }
@@ -365,7 +404,7 @@ public final class RingAtlasPregenerationService {
     public static boolean hasPendingRecaptures(ServerLevel world) {
         requireServerThread(world);
         WorldState state = requireState(world);
-        return state.revisionPending || state.recaptures.hasPending() || state.loadedChunks.size() != 0;
+        return state.revisionPending || state.lightChunks.size() != 0 || state.recaptures.hasPending() || state.loadedChunks.size() != 0;
     }
 
     static String recolour(ServerLevel world) {
@@ -626,6 +665,41 @@ public final class RingAtlasPregenerationService {
                 ? topColor : colours.surface(world, chunk, below, material);
     }
 
+    /** Both normal saves and unload saves supply the actual owner here. Only
+     * acknowledge exact dirty cells after sampling that completed chunk. */
+    public static void captureSavingChunk(ServerLevel world, ChunkAccess saving) {
+        requireServerThread(world);
+        WorldState state = WORLDS.get(world);
+        LevelChunk chunk = saving instanceof ImposterProtoChunk wrapper ? wrapper.getWrapped()
+                : saving instanceof LevelChunk full ? full : null;
+        if (state == null || chunk == null) return;
+        var atlas = state.atlas;
+        var pos = chunk.getPos();
+        if (pos.x < 0 || pos.x >= atlas.geometry().circumferenceChunks()) return;
+        int column = pos.getMinBlockX() / atlas.sampleStep();
+        int endRow = atlas.firstSampleRowAt(pos.getMinBlockZ() + 16);
+        for (int row = atlas.firstSampleRowAt(pos.getMinBlockZ()); row < endRow; row++) {
+            int start = row * atlas.columns() + column;
+            int end = start + 16 / atlas.sampleStep();
+            for (int index = state.recaptures.nextWorkInRange(start, end); index >= 0;
+                    index = state.recaptures.nextWorkInRange(index + 1, end)) {
+                sampleEditedCell(world, state, chunk, new RingAtlasSurfaceInvalidation.Cell(index % atlas.columns(), row));
+                state.recaptures.capturedRange(index, 1);
+            }
+        }
+    }
+
+    /** A demoted holder can still own the completed LevelChunk in its lighting
+     * view. Never request a ticket or sample an unfinished generation chunk. */
+    private static LevelChunk residentEditedChunk(ServerLevel world, int x, int z) {
+        var source = world.getChunkSource();
+        LevelChunk full = source.getChunkNow(x, z);
+        if (full != null) return full;
+        var retained = source.getChunkForLighting(x, z);
+        if (retained instanceof ImposterProtoChunk wrapper) return wrapper.getWrapped();
+        return retained instanceof LevelChunk chunk ? chunk : null;
+    }
+
     private static void processRecaptures(ServerLevel world, WorldState state) {
         RingTerrainAtlas atlas = state.atlas;
         boolean changed = false;
@@ -634,7 +708,7 @@ public final class RingAtlasPregenerationService {
             int blockX = cell.column() * atlas.sampleStep() + atlas.sampleStep() / 2;
             int blockZ = atlas.geometry().minWidthZ()
                     + cell.row() * atlas.sampleStep() + atlas.sampleStep() / 2;
-            LevelChunk chunk = world.getChunkSource().getChunkNow(blockX >> 4, blockZ >> 4);
+            LevelChunk chunk = residentEditedChunk(world, blockX >> 4, blockZ >> 4);
             if (chunk == null) {
                 if (state.stopping) {
                     // The chunk may already have been evicted. Its missing sample is the
@@ -648,24 +722,32 @@ public final class RingAtlasPregenerationService {
                 }
                 continue;
             }
-            int localX = Math.floorMod(blockX, 16);
-            int localZ = Math.floorMod(blockZ, 16);
-            int surfaceY = RingAtlasSurfaceSampler.surfaceY(chunk, localX, localZ);
-            BlockPos surface = new BlockPos(blockX, surfaceY, blockZ);
-            BlockState surfaceState = chunk.getBlockState(surface);
-            int color = state.colours.surface(world, chunk, surface, surfaceState);
-            int blockLight = surfaceBlockLight(world, surface, surfaceState);
-            if (atlas.putCell(cell.column(), cell.row(), surfaceY + 1, color, blockLight,
-                        sideColor(state.colours, world, chunk, surface, surfaceState, color, atlas),
-                        surfaceState.getFluidState().is(FluidTags.WATER) ? 15 : 0, RingAtlasSurfaceSampler.layer(chunk, surface))) {
-                changed = true;
-                state.checkpoints.changedCell(cell.column(), cell.row(), atlas.columns());
-                state.dirtyTiles.publish(new TileCoordinate(
-                        cell.column() / RingTerrainAtlas.TILE_SIZE,
-                        cell.row() / RingTerrainAtlas.TILE_SIZE));
-            }
+            sampleEditedCell(world, state, chunk, cell);
         }
         if (changed) state.revisionPending = true;
+    }
+
+    private static void sampleEditedCell(ServerLevel world, WorldState state, LevelChunk chunk,
+                                         RingAtlasSurfaceInvalidation.Cell cell) {
+        var atlas = state.atlas;
+        int blockX = cell.column() * atlas.sampleStep() + atlas.sampleStep() / 2;
+        int blockZ = atlas.geometry().minWidthZ() + cell.row() * atlas.sampleStep() + atlas.sampleStep() / 2;
+        int localX = Math.floorMod(blockX, 16);
+        int localZ = Math.floorMod(blockZ, 16);
+        int surfaceY = RingAtlasSurfaceSampler.surfaceY(chunk, localX, localZ);
+        BlockPos surface = new BlockPos(blockX, surfaceY, blockZ);
+        BlockState surfaceState = chunk.getBlockState(surface);
+        int color = state.colours.surface(world, chunk, surface, surfaceState);
+        int blockLight = surfaceBlockLight(world, surface, surfaceState);
+        if (atlas.putCell(cell.column(), cell.row(), surfaceY + 1, color, blockLight,
+                    sideColor(state.colours, world, chunk, surface, surfaceState, color, atlas),
+                    surfaceState.getFluidState().is(FluidTags.WATER) ? 15 : 0, RingAtlasSurfaceSampler.layer(chunk, surface))) {
+            state.revisionPending = true;
+            state.checkpoints.changedCell(cell.column(), cell.row(), atlas.columns());
+            state.dirtyTiles.publish(new TileCoordinate(
+                    cell.column() / RingTerrainAtlas.TILE_SIZE,
+                    cell.row() / RingTerrainAtlas.TILE_SIZE));
+        }
     }
 
     private static void commitPendingRevision(WorldState state) {
@@ -677,7 +759,7 @@ public final class RingAtlasPregenerationService {
     }
 
     private static int surfaceBlockLight(ServerLevel world, BlockPos surface, BlockState state) {
-        return exposedBlockLight(state.getLightEmission(), world.getBrightness(LightLayer.BLOCK, surface),
+        return exposedBlockLight(emission.at(state, world, surface), world.getBrightness(LightLayer.BLOCK, surface),
                 world.getBrightness(LightLayer.BLOCK, surface.above()));
     }
 
@@ -796,6 +878,7 @@ public final class RingAtlasPregenerationService {
         private RingAtlasRecolour recolour;
         private final RingAtlasColours colours = new RingAtlasColours();
         private final RingAtlasRecaptureQueue recaptures;
+        private final RingAtlasLoadedChunkQueue lightChunks = new RingAtlasLoadedChunkQueue();
         private final RingAtlasLoadedChunkQueue loadedChunks = new RingAtlasLoadedChunkQueue();
         private final RingAtlasCheckpointWriter checkpoints;
         private final RingAtlasCheckpointProbe probe;
