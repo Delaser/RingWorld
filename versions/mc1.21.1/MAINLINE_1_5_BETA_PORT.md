@@ -408,3 +408,37 @@ independently decompressing their generation-step blobs yielded exactly
 `a3d9363fcf1b8e8dd4d945db99446064dcf83947eb1902af2895eb4ae6165c65`.
 Starting the normal wall fixture from a clean small-world copy with that DB,
 `b15dready1` logged 1,024/1,024 DH chunks and 262,144 DH surface samples.
+
+### Water and DH acceptance at `df7167f`
+
+The strict builds passed. Fabric SHA-256 was
+`4fbb00819e7157f9e486ee8d1d9d18a270f50c45251609c51ef93d066d4842a4`.
+NeoForge SHA-256 was
+`1635c80cbf4e202f2ba25f0f9551e081684ca3572bd68c20191b8db90b602ba5`.
+The two native noon projections (`b15nf06`, `b15nn06`) each produced all
+three captures, all three raw frame windows and 4,194,304 saved cells.
+The water-handoff luma ratio was 0.853 on each loader. The previous narrow
+black arc is absent. The exact-JAR Iris runs (`b15if06`, `b15in06`) again
+selected Complementary's lit-terrain target and saved 262,144/262,144 cells.
+
+The Fabric prepared-DB run `b15df06` recorded the join notice, cancellation
+of DH's flat render in the active ring, an empty placeholder, all 1,024 DH
+chunks and actual render-thread selection of 262,144/262,144 DH cells.
+NeoForge `b15dn06` cancelled flat rendering but changed quality every eight
+seconds, interrupting each reader. NeoForge `b15ds01` held Medium through
+six cloud/altitude captures, used the same immutable DB input, logged the
+join notice and flat-render cancellation, then logged 1,024/1,024 DH chunks
+and selection of 262,144/262,144 DH cells. The stopped native Atlas was
+complete on each loader. DH-source readiness came from the separate reader
+and renderer markers.
+
+The first Sodium section-manager adapter still left the floor active on
+both loaders in `b15sf06` and `b15sn06`. The diagnostic NeoForge JAR in
+`b15st01` showed frame publication and delegation succeeded, while an
+unbuilt nonair section blocked the section proof through Low, Medium and
+High. Sodium stamps sections as they enter its search queue. Its culler
+then rejects some before calling the collector's visit method. The revised
+adapter records the actual visits that produced the active draw lists,
+including visible sections still awaiting compilation. Resetting those
+lists discards the proof. Surface sampling, server logic and storage are
+unchanged in this client-only correction.
