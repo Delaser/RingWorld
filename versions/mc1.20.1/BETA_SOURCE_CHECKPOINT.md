@@ -335,3 +335,20 @@ Lightweight reproduction uses `diagnostics/check.py dh` (6/6), `handoff` with th
 - `handoff-x0b7f0vc/junit.log` SHA-256 `88a0ebef1f9a405a890a9ac72942627304e71724a8d08b4f1572446e8e77bae3`.
 - `test-compile-2g40ao9j/javac.log` SHA-256 `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66`.
 - `dh-2qi48pq3/junit.log` SHA-256 `4408829bec2cf3903ef184a2d8e91531bdcd8afaec68a40a88623531583071fa`.
+
+### Which 1.20.1 collector visits are visible
+
+At `392211f`, the proof is attached to the active draw list, but the hook admits rejected sections. The two target binaries have the same acceptance path.
+
+| 1.20.1 binary | SHA-256 |
+| --- | --- |
+| Sodium 0.5.12-beta.2 | `48e11f72ebd44fcc233e9fc199be43a28feb78e80c6ddc723d6e8a0ddbc21c0b` |
+| Embeddium 0.3.31 | `eed3d1325f2acc2fd4e69bb495e5ccb91d962126ac5330f0582ebc2a3daf47fb` |
+
+`OcclusionCuller.visitNode` stamps a section at bytecode offset 10 and enqueues it at 20. After dequeue, `processQueue` computes `isSectionVisible` from render distance and frustum at 20, saves the boolean in local 8, and calls `Visitor.visit(section, boolean)` at 30. A false result skips neighbor traversal at 37–40. The in-world camera section receives an explicit true at `initWithinWorld` offsets 49–50. Inside `VisibleChunkCollector.visit`, the false branch at 43 skips geometry insertion, while both branches reach rebuild processing at 61. Accepted sections with no geometry flags also skip insertion, so observing only geometry insertion would miss accepted unbuilt sections.
+
+RingWorld's HEAD injection ignores the boolean. A rejected non-air unbuilt section inside the proxy hole can block the settled proof. A list containing only rejected visits can also satisfy the current “observed list” flag. The three existing `SodiumListCoverageTest` cases exercise readiness after a visit has been recorded. They do not test how visits enter the proof. A target regression needs both a rejected-only list and a mixed list with an accepted built section plus a rejected unbuilt section. An accepted unbuilt non-air section must continue to block the hole.
+
+On both binaries `createRenderLists` returns a new list, the manager stores it in `renderLists`, and `renderLayer` draws that field. On a frame that reuses the list, RingWorld re-evaluates distance using the current camera against the first-build status recorded when the list was collected. Native readiness and the saved-view result on 1.20.1 remain open. The 1.21.1 adapter at `c9b9367` uses a different, single-argument visit signature. Its fixed-Medium DH run `b15ds01` independently observed complete source selection and flat-render cancellation on NeoForge.
+
+The Java 17 disassemblies are under `.codex-tmp/mc1201-abi/collector-dl7h8niv`. To reproduce, run `javap -p -c -classpath <pinned-jar> <class>` for `me.jellysquid.mods.sodium.client.render.chunk.occlusion.OcclusionCuller`, `chunk.lists.VisibleChunkCollector`, `chunk.lists.SortedRenderLists`, `chunk.RenderSectionManager` and `SodiumWorldRenderer` (the last four names are relative to `me.jellysquid.mods.sodium.client.render`).
