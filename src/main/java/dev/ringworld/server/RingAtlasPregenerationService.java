@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.ChunkPos;
@@ -29,6 +30,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.lighting.LightEngine;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
@@ -293,7 +295,7 @@ public final class RingAtlasPregenerationService {
     }
 
     /** Queues one potentially surface-affecting block mutation without rescanning inline. */
-    public static void blockChanged(ServerLevel world, BlockPos position) {
+    public static void blockChanged(ServerLevel world, BlockPos position, BlockState previous, BlockState updated) {
         if (world.dimension() != Level.OVERWORLD) return;
         requireServerThread(world);
         WorldState state = WORLDS.get(world);
@@ -318,11 +320,7 @@ public final class RingAtlasPregenerationService {
         boolean manufacturedTop = !reachesStoredSurface && RingAtlasSurfaceSampler.hasManufacturedTop(
                 world.getChunkAt(position), position.getX() & 15, position.getZ() & 15);
         if (RingAtlasSurfaceInvalidation.mayAffectSurface(position.getY(), storedHeight, manufacturedTop)) {
-            // Vanilla block light reaches fifteen blocks. Queue the changed
-            // cell and its bounded neighbours so a torch close to an Atlas
-            // sample boundary can illuminate both sides, and removing it
-            // clears the same footprint. The queue coalesces bulk edits.
-            int radius = Math.floorDiv(15 + atlas.sampleStep() - 1, atlas.sampleStep());
+            int radius = Math.ceilDiv(lightRecaptureRadius(world, position, previous, updated), step);
             for (int dz = -radius; dz <= radius; dz++) {
                 int row = cell.row() + dz;
                 if (row < 0 || row >= atlas.rows()) continue;
@@ -334,6 +332,12 @@ public final class RingAtlasPregenerationService {
                 }
             }
         }
+    }
+
+    // Refresh the edited surface even when light stays the same. Only an edit
+    // that can change block light needs neighbouring samples, up to 15 blocks away.
+    static int lightRecaptureRadius(BlockGetter world, BlockPos position, BlockState previous, BlockState updated) {
+        return previous == null || LightEngine.hasDifferentLightProperties(world, position, previous, updated) ? 15 : 0;
     }
 
     /** Atomically transfers changed tile coordinates to the Fabric streamer. */
