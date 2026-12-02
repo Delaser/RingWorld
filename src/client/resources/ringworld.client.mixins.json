@@ -12,6 +12,7 @@
     "PauseScreenMixin",
     "ConfirmScreenAccessor",
     "compat.SodiumShaderLoaderMixin",
+    "compat.SodiumDripstoneOffsetMixin",
     "compat.SodiumTerrainUniformMixin",
     "compat.IrisTerrainProgramMixin",
     "compat.IrisTerrainUniformMixin",
