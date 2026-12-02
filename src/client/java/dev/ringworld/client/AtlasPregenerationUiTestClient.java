@@ -698,6 +698,8 @@ public final class AtlasPregenerationUiTestClient {
         private int visualTicks;
         private int visualStageTicks;
         private int savedViewTicks;
+        private int lastPoseRequestTick;
+        private int poseRequests;
         private RingLodQuality previousQuality;
         private int previousRenderDistance;
         private int screenshotRequests;
@@ -1251,19 +1253,30 @@ public final class AtlasPregenerationUiTestClient {
                 float yaw, float pitch) {
             RingGeometry geometry = ClientRingState.geometry();
             if (geometry == null || client.player == null) return false;
-            if (!operationRequested) {
+            boolean atPose = Math.abs(geometry.shortestCircumferenceDelta(
+                    x, client.player.getX())) < 1.5
+                    && Math.abs(client.player.getY() - y) < 1.5
+                    && Math.abs(client.player.getZ() - z) < 1.5;
+            if (operationComplete && client.player.getAbilities().mayfly && !client.player.getAbilities().flying) {
+                // A grounded client can cancel server-granted flight during the teleport.
+                client.player.getAbilities().flying = true;
+                client.player.onUpdateAbilities();
+            }
+            if (!operationRequested || (operationComplete && !atPose && visualStageTicks - lastPoseRequestTick >= 40)) {
+                if (++poseRequests > 3) {
+                    visualFail(client, label + " pose did not settle at " + x + ", " + y + ", " + z
+                            + "; observed " + client.player.position());
+                    return false;
+                }
+                lastPoseRequestTick = visualStageTicks;
+                captureSettling = false;
                 visualRequestServerOperation(client, label + " pose", context -> {
                     RingIntegratedCaptureControl.normalizeEnvironment(context, time, false);
                     RingIntegratedCaptureControl.teleport(context, x, y, z);
                 });
                 return false;
             }
-            if (!operationComplete) return false;
-            boolean atPose = Math.abs(geometry.shortestCircumferenceDelta(
-                    x, client.player.getX())) < 1.5
-                    && Math.abs(client.player.getY() - y) < 1.5
-                    && Math.abs(client.player.getZ() - z) < 1.5;
-            if (!atPose) return false;
+            if (!operationComplete || !atPose || !client.player.getAbilities().flying) return false;
             client.player.setYRot(yaw);
             client.player.setXRot(pitch);
             RingTerrainAtlas atlas = ClientRingState.terrainAtlas();
@@ -1349,6 +1362,8 @@ public final class AtlasPregenerationUiTestClient {
         private void visualAdvance(VisualStage next) {
             visualStage = next;
             visualStageTicks = 0;
+            poseRequests = 0;
+            lastPoseRequestTick = 0;
             operationRequested = false;
             operationComplete = false;
             operationFailure = null;
