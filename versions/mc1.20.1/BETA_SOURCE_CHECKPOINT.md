@@ -388,3 +388,15 @@ The subsequent Forge-family `1420a829` packaged client failed during item bootst
 Forge 47.4.28 with Embeddium 0.3.31 reached the disposable integrated world in `ge03`. At tick 3,519 the client had fallen from the requested Y=120 to Y=43. Its flight ability was granted and inactive. The read-only render-thread probe is retained in `.codex-tmp/native-5e4e421/fixture-probe`. The updated fixture acknowledges creative flight on the client and retries a displaced pose up to three times. Both the exact original Low camera and the nearby open shoreline control remain required.
 
 Java 17 build log `.codex-tmp/native-5e4e421/build-08.log` records both production assemblies and the Fabric fixture contract. Archive checks covered Java class major 61, loader metadata, MPL license, shader and refmaps. Candidate SHA-256 values are `b1435041307780ce09d1b1c50ad619ec4f9c20b505ebfa18f45a090043a1d129` for Fabric and `51c0ddec8ad4b97784c157cdf671c3b0a2f4b26252f979b90721af2d66a25d6a` for both Forge-family installs. The local copies are in `.codex-tmp/native-5e4e421/candidates/{fabric,forge}-05/`.
+
+### Three independent installed-loader checks at 0b8fe5f
+
+Each packaged game generated a fresh 2048×128 Atlas, displayed a partial preview, saved on normal disconnect, reopened that same world, and stopped normally. The independent v11 reader checked the first and final files against the saved layout and world identity. All six files contained 262,144/262,144 cells, and all three server reopen logs reported 262,144/262,144. The world identity was 10239972198775597366. The two Forge-family installations used the identical candidate above.
+
+| Installed client and renderer | Disposable run | First/final revision | Original / shoreline Low window at 160 ticks |
+| --- | --- | --- | --- |
+| Fabric 0.16.14, Sodium 0.5.12-beta.2 | `fs02` | 570 / 582 | incomplete / complete |
+| Forge 47.4.28, Embeddium 0.3.31 | `ge04` | 494 / 503 | complete / complete |
+| NeoForge 47.1.106, Embeddium 0.3.31 | `ne02` | 574 / 581 | complete / complete |
+
+Each run retained ten captures and a separate first-disconnect disk. Find the logs, images and `native-evidence.json` in `backports/mc1.20.1/{fabric,forge}/.codex-tmp/optional-visual-smoke/<run>/`. The external verifier rejected `fs02` on its original Low camera at (28.5,64,11.5). The eye was inside natural stone. The open-water control at (31.5,64,18.5) retained rotation, render distance and quality, and showed textured water without the opaque triangle on all three clients. The on/off image difference for each Forge-family client was confined to the lamp at image coordinates [624,656) × [343,372). These views cover the Low safety floor and authored block light. The higher-altitude live/Atlas water boundary has a separate projection check.
