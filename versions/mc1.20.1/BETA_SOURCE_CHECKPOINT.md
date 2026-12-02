@@ -244,3 +244,23 @@ The compiled vanilla blend injections inherit `defaultRequire=1` from the requir
 In the pinned Sodium layer overwrite both vanilla injection sites are absent. Embeddium retains one setup after its terrain draw for the Forge render-stage callback and has no shader clear. The plugin skips the entire vanilla blend mixin for both overwrites. This records classfile and discovery evidence. Packaged startup and actual frame composition still require the serial slot.
 
 The probe, reconstruction script and output are under `.codex-tmp/mc1201-abi/layer-blend-_glm3flt`. The output SHA-256 is `57f19e0856d0dfddda5badee8df35f3d59c6dd352e3f104d55dd6ace5ca33313`.
+
+### Authoritative chunk at eviction
+
+The pinned server-side unload callbacks expose the same live `LevelChunk` that `ChunkMap` next passes to its save method. Fabric API 0.92.12 injects `ServerChunkEvents.CHUNK_UNLOAD` immediately after `LevelChunk.setLoaded(false)` in `ChunkMap.lambda$scheduleUnload$14` (intermediary `method_18843`). Its handler passes the owning server level and the chunk argument from local 5. Forge 47.4.28 and NeoForge 47.1.106 post `net.minecraftforge.event.level.ChunkEvent.Unload` synchronously from the corresponding SRG method `m_202998_`. The constructor stores local 5 directly, and `getChunk()` returns it. The Forge-family public event has a general `ChunkAccess` type and a level from `getWorldForge()`. The server Overworld and `LevelChunk` checks from the load adapter apply here too.
+
+| Unload callback milestone (byte offset) | Fabric | Forge 47.4.28 | NeoForge 47.1.106 |
+| --- | ---: | ---: | ---: |
+| Compare the holder's current save future with the scheduled future | 9 | 9 | 9 |
+| Remove the matching holder from pending unloads | 25 | 27 | 27 |
+| Set loaded flag to false | 50 | 52 | 52 |
+| Dispatch unload event | After 50 | 67 | 67 |
+| Pass the same chunk to save | 56 | 76 | 76 |
+| Call server-level unload when applicable | 94 | 114 | 114 |
+| Request light-engine chunk-status removal | 106 | 126 | 126 |
+
+A changed future reschedules the unload. A failed matching-holder removal or a null chunk skips the event. The loaded setter only writes a boolean on all three targets, so synchronous reads of the supplied chunk's palettes, heightmaps and block states still see completed edits. Earlier, `processUnloads` removed the holder from the updating map and moved it to pending unloads. The unload executor queues its callback for the owner-thread drain. A later `getChunkNow` depends on the lookup cache or visible holder and cannot guarantee reacquisition. On the Forge family, the checked client and server installer patch entries for ChunkMap, ServerChunkCache, LevelChunk and ServerLevel are byte-identical.
+
+These are eviction hooks. An ordinary save can write resident chunks without firing them. The callback observes the object before later subscribers and the subsequent save attempt. It gives no evidence that block light has finished publishing or that neighboring chunks remain resident. Current 1.20.1 callbacks register chunk load and level unload. The recapture queue's pending and deferred sets combine direct and lighting work, and its final drain can already consume a missing cell. An exact flush of pending direct edits would need to account for those boundaries before acknowledging work. The native first-stop result and the cause of the 1.21.1 deficit are still open.
+
+Binary reconstruction, event disassembly and the ordering verifier are retained under `.codex-tmp/mc1201-abi/chunk-unload-ktq_45ir`. The verifier output SHA-256 is `37feed29f2a9a2347e34f74716b45eb6727b88f00c2560b6d86eeadd7f2f5cfa`.
