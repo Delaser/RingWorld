@@ -4,7 +4,12 @@
 
 The active 1.5.0-beta.1 source is mainline merge `815eed302feeb215adb0ea7913bd57fe6be9d3b7`. The backport branch starts from the preserved 1.21.1 release-preparation commit `31dd24d32374e16ad8e42aff5fea954e5ce9cd53`. Work is isolated in `codex/backport-1.5-beta.1-mc1.21.1`.
 
-Port product behavior across the Fabric and NeoForge 1.21.1 adapters while preserving the Minecraft 1.21.1 / Java 21 ABI, the existing Atlas-11 data contract, and prior rain, cache ownership, streaming-floor, and save/reopen fixes. Do not copy 26.x mixins or shader bindings without matching them to 1.21.1 targets. Do not claim optional renderer compatibility until its exact runtime combination is checked. Main Build is currently using this Windows host; source work may continue in this worktree, but request its coordinator before any Gradle, native, or graphical run. No public push or upload is authorized.
+Port product behavior across the Fabric and NeoForge 1.21.1 adapters while preserving the Minecraft 1.21.1 / Java 21 ABI, the existing Atlas-11 data contract, and prior rain, cache ownership, streaming-floor, and save/reopen fixes. Do not copy 26.x mixins or shader bindings without matching them to 1.21.1 targets. Do not claim optional renderer compatibility until its exact runtime combination is checked. The coordinator allocates the exclusive Windows host slot for Gradle, native and graphical runs. No public push or upload is authorized.
+
+The local packaged candidate is `c9b9367`. The two Java 21 builds passed
+813 Fabric and 836 NeoForge cases. See the December 2 sections below for
+the exact commits and JARs used for the stopped-disk, rendering, shaderpack
+and Distant Horizons evidence.
 
 ## Mainline feature families to port
 
@@ -442,3 +447,46 @@ adapter records the actual visits that produced the active draw lists,
 including visible sections still awaiting compilation. Resetting those
 lists discards the proof. Surface sampling, server logic and storage are
 unchanged in this client-only correction.
+
+### Final packaged candidate at `c9b9367`
+
+| Loader | Local runtime JAR SHA-256 | Unit cases | Sodium-only run | Sodium + Iris + Complementary run |
+| --- | --- | ---: | --- | --- |
+| Fabric | `e9d3b77b5b7b117394acf45865fc1cfea19008416dfaca2f1424868bfcfceb13` | 813 | `b15sf07` | `b15if07` |
+| NeoForge | `d374db0b073d92970984fddfdf80d6ba290b17dd5cdd7b28f20e9afd2a6f59a8` | 836 | `b15sn07` | `b15in07` |
+
+Both Windows x64 module graphs passed their strict Java 21 builds. The JAR
+checks inspected version, loader, MPL declaration and licence bytes, shader
+resources, Mixin configuration and absence of bundled optional mods. Of the
+559 named shared contract entries, 558 were byte-identical. The remaining
+byte is the external GrassColorModifier entry in the InnerClasses attribute
+of RingAtlasColours: the vanilla named ABI marks that Minecraft enum abstract
+and NeoForge's patched ABI omits the flag. The RingWorld method bytecode
+matched. The comparison and both frozen JARs are under
+`C:/rw-probes/b15-1211-7d7526f/candidate-c9b9367/`.
+
+On both Sodium 0.6.13 ABIs, OcclusionCuller.processQueue tests visibility at
+offset 20, loops on rejection at 26 and calls the one-argument visitor at
+32 on acceptance. The other entry points visit the camera's root section
+or apply the nearby-frustum check. Every accepted section reaches the
+collector before it considers built flags. Recording that list restored
+the real textured shoreline and water in the affected Low view.
+All four final runs independently saved 262,144/262,144 native cells.
+Every Low, Medium and High capture reported `streamingWindowComplete=true`.
+Both shaderpack runs logged the Iris lit-terrain target. The in-game
+controls and screenshots are retained below `dist/qualification/<run>/walls`.
+
+The final JAR differences from `df7167f` are confined to the optional
+Sodium readiness class, the new collector class and client mixin list,
+plus the Fabric manifest. The water and DH results above belong to
+`df7167f`. The four independently counted production lifecycle images
+belong to `d134013`. Archive comparison found identical server, storage and
+queue classes across these checkpoints. Rehashing the original immutable
+production save after the campaign reproduced both its settings and Atlas
+hashes. This bounded local campaign did not exercise a mid-session Iris
+toggle or visually stage pointed dripstone at the seam in the optional
+stacks. No general shaderpack or modpack compatibility claim follows.
+
+The last native runner exited successfully. A host process scan found zero
+Java/Gradle/Minecraft or campaign Python workers. The exclusive slot was
+released to the coordinator. All artifacts and evidence stayed local.
