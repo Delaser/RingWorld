@@ -213,3 +213,24 @@ Five separate JVM classpaths exercised the production Mixin discovery plugin wit
 | `ap-fabric-n7gcx_wa/refmap.json` | `6f77530cae28c4ed495b1b3a60575549d44e00f0c1eb0a3b8ad51ef466c4f286` |
 | `ap-forge-jopys9q9/refmap.json` | `89339b0ed8099c3cc5fce19ea343e25fc51e363ad0d0435232b76767a85435ed` |
 | `test-compile-a1w1bgw_/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
+
+### Reachable surface light samples
+
+The 1.20.1 queue now applies the light-travel bound from 1.21.1 commit `b389ce6100b07a2f48796ab5bd7e5ac1f711ebcb`. Both 1.20.1 capture paths store `surfaceY + 1` and read block light at `surfaceY` and `surfaceY + 1`. Every eligible edit queues its own captured cell. When the native light-property check detects a change, each neighboring sample must be present and within 15 axis-aligned block steps of the edit at either sampled height. Distance uses the physical captured block for the active sample step. X uses the local periodic image, and Z stays within the band.
+
+At `8b759b8`, the 14-case light suite expected all 961 cells in the square. Its original tests and run remain in the history above. Running the new geometry cases on that queue implementation at `d2e42e7` produced 12 passes and eight failures. After the change all 20 pass on Java 17, including both directions of emission and opacity changes, a material-only edit, the 6,144-edit queue witness and full-capture acknowledgement. The full standalone compile also passes for 518 shared sources with zero production or fixture errors.
+
+| Independent queue witness | Previous cells | Reachable cells including the direct edit |
+| --- | ---: | ---: |
+| Flat, step 1, adding or removing light or opacity | 961 | 481 |
+| Across the seam, two sampled heights at distance 15 and controls at 16 | 5 | 3 |
+| Traced leaf position with one reachable control and one distant sample | 3 | 2 |
+| Offset edit at the seam and finite rim, steps 2, 4, 8 and 16 | 153, 45, 15, 6 | 53, 14, 2, 1 |
+
+The coarse-sample oracle walks physical sample blocks in a continuous image and uses Minecraft's `BlockPos.distManhattan` for both sampled heights. In the 1.21.1 trace example, a leaf decayed at (2001, 79, -59). The Atlas sample at (2016, 77/78, -48) is already 26 steps away horizontally. The 1.20.1 fixture rejects that sample and retains one at distance 15 for birch-leaf removal. This is lightweight geometry and queue evidence. The first-stop and final-stop save checks on each loader still require native runs. The 1.21.1 retry was pending at this checkpoint.
+
+| Local evidence under `.codex-tmp/mc1201-abi` | SHA-256 |
+| --- | --- |
+| `light-k5fxjqap/junit.log` | `f07aae9ea590a799103b4f957c66f43f4477acac54c155c7a56ea737eb514726` |
+| `light-o8q2532p/junit.log` | `816d63f502119cba66af407b0ead531dc8fcc88f51aeb21f4740ea81aec0f269` |
+| `test-compile-hfwnz4mr/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |

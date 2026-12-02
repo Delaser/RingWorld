@@ -327,15 +327,22 @@ public final class RingAtlasPregenerationService {
     static void enqueueSurfaceRecapture(RingTerrainAtlas atlas, RingAtlasRecaptureQueue queue,
                                         RingAtlasSurfaceInvalidation.Cell cell, BlockGetter world, BlockPos position,
                                         BlockState previous, BlockState updated) {
-        // A material-only edit still refreshes its own cell. Block light reaches up to fifteen blocks.
-        int blocks = LightEngine.hasDifferentLightProperties(world, position, previous, updated) ? 15 : 0;
-        int radius = Math.floorDiv(blocks + atlas.sampleStep() - 1, atlas.sampleStep());
+        queue.enqueue(cell); // The caller has verified the edited cell is present. Its surface can move.
+        if (!LightEngine.hasDifferentLightProperties(world, position, previous, updated)) return;
+
+        int step = atlas.sampleStep();
+        int radius = Math.floorDiv(15 + step - 1, step);
+        // Keep X offsets in the edit's local image while wrapping only the Atlas lookup.
+        int localX = cell.column() * step + step / 2 - atlas.geometry().wrapBlockX(position.getX());
+        int localZ = atlas.geometry().minWidthZ() + cell.row() * step + step / 2 - position.getZ();
         for (int dz = -radius; dz <= radius; dz++) {
             int row = cell.row() + dz;
             if (row < 0 || row >= atlas.rows()) continue;
             for (int dx = -radius; dx <= radius; dx++) {
+                if (dx == 0 && dz == 0) continue;
                 int column = Math.floorMod(cell.column() + dx, atlas.columns());
-                if (atlas.hasCell(column, row)) {
+                if (atlas.hasCell(column, row) && RingAtlasSurfaceInvalidation.lightCanReachSample(
+                        localX + dx * step, localZ + dz * step, position.getY(), atlas.cellHeight(column, row))) {
                     queue.enqueue(new RingAtlasSurfaceInvalidation.Cell(column, row));
                 }
             }

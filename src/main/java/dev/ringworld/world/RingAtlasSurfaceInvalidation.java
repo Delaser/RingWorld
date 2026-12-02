@@ -67,6 +67,13 @@ public final class RingAtlasSurfaceInvalidation {
         return Set.copyOf(cells);
     }
 
+    /** The Atlas reads block light in the surface block and the block directly above it. */
+    public static boolean lightCanReachSample(int deltaX, int deltaZ, int changedY, int storedTopFaceY) {
+        long toUpperBlock = (long) storedTopFaceY - changedY;
+        long verticalSteps = Math.min(Math.abs(toUpperBlock), Math.abs(toUpperBlock - 1));
+        return Math.abs((long) deltaX) + Math.abs((long) deltaZ) + verticalSteps <= 15;
+    }
+
     private static int divideCeil(int value, int divisor) {
         return (value + divisor - 1) / divisor;
     }
