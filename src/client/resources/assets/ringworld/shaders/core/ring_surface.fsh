@@ -146,8 +146,9 @@ void main() {
     vec3 surfaceLight = texture(Sampler2, fullSkyNoBlockLight).rgb;
     vec3 litTerrain = sampled.rgb * surfaceLight;
     if (waterBacking && RingWorldLegacyStreaming.y > 0.0) {
-        float restoreStart = mix(RingWorldHandoff.z, RingWorldHandoff.x, 0.8);
-        litTerrain *= mix(0.30, 1.0, smoothstep(restoreStart, RingWorldHandoff.x, handoffDistance));
+        // This ABI reaches full proxy depth at the end of the legacy ramp.
+        float restoreStart = mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.8);
+        litTerrain *= mix(0.30, 1.0, smoothstep(restoreStart, RingWorldHandoff.z, handoffDistance));
     }
     // Texture alpha is independent server-authored exposed block light, not
     // terrain opacity. Reveal its warm contribution only as daylight falls.

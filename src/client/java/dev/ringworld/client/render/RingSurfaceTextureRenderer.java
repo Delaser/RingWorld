@@ -74,6 +74,7 @@ public final class RingSurfaceTextureRenderer {
     private static boolean legacyProxyDrawnThisFrame;
     private static float legacyStreamingFadeStartBlocks;
     private static float legacyStreamingOpaqueFromBlocks;
+    private static boolean lastVisibleSectionsCompiled;
     private static boolean legacyStreamingWindowComplete;
     private static ClientLevel streamingCoverageLevel;
     private static int streamingCoverageCameraChunkX = Integer.MIN_VALUE;
@@ -589,6 +590,7 @@ public final class RingSurfaceTextureRenderer {
         legacyProxyDrawnThisFrame = false;
         legacyStreamingFadeStartBlocks = 0.0F;
         legacyStreamingOpaqueFromBlocks = 0.0F;
+        lastVisibleSectionsCompiled = false;
         legacyStreamingWindowComplete = false;
     }
 
@@ -611,6 +613,7 @@ public final class RingSurfaceTextureRenderer {
                         && sectionView.ringworld$hasCompiledSectionsInsideProxyHole(
                                 geometry, cameraPosition, effectiveChunks,
                                 profile.proxyFadeStartBlocks());
+        lastVisibleSectionsCompiled = currentViewSectionsCompiled;
         if (!currentViewSectionsCompiled) {
             streamingCoverageReadyObservations = 0;
             streamingCoverageTransferPending = false;
@@ -1012,6 +1015,7 @@ public final class RingSurfaceTextureRenderer {
         legacyProxyDrawnThisFrame = false;
         legacyStreamingFadeStartBlocks = 0.0F;
         legacyStreamingOpaqueFromBlocks = 0.0F;
+        lastVisibleSectionsCompiled = false;
         legacyStreamingWindowComplete = false;
         invalidateStreamingCoverageProof();
     }
@@ -1045,6 +1049,10 @@ public final class RingSurfaceTextureRenderer {
 
     public static float legacyStreamingOpaqueFromBlocks() {
         return legacyStreamingOpaqueFromBlocks;
+    }
+
+    public static boolean lastVisibleSectionsCompiled() {
+        return lastVisibleSectionsCompiled;
     }
 
     public static boolean legacyStreamingWindowComplete() {

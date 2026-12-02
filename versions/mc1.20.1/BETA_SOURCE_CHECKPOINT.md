@@ -295,7 +295,7 @@ The fixture and its Java 17 runner are in `.codex-tmp/mc1201-abi/published-save-
 | Forge 47.4.28 with Embeddium and Oculus | Same assertions in a fresh, separate profile and save. |
 | NeoForge 47.1.106 with Embeddium and Oculus | Same assertions in its own profile and save using the identical Forge-family candidate hash. |
 
-During each loader’s native visual review, inspect the noon view where live water meets the Atlas. Retain a capture showing open water on both sides of the handoff and record whether a dark arc follows that boundary. The arc was observed on 1.21.1 at `d134013`. Its `ring_surface.fsh` and the 1.20.1 shader at `8ab883d` share Git blob `17e58ef34162d36fb22b9c4c3b5a00d465e477ff`. The 1.21.1 same-scene shader A/B and all three 1.20.1 visual observations are pending.
+During each loaderâ€™s native visual review, inspect the noon view where live water meets the Atlas. Retain a capture showing open water on both sides of the handoff and record whether a dark arc follows that boundary. The arc was observed on 1.21.1 at `d134013`. Its `ring_surface.fsh` and the 1.20.1 shader at `8ab883d` share Git blob `17e58ef34162d36fb22b9c4c3b5a00d465e477ff`. The 1.21.1 same-scene shader A/B and all three 1.20.1 visual observations are pending.
 
 The packaged Fabric/Iris recovery on 1.21.1 is cross-version provenance. The native 1.20.1 results await the serial host.
 
@@ -309,3 +309,29 @@ The packaged Fabric/Iris recovery on 1.21.1 is cross-version provenance. The nat
 | `test-compile-bkqjwrzh/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
 | `ap-fabric-swifxp1g/refmap.json` | `fa2d94af90abf75a4cce00a1f9cc3713319e5c9483dc29981bc85078763a6815` |
 | `ap-forge-qdtngm_s/refmap.json` | `1525d81b4d726d17d8839bb4d3ab69d745e5a115e0c263417db6ec8b78a8181a` |
+
+
+### Water ramp, saved Sodium Low view and Distant Horizons
+
+The 1.21.1 shader-only Fabric A/B in `df7167fef5cbf593b0429bb2d0f5f84d1de6a14f` measured a noon open-water trough/adjacent luma ratio of 0.299 before the correction and 0.853 after it. The 1.20.1 shader now shares Git blob `000db3612fec9b02c14d4598007385370d8c01d9` with that commit. The changed expression restores water color in the last fifth of the settled proxy ramp. At 12 chunks the legacy span is 88.32â€“130.56 blocks and restoration is 122.112â€“130.56. The former color ramp began at 164.35. Java 17 profile checks covered Low, Medium and High at 6, 12 and 28 chunks. Vanilla and the Sodium/Embeddium and Iris/Oculus uniform adapters pass the same handoff components. The Iris deferred Atlas draw uses the same surface shader. The source contracts cover water backing alpha and the weather and streaming paths. Repeat the noon handoff views on each native loader, retain the rain and incomplete-coverage controls and compare open water in the same scene.
+
+The packaged 1.21.1 Fabric/Sodium comparator is `b15sf05/walls/run/run-walls/screenshots/atlas-walls-low.png` (1280Ã—720, SHA-256 `9e5a24c48e6926487f5c5def7e535bcf77a1f133858e98270fc5a478475ea86c`). The 1.20.1 optional visual smoke takes a ninth capture at Creative player feet (28.5, 64.0, 11.5), yaw/pitch 0Â°, Low, 10 effective chunks, clouds off and HUD hidden. Both use seed -2162056627494116761, circumference 2048, width 128 and wall height 160. The new stage waits for at least 160 consecutive settled ticks and a ready display. It records the current render pass's compiled-section check, combined chunk-window proof and both floor uniforms. A settled floor spans 160/160 blocks; a 0/0 floor is recorded alongside the screenshot and fails the verifier after the disk checks. Compare geometry relative to the player because the target world generator can differ.
+
+Bytecode from Sodium 0.5.12-beta.2 and Embeddium 0.3.31 shows each manager stores the result of its collector's `createRenderLists()` in the field returned by `getRenderLists()`. The existing hooks capture `isBuilt()` at visitation and consult the coverage attached to that active list. The native runs still need to demonstrate a settled result at this pose with actual terrain in frame. Exact LevelChunk identity, two distinct game ticks, and the adjacent-fringe checks remain part of the window proof.
+
+For DH 3.3.3/API 7.2, use a stopped private Overworld DB copy. The pinned runtime creates a compound primary key on `FullData(DetailLevel, PosX, PosZ)`. Check the 64 required occupied keys with the following read-only query on the copied database.
+
+```sql
+SELECT COUNT(*) FROM FullData
+WHERE DetailLevel = 0 AND PosX BETWEEN 0 AND 31
+  AND PosZ BETWEEN -1 AND 0 AND LENGTH(Data) > 0;
+```
+
+This query counted 14 keys on the 1.21.1 cold control and 64 on its primed control. For 1.20.1, prime bounded slices in a disposable copy if needed, release tickets, stop cleanly and retain the DB hash and integrity result. For the independent handoff run, enable `ringworld.captureAtlasWalls` and `ringworld.captureDhHandoff` on a clean copy with the primed DB. This stage holds Medium until the matching DH display revision is ready and a complete scene has drawn, under the existing 9,000-tick timeout. Require the reader's 1,024/1,024 chunk and 262,144 surface sample counts, the distinct source selection and flat-render cancellation markers, and the `atlas-walls-dh-medium.png` capture. The server Atlas and DH placeholder cannot satisfy the complete-source identity check. Fabric, Forge and the identical Forge-family artifact on NeoForge still require separate native evidence.
+
+Lightweight reproduction uses `diagnostics/check.py dh` (6/6), `handoff` with the Java 17 JDK and verified inputs documented above (42/42), `test-compile` (518 sources), and `diagnostics/glsl.py` (8 core programs and 12 optional pairs). Evidence under `.codex-tmp/mc1201-abi`:
+
+- `water-handoff-ae80bihi/profiles.log` SHA-256 `8c5abecd6158d1766f1ee0444eb3f76c661ee788d3cb85d2d9b6fcccbee9cc92`.
+- `handoff-x0b7f0vc/junit.log` SHA-256 `88a0ebef1f9a405a890a9ac72942627304e71724a8d08b4f1572446e8e77bae3`.
+- `test-compile-2g40ao9j/javac.log` SHA-256 `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66`.
+- `dh-2qi48pq3/junit.log` SHA-256 `4408829bec2cf3903ef184a2d8e91531bdcd8afaec68a40a88623531583071fa`.

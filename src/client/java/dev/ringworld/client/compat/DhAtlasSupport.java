@@ -23,6 +23,10 @@ public final class DhAtlasSupport {
         return enabled ? DhTerrainSource.displayedSource(atlas) : atlas;
     }
 
+    public static boolean flatDrawCancelledForCapture() {
+        return enabled && DhTerrainSource.flatDrawCancelledForCapture();
+    }
+
     public static int revision() {
         int revision = ClientRingState.terrainAtlasRevision();
         return enabled ? DhTerrainSource.revision(revision) : revision;

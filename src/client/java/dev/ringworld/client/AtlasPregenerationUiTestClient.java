@@ -9,6 +9,7 @@ import dev.ringworld.world.AtlasPregenerationState;
 import dev.ringworld.world.AtlasPregenerationStatus;
 import dev.ringworld.world.RingTerrainNoiseMapping;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingLodQuality;
 import dev.ringworld.world.RingRenderProfile;
 import dev.ringworld.world.RingSkyProfile;
 import dev.ringworld.world.RingTerrainAtlas;
@@ -98,6 +99,7 @@ public final class AtlasPregenerationUiTestClient {
         // ticking after the final map screen closes so its revisioned block
         // placement/removal probe cannot be stranded by lost window focus.
         client.options.pauseOnLostFocus = false;
+        if (client.level != null || worldStarted) return false;
         // Publish the fixture radius before login so the integrated server
         // actually supplies the entire window used by the handoff capture.
         client.options.renderDistance().set(PARTIAL_HANDOFF_VIEW_DISTANCE_CHUNKS);
@@ -111,7 +113,6 @@ public final class AtlasPregenerationUiTestClient {
                             + "graphics=fancy, clouds=off, fov={}",
                     PARTIAL_HANDOFF_VIEW_DISTANCE_CHUNKS, PARTIAL_HANDOFF_FOV);
         }
-        if (client.level != null || worldStarted) return false;
         String currentScreen = client.screen == null ? "null" : client.screen.getClass().getName();
         if (!currentScreen.equals(lastMenuScreen)) {
             RingWorldMod.LOGGER.info("[atlas-ui-test] menu screen: {}", currentScreen);
@@ -695,6 +696,9 @@ public final class AtlasPregenerationUiTestClient {
         private long reopenRequestedFrame;
         private int visualTicks;
         private int visualStageTicks;
+        private int savedViewTicks;
+        private RingLodQuality previousQuality;
+        private int previousRenderDistance;
         private int screenshotRequests;
         private int screenshotWrites;
         private int latestPreviewStage = -1;
@@ -734,6 +738,12 @@ public final class AtlasPregenerationUiTestClient {
                 case PARTIAL_POSE -> visualPartialPose(client);
                 case WAIT_COMPLETE -> visualWaitComplete(client);
                 case COMPLETE_TERRAIN_POSE -> visualCompleteTerrainPose(client);
+                case LOW_SAVED_VIEW -> visualLowSavedView(client);
+                case RESTORE_VIEW -> {
+                    RingClientLodTuning.select(previousQuality);
+                    client.options.renderDistance().set(previousRenderDistance);
+                    visualAdvance(VisualStage.WALL_INNER_POSE);
+                }
                 case WALL_INNER_POSE -> visualWallPose(client, true);
                 case WALL_OUTER_POSE -> visualWallPose(client, false);
                 case APPLY_NIGHT_LARGE -> visualApplyNightLarge(client);
@@ -918,7 +928,38 @@ public final class AtlasPregenerationUiTestClient {
                     "[optional-visual-smoke] renderer-runtime completeAtlas=true "
                             + "mixinRender=true shaderDraw=true profile=ATMOSPHERE+SMALL");
             visualCapture(client, "optional-visual-02-complete-atmosphere-small",
-                    VisualStage.WALL_INNER_POSE);
+                    VisualStage.LOW_SAVED_VIEW);
+        }
+
+        private void visualLowSavedView(Minecraft client) {
+            if (client.player == null || ClientRingState.geometry() == null) return;
+            if (!operationRequested) {
+                previousQuality = RingClientLodTuning.quality();
+                previousRenderDistance = client.options.renderDistance().get();
+                RingClientLodTuning.select(RingLodQuality.LOW);
+                client.options.renderDistance().set(10);
+            }
+            if (!visualEnsurePose(client, "Low saved view", 28.5, 64.0, 11.5,
+                    6_000, 0.0F, 0.0F)
+                    || client.player.position().distanceToSqr(28.5, 64.0, 11.5) > 0.0001
+                    || !client.player.isCreative() || client.screen != null
+                    || client.options.getEffectiveRenderDistance() != 10
+                    || client.options.cloudStatus().get() != CloudStatus.OFF
+                    || RingClientLodTuning.quality() != RingLodQuality.LOW) {
+                savedViewTicks = 0;
+                return;
+            }
+            if (++savedViewTicks < 160 || !RingSurfaceTextureRenderer.displayReady()) return;
+            RingWorldMod.LOGGER.info(
+                    "[optional-visual-smoke] low-saved-view sectionsCompiled={} windowComplete={} "
+                            + "floorStart={} floorOpaque={} feet={} yaw={} pitch={} effectiveChunks={} ticks={}",
+                    RingSurfaceTextureRenderer.lastVisibleSectionsCompiled(),
+                    RingSurfaceTextureRenderer.legacyStreamingWindowComplete(),
+                    RingSurfaceTextureRenderer.legacyStreamingFadeStartBlocks(),
+                    RingSurfaceTextureRenderer.legacyStreamingOpaqueFromBlocks(), client.player.position(),
+                    client.player.getYRot(), client.player.getXRot(),
+                    client.options.getEffectiveRenderDistance(), savedViewTicks);
+            visualCapture(client, "optional-visual-09-low-saved-view", VisualStage.RESTORE_VIEW);
         }
 
         private void visualWallPose(Minecraft client, boolean inner) {
@@ -1311,6 +1352,8 @@ public final class AtlasPregenerationUiTestClient {
             PARTIAL_POSE,
             WAIT_COMPLETE,
             COMPLETE_TERRAIN_POSE,
+            LOW_SAVED_VIEW,
+            RESTORE_VIEW,
             WALL_INNER_POSE,
             WALL_OUTER_POSE,
             APPLY_NIGHT_LARGE,

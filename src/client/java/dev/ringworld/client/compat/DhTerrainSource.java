@@ -27,6 +27,9 @@ final class DhTerrainSource {
     private static ClientLevel owner;
     private static RingTerrainAtlas placeholder;
     private static DhSurfaceReader reader;
+    private static boolean cancellationReported;
+    private static final boolean CAPTURE = Boolean.getBoolean("ringworld.captureAtlasWalls")
+            || Boolean.getBoolean("ringworld.optionalVisualSmoke");
     private static long nextLookup;
     private static int revision;
     private static Object preview;
@@ -52,6 +55,10 @@ final class DhTerrainSource {
                                 && event.value.clientLevelWrapper.getWrappedMcObject()
                                         == client.level) {
                             event.cancelEvent();
+                            if (CAPTURE && !cancellationReported) {
+                                cancellationReported = true;
+                                RingWorldMod.LOGGER.info("[dh-capture] cancelled flat DH render for active ring");
+                            }
                         }
                     }
                 });
@@ -106,6 +113,11 @@ final class DhTerrainSource {
         var ready = reader == null ? null : reader.ready;
         var current = ready == null ? placeholder : ready;
         if (selected != current || (ready == null && ClientRingState.terrainPreview() != preview)) {
+            if (CAPTURE && selected != current) {
+                RingWorldMod.LOGGER.info("[dh-capture] selected {} cells={}/{} worldHash={}",
+                        ready == null ? "placeholder" : "terrain", current.presentCount(),
+                        current.cellCount(), Long.toUnsignedString(current.worldHash(), 16));
+            }
             selected = current;
             preview = ClientRingState.terrainPreview();
             revision++;
@@ -162,9 +174,14 @@ final class DhTerrainSource {
         return selected == null ? fallback : revision;
     }
 
+    static boolean flatDrawCancelledForCapture() {
+        return owner == Minecraft.getInstance().level && cancellationReported;
+    }
+
     public static void clear() {
         if (reader != null) reader.cancelRead();
         reader = null;
+        cancellationReported = false;
         nextLookup = 0;
         owner = null;
         placeholder = selected = null;

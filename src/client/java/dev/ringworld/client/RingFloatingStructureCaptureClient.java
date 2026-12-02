@@ -1,6 +1,10 @@
 package dev.ringworld.client;
 
 import dev.ringworld.client.compat.ClientWorldLifecycle;
+import dev.ringworld.client.compat.DhAtlasSupport;
+import dev.ringworld.client.render.RingSurfaceTextureRenderer;
+import dev.ringworld.world.RingLodQuality;
+import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
 import dev.ringworld.world.RingGeometry;
@@ -56,6 +60,7 @@ public final class RingFloatingStructureCaptureClient {
         if (geometry == null || atlas == null || !atlas.isComplete()
                 || capturePending || client.screen != null) return true;
         client.options.hideGui = true;
+        if (Boolean.getBoolean("ringworld.captureDhHandoff")) return captureDhHandoff(client, atlas);
         boolean clouds = Boolean.getBoolean("ringworld.captureCloudAltitude");
         client.options.cloudStatus().set(clouds ? (stage < 3
                 ? net.minecraft.client.CloudStatus.FANCY : net.minecraft.client.CloudStatus.FAST)
@@ -165,6 +170,31 @@ public final class RingFloatingStructureCaptureClient {
                     RingWorldMod.LOGGER.info("[atlas-wall-review] screenshot {}", message.getString());
                 }));
         stage++; settle = 0;
+        return true;
+    }
+
+    private boolean captureDhHandoff(Minecraft client, RingTerrainAtlas serverAtlas) {
+        if (settle++ == 0) {
+            client.options.renderDistance().set(10);
+            client.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+            RingClientLodTuning.select(RingLodQuality.MEDIUM);
+        }
+        var source = DhAtlasSupport.displayedSource();
+        if (settle < 160 || source == null || source == serverAtlas || !source.isComplete()
+                || !DhAtlasSupport.flatDrawCancelledForCapture()
+                || !RingSurfaceTextureRenderer.captureReady() || !RingSurfaceTextureRenderer.displayReady()
+                || RingSurfaceTextureRenderer.legacyProxyDrawnThisFrame() < 0.5F) return true;
+        if (source.cellCount() != 262_144 || RingClientLodTuning.quality() != RingLodQuality.MEDIUM) {
+            throw new IllegalStateException("DH handoff requires the 262144-cell Medium fixture");
+        }
+        capturePending = true;
+        RingWorldMod.LOGGER.info("[dh-capture] displayed terrain cells={}/{} quality=medium ticks={} worldHash={}",
+                source.presentCount(), source.cellCount(), settle, Long.toUnsignedString(source.worldHash(), 16));
+        dev.ringworld.client.compat.Screenshot.grab(client.gameDirectory, "atlas-walls-dh-medium.png",
+                client.getMainRenderTarget(), 1, message -> client.execute(() -> {
+                    RingWorldMod.LOGGER.info("[dh-capture] screenshot {}", message.getString());
+                    client.stop();
+                }));
         return true;
     }
 

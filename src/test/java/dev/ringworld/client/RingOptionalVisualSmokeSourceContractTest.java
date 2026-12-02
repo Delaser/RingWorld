@@ -33,14 +33,17 @@ class RingOptionalVisualSmokeSourceContractTest {
     }
 
     @Test
-    void optionalPhaseOwnsEightBoundedCapturesAndRequiredRuntimeTransitions()
+    void optionalPhaseOwnsNineBoundedCapturesAndRequiredRuntimeTransitions()
             throws IOException {
         String source = read(
                 "src/client/java/dev/ringworld/client/AtlasPregenerationUiTestClient.java");
 
-        for (int index = 1; index <= 8; index++) {
+        for (int index = 1; index <= 9; index++) {
             assertTrue(source.contains(String.format("optional-visual-%02d-", index)));
         }
+        assertTrue(source.contains("28.5, 64.0, 11.5,"));
+        assertTrue(source.contains("++savedViewTicks < 160"));
+        assertTrue(source.contains("lastVisibleSectionsCompiled()"));
         assertTrue(source.contains("mixinRender=true shaderDraw=true"));
         assertTrue(source.contains("sendCommand(\"ringworld sky night\")"));
         assertTrue(source.contains("sendCommand(\"ringworld sun large\")"));
@@ -62,6 +65,8 @@ class RingOptionalVisualSmokeSourceContractTest {
         assertTrue(fabric.contains("apply from: rootProject.file('optional-visual.gradle')"));
         assertTrue(verifier.contains("optional-visual-01-partial-preview"));
         assertTrue(verifier.contains("optional-visual-08-reopen-void-none"));
+        assertTrue(verifier.contains("optional-visual-09-low-saved-view"));
+        assertTrue(verifier.contains("sectionsCompiled=true windowComplete=true floorStart=160.0 floorOpaque=160.0"));
         assertTrue(forge.contains("optionalVisualSmokeClient"));
         assertTrue(forge.contains(
                 "systemProperty 'ringworld.optionalVisualSmoke', 'true'"));
