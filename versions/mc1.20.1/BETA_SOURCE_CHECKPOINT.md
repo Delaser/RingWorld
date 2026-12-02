@@ -400,3 +400,9 @@ Each packaged game generated a fresh 2048×128 Atlas, displayed a partial previe
 | NeoForge 47.1.106, Embeddium 0.3.31 | `ne02` | 574 / 581 | complete / complete |
 
 Each run retained ten captures and a separate first-disconnect disk. Find the logs, images and `native-evidence.json` in `backports/mc1.20.1/{fabric,forge}/.codex-tmp/optional-visual-smoke/<run>/`. The external verifier rejected `fs02` on its original Low camera at (28.5,64,11.5). The eye was inside natural stone. The open-water control at (31.5,64,18.5) retained rotation, render distance and quality, and showed textured water without the opaque triangle on all three clients. The on/off image difference for each Forge-family client was confined to the lamp at image coordinates [624,656) × [343,372). These views cover the Low safety floor and authored block light. The higher-altitude live/Atlas water boundary has a separate projection check.
+
+### Shader-pack target and initial DH visit
+
+The installed Fabric/Iris/Sodium (`fi01`), Forge/Oculus/Embeddium (`go01`) and NeoForge/Oculus/Embeddium (`no01`) clients each selected Complementary Reimagined r5.10, SHA-256 `4a61c33c87a7febe7ce898c51ca233683cd1d9854dd8fb7b0d039c88dec2fca2`. Each logged a draw into the lit terrain target and retained Low, Medium and High views of the same night shoreline. Mean absolute RGB-channel differences against Fabric were 0.19–0.48 on a 0–255 scale. The pack logged unknown optional expression variables on the target APIs. All three profiles completed with the pack active.
+
+The first bounded Fabric DH visit (`fdprime01`) cancelled flat DH rendering in the active ring and retained six altitude captures. The four forced slices were released. Its stopped SQLite database passed integrity checking, with nonempty detail-0 data in 62/64 in-band sections and hashes for 980/1,024 chunks. The two empty sections at (26,-1) and (27,-1) and all 44 missing chunk hashes are in the final 512-block slice.
