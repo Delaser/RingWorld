@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.ChunkPos;
@@ -29,6 +30,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.lighting.LightEngine;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
@@ -293,7 +295,7 @@ public final class RingAtlasPregenerationService {
     }
 
     /** Queues one potentially surface-affecting block mutation without rescanning inline. */
-    public static void blockChanged(ServerLevel world, BlockPos position) {
+    public static void blockChanged(ServerLevel world, BlockPos position, BlockState previous, BlockState updated) {
         if (world.dimension() != Level.OVERWORLD) return;
         requireServerThread(world);
         WorldState state = WORLDS.get(world);
@@ -318,19 +320,23 @@ public final class RingAtlasPregenerationService {
         boolean manufacturedTop = !reachesStoredSurface && RingAtlasSurfaceSampler.hasManufacturedTop(
                 world.getChunkAt(position), position.getX() & 15, position.getZ() & 15);
         if (RingAtlasSurfaceInvalidation.mayAffectSurface(position.getY(), storedHeight, manufacturedTop)) {
-            // Vanilla block light reaches fifteen blocks. Queue the changed
-            // cell and its bounded neighbours so a torch close to an Atlas
-            // sample boundary can illuminate both sides, and removing it
-            // clears the same footprint. The queue coalesces bulk edits.
-            int radius = Math.floorDiv(15 + atlas.sampleStep() - 1, atlas.sampleStep());
-            for (int dz = -radius; dz <= radius; dz++) {
-                int row = cell.row() + dz;
-                if (row < 0 || row >= atlas.rows()) continue;
-                for (int dx = -radius; dx <= radius; dx++) {
-                    int column = Math.floorMod(cell.column() + dx, atlas.columns());
-                    if (atlas.hasCell(column, row)) {
-                        state.recaptures.enqueue(new RingAtlasSurfaceInvalidation.Cell(column, row));
-                    }
+            enqueueSurfaceRecapture(atlas, state.recaptures, cell, world, position, previous, updated);
+        }
+    }
+
+    static void enqueueSurfaceRecapture(RingTerrainAtlas atlas, RingAtlasRecaptureQueue queue,
+                                        RingAtlasSurfaceInvalidation.Cell cell, BlockGetter world, BlockPos position,
+                                        BlockState previous, BlockState updated) {
+        // A material-only edit still refreshes its own cell. Block light reaches up to fifteen blocks.
+        int blocks = LightEngine.hasDifferentLightProperties(world, position, previous, updated) ? 15 : 0;
+        int radius = Math.floorDiv(blocks + atlas.sampleStep() - 1, atlas.sampleStep());
+        for (int dz = -radius; dz <= radius; dz++) {
+            int row = cell.row() + dz;
+            if (row < 0 || row >= atlas.rows()) continue;
+            for (int dx = -radius; dx <= radius; dx++) {
+                int column = Math.floorMod(cell.column() + dx, atlas.columns());
+                if (atlas.hasCell(column, row)) {
+                    queue.enqueue(new RingAtlasSurfaceInvalidation.Cell(column, row));
                 }
             }
         }

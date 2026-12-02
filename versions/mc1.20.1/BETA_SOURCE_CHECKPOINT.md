@@ -160,3 +160,34 @@ Replay with `check.py presence` using the Java 17 command above. Each retained J
 | `presence-4wlr89p0` | 4/14, original source and tests | `7e5abd62f93bddd1dc37ac99374ffa7724391614719a0fd6a3c01cbaeaaa1ae1` |
 | `presence-5r0lc2gf` | 14/19, corrected oracle only | `1e1e20fea9567ab0e589c42e5fe4beee0340508d29f0da0f79d0f8a5cc87ed61` |
 | `presence-e_67ils6` | 19/19, fixed query and both shader guards | `278ede585ff17fb8d3bd7d1360784b9d27c2321e8065b28e928fa5c6f4664552` |
+
+### 1.20.1 model offset selector
+
+The two redirects share a group that requires exactly one offset call. On Fabric the native ten-argument `ModelBlockRenderer.tesselateBlock` owns the call. Forge 47.4.28 and NeoForge 47.1.106 each delegate from that method to the Forge-named overload with `ModelData` and `RenderType`. Their `ForgeModelBlockRenderer` subclasses inherit this overload. The same Forge refmap was checked against both installer outputs.
+
+| 1.20.1 target | Native offset bytecode position | Extended offset bytecode position | Chunk write in Level.setBlock |
+| --- | --- | --- | --- |
+| Fabric, intermediary names | 33 | No extended method | 55 |
+| Forge 47.4.28, SRG names | No call | 39 | 124 |
+| NeoForge 47.1.106, SRG names | No call | 39 | 124 |
+
+The classfile check used the pinned Mojang client and Fabric intermediary mapping. For the Forge-family targets, ForgeAutoRenamingTool 0.1.22 recreated the installer input classes using the joined SRG mapping and installer fixes. The four source checksums for `ModelBlockRenderer`, `Level`, `LevelChunk` and `LightEngine` matched both installers before their client binary patches were applied. The Fabric and Forge Mixin processors completed with zero errors for 114 and 116 mixins respectively. The standalone processors use vanilla signatures and warn about the extension being absent. The two patched binaries establish the extension descriptor and mapped offset member. In-game Mixin application still requires a launch on each loader.
+
+The native selector covers the ordinary model renderer. Indigo's forced/custom model path, Sodium and Embeddium own separate offset calls. The pointed-dripstone shape hook handles the shape independently. Dripstone model alignment through those optional rendering paths needs separate runtime coverage.
+
+### 1.20.1 surface light recapture
+
+The level hook forwards the new state and the previous state returned by the one native chunk write. A null result skips the Atlas callback. Each invocation retains its own states across nested placements. In all three inspected methods the non-null branch returns success. The existing surface/support eligibility and side/layer handling still apply. For eligible surface edits the native `LightEngine.hasDifferentLightProperties` chooses between the edited cell and the 15-block neighborhood. The Forge-family implementation also consults position-sensitive emission.
+
+The Java 17 `light` diagnostic passed all 14 cases with the Mojang client classes. It checks the entire set queued from an interior row at X=0. Stone to dirt schedules exactly one present cell. Torch to air, air to torch, glass to stone and stone to glass each schedule the expected 961 distinct cells across the seam. A separate Java harness invoked the actual compiled level handler against controlled collaborators. An outer stone-to-dirt write triggered both a nested torch-to-air write and a failed nested write. A fourth, client-side write also returned its previous state. Each write ran once and only the two successful server mutations reached the observer, with their original positions and old/new state identities. All 516 shared production, fixture and test sources compiled with zero errors.
+
+Run `versions/mc1.20.1/diagnostics/check.py light` or `test-compile` with the Java 17 and verified input arguments above. The native first-stop, reopen and final-stop disk checks still require the exclusive host. The 1.21.1 first-stop deficit has no established cause on 1.20.1.
+
+| Local evidence under `.codex-tmp/mc1201-abi` | SHA-256 |
+| --- | --- |
+| `loader-bytecode-8bt6hh3a/selector-report.txt` | `90e26d671c9626e16945c2eb18f86977809a4c6aa1d4a793bc3adb341d98864a` |
+| `ap-fabric-dcpkuoew/refmap.json` | `0271c1ac4a70d661104550a08599dcf1549e5b9dcca18971ea5ca62c6b9675f0` |
+| `ap-forge-l18ev_dj/refmap.json` | `86e3b462680aac7a3373370c55c3f8ee09785345d3022d05ed439e7279fc9346` |
+| `light-yi2k70cg/junit.log` | `33963b47d48285922af4c2af71d681a3f5db2a8cf53f02dbe1280d406840e76f` |
+| `nested-edits-ociecoom/result.log` | `443e52d41c2f30af5dc99fe37c4eecfeebc11364108817bf4ba6fc7433b5c404` |
+| `test-compile-xfi1ul9_/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |

@@ -46,7 +46,7 @@ def verify_inputs(target, cache):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scope", choices=["shared", "shared-forge", "test-compile", "atlas", "sections", "shaders", "cache", "dh", "topology", "mesh", "recapture", "presence"])
+    parser.add_argument("scope", choices=["shared", "shared-forge", "test-compile", "atlas", "sections", "shaders", "cache", "dh", "topology", "mesh", "recapture", "presence", "light"])
     parser.add_argument("--jdk", type=Path, required=True, help="Java 17 installation root")
     parser.add_argument("--inputs", type=Path, required=True, help="directory with verified target inputs")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".gradle/caches/modules-2/files-2.1")
@@ -84,6 +84,7 @@ def main():
             "atlas": TESTS,
             "presence": ("RingAtlasChunkPresenceTest", "RingAtlasLightGpuSourceContractTest",
                          "RingWallAppearanceSourceContractTest"),
+            "light": ("RingAtlasLightRecaptureTest", "RingAtlasSurfaceInvalidationTest", "RingAtlasRecaptureQueueTest"),
             "recapture": ("RingAtlasRecaptureQueueTest",),
             "mesh": ("RingSurfaceMeshFrozenStreamTest", "RingTerrainAtlasSampleAllocationTest",
                      "RingSurfaceMeshBytesTest", "RingSurfaceIntrinsicStreamTest",
