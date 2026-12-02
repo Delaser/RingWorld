@@ -32,6 +32,8 @@
     "compat.SodiumSimpleFrustumAccessor",
     "compat.SodiumViewportMixin",
     "compat.SodiumFaceVisibilityMixin",
+    "compat.SodiumDripstoneOffsetMixin",
+    "compat.IndigoDripstoneOffsetMixin",
     "compat.SodiumOcclusionMixin",
     "compat.SodiumBlockEntityMixin",
     "compat.SodiumRenderListMixin",

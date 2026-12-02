@@ -17,6 +17,9 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
                 || mixinClassName.endsWith(".VanillaSectionCoverageMixin")
                 || mixinClassName.endsWith(".LegacyTerrainHandoffBlendMixin")) return !sodium;
         if (mixinClassName.endsWith(".SodiumSectionCoverageMixin")) return sodium;
+        if (mixinClassName.endsWith(".IndigoDripstoneOffsetMixin")) {
+            return loader.getResource(targetClassName.replace('.', '/') + ".class") != null;
+        }
         if (!mixinClassName.contains(".mixin.compat.")) return true;
         return sodium && loader.getResource(targetClassName.replace('.', '/') + ".class") != null;
     }

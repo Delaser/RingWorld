@@ -191,3 +191,25 @@ Run `versions/mc1.20.1/diagnostics/check.py light` or `test-compile` with the Ja
 | `light-yi2k70cg/junit.log` | `33963b47d48285922af4c2af71d681a3f5db2a8cf53f02dbe1280d406840e76f` |
 | `nested-edits-ociecoom/result.log` | `443e52d41c2f30af5dc99fe37c4eecfeebc11364108817bf4ba6fc7433b5c404` |
 | `test-compile-xfi1ul9_/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
+
+### Optional mesher dripstone offsets
+
+The 1.21.1 change at `66bf8caa5c7db651c973322708f157dc7cbfe85e` identifies the separate Sodium offset site. In the 1.20.1 binaries, both meshers pass a context and build buffers to `renderModel`. The current state is the receiver of the offset call. The redirect preserves that receiver, the renderer's world view, its existing offset-function guard and its returned vector. The shared position helper changes only noncanonical X for pointed dripstone in the active ring Overworld. Indigo's two independent calls use the same position helper.
+
+| Pinned renderer | Method | Offset invocation | World input |
+| --- | --- | --- | --- |
+| Sodium 0.5.12-beta.2 | `BlockRenderer.renderModel` | `method_26226` at 74 | `context.world()` |
+| Embeddium 0.3.31 | `BlockRenderer.renderModel` | `m_60824_` at 90 | `context.localSlice()` |
+| Indigo in Fabric API 0.92.12 | `TerrainRenderContext.tessellateBlock` | `method_26226` at 9 | Terrain context's block view |
+| Same Indigo module | `BlockRenderContext.render` | `method_26226` at 4 | The supplied block view |
+
+The two Mixin processors completed with zero errors for 116 Fabric and 118 Forge-family mixins. The standalone Java 17 compile covered 518 shared production, fixture and test sources with zero errors. An ASM probe read the compiled redirect annotations and matched the generated refmaps to exactly one virtual call in each of the four pinned methods. It also checked the compiled handlers' operand order and unchanged return value. The Indigo module was byte-identical to the nested jar in the pinned Fabric API.
+
+Five separate JVM classpaths exercised the production Mixin discovery plugin with no optional renderer, Sodium alone, Embeddium alone, Indigo alone and Sodium with Indigo. Each selected exactly the available target classes. Resources for missing targets were rejected in every case. The probe and runner are retained in `.codex-tmp/mc1201-abi/optional-offset-pitw9mim`. These checks cover discovery and the binary selectors. Client startup with the mixins applied and visual seam alignment with the optional renderers still await the serial runtime slot.
+
+| Evidence under `.codex-tmp/mc1201-abi` | SHA-256 |
+| --- | --- |
+| `optional-offset-pitw9mim/result.log` | `ce4708b81737895674b0a79ac74ef9e779795fbf0516cb1cf64adbeb62d9e2f3` |
+| `ap-fabric-n7gcx_wa/refmap.json` | `6f77530cae28c4ed495b1b3a60575549d44e00f0c1eb0a3b8ad51ef466c4f286` |
+| `ap-forge-jopys9q9/refmap.json` | `89339b0ed8099c3cc5fce19ea343e25fc51e363ad0d0435232b76767a85435ed` |
+| `test-compile-a1w1bgw_/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
