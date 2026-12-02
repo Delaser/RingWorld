@@ -239,3 +239,72 @@ was one cell short and recovered by final shutdown. The cause was
 uninstrumented. For 1.21.1, a one-cell deficit in either retained image fails
 the gate even if the other image is complete. Native Fabric and NeoForge
 save/reopen results await the serial host slot.
+
+## December 2 packaged qualification on Windows x64
+
+The coordinator granted the serial host slot at `7d7526f`. Java 21.0.12.1
+used an isolated Gradle home under `C:/rw-probes/b15-1211-7d7526f`. Reviewed
+Loom inputs matched the dependency inventory. Both builds enforced the
+Windows dependency pins offline. Runtime candidates and build logs are
+retained under that probe root. Each native run uses a distinct
+`dist/qualification/<run>` beneath the dedicated worktree. Its process log,
+candidate inventory, disposable save and available terminal records are local.
+
+The first diagnostic Fabric JAR had SHA-256
+`c7c15b469403e67b888518aa6f7185cea36417279a374ab88e7383baa5cb7f94`.
+The first full run exposed two stale shader guards and ten chunk-presence
+failures. Commit `02d0b6a` corrected periodic X lookup, aligned finite-Z
+sample-centre expectations, and matched the shader and refmap checks to the
+packaged resources. Fabric passed 810 cases and NeoForge passed 833.
+Their first complete pair had SHA-256
+`90dd32e242414d1055160c249120b165b9beb4569682e3c0252a405532e20ce3` and
+`67e1086ef7fad758609ffe06b507c6231e3b5a4b4b1ea7069fcc66b020611735`.
+
+### Production save and reopen
+
+The production source Atlas SHA-256 was
+`ae281931216cadefd97700b1926343b2bd436aa522c6a3204de3f9fa72006a3c`.
+Each stopped comparison below uses an independent format-11 disk count out
+of 4,194,304 cells. Loaded in-game progress alone cannot establish this result.
+
+| Commit | Loader and run | First disconnect | Final stop |
+| --- | --- | ---: | ---: |
+| `02d0b6a` | Fabric `b15-fab-life01` | 4,193,841 | 4,194,304 |
+| `4c6c767` | NeoForge `b15-neo-life02` | 4,194,304 | 4,194,304 |
+| `66bf8ca` | Fabric `b15cf01` | 4,194,304 | 4,194,304 |
+| `66bf8ca` | NeoForge `b15cn01` | 4,194,304 | 4,194,304 |
+
+NeoForge initially stopped during startup in `b15-neo-life01`. The target ABI
+samples pointed-dripstone model offsets in its extended renderer overload.
+The grouped redirect in `4c6c767` binds exactly one applicable call on
+either baseline loader. The `66bf8ca` lifecycle pair also contains the
+separate Sodium model-offset call-site fix. Its runtime SHA-256 values were
+`5d0b57c8611511c2132176755e070c364c96f1e8c5922ac3208477201c1c530d` (Fabric)
+and `70643d9134c1b851f871b2a1c3d6bf9dab314234515516edf427526fb6eec259` (NeoForge).
+Both its Fabric images matched at revision 130, and both its NeoForge images
+matched at revision 304.
+
+### Small-world and optional-renderer failure evidence
+
+The 2048×128 Atlas UI fixture exercises 21 captures and ordered live changes.
+Fabric `b15uf01` left 132 absent cells on disk. A retained diagnostic build
+(`9d8b135`, run `b15utrace1`) placed all five absent samples outside the
+block-light reach of the traced birch leaf decay. With a narrower influence
+calculation, `b389ce6` Fabric `b15uf02` passed at 262,144/262,144.
+NeoForge `b15un02` still had 602 absent cells after the native UI checks.
+
+Fabric `b15if02` exposed a startup conflict where Sodium replaced the
+vanilla terrain layer method. At `e79a68b`, RingWorld selected Sodium's
+handoff path. Fabric `b15if03` reached the shaderpack and produced all three
+wall captures. Logs identified the Iris lit-terrain target. Exported Sodium
+BlockRenderer bytecode calls RingWorld's dripstone offset hook. This run had
+860 absent cells on disk and does not establish a passing optional stack.
+There was no dedicated visual pointed-dripstone seam capture.
+
+The light-publishing change replaces speculative neighbouring terrain
+invalidations with bounded, owner-thread comparisons of published Minecraft
+block-light data. Only an observed light change updates the packed light
+nibble. The ordinary surface-edit queue retains its deferred-work and
+durable missing-cell behavior. Packed-field and presence tests exercise the
+separate light update contract. The direct shared queue remains as reconciled
+against PR #329. Native evidence for this change requires its own candidates.

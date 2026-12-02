@@ -1,37 +1,34 @@
 package dev.ringworld.server;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.EmptyBlockGetter;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
-import org.junit.jupiter.api.BeforeAll;
+import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingTerrainAtlas;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 class RingAtlasLightRecaptureTest {
-    @BeforeAll
-    static void bootstrap() {
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+    @Test
+    void publishedLightChangesKeepTheSurfaceAndAllPackedFields() {
+        var atlas = new RingTerrainAtlas(new RingGeometry(320, 1024), 123, 1);
+        atlas.putCell(3, 0, 60, 42, 0, 11, 4, 0xabcd);
+        long initial = atlas.contentFingerprint();
+        assertTrue(atlas.updateCellLight(3, 0, 14));
+        assertEquals(14, atlas.cellBlockLight(3, 0));
+        assertNotEquals(initial, atlas.contentFingerprint());
+        assertEquals(60, atlas.cellHeight(3, 0));
+        assertEquals(42, atlas.cellColor(3, 0));
+        assertEquals(11, atlas.cellSideColor(3, 0));
+        assertEquals(4, atlas.cellWaterCoverage(3, 0));
+        assertEquals(0xabcd, atlas.cellLayer(3, 0));
+        assertFalse(atlas.updateCellLight(3, 0, 14));
+        assertTrue(atlas.updateCellLight(3, 0, 0));
+        assertEquals(initial, atlas.contentFingerprint());
     }
 
     @Test
-    void underwaterGrowthRefreshesTheChangedSurfaceOnly() {
-        assertEquals(0, radius(Blocks.KELP.defaultBlockState(), Blocks.KELP_PLANT.defaultBlockState()));
-    }
-
-    @Test
-    void addingRemovingOrObstructingBlockLightRefreshesNeighbours() {
-        BlockState air = Blocks.AIR.defaultBlockState();
-        BlockState torch = Blocks.TORCH.defaultBlockState();
-        assertEquals(15, radius(air, torch));
-        assertEquals(15, radius(torch, air));
-        assertEquals(15, radius(Blocks.GLASS.defaultBlockState(), Blocks.STONE.defaultBlockState()));
-        assertEquals(15, radius(null, air));
-    }
-
-    private static int radius(BlockState previous, BlockState updated) {
-        return RingAtlasPregenerationService.lightRecaptureRadius(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, previous, updated);
+    void publishedLightCannotAcknowledgeMissingSurfaceData() {
+        var atlas = new RingTerrainAtlas(new RingGeometry(320, 1024), 123, 1);
+        assertFalse(atlas.updateCellLight(1, 0, 15));
+        assertFalse(atlas.hasCell(1, 0));
     }
 }
