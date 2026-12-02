@@ -7,10 +7,10 @@ The active 1.5.0-beta.1 backport follows 26.x commit `815eed302feeb215adb0ea7913
 Use Gradle 8.11.1 with the isolated project root and a Java 17 JDK. The official Gradle 8.11.1 binary distribution has SHA-256 `f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6`. The pinned 1.20.1 Iris and Sodium artifacts declare Loom 1.9.2, whose plugin API requires Gradle 8.11 or later.
 
 ```sh
-gradle -p backports/mc1.20.1 :fabric:build :forge:assemble
+gradle -p backports/mc1.20.1 :fabric:build :forge:build
 ```
 
-Fabric passed its 828-test suite on Java 17 at `8eb4db7`. The Forge assembly produces the reobfuscated production JAR. The separate `:forge:test` task encounters a legacy Forge network-event initialization failure when its three section-decoder cases bootstrap Minecraft outside ModLauncher. The [beta ledger](BETA_SOURCE_CHECKPOINT.md) records the affected fixture, package identities and native runs.
+Both loader builds pass all 828 cases on Java 17. Forge tests initialize the legacy network event listener lists before the native section-decoder cases. The [beta ledger](BETA_SOURCE_CHECKPOINT.md) records the package identities and native runs.
 
 ## Historical 1.4 intake
 
