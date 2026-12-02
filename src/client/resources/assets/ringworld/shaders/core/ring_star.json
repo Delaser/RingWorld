@@ -1,4 +1,5 @@
 {
+  "blend": {"func": "add", "srcrgb": "srcalpha", "dstrgb": "one", "srcalpha": "one", "dstalpha": "zero"},
   "vertex": "position_tex",
   "fragment": "position_tex",
   "attributes": ["Position", "UV0"],

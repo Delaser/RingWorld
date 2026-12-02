@@ -1,5 +1,6 @@
 package dev.ringworld.client.render;
 
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -11,6 +12,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -65,6 +67,17 @@ class RingSkyRenderingSourceContractTest {
         int selectedSun = source.indexOf("RenderSystem.setShaderTexture(0, SUN_LOCATION)");
         assertTrue(upper < 0 && lower < 0, "flat sky discs must not restore a horizontal horizon");
         assertTrue(ring >= 0 && selectedSun > ring, "ring proxy must precede selected sun");
+    }
+
+    @Test
+    void starShaderPreservesTheRingBehindBlackSunTexels() throws IOException {
+        var path = ROOT.resolve("src/client/resources/assets/ringworld/shaders/core/ring_star.json");
+        var blend = JsonParser.parseString(Files.readString(path)).getAsJsonObject().getAsJsonObject("blend");
+        assertEquals("add", blend.get("func").getAsString());
+        assertEquals("srcalpha", blend.get("srcrgb").getAsString());
+        assertEquals("one", blend.get("dstrgb").getAsString());
+        assertEquals("one", blend.get("srcalpha").getAsString());
+        assertEquals("zero", blend.get("dstalpha").getAsString());
     }
 
     private static Path findProjectRoot() {
