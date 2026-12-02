@@ -1,6 +1,6 @@
 # Minecraft 1.20.1 backport
 
-The active 1.5.0-beta.1 backport follows 26.x commit `815eed302feeb215adb0ea7913bd57fe6be9d3b7` and targets Java 17 on Fabric, Forge and NeoForge 47.1.106. The isolated build root is `backports/mc1.20.1`. The same Forge-family production JAR has run on both Forge 47.4.28 and NeoForge 47.1.106. See the [Java 17 compiler and Atlas evidence](BETA_SOURCE_CHECKPOINT.md) for the current implementation and remaining runtime work.
+The active 1.5.0-beta.1 backport follows 26.x commit `815eed302feeb215adb0ea7913bd57fe6be9d3b7` and targets Java 17 on Fabric, Forge and NeoForge 47.1.106. The isolated build root is `backports/mc1.20.1`. The same Forge-family production JAR has run on both Forge 47.4.28 and NeoForge 47.1.106. See the [Java 17 compiler and Atlas evidence](BETA_SOURCE_CHECKPOINT.md) for the packaged 2048x128 integrated-client results, frame timings and scope.
 
 ## Java 17 beta build
 
@@ -11,6 +11,10 @@ gradle -p backports/mc1.20.1 :fabric:build :forge:build
 ```
 
 Both loader builds pass all 828 cases on Java 17. Forge tests initialize the legacy network event listener lists before the native section-decoder cases. The [beta ledger](BETA_SOURCE_CHECKPOINT.md) records the package identities and native runs.
+
+## Packaged 1.5 beta qualification
+
+Fabric 0.16.14, Forge 47.4.28 and NeoForge 47.1.106 each passed independent first-stop, reopen and final-stop checks at 262,144/262,144 Atlas cells. Each client also passed the two Low-camera readiness checks and displayed 262,144 real Distant Horizons surface samples with flat DH terrain cancelled. The ledger records the noon/rain projections, shader-pack and dripstone runs. Scope is the packaged 2048x128 integrated fixture on this Windows host. Default VSync frame intervals differed materially by loader.
 
 ## Historical 1.4 intake
 
