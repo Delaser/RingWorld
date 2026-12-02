@@ -38,7 +38,7 @@ def verify(path: Path) -> dict:
             refmap = config.get('refmap')
             require(refmap in maps, 'Mixin config points to a missing mapping table: ' + name)
             selected = maps[refmap].get('mappings', {})
-            owners = [config['package'].replace('.', '/') + '/' + simple for side in ('mixins', 'client', 'server')
+            owners = [(config['package'] + '.' + simple).replace('.', '/') for side in ('mixins', 'client', 'server')
                       for simple in config.get(side, [])]
             require(owners, 'Empty Mixin config: ' + name)
             for owner in owners:

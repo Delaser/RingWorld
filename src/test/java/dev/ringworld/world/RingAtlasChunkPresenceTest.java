@@ -49,7 +49,8 @@ class RingAtlasChunkPresenceTest {
         assertCounts(loaded);
         assertEquals(wire.presentChunkCount(), loaded.presentChunkCount());
         atlas.clear();
-        assertEquals(0, atlas.presentChunkCount());
+        assertEquals(0, atlas.presentCount());
+        assertCounts(atlas);
         assertCounts(copy); // no shared derived storage
     }
 
@@ -79,20 +80,32 @@ class RingAtlasChunkPresenceTest {
 
     private static void fillChunk(RingTerrainAtlas atlas, int chunkX, int chunkRow) {
         int size = 16 / atlas.sampleStep();
-        for (int z = 0; z < size; z++) for (int x = 0; x < size; x++) {
-            atlas.putCell(chunkX * size + x, chunkRow * size + z, 80, 0x789abc);
+        for (int row = 0; row < atlas.rows(); row++) {
+            if (sampleChunkRow(atlas, row) != chunkRow) continue;
+            for (int x = 0; x < size; x++) {
+                atlas.putCell(chunkX * size + x, row, 80, 0x789abc);
+            }
         }
+    }
+
+    private static int sampleChunkRow(RingTerrainAtlas atlas, int row) {
+        int sampleZ = GEOMETRY.minWidthZ() + row * atlas.sampleStep() + atlas.sampleStep() / 2;
+        return Math.floorDiv(sampleZ, 16) - GEOMETRY.minChunkZ();
     }
 
     private static void assertCounts(RingTerrainAtlas atlas) {
         long complete = 0;
         int size = 16 / atlas.sampleStep();
+        boolean[][] missing = new boolean[GEOMETRY.circumferenceChunks()][GEOMETRY.widthChunks()];
+        for (int row = 0; row < atlas.rows(); row++) {
+            int chunkRow = sampleChunkRow(atlas, row);
+            for (int column = 0; column < atlas.columns(); column++) {
+                if (!atlas.hasCell(column, row)) missing[column / size][chunkRow] = true;
+            }
+        }
         for (int chunkX = 0; chunkX < GEOMETRY.circumferenceChunks(); chunkX++) {
             for (int chunkRow = 0; chunkRow < GEOMETRY.widthChunks(); chunkRow++) {
-                boolean expected = true;
-                for (int z = 0; z < size; z++) for (int x = 0; x < size; x++) {
-                    expected &= atlas.hasCell(chunkX * size + x, chunkRow * size + z);
-                }
+                boolean expected = !missing[chunkX][chunkRow];
                 assertEquals(expected, atlas.isChunkPresent(chunkX, chunkRow));
                 if (expected) complete++;
             }
