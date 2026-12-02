@@ -10,15 +10,17 @@ import net.minecraft.world.phys.Vec3;
 /** First-build gaps captured alongside one renderer-owned terrain draw list. */
 public final class SodiumListCoverage {
     private final LongArrayList unbuilt = new LongArrayList();
-    private boolean visited;
+    private boolean sawVisibleSection;
 
-    public void visit(int x, int y, int z, boolean built) {
-        visited = true;
+    public void visit(boolean visible, int x, int y, int z, boolean built) {
+        // Both 1.20.1 cullers also call the collector for rejected nodes to schedule rebuilds.
+        if (!visible) return;
+        sawVisibleSection = true;
         if (!built) unbuilt.add(SectionPos.asLong(x, y, z));
     }
 
     public boolean ready(RingGeometry geometry, Vec3 eye, double opaqueFrom, LongPredicate emptySection) {
-        if (!visited) return false;
+        if (!sawVisibleSection) return false;
         for (int i = 0; i < unbuilt.size(); i++) {
             long key = unbuilt.getLong(i);
             int x = SectionPos.x(key), z = SectionPos.z(key);

@@ -352,3 +352,17 @@ RingWorld's HEAD injection ignores the boolean. A rejected non-air unbuilt secti
 On both binaries `createRenderLists` returns a new list, the manager stores it in `renderLists`, and `renderLayer` draws that field. On a frame that reuses the list, RingWorld re-evaluates distance using the current camera against the first-build status recorded when the list was collected. Native readiness and the saved-view result on 1.20.1 remain open. The 1.21.1 adapter at `c9b9367` uses a different, single-argument visit signature. Its fixed-Medium DH run `b15ds01` independently observed complete source selection and flat-render cancellation on NeoForge.
 
 The Java 17 disassemblies are under `.codex-tmp/mc1201-abi/collector-dl7h8niv`. To reproduce, run `javap -p -c -classpath <pinned-jar> <class>` for `me.jellysquid.mods.sodium.client.render.chunk.occlusion.OcclusionCuller`, `chunk.lists.VisibleChunkCollector`, `chunk.lists.SortedRenderLists`, `chunk.RenderSectionManager` and `SodiumWorldRenderer` (the last four names are relative to `me.jellysquid.mods.sodium.client.render`).
+
+### Boolean-aware Sodium and Embeddium collector
+
+The packaged 1.21.1 Fabric control at `c9b9367` reported a complete streaming window on Low, Medium and High, with textured shoreline/water and the near-camera triangle gone. The 1.20.1 hook now forwards its own two-argument collector's visibility boolean. Coverage discards rejected visits before marking a list visible or recording first-build gaps. Accepted unbuilt sections still block a non-air proxy hole. The original Low camera, collector-owned draw list, current-eye test, LevelChunk identities, two-tick first proof, and fringe guard are retained.
+
+Java 17 compiled 518 shared production and test sources against the pinned Fabric inputs and 370 shared sources against the Forge-family inputs, with zero diagnostics in either pass. On each binary, `javap -p -c` confirmed that `processQueue` passes the visibility result and that the compiled RingWorld callback forwards the boolean in local 2 to `SodiumListCoverage.visit(ZIIIZ)V`. The two new cases cover a rejected-only list and a mixed list where the same unbuilt section is first rejected, then accepted. The accepted section blocks for non-air and permits the existing empty-section exception. A scratch control removed only the visibility guard. It failed both new cases and passed the other three. All five passed with the guard. The complete `diagnostics/check.py handoff` suite passed 44/44.
+
+Evidence under `.codex-tmp/mc1201-abi` includes the old-policy control source and logs in `collector-filter-iu5_zr_4`, the shared compiles in `test-compile-v_ygm9jy` and `shared-forge-k0h3hr8w`, and the focused results below. The native 1.20.1 Sodium Low and Embeddium comparisons still require their isolated runtime slots.
+
+- `handoff-abbgk96p/junit.log` SHA-256 `7dbfe92f9fddaf718fa6ebc45b9d45ce27ae17f7a4d438fc82035364ba4225a8`.
+- `collector-filter-iu5_zr_4/Fabric-callback.txt` SHA-256 `1b1f25186d96a1fba59a7a55b1c77fd479ee0ec647376644e1fe7138d0ecb66f`.
+- `collector-filter-iu5_zr_4/Forge-family-callback.txt` SHA-256 `52ab6f3783d1b799bc2a7c3a79977f47e4676584b628b6890f1217acdb71aec1`.
+- `collector-filter-iu5_zr_4/old-policy.log` SHA-256 `f87a94b03bda6321449d4c6510e63da2c35a87794a816e5213ddb6508fee35be`.
+- `collector-filter-iu5_zr_4/visible-policy.log` SHA-256 `5bf8c82a7c3b1843e0159aa1baeb11c177ec143ae5944ddf115120a857adf978`.

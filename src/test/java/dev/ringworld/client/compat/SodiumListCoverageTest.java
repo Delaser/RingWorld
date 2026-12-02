@@ -15,16 +15,36 @@ class SodiumListCoverageTest {
     void requiresAnObservedListAndExcludesBuiltAndFiniteExteriorSections() {
         var list = new SodiumListCoverage();
         assertFalse(list.ready(geometry, eye, 64, key -> fail()));
-        list.visit(0, 4, 0, true);
-        list.visit(0, 4, geometry.maxChunkZ() + 1, false);
+        list.visit(true, 0, 4, 0, true);
+        list.visit(true, 0, 4, geometry.maxChunkZ() + 1, false);
         assertTrue(list.ready(geometry, eye, 128, key -> fail()));
+    }
+
+    @Test
+    void rejectedSectionsCannotEstablishVisibility() {
+        var list = new SodiumListCoverage();
+        list.visit(false, 0, 4, 0, true);
+        list.visit(false, 1, 4, 0, false);
+        assertFalse(list.ready(geometry, eye, 64, key -> fail()));
+    }
+
+    @Test
+    void onlyAcceptedUnbuiltSectionsCanBlockAVisibleList() {
+        var list = new SodiumListCoverage();
+        list.visit(true, 0, 4, 0, true);
+        list.visit(false, 1, 4, 0, false);
+        assertTrue(list.ready(geometry, eye, 64, key -> fail()));
+
+        list.visit(true, 1, 4, 0, false);
+        assertFalse(list.ready(geometry, eye, 64, key -> false));
+        assertTrue(list.ready(geometry, eye, 64, key -> key == SectionPos.asLong(1, 4, 0)));
     }
 
     @Test
     void testsAirAndMissingMeshesOnTheNearestSideOfTheSeam() {
         var list = new SodiumListCoverage();
         int lastX = geometry.circumferenceChunks() - 1;
-        list.visit(lastX, -2, 0, false);
+        list.visit(true, lastX, -2, 0, false);
         assertFalse(list.ready(geometry, eye, 64, key -> false));
         assertTrue(list.ready(geometry, eye, 64, key -> key == SectionPos.asLong(lastX, -2, 0)));
     }
@@ -32,7 +52,7 @@ class SodiumListCoverageTest {
     @Test
     void rechecksTheCurrentEyeWhenTheRendererReusesItsTerrainList() {
         var list = new SodiumListCoverage();
-        list.visit(5, 0, 0, false);
+        list.visit(true, 5, 0, 0, false);
         assertTrue(list.ready(geometry, eye, 64, key -> fail()));
         assertFalse(list.ready(geometry, new Vec3(64, 64, 0), 64, key -> false));
     }

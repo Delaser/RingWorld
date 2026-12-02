@@ -23,9 +23,11 @@ abstract class SodiumVisibleCollectorMixin {
     }
 
     @Inject(method = "visit", at = @At("HEAD"))
-    private void ringworld$visit(RenderSection section, boolean throughGraph, CallbackInfo ci) {
-        if (ringworld$coverage != null)
-            ringworld$coverage.visit(section.getChunkX(), section.getChunkY(), section.getChunkZ(), section.isBuilt());
+    private void ringworld$visit(RenderSection section, boolean visible, CallbackInfo ci) {
+        if (ringworld$coverage != null) {
+            ringworld$coverage.visit(visible, section.getChunkX(), section.getChunkY(),
+                    section.getChunkZ(), section.isBuilt());
+        }
     }
 
     @Inject(method = "createRenderLists", at = @At("RETURN"))
