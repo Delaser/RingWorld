@@ -1,6 +1,12 @@
 package dev.ringworld.world;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.MapLike;
+import com.mojang.serialization.RecordBuilder;
+import java.util.stream.Stream;
 import dev.ringworld.RingWorldMod;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -10,9 +16,22 @@ import net.minecraft.world.level.saveddata.SavedData;
 /** Mutable player-placement policy, saved independently of immutable terrain identity. */
 public final class RingBuildingSettings extends SavedData {
     private static final String STORAGE_KEY = RingWorldMod.MOD_ID + "/building_settings";
-    private static final Codec<RingBuildingSettings> CODEC = Codec.BOOL
-            .optionalFieldOf("outsideBuilding", true).codec()
-            .xmap(RingBuildingSettings::new, RingBuildingSettings::outsideBuilding);
+    private static final String OUTSIDE_BUILDING = "outsideBuilding";
+    // DFU 6 optionalFieldOf also defaults malformed values. Only absence enables the default.
+    private static final Codec<RingBuildingSettings> CODEC = new MapCodec<Boolean>() {
+        @Override public <T> DataResult<Boolean> decode(DynamicOps<T> ops, MapLike<T> values) {
+            T value = values.get(OUTSIDE_BUILDING);
+            return value == null ? DataResult.success(true) : Codec.BOOL.parse(ops, value);
+        }
+
+        @Override public <T> RecordBuilder<T> encode(Boolean enabled, DynamicOps<T> ops, RecordBuilder<T> out) {
+            return enabled ? out : out.add(OUTSIDE_BUILDING, ops.createBoolean(false));
+        }
+
+        @Override public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return Stream.of(ops.createString(OUTSIDE_BUILDING));
+        }
+    }.codec().xmap(RingBuildingSettings::new, RingBuildingSettings::outsideBuilding);
     private boolean outsideBuilding;
 
     public RingBuildingSettings(boolean enabled) { outsideBuilding = enabled; }

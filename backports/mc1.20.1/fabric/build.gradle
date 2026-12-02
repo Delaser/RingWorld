@@ -1,6 +1,8 @@
 plugins {
-    id 'fabric-loom' version '1.8.13'
+    id 'fabric-loom' version '1.9.2'
 }
+
+def optionalVisualRunDir = rootProject.optionalVisualRun
 
 loom {
     splitEnvironmentSourceSets()
@@ -18,7 +20,7 @@ loom {
         client { runDir 'run/client' }
         optionalVisualSmokeClient {
             client()
-            runDir rootProject.optionalVisualRun
+            runDir optionalVisualRunDir
             vmArg '-Dringworld.optionalVisualSmoke=true'
             programArgs '--username', 'VisualSmoke', '--width', '1280', '--height', '720'
         }

@@ -40,8 +40,10 @@ abstract class ServerChunkManagerMixin {
     }
 
     /** Vanilla schedules this notification on the chunk owner's executor. */
-    @Inject(method = "lambda$onLightUpdate$6(Lnet/minecraft/core/SectionPos;Lnet/minecraft/world/level/LightLayer;)V",
-            at = @At("RETURN"))
+    // Mixin's annotation processor does not remap this synthetic method name.
+    // These are the named, intermediary and SRG names of the same 1.20.1 callback.
+    @Inject(method = {"lambda$onLightUpdate$6", "method_14118", "m_184023_"},
+            at = @At("RETURN"), remap = false, require = 1, allow = 1)
     private void ringworld$notifyAtlasLight(SectionPos section, LightLayer layer, CallbackInfo ci) {
         if (layer == LightLayer.BLOCK && ((ServerChunkCache)(Object) this).getLevel() instanceof ServerLevel world
                 && world.dimension() == Level.OVERWORLD) {
