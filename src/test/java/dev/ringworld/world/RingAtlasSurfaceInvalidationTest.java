@@ -9,6 +9,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RingAtlasSurfaceInvalidationTest {
     @Test
+    void lightNeighbourhoodUsesBlockPathsToEitherSampledHeight() {
+        // Observed dark birch-leaf decay at (2001,79,-59) could not affect (2016,77,-48).
+        assertFalse(RingAtlasSurfaceInvalidation.lightCanReachSample(15, 11, 79, 78));
+        assertTrue(RingAtlasSurfaceInvalidation.lightCanReachSample(-14, 1, 78, 78));
+        assertTrue(RingAtlasSurfaceInvalidation.lightCanReachSample(-14, 1, 77, 78));
+        assertFalse(RingAtlasSurfaceInvalidation.lightCanReachSample(-14, 1, 76, 78));
+    }
+
+    @Test
     void removingSupportBelowAManufacturedTopQueuesItsColumn() {
         assertTrue(RingAtlasSurfaceInvalidation.mayAffectSurface(65, 252, true));
         assertFalse(RingAtlasSurfaceInvalidation.mayAffectSurface(65, 252, false));

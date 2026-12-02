@@ -321,21 +321,16 @@ public final class RingAtlasPregenerationService {
                 world.getChunkAt(position), position.getX() & 15, position.getZ() & 15);
         if (RingAtlasSurfaceInvalidation.mayAffectSurface(position.getY(), storedHeight, manufacturedTop)) {
             int radius = Math.ceilDiv(lightRecaptureRadius(world, position, previous, updated), step);
-            if (Boolean.getBoolean("ringworld.traceRecaptures") && radius > 0) {
-                int incident = world.getBrightness(LightLayer.BLOCK, position);
-                for (var direction : net.minecraft.core.Direction.values()) {
-                    incident = Math.max(incident, world.getBrightness(LightLayer.BLOCK, position.relative(direction)));
-                }
-                RingWorldMod.LOGGER.info("[atlas-recapture-edit] xyz={},{},{} old={} new={} light={} oldEmission={} newEmission={}",
-                        position.getX(), position.getY(), position.getZ(), previous, updated, incident,
-                        previous == null ? -1 : previous.getLightEmission(), updated.getLightEmission());
-            }
+            int localSampleX = sampleX - atlas.geometry().wrapBlockX(position.getX());
             for (int dz = -radius; dz <= radius; dz++) {
                 int row = cell.row() + dz;
                 if (row < 0 || row >= atlas.rows()) continue;
                 for (int dx = -radius; dx <= radius; dx++) {
                     int column = Math.floorMod(cell.column() + dx, atlas.columns());
-                    if (atlas.hasCell(column, row)) {
+                    if (!atlas.hasCell(column, row)) continue;
+                    if ((dx == 0 && dz == 0) || RingAtlasSurfaceInvalidation.lightCanReachSample(
+                            localSampleX + dx * step, sampleZ + dz * step - position.getZ(),
+                            position.getY(), atlas.cellHeight(column, row))) {
                         state.recaptures.enqueue(new RingAtlasSurfaceInvalidation.Cell(column, row));
                     }
                 }
@@ -639,10 +634,6 @@ public final class RingAtlasPregenerationService {
                 if (state.stopping) {
                     // The chunk may already have been evicted. Its missing sample is the
                     // durable retry marker used by both pregeneration and player loads.
-                    if (Boolean.getBoolean("ringworld.traceRecaptures")) {
-                        RingWorldMod.LOGGER.info("[atlas-recapture-miss] xyz={},{},{} light={}", blockX,
-                                atlas.cellHeight(cell.column(), cell.row()) - 1, blockZ, atlas.cellBlockLight(cell.column(), cell.row()));
-                    }
                     if (atlas.invalidateCell(cell.column(), cell.row())) {
                         state.checkpoints.changedCell(cell.column(), cell.row(), atlas.columns());
                         changed = true;
