@@ -44,6 +44,8 @@ class RingOptionalVisualSmokeSourceContractTest {
         assertTrue(source.contains("28.5, 64.0, 11.5)"));
         assertTrue(source.contains("31.5, 64.0, 18.5)"));
         assertTrue(source.contains("++savedViewTicks < 160"));
+        assertTrue(source.contains("!displayReady || !compiled || !windowComplete"));
+        assertTrue(source.contains("savedViewTicks >= 600"));
         assertTrue(source.contains("lastVisibleSectionsCompiled()"));
         assertTrue(source.contains("mixinRender=true shaderDraw=true"));
         assertTrue(source.contains("sendCommand(\"ringworld sky night\")"));

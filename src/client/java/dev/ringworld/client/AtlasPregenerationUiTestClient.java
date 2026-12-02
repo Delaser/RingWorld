@@ -957,7 +957,21 @@ public final class AtlasPregenerationUiTestClient {
                 savedViewTicks = 0;
                 return;
             }
-            if (++savedViewTicks < 160 || !RingSurfaceTextureRenderer.displayReady()) return;
+            if (++savedViewTicks < 160) return;
+            boolean displayReady = RingSurfaceTextureRenderer.displayReady();
+            boolean compiled = RingSurfaceTextureRenderer.lastVisibleSectionsCompiled();
+            boolean windowComplete = RingSurfaceTextureRenderer.legacyStreamingWindowComplete();
+            if (savedViewTicks == 160) {
+                RingWorldMod.LOGGER.info("[optional-visual-smoke] initial Low {} at 160 ticks: "
+                                + "displayReady={} sectionsCompiled={} windowComplete={}",
+                        shore ? "shore" : "saved view", displayReady, compiled, windowComplete);
+            }
+            if (!displayReady || !compiled || !windowComplete) {
+                if (savedViewTicks >= 600) visualFail(client, "Low " + (shore ? "shore" : "saved view")
+                        + " did not settle in 600 ticks: displayReady=" + displayReady
+                        + ", sectionsCompiled=" + compiled + ", windowComplete=" + windowComplete);
+                return;
+            }
             if (shore && (!client.level.getBlockState(BlockPos.containing(client.player.getEyePosition())).isAir()
                     || !client.level.getFluidState(BlockPos.containing(feet).below(2)).is(net.minecraft.tags.FluidTags.WATER))) {
                 visualFail(client, "Low shore control needs a clear eye above water");
@@ -967,9 +981,7 @@ public final class AtlasPregenerationUiTestClient {
                     "[optional-visual-smoke] {} sectionsCompiled={} windowComplete={} "
                             + "floorStart={} floorOpaque={} feet={} yaw={} pitch={} effectiveChunks={} ticks={}",
                     shore ? "low-shore-view" : "low-saved-view",
-                    RingSurfaceTextureRenderer.lastVisibleSectionsCompiled(),
-                    RingSurfaceTextureRenderer.legacyStreamingWindowComplete(),
-                    RingSurfaceTextureRenderer.legacyStreamingFadeStartBlocks(),
+                    compiled, windowComplete, RingSurfaceTextureRenderer.legacyStreamingFadeStartBlocks(),
                     RingSurfaceTextureRenderer.legacyStreamingOpaqueFromBlocks(), client.player.position(),
                     client.player.getYRot(), client.player.getXRot(),
                     client.options.getEffectiveRenderDistance(), savedViewTicks);
