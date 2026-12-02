@@ -15,6 +15,7 @@ sourceSets.main {
 
 legacyForge {
     version = forge_version
+    addModdingDependenciesTo sourceSets.test
     runs {
         client {
             client()

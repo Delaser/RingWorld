@@ -125,7 +125,8 @@ public final class AtlasPregenerationUiTestClient {
             // title resources finish loading. openFresh invoked there can be
             // superseded by the later TitleScreen transition, leaving the
             // fixture waiting forever for an editor that was discarded.
-            if (!(client.screen instanceof TitleScreen)) return true;
+            // The title screen can be present while the initial model and texture reload is still applying.
+            if (!(client.screen instanceof TitleScreen) || client.getOverlay() != null) return true;
             RingWorldMod.LOGGER.info("[atlas-ui-test] opening fresh-world editor");
             CreateWorldScreen.openFresh(client, client.screen);
             worldScreenOpened = true;
@@ -738,7 +739,8 @@ public final class AtlasPregenerationUiTestClient {
                 case PARTIAL_POSE -> visualPartialPose(client);
                 case WAIT_COMPLETE -> visualWaitComplete(client);
                 case COMPLETE_TERRAIN_POSE -> visualCompleteTerrainPose(client);
-                case LOW_SAVED_VIEW -> visualLowSavedView(client);
+                case LOW_SAVED_VIEW -> visualLowView(client, false);
+                case LOW_SHORE_VIEW -> visualLowView(client, true);
                 case RESTORE_VIEW -> {
                     RingClientLodTuning.select(previousQuality);
                     client.options.renderDistance().set(previousRenderDistance);
@@ -931,17 +933,21 @@ public final class AtlasPregenerationUiTestClient {
                     VisualStage.LOW_SAVED_VIEW);
         }
 
-        private void visualLowSavedView(Minecraft client) {
+        private void visualLowView(Minecraft client, boolean shore) {
             if (client.player == null || ClientRingState.geometry() == null) return;
-            if (!operationRequested) {
+            if (!shore && !operationRequested) {
                 previousQuality = RingClientLodTuning.quality();
                 previousRenderDistance = client.options.renderDistance().get();
                 RingClientLodTuning.select(RingLodQuality.LOW);
                 client.options.renderDistance().set(10);
             }
-            if (!visualEnsurePose(client, "Low saved view", 28.5, 64.0, 11.5,
-                    6_000, 0.0F, 0.0F)
-                    || client.player.position().distanceToSqr(28.5, 64.0, 11.5) > 0.0001
+            // The reference pose is inside stone in this 1.20.1 fixture. Keep it and
+            // also measure the nearest forward-facing clear water column with the same eye height.
+            var feet = shore ? new net.minecraft.world.phys.Vec3(31.5, 64.0, 18.5)
+                    : new net.minecraft.world.phys.Vec3(28.5, 64.0, 11.5);
+            if (!visualEnsurePose(client, "Low " + (shore ? "shore" : "saved view"),
+                    feet.x, feet.y, feet.z, 6_000, 0.0F, 0.0F)
+                    || client.player.position().distanceToSqr(feet) > 0.0001
                     || !client.player.isCreative() || client.screen != null
                     || client.options.getEffectiveRenderDistance() != 10
                     || client.options.cloudStatus().get() != CloudStatus.OFF
@@ -950,16 +956,24 @@ public final class AtlasPregenerationUiTestClient {
                 return;
             }
             if (++savedViewTicks < 160 || !RingSurfaceTextureRenderer.displayReady()) return;
+            if (shore && (!client.level.getBlockState(BlockPos.containing(client.player.getEyePosition())).isAir()
+                    || !client.level.getFluidState(BlockPos.containing(feet).below(2)).is(net.minecraft.tags.FluidTags.WATER))) {
+                visualFail(client, "Low shore control needs a clear eye above water");
+                return;
+            }
             RingWorldMod.LOGGER.info(
-                    "[optional-visual-smoke] low-saved-view sectionsCompiled={} windowComplete={} "
+                    "[optional-visual-smoke] {} sectionsCompiled={} windowComplete={} "
                             + "floorStart={} floorOpaque={} feet={} yaw={} pitch={} effectiveChunks={} ticks={}",
+                    shore ? "low-shore-view" : "low-saved-view",
                     RingSurfaceTextureRenderer.lastVisibleSectionsCompiled(),
                     RingSurfaceTextureRenderer.legacyStreamingWindowComplete(),
                     RingSurfaceTextureRenderer.legacyStreamingFadeStartBlocks(),
                     RingSurfaceTextureRenderer.legacyStreamingOpaqueFromBlocks(), client.player.position(),
                     client.player.getYRot(), client.player.getXRot(),
                     client.options.getEffectiveRenderDistance(), savedViewTicks);
-            visualCapture(client, "optional-visual-09-low-saved-view", VisualStage.RESTORE_VIEW);
+            savedViewTicks = 0;
+            if (shore) visualCapture(client, "optional-visual-10-low-shore-view", VisualStage.RESTORE_VIEW);
+            else visualCapture(client, "optional-visual-09-low-saved-view", VisualStage.LOW_SHORE_VIEW);
         }
 
         private void visualWallPose(Minecraft client, boolean inner) {
@@ -1083,8 +1097,15 @@ public final class AtlasPregenerationUiTestClient {
             RingGeometry geometry = ClientRingState.geometry();
             if (geometry == null || client.player == null) return;
             if (System.nanoTime() < lightCaptureAfterNanos) return;
+            // The large star covers the lamp in the radial-up view. Sight the same
+            // Atlas cell from a quarter turn away, beyond the live chunk window.
+            double distance = geometry.circumferenceBlocks() / 4.0;
+            double cameraY = 180.0;
+            float pitch = (float)geometry.pitchDegreesToIntrinsic(cameraY + client.player.getEyeHeight(),
+                    lightPosition.getY() + 1.0, -distance, 0.0);
             if (!visualEnsurePose(client, "night block light " + lit,
-                    0.5, 120.0, 0.5, 18_000, 90.0F, -90.0F)) return;
+                    lightPosition.getX() + 0.5 + distance, cameraY, lightPosition.getZ() + 0.5,
+                    18_000, 90.0F, pitch) || !RingSurfaceTextureRenderer.displayReady()) return;
             if (!visualRequireProfile(client, RingSkyProfile.Backdrop.NIGHT,
                     RingSkyProfile.LightSource.LARGE, "night block light")) return;
             visualCapture(client, lit
@@ -1353,6 +1374,7 @@ public final class AtlasPregenerationUiTestClient {
             WAIT_COMPLETE,
             COMPLETE_TERRAIN_POSE,
             LOW_SAVED_VIEW,
+            LOW_SHORE_VIEW,
             RESTORE_VIEW,
             WALL_INNER_POSE,
             WALL_OUTER_POSE,

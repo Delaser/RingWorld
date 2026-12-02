@@ -33,15 +33,16 @@ class RingOptionalVisualSmokeSourceContractTest {
     }
 
     @Test
-    void optionalPhaseOwnsNineBoundedCapturesAndRequiredRuntimeTransitions()
+    void optionalPhaseOwnsTenBoundedCapturesAndRequiredRuntimeTransitions()
             throws IOException {
         String source = read(
                 "src/client/java/dev/ringworld/client/AtlasPregenerationUiTestClient.java");
 
-        for (int index = 1; index <= 9; index++) {
+        for (int index = 1; index <= 10; index++) {
             assertTrue(source.contains(String.format("optional-visual-%02d-", index)));
         }
-        assertTrue(source.contains("28.5, 64.0, 11.5,"));
+        assertTrue(source.contains("28.5, 64.0, 11.5)"));
+        assertTrue(source.contains("31.5, 64.0, 18.5)"));
         assertTrue(source.contains("++savedViewTicks < 160"));
         assertTrue(source.contains("lastVisibleSectionsCompiled()"));
         assertTrue(source.contains("mixinRender=true shaderDraw=true"));

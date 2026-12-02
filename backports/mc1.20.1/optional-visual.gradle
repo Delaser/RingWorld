@@ -36,7 +36,8 @@ def optionalVisualScreenshotPrefixes = [
         "optional-visual-06-night-large-light-off",
         "optional-visual-07-void-none",
         "optional-visual-08-reopen-void-none",
-        "optional-visual-09-low-saved-view"
+        "optional-visual-09-low-saved-view",
+        "optional-visual-10-low-shore-view"
 ]
 
 def verifyOptionalVisualSmokeOutputs = {
@@ -141,8 +142,10 @@ def verifyOptionalVisualSmokeOutputs = {
             reports.firstStop.revision > reports.finalStop.revision) {
         throw new GradleException("Stopped Atlas identity or revision disagrees across reopen in $runDirectory")
     }
-    if (!log.contains('[optional-visual-smoke] low-saved-view sectionsCompiled=true windowComplete=true floorStart=160.0 floorOpaque=160.0 ')) {
-        throw new GradleException("The settled Low saved view retained a streaming floor: $logFile")
+    ['low-saved-view', 'low-shore-view'].each { view ->
+        if (!log.contains("[optional-visual-smoke] ${view} sectionsCompiled=true windowComplete=true floorStart=160.0 floorOpaque=160.0 ")) {
+            throw new GradleException("The settled ${view} retained a streaming floor: $logFile")
+        }
     }
     def config = new Properties()
     def configFile = new File(runDirectory, "config/ringworld.properties")
