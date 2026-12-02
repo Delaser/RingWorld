@@ -308,3 +308,37 @@ nibble. The ordinary surface-edit queue retains its deferred-work and
 durable missing-cell behavior. Packed-field and presence tests exercise the
 separate light update contract. The direct shared queue remains as reconciled
 against PR #329. Native evidence for this change requires its own candidates.
+
+### Published-light candidate and direct-edit reproduction
+
+`f9ac35d` passed 812 Fabric and 835 NeoForge cases. The frozen JAR hashes
+were `195eaace8bef3f81b7834e33357365410a117de41f6c3a03abfbd46c6db8d3cb`
+and `4b90282c758164aca72f0c3afe20ae1f020c526f0745f0c986ba34eecad23225`.
+NeoForge `b15un04` passed all 21 UI captures and saved 262,144/262,144.
+Both production lifecycle runs passed at first disconnect and final stop.
+Fabric `b15cf04` saved 4,194,304 cells both times, revision 338, Atlas SHA-256
+`0a06a9b60ce793a237d89facdada7b911f466a66f2b497e1cc60733f07a7317f`.
+NeoForge `b15cn04` saved 4,194,304 both times at revision 142, Atlas SHA-256
+`1fa1d2a46373b2012e6da739aba47c47afff95e2202310be8994c44f812eb2ce`.
+
+Fabric Iris `b15if04` opened Complementary Reimagined r5.10, selected the
+lit-terrain target, and captured all three walls. Its strict stopped-world
+check failed. The complete input lost 927 cells, all in chunk column X=116.
+A separate decoder compared the saved Anvil section palettes for that
+column against the immutable small source. Of the 927 missing sample
+columns, 909 included a real changed block state. Within them the diff
+included 1,423 dark-oak, 248 oak and 40 birch leaf-property changes,
+17 cave-air-to-water changes and eight removed brown mushrooms.
+
+The 1.21.1 named Fabric bytecode calls `LevelChunk.setLoaded(false)` then
+`ChunkMap.save` with the same chunk (offsets 55 and 61). NeoForge posts
+`ChunkEvent.Unload` before the corresponding save at offset 81.
+The new adapter observes the existing save method on both normal and unload
+paths. It samples only the owning chunk's pending or deferred cells and
+acknowledges each after sampling. During tick and final drains, if the FULL
+ticket lookup fails, the non-loading lighting view may still hold the
+completed LevelChunk or its ImposterProtoChunk wrapper. An unfinished
+generation chunk cannot acknowledge an edit. A genuinely unavailable final
+sample retains its durable retry marker. Material capture does not wait for
+future lighting work. Later native block-light publication can update a
+retained light sample independently.

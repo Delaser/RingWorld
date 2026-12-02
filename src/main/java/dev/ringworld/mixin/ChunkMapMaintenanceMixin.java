@@ -1,5 +1,6 @@
 package dev.ringworld.mixin;
 
+import dev.ringworld.server.RingAtlasPregenerationService;
 import dev.ringworld.server.RingChunkWorkContext;
 import dev.ringworld.server.RingChunkMaintenanceBudget;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
@@ -175,6 +176,7 @@ abstract class ChunkMapMaintenanceMixin {
 
     @Inject(method = "save", at = @At("HEAD"))
     private void ringworld$saveAttempt(ChunkAccess chunk, CallbackInfoReturnable<Boolean> cir) {
+        if (level.dimension() == Level.OVERWORLD) RingAtlasPregenerationService.captureSavingChunk(level, chunk);
         if (ringworld$ordinaryTick) ringworld$saves++;
     }
 }

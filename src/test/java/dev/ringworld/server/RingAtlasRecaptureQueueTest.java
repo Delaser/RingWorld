@@ -13,6 +13,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RingAtlasRecaptureQueueTest {
     @Test
+    void savingOwnerAcknowledgesOnlySampledPendingAndDeferredCells() {
+        var queue = new RingAtlasRecaptureQueue(64);
+        queue.enqueue(new Cell(17, 1));
+        queue.defer(new Cell(16, 1));
+        queue.defer(new Cell(32, 1));
+        assertEquals(-1, queue.nextWorkInRange(64, 80));
+        assertEquals(80, queue.nextWorkInRange(80, 96));
+        queue.capturedRange(80, 1);
+        assertEquals(81, queue.nextWorkInRange(80, 96));
+        queue.capturedRange(81, 1);
+        assertEquals(-1, queue.nextWorkInRange(80, 96));
+        assertEquals(96, queue.nextWorkInRange(96, 112));
+    }
+
+    @Test
     void duplicatesAndBatchesDoNotLoseEdits() {
         var queue = new RingAtlasRecaptureQueue(32);
         var first = new Cell(2, 3);
