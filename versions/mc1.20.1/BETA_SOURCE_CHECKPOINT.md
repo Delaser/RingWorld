@@ -234,3 +234,13 @@ The coarse-sample oracle walks physical sample blocks in a continuous image and 
 | `light-k5fxjqap/junit.log` | `f07aae9ea590a799103b4f957c66f43f4477acac54c155c7a56ea737eb514726` |
 | `light-o8q2532p/junit.log` | `816d63f502119cba66af407b0ead531dc8fcc88f51aeb21f4740ea81aec0f269` |
 | `test-compile-hfwnz4mr/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
+
+### Vanilla terrain blend selection with optional renderers
+
+At `c671531`, the production selection plugin disables `LegacyTerrainHandoffBlendMixin`, vanilla section coverage and vanilla occlusion when Sodium or Embeddium supplies the terrain renderer. A Java 17 probe using the compiled plugin passed nine isolated classpaths. Each loader selected the vanilla hooks in its baseline. Fabric selected the optional coverage adapter with Sodium 0.5.12-beta.2 alone and with Iris 1.7.6. Forge 47.4.28 and NeoForge 47.1.106 each selected it with Embeddium 0.3.31 alone and with Oculus 1.8.0. All nine selected the shared sky hook.
+
+The compiled vanilla blend injections inherit `defaultRequire=1` from the required client mixin configuration. The Fabric refmap matches one render-state setup at byte 4 and one shader clear at byte 748 in the 1.20.1 intermediary layer method. The Forge refmap matches the same single sites at the same offsets in both exact installer-patched clients, before their stage callback at 789. Both installer input checksums matched the reconstructed LevelRenderer (Adler-32 `599467a0`).
+
+In the pinned Sodium layer overwrite both vanilla injection sites are absent. Embeddium retains one setup after its terrain draw for the Forge render-stage callback and has no shader clear. The plugin skips the entire vanilla blend mixin for both overwrites. This records classfile and discovery evidence. Packaged startup and actual frame composition still require the serial slot.
+
+The probe, reconstruction script and output are under `.codex-tmp/mc1201-abi/layer-blend-_glm3flt`. The output SHA-256 is `57f19e0856d0dfddda5badee8df35f3d59c6dd352e3f104d55dd6ace5ca33313`.
