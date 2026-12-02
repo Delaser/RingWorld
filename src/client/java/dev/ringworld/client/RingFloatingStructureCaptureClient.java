@@ -161,7 +161,9 @@ public final class RingFloatingStructureCaptureClient {
                 client.getMainRenderTarget(), 1,
                 message -> client.execute(() -> {
                     capturePending = false;
-                    RingWorldMod.LOGGER.info("[atlas-wall-review] screenshot {}", message.getString());
+                    RingWorldMod.LOGGER.info("[atlas-wall-review] screenshot {} quality={} streamingWindowComplete={}",
+                            message.getString(), RingClientLodTuning.quality().command(),
+                            dev.ringworld.client.render.RingSurfaceTextureRenderer.legacyStreamingWindowComplete());
                 }));
         stage++; settle = 0;
         return true;

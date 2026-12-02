@@ -12,6 +12,8 @@
     "SpriteContentsAccessor",
     "PauseScreenMixin",
     "ConfirmScreenAccessor",
+    "compat.SodiumFrameSectionsMixin",
+    "compat.SodiumSectionReadinessMixin",
     "compat.SodiumShaderLoaderMixin",
     "compat.SodiumDripstoneOffsetMixin",
     "compat.SodiumTerrainUniformMixin",

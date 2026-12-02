@@ -27,6 +27,7 @@ final class DhTerrainSource {
     private static ClientLevel owner;
     private static RingTerrainAtlas placeholder;
     private static DhSurfaceReader reader;
+    private static boolean cancellationReported;
     private static long nextLookup;
     private static int revision;
     private static Object preview;
@@ -52,6 +53,10 @@ final class DhTerrainSource {
                                 && event.value.clientLevelWrapper.getWrappedMcObject()
                                         == client.level) {
                             event.cancelEvent();
+                            if (Boolean.getBoolean("ringworld.captureAtlasWalls") && !cancellationReported) {
+                                cancellationReported = true;
+                                RingWorldMod.LOGGER.info("[atlas-wall-review] cancelled flat DH render for active ring");
+                            }
                         }
                     }
                 });
@@ -106,6 +111,10 @@ final class DhTerrainSource {
         var ready = reader == null ? null : reader.ready;
         var current = ready == null ? placeholder : ready;
         if (selected != current || (ready == null && ClientRingState.terrainPreview() != preview)) {
+            if (selected != current && Boolean.getBoolean("ringworld.captureAtlasWalls")) {
+                RingWorldMod.LOGGER.info("[atlas-wall-review] selected DH {} cells={}/{}",
+                        ready == null ? "placeholder" : "terrain", current.presentCount(), current.cellCount());
+            }
             selected = current;
             preview = ClientRingState.terrainPreview();
             revision++;

@@ -23,12 +23,15 @@ import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /** Curves object and interaction passes that bypass the terrain shader. */
 @Mixin(LevelRenderer.class)
-abstract class LevelRendererMixin implements RingDrawableSectionView {
+abstract class LevelRendererMixin implements RingDrawableSectionView, RingDrawableSectionView.FrameOwner {
     @Shadow @Final private ObjectArrayList<SectionRenderDispatcher.RenderSection>
             visibleSections;
     @Shadow @Nullable private Frustum capturedFrustum;
@@ -104,15 +107,32 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
         if (matchTerrainScale) poseStack.scale((float) transform.tangentScale(), 1.0f, 1.0f);
     }
 
+    @Unique private RingDrawableSectionView ringworld$frameSections;
+
+    @Inject(method = {"renderLevel", "setLevel"}, at = @At("HEAD"))
+    private void ringworld$resetFrameSections(CallbackInfo ci) {
+        ringworld$frameSections = null;
+    }
+
+    @Override
+    public void ringworld$useFrameSections(RingDrawableSectionView sections) {
+        ringworld$frameSections = sections;
+    }
+
     @Override
     public boolean ringworld$hasCompiledSectionsInsideProxyHole(
             RingGeometry geometry, Vec3 cameraPosition, int effectiveChunks,
             double baseProxyOpaqueFromBlocks) {
         ClientLevel level = Minecraft.getInstance().level;
-        if (capturedFrustum != null || level == null || visibleSections.isEmpty()) {
+        if (capturedFrustum != null || level == null) {
             return false;
         }
 
+        if (ringworld$frameSections != null) {
+            return ringworld$frameSections.ringworld$hasCompiledSectionsInsideProxyHole(
+                    geometry, cameraPosition, effectiveChunks, baseProxyOpaqueFromBlocks);
+        }
+        if (visibleSections.isEmpty()) return false;
         for (SectionRenderDispatcher.RenderSection section : visibleSections) {
             BlockPos origin = section.getOrigin();
             int chunkX = origin.getX() >> 4;

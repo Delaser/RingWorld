@@ -342,3 +342,69 @@ generation chunk cannot acknowledge an edit. A genuinely unavailable final
 sample retains its durable retry marker. Material capture does not wait for
 future lighting work. Later native block-light publication can update a
 retained light sample independently.
+
+### Exact-JAR qualification at `d134013`
+
+Java 21 passed 813 Fabric and 836 NeoForge cases. The frozen runtime SHA-256
+values are `c18edeef6035b33dafa1b12cfe1b78bbbb5e189011da9013e95b1e665a911731`
+and `7270921715683e4a738ec9ca5d417149f5fdc3f98c461eacf280d3502316e664`.
+All twelve packaged diagnostic terminal records passed their capture and
+stopped disk checks. Each points to its candidate, input inventory and logs.
+
+| Gate | Fabric run | NeoForge run | Evidence per loader |
+| --- | --- | --- | --- |
+| Production lifecycle | `b15cf05` | `b15cn05` | Two independently decoded 4,194,304/4,194,304 images |
+| Atlas UI | `b15uf05` | `b15un05` | 21 captures, ordered live revisions, 262,144/262,144 on disk |
+| Production noon | `b15nf05` | `b15nn05` | Tangent/handoff/radial captures, three frame traces, complete disk |
+| Iris + Sodium + Complementary | `b15if05` | `b15in05` | Three wall captures, lit-terrain target, 262,144/262,144 |
+| Sodium alone | `b15sf05` | `b15sn05` | Three wall captures, complete disk, near-camera defect below |
+| Distant Horizons alone | `b15df05` | `b15dn05` | Three wall captures, first-join notice, complete native Atlas disk |
+
+The unchanged production source was copied separately for each run. Fabric
+first/final Atlas hashes are `6ad4a013f714bbf2ad5be7d5cef9a60f9e73eba55f2e497ed3aefb47e1f059eb`
+and `c729cae45159c58923512f23d3a7eea554c62b523d4a19f7e891f72a70d4d34c`,
+revisions 340/341. NeoForge hashes are `19598e4e5d0d8ccff50a33bf532cf159ebc79412186d53bf2c5fe21ec4bf6cb3`
+and `f5ae8bc11a81f65d6027532189f788a00e10e868e67cc4b0c5cf9bb710c51972`,
+revisions 303/304. Comparing every record found updated top/side RGB on 51
+Fabric cells and 133 NeoForge cells. Presence, height, block light, water
+coverage and the two layer bytes matched across each pair.
+
+Iris 1.8.8 and Sodium 0.6.13 loaded Complementary Reimagined r5.10
+(`4a61c33c87a7febe7ce898c51ca233683cd1d9854dd8fb7b0d039c88dec2fca2`).
+Both Iris processes logged the lit-terrain target, and their live exported
+Sodium BlockRenderer classes call the dripstone offset hook. A dedicated
+pointed-dripstone seam visual and a mid-session shaderpack toggle remain
+outside these results.
+
+**Water.** Both noon captures show a narrow dark arc across the open-water
+handoff. In an 800×450 box-downsample, a column scan over X=390..520 and
+Y=255..290 compared the trough luma with water five pixels above and below.
+The median ratio was 0.299 on both loaders, compared with 0.913 on the
+archived 1.3 Fabric noon view. The resourcepack control `b15ab01` loaded
+below RingWorld and reproduced 0.299. A one-entry JAR comparison changed
+only `ring_surface.fsh`, ending color restoration at the legacy proxy ramp
+end. Fabric `b15ab02` passed the same three projections at a ratio of 0.853.
+The one-entry diagnostic JAR SHA-256 is `a6f3b32160bf8af91ec90e5a39284abcb9648738a95019b595299dd2342c7d87`.
+
+**Sodium.** The Sodium-only captures show coarse opaque terrain close to
+the camera. In `b15sd01` a diagnostic shader marked only fragments drawn
+because the streaming floor increased the normal proxy alpha. The Low
+triangle turned magenta. The fix supplies the active Sodium section
+manager after its preparation call. It checks unbuilt visible sections
+against the proxy hole, with the finite-Z and empty-section exceptions.
+The surrounding LevelChunk identity, two-tick first proof, adjacent fringe
+and fail-closed floor checks remain active.
+
+**Distant Horizons.** The 3.3.3 dual-loader runtime (`9w34y8ai`, SHA-256
+`864e70def5b0d54d619b940b66bb2784e91d3f3fc253064fdc1b3fc5786cbfab`)
+uses its own isolated database per profile. Cold wall runs had 241/240
+FullData rows across all detail levels. The Fabric DB covered only 14 of
+the 64 required in-band detail-0 section coordinates. The bounded Fabric
+altitude primer `b15dp01` visited four nonoverlapping 256-chunk slices of a
+disposable copy and released the last forced tickets. Its resulting DB
+passed SQLite integrity checking. All 64 required detail-0 keys exist;
+independently decompressing their generation-step blobs yielded exactly
+262,144 stage-9 columns. The DB SHA-256 was
+`a3d9363fcf1b8e8dd4d945db99446064dcf83947eb1902af2895eb4ae6165c65`.
+Starting the normal wall fixture from a clean small-world copy with that DB,
+`b15dready1` logged 1,024/1,024 DH chunks and 262,144 DH surface samples.

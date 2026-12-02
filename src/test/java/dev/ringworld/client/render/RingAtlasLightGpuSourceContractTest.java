@@ -39,6 +39,8 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(shader.contains("vec3 lampColor = vec3(1.00, 0.63, 0.28)"));
         assertTrue(shader.contains("sampled = vec4(wall.rgb, 0.0)"));
         assertTrue(shader.contains("float coverageAlpha = waterBacking ? 1.0 : proxyAlpha"));
+        assertTrue(shader.contains("mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.8)"));
+        assertTrue(shader.contains("smoothstep(restoreStart, RingWorldHandoff.z, handoffDistance)"));
         assertTrue(shader.contains("mix(edgeColor, litTerrain, reveal), coverageAlpha)"));
         assertFalse(shader.contains("if (sampled.a == 0.0) discard"));
         assertFalse(shader.contains("proxyAlpha * sampled.a"));
