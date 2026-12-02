@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Source-ABI guard for the shared 1.21.1 wall-appearance adapter. */
+/** Source-ABI guard for the 1.20.1 wall-appearance adapter. */
 class RingWallAppearanceSourceContractTest {
     private static final Path ROOT = findProjectRoot();
 
@@ -41,7 +41,7 @@ class RingWallAppearanceSourceContractTest {
         assertTrue(fragment.contains("vec4 wall = filteredWall("));
         assertFalse(fragment.contains("weather * 0.35"),
                 "rim palette colours must not receive an extra green decay tint");
-        assertTrue(fragment.contains("sampled.rgb = vertexColor.rgb * (replacement ? 1.0 : 0.85)"));
+        assertTrue(fragment.contains("if (side || replacement) sampled.rgb = vertexColor.rgb * (replacement ? 1.0 : 0.85)"));
         assertFalse(fragment.contains("* vertexColor;"),
                 "ordinary terrain must not be tinted by packed wall metadata");
         assertTrue(descriptor.contains("\"Sampler3\""));

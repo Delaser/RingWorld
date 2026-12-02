@@ -146,3 +146,17 @@ The independent format-11 parser uses the packed-layer logic from 1.21.1 checkpo
 | `atlas-h_h6gjxd/junit.log` | `df25e467494f3e4005df928c24d194e51a215b8ff1c04d6e559bdb243fedb3e7` |
 | `test-compile-n5obaxm6/javac.log` | `a570f01b8a50cb7846da067d53d6913726b9b41b31e26738cbbc55ef49f73b66` |
 | `native-disk-codec-gr3wrnqq/layered-report.json` | `282d008d4afb2da32b213b437949ce54686cba1846e52a49cbabdadda3b3f793` |
+
+### Periodic chunk-presence queries and finite rim rows
+
+On the original 1.20.1 source at `74f3dd4`, ten chunk-presence cases failed and all four shader source-contract cases passed. The old test oracle treated each chunk as owning a full square of Atlas samples. For a 144-block band, physical Z ranges from -72 through +71 and the outer chunks each intersect only eight blocks. The revised oracle counts missing samples by the physical chunk containing each sample centre. It checks row boundaries, complete chunk counts and the first missing chunk for steps 1, 2, 4, 8 and 16. At step 16 the first sample is centred on block -64, so chunk Z=-5 owns zero samples and is complete even in an empty Atlas. Chunk Z=4 owns the final sample at +64.
+
+With that independent oracle and the original production code, five cases still failed at the periodic query for chunk X=-1. Restoring `Math.floorMod` in `isChunkPresent` maps both seam images onto the canonical count while preserving the rejection of out-of-range Z rows. The focused Java 17 suite now passes 19/19, including checkpoint repair, snapshot, wire, disk and clear. The existing shader assertions already matched the 1.20.1 fragment program. The tests now also pin the opaque water backing and the side/replacement guard for vertex colour. Shader code was unchanged.
+
+Replay with `check.py presence` using the Java 17 command above. Each retained JUnit log is under `.codex-tmp/mc1201-abi`.
+
+| Run | Result | JUnit log SHA-256 |
+| --- | --- | --- |
+| `presence-4wlr89p0` | 4/14, original source and tests | `7e5abd62f93bddd1dc37ac99374ffa7724391614719a0fd6a3c01cbaeaaa1ae1` |
+| `presence-5r0lc2gf` | 14/19, corrected oracle only | `1e1e20fea9567ab0e589c42e5fe4beee0340508d29f0da0f79d0f8a5cc87ed61` |
+| `presence-e_67ils6` | 19/19, fixed query and both shader guards | `278ede585ff17fb8d3bd7d1360784b9d27c2321e8065b28e928fa5c6f4664552` |

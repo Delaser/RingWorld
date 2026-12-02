@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Source-ABI guard for the shared 1.21.1 Atlas-light render path. */
+/** Source-ABI guard for the 1.20.1 Atlas-light render path. */
 class RingAtlasLightGpuSourceContractTest {
     private static final Path ROOT = findProjectRoot();
 
@@ -38,6 +38,7 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(shader.contains("pow(lightCore, lightFalloff) * nightVisibility"));
         assertTrue(shader.contains("vec3 lampColor = vec3(1.00, 0.63, 0.28)"));
         assertTrue(shader.contains("sampled = vec4(wall.rgb, 0.0)"));
+        assertTrue(shader.contains("float coverageAlpha = waterBacking ? 1.0 : proxyAlpha"));
         assertTrue(shader.contains("mix(edgeColor, litTerrain, reveal), coverageAlpha)"));
         assertFalse(shader.contains("if (sampled.a == 0.0) discard"));
         assertFalse(shader.contains("proxyAlpha * sampled.a"));

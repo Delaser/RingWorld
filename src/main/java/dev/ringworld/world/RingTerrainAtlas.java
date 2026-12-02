@@ -725,9 +725,9 @@ public final class RingTerrainAtlas {
     }
 
     public boolean isChunkPresent(int chunkX, int chunkRow) {
-        if (chunkRow < 0 || chunkRow >= geometry.widthChunks()
-                || chunkX < 0 || chunkX >= geometry.circumferenceChunks()) return false;
-        return missingByChunk[chunkX * geometry.widthChunks() + chunkRow] == 0;
+        if (chunkRow < 0 || chunkRow >= geometry.widthChunks()) return false;
+        int canonicalX = Math.floorMod(chunkX, geometry.circumferenceChunks());
+        return missingByChunk[canonicalX * geometry.widthChunks() + chunkRow] == 0;
     }
 
     public long presentChunkCount() { return completeChunks; }
