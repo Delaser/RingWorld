@@ -424,3 +424,17 @@ The same-camera legacy control `fold01` differs from the Fabric candidate only i
 The fresh `fs03` repeat captured the same false window as `fs02` at 161 ticks. A read-only native Java 17 agent inspected the active terrain list on the render thread. At feet (28.5,64,11.5), 52 accepted nodes had yet to build midway through the hold. Ten remained at the last observation before the fixture moved. The listed native sections still reported `isBuilt=false` and flags zero. Independent saved-section palettes for (6,0,3), (5,1,3) and (-4,1,3) contain water and solid blocks. At the nearby shoreline the count reached zero and the window completed. The separate `fsstone01` saved-login trial was displaced to Y=79 by native login and does not qualify the original pose.
 
 The fixture now logs its observation at 160 ticks and stays at the requested pose until the same visible-section and streaming-window proofs succeed, with a 600-tick limit. A timeout fails the fixture. The renderer still blocks an accepted unbuilt nonair section. The original failures and raw trace are retained in the corresponding game roots and `.codex-tmp/native-5e4e421/fixture-probe/fs03.txt`.
+
+### Replacement production JARs at 8eb4db7
+
+Java 17 build log `.codex-tmp/native-5e4e421/build-09.log` records `:fabric:build :forge:assemble :forge:test` with the Forge test selection restricted to `RingSkyRenderingSourceContractTest` and `RingOptionalVisualSmokeSourceContractTest`. Fabric ran 828/828 across 146 classes. The replacement Fabric SHA-256 is `71cbaa68d2d61612165ee58698ebb8a986025f8e8a80f1d15cd86e8dc1f28d26`. The Forge-family SHA-256 is `195406ef3869aa7570c838f3c1ad1417d5133f771bad1da2e344e0a12ada6b39`. In each archive the only changed entries from the prior candidate were the star shader declaration and two classes of the opt-in visual fixture.
+
+| Installed candidate | Fresh UI run | First/final revision | Original / shoreline Low settled ticks | Fixed-quality DH run |
+| --- | --- | --- | --- | --- |
+| Fabric 0.16.14 | `fs04` | 502 / 512 | 232 / 160 | `fd06` |
+| Forge 47.4.28 | `ge05` | 503 / 510 | 160 / 160 | `gd06` |
+| NeoForge 47.1.106 | `ne03` | 589 / 596 | 160 / 160 | `nd06` |
+
+All three fresh UI runs passed the ten-capture external verification. First and final disk payloads each contained 262,144/262,144 cells, and each server reopened the same complete Atlas. The first 160-tick Sodium observation retained its conservative floor. At tick 232 the identical pose passed both section and streaming-window proofs at 160/160. All six final Low captures passed those proofs. The lamp on/off difference on each client was confined to [624,656) × [343,372).
+
+Each separate DH 3.3.3 run copied the verified database into its own disposable world. Each logged flat-render cancellation, placeholder selection, real-reader completion for 1,024/1,024 chunks and 262,144 samples, then terrain selection and a completed Medium draw of 262,144/262,144 cells. Each retained its own `atlas-walls-dh-medium.png`. No quality change interrupted the reader.

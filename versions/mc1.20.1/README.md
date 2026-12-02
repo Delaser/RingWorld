@@ -1,16 +1,16 @@
 # Minecraft 1.20.1 backport
 
-The active 1.5.0-beta.1 backport follows 26.x commit `815eed302feeb215adb0ea7913bd57fe6be9d3b7` and targets Java 17 on Fabric, Forge and NeoForge 47.1.106. The isolated build root is `backports/mc1.20.1`. The Forge-family candidate requires a separate run on each loader. See the [Java 17 compiler and Atlas evidence](BETA_SOURCE_CHECKPOINT.md) for the current implementation and remaining runtime work.
+The active 1.5.0-beta.1 backport follows 26.x commit `815eed302feeb215adb0ea7913bd57fe6be9d3b7` and targets Java 17 on Fabric, Forge and NeoForge 47.1.106. The isolated build root is `backports/mc1.20.1`. The same Forge-family production JAR has run on both Forge 47.4.28 and NeoForge 47.1.106. See the [Java 17 compiler and Atlas evidence](BETA_SOURCE_CHECKPOINT.md) for the current implementation and remaining runtime work.
 
 ## Java 17 beta build
 
 Use Gradle 8.11.1 with the isolated project root and a Java 17 JDK. The official Gradle 8.11.1 binary distribution has SHA-256 `f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6`. The pinned 1.20.1 Iris and Sodium artifacts declare Loom 1.9.2, whose plugin API requires Gradle 8.11 or later.
 
 ```sh
-gradle -p backports/mc1.20.1 :fabric:build :forge:build
+gradle -p backports/mc1.20.1 :fabric:build :forge:assemble
 ```
 
-Fabric has passed its full 827-test suite on Java 17. See the [beta ledger](BETA_SOURCE_CHECKPOINT.md) for per-loader packaging and native status.
+Fabric passed its 828-test suite on Java 17 at `8eb4db7`. The Forge assembly produces the reobfuscated production JAR. The separate `:forge:test` task encounters a legacy Forge network-event initialization failure when its three section-decoder cases bootstrap Minecraft outside ModLauncher. The [beta ledger](BETA_SOURCE_CHECKPOINT.md) records the affected fixture, package identities and native runs.
 
 ## Historical 1.4 intake
 
