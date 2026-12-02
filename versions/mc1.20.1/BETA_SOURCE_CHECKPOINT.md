@@ -295,6 +295,8 @@ The fixture and its Java 17 runner are in `.codex-tmp/mc1201-abi/published-save-
 | Forge 47.4.28 with Embeddium and Oculus | Same assertions in a fresh, separate profile and save. |
 | NeoForge 47.1.106 with Embeddium and Oculus | Same assertions in its own profile and save using the identical Forge-family candidate hash. |
 
+During each loader’s native visual review, inspect the noon view where live water meets the Atlas. Retain a capture showing open water on both sides of the handoff and record whether a dark arc follows that boundary. The arc was observed on 1.21.1 at `d134013`. Its `ring_surface.fsh` and the 1.20.1 shader at `8ab883d` share Git blob `17e58ef34162d36fb22b9c4c3b5a00d465e477ff`. The 1.21.1 same-scene shader A/B and all three 1.20.1 visual observations are pending.
+
 The packaged Fabric/Iris recovery on 1.21.1 is cross-version provenance. The native 1.20.1 results await the serial host.
 
 | Evidence under `.codex-tmp/mc1201-abi` | SHA-256 |
