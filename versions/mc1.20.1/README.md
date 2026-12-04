@@ -14,7 +14,7 @@ Both loader builds pass all 828 cases on Java 17. Forge tests initialize the leg
 
 ## Packaged 1.5 beta qualification
 
-Fabric 0.16.14, Forge 47.4.28 and NeoForge 47.1.106 each passed independent first-stop, reopen and final-stop checks at 262,144/262,144 Atlas cells. Each client also passed the two Low-camera readiness checks and displayed 262,144 real Distant Horizons surface samples with flat DH terrain cancelled. The ledger records the noon/rain projections, shader-pack and dripstone runs. Scope is the packaged 2048x128 integrated fixture on this Windows host. Default VSync frame intervals differed materially by loader.
+Fabric 0.16.14, Forge 47.4.28 and NeoForge 47.1.106 each passed independent first-stop, reopen and final-stop checks at 262,144/262,144 Atlas cells. Each client also passed the two Low-camera readiness checks and displayed 262,144 real Distant Horizons surface samples with flat DH terrain cancelled. The ledger records the noon/rain projections, shader-pack and dripstone runs. Scope is the packaged 2048x128 integrated fixture on this Windows host. On December 4 the unchanged Fabric and Forge clients paced at 60 Hz with VSync enabled. The original NeoForge loading overlay cleared the native swap interval while the option remained enabled. The replacement Forge-family JAR restores that preference when the overlay closes. The [VSync qualification](VSYNC_QUALIFICATION.md) records the display controls, both saved preferences and the independent timing gate.
 
 ## Historical 1.4 intake
 
