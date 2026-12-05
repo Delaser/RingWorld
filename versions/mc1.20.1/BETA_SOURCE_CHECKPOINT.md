@@ -478,3 +478,7 @@ The local qualification directory is `dist/qualification/beta15-mc1201-8eb4db7/`
 ### December 4 VSync qualification
 
 The original 8.46 ms NeoForge result in this ledger used the enabled option. A later exact-JAR replay measured native WGL interval zero despite that option. The replacement at `9ac25d5` restores the saved preference on the Forge-family loading overlay handoff. Its SHA-256 is `387220fae1f63bdbfbe2ddc26d043f5b36517d4b4034ee6428b698bc5192c736`. Fabric retained its prior SHA-256. With interval 1, all three actual clients measured about 16.66 ms at 60 Hz. The historical long buffer swaps on Fabric and Forge did not recur under the observed display-on conditions. The [VSync qualification](VSYNC_QUALIFICATION.md) describes the scope, native controls, and independent gate.
+
+### December 5 first-join qualification
+
+The [first-join qualification](FIRST_JOIN_QUALIFICATION.md) records the corrected pause entry, Forge-family HUD, deferred metadata recovery, silent profiles and dry-camera placeholder controls for the separately frozen local candidate at `9911ad2`.

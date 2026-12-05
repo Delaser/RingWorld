@@ -22,7 +22,7 @@ tasks.register('prepareOptionalVisualSmokeRun') {
         settings.putAll(expected)
         settings.setProperty('testViewDistanceChunks', '6')
         config.withOutputStream { settings.store(it, label) }
-        new File(runDirectory, 'options.txt').text = 'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderClouds:"false"\ngraphicsMode:1\nfov:0.0\n'
+        new File(runDirectory, 'options.txt').text = 'soundCategory_master:0.0\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderClouds:"false"\ngraphicsMode:1\nfov:0.0\n'
         logger.lifecycle("Running {} in {}", label, runDirectory)
     }
 }
@@ -166,5 +166,13 @@ tasks.register('verifyOptionalVisualSmokeClient') {
 }
 tasks.matching { it.name == 'runOptionalVisualSmokeClient' }.configureEach {
     dependsOn 'prepareOptionalVisualSmokeRun'
+    doFirst {
+        def master = new File(runDirectory, 'options.txt').readLines('UTF-8').findAll {
+            it.startsWith('soundCategory_master:')
+        }
+        if (master != ['soundCategory_master:0.0']) {
+            throw new GradleException("The isolated test client must launch muted: $runDirectory")
+        }
+    }
     finalizedBy 'verifyOptionalVisualSmokeClient'
 }
