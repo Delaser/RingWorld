@@ -38,7 +38,10 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(shader.contains("pow(lightCore, lightFalloff) * nightVisibility"));
         assertTrue(shader.contains("vec3 lampColor = vec3(1.00, 0.63, 0.28)"));
         assertTrue(shader.contains("sampled = vec4(wall.rgb, 0.0)"));
-        assertTrue(shader.contains("float coverageAlpha = waterBacking ? 1.0 : proxyAlpha"));
+        assertTrue(shader.contains("float fillAlpha = max(proxyAlpha, streamingProxyAlpha)"));
+        assertTrue(shader.contains("float coverageAlpha = waterBacking ? 1.0 : fillAlpha"));
+        assertTrue(shader.contains("if (waterBacking || fillAlpha > proxyAlpha)"));
+        assertTrue(shader.contains("gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha)"));
         assertTrue(shader.contains("mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.8)"));
         assertTrue(shader.contains("smoothstep(restoreStart, RingWorldHandoff.z, handoffDistance)"));
         assertTrue(shader.contains("mix(edgeColor, litTerrain, reveal), coverageAlpha)"));

@@ -106,16 +106,17 @@ void main() {
         RingWorldLegacyStreaming.y,
         handoffDistance
     );
-    proxyAlpha = max(proxyAlpha, streamingProxyAlpha);
+    // A streaming fallback fills holes in colour only. Keep its depth behind native terrain.
+    float fillAlpha = max(proxyAlpha, streamingProxyAlpha);
     bool waterBacking = water && proxyAlpha < 1.0
             && RingWorldCamera.y > RingWorldVertical.w - intrinsicHeight;
-    float coverageAlpha = waterBacking ? 1.0 : proxyAlpha;
+    float coverageAlpha = waterBacking ? 1.0 : fillAlpha;
     if (coverageAlpha <= 0.001) discard;
 
     float nativeDepth = depthMapping.x + depthMapping.y * gl_FragCoord.w;
     float surfaceDepth = min(nativeDepth, 1.0 + depthMapping.z * gl_FragCoord.w);
     gl_FragDepth = mix(1.0, surfaceDepth, proxyAlpha);
-    if (waterBacking) {
+    if (waterBacking || fillAlpha > proxyAlpha) {
         float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / (1.05 * RingWorldHandoff.y));
         float backDepth = min(depthMapping.x + depthMapping.y * inverseW, 1.0 + depthMapping.z * inverseW);
         gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha);
@@ -145,7 +146,7 @@ void main() {
     const vec2 fullSkyNoBlockLight = vec2(0.5 / 16.0, 15.0 / 16.0);
     vec3 surfaceLight = texture(Sampler2, fullSkyNoBlockLight).rgb;
     vec3 litTerrain = sampled.rgb * surfaceLight;
-    if (waterBacking && RingWorldLegacyStreaming.y > 0.0) {
+    if (waterBacking) {
         // This ABI reaches full proxy depth at the end of the legacy ramp.
         float restoreStart = mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.8);
         litTerrain *= mix(0.30, 1.0, smoothstep(restoreStart, RingWorldHandoff.z, handoffDistance));
