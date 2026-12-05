@@ -121,6 +121,13 @@ void main() {
         float backDepth = min(depthMapping.x + depthMapping.y * inverseW, 1.0 + depthMapping.z * inverseW);
         gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha);
     }
+    // Give native wall faces depth priority while their colour fades over the Atlas rim.
+    if (rimBridge && handoffDistance < RingWorldHandoff.y) {
+        float nativeWeight = 1.0 - smoothstep(RingWorldHandoff.z, RingWorldHandoff.y, handoffDistance);
+        float behindW = gl_FragCoord.w / (1.0 + 1.5 * nativeWeight * gl_FragCoord.w);
+        float rimDepth = min(depthMapping.x + depthMapping.y * behindW, 1.0 + depthMapping.z * behindW);
+        gl_FragDepth = max(gl_FragDepth, rimDepth);
+    }
     float terrainDetail = smootherstep(
         RingWorldDetail.x, RingWorldDetail.y, intrinsicDistance);
     float reveal = mix(RingWorldDetail.z, RingWorldDetail.w, terrainDetail)
