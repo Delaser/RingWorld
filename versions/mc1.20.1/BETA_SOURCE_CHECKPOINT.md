@@ -482,3 +482,19 @@ The original 8.46 ms NeoForge result in this ledger used the enabled option. A l
 ### December 5 first-join qualification
 
 The [first-join qualification](FIRST_JOIN_QUALIFICATION.md) records the corrected pause entry, Forge-family HUD, deferred metadata recovery, silent profiles and dry-camera placeholder controls for the separately frozen local candidate at `9911ad2`.
+
+### December 5 streaming-depth movement qualification
+
+The stock `9911ad25404ccfd8bfd8472cfdbdd8bb19b8102d` runtime drew a blue sheet over a loaded test shoreline during movement. The corrected `ee5a6dd143849544047d11253933bef9a5b8999e` runtime preserved loaded grass, gravel and water across eight strafe frames on each Windows loader. Both Java 17 build graphs passed 828 of 828 tests. A decompressed JAR comparison found one changed entry per loader, `assets/ringworld/shaders/core/ring_surface.fsh`.
+
+| Runtime | Corrected SHA-256 | Grass / gravel / water error against native at fixed camera | Far radial stock vs corrected |
+| --- | --- | --- | --- |
+| Fabric 0.16.14 | `1193447b2b96505f2c66896809d64be0c6bb979aa1f909ca25135e1011dd2287` | 0 / 0 / 2.105 | Identical RGB |
+| Forge 47.4.28 | `ddad1b0525dea0350c1e1a8001d928ab19dbfddf8eb1f534f3ebeb249e63f6c8` | 0 / 0 / 1.983 | Identical RGB |
+| NeoForge 47.1.106 | Same Forge JAR | 0 / 0 / 1.632 | 58 of 921,600 pixels changed by one RGB level |
+
+Each profile copied the same partial 16384×256 world, used 12-chunk render distance, fixed noon and disabled seed preview. The harness laid out adjacent grass, gravel and water strips beneath the reference surface, then sent the vanilla client a forget-chunk packet for (5,0) and dirtied the affected render sections. It held the normal strafe-left key and captured eight positions between X=81.54 and X=91.47. The player faced +Z at pitch 18° and Y=68. All 48 movement samples recorded loaded grass and water chunks, absent target chunk, incomplete streaming window and active Atlas draw. A fixed camera at (87.5,68,-25.5) repeated the view with the surface shader on, temporarily disabled and restored. The table gives mean absolute RGB error, in 0–255 units, against the same run's shader-disabled material crop. On stock those errors were about 89, 54 and 81. All six clients verified zero master volume on disk before launch and live in Minecraft, and saved all dimensions before exit.
+
+The missing region still exposes underground cutaways. In a reviewed 620×80-pixel opening, each corrected client changed all 1,174 native-only sky-colour pixels by at least 16 levels in both shader-on frames. Many pixels already drawn by dark underground geometry stayed visible. On Fabric, 15,872 of 16,669 dark native pixels stayed within two levels of the shader-disabled frame. Native rendering can also briefly retain an old drawable section after its chunk is removed. This bounds the result to loaded-shoreline occlusion and fill over genuinely empty background. The distant-wall seam was outside this fixture.
+
+The local two-JAR stage is `dist/qualification/beta15-mc1201-streaming-depth-ee5a6dd/`. Its `qualification.json` SHA-256 is `183de3136706b20473ea4b56511ed8dceace78019556b291d8fc09d8a23f6c5c`. Each loader's paired directory retains 1280×720 originals, the animated comparison, contact sheet, pixel measurements, live volume and pose logs, and per-profile inputs. `diagnostic-tools/` retains the Java agent, mappings and scripts. The first Fabric probe used the level's broad chunk-presence predicate and stopped before the motion sequence. The completed runs use the client chunk cache's actual returned owner and preserve the interrupted control under `.codex-tmp/native-5e4e421/stream-depth/f-stock01/`.
