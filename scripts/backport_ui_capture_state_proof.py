@@ -1,4 +1,5 @@
 """Pure validation of native Atlas UI acknowledgement/render boundaries."""
+import hashlib
 import re
 
 EXPECTED = {
@@ -24,3 +25,21 @@ def validate(log):
         raise ValueError('Missing, duplicate or reordered Atlas UI rendered-state proof')
     return dict(status='PASS', kind='ACKNOWLEDGED_RENDERED_ATLAS_UI_STATES', records=rows,
                 limits='Native acknowledgement and actual frame delay; screenshot content still requires visual inspection.')
+
+
+def validate_pause_entry(image):
+    """Check the label pixels in the fixture's default-font, GUI-scale-4 pause menu."""
+    if image.size != (1920, 1080):
+        raise ValueError('Expected the Atlas UI fixture framebuffer at 1920x1080')
+    # Reviewed b15un05 pause capture. Sample the center of each GUI pixel in
+    # the 68x8 text rectangle, ignoring the button texture and the world.
+    pixels = image.convert('RGB').load()
+    scale = 4
+    left = image.width // scale - 108 + 17
+    top = 6 + 6
+    mask = bytes(255 if min(pixels[x * scale + 2, y * scale + 2]) >= 236 else 0
+                 for y in range(top, top + 8) for x in range(left, left + 68))
+    fingerprint = hashlib.sha256(mask).hexdigest()
+    if fingerprint != '834b42c2bda3a3f58c8e333c991893a82f6072e56c748f079867b225e2afaf74':
+        raise ValueError('First pause capture lacks the rendered RingWorld Map label')
+    return {'capture': 'atlas-ui-01-pause-menu', 'labelMaskSha256': fingerprint}

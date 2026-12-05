@@ -22,11 +22,11 @@ import zipfile
 try:
     from scripts.run_backport_exterior_diagnostics import ROOT, copy_mods, copy_tree, digest, require, runtime_inventory, save_json
     from scripts.verify_backport_frame_evidence import verify as verify_frames
-    from scripts.backport_ui_capture_state_proof import validate as validate_ui_capture_state
+    from scripts.backport_ui_capture_state_proof import validate as validate_ui_capture_state, validate_pause_entry
 except ModuleNotFoundError:
     from run_backport_exterior_diagnostics import ROOT, copy_mods, copy_tree, digest, require, runtime_inventory, save_json
     from verify_backport_frame_evidence import verify as verify_frames
-    from backport_ui_capture_state_proof import validate as validate_ui_capture_state
+    from backport_ui_capture_state_proof import validate as validate_ui_capture_state, validate_pause_entry
 
 
 @dataclass
@@ -150,6 +150,8 @@ def validate_cloud_cameras(text: str) -> list[tuple]:
 
 
 def required_native_captures(case: Case) -> set[str]:
+    if case.name == 'atlas-ui':
+        return {'atlas-ui-01-pause-menu.png'}
     if case.name == 'foliage':
         return {'ringworld-handoff-foliage-' + name + '.png' for name in
                 ('reset-fallback', 'negative-z', 'center-a', 'center-a-control', 'positive-z',
@@ -404,6 +406,8 @@ def main() -> None:
             for path in screenshots:
                 with Image.open(path) as image:
                     image.load(); require(16 <= image.width <= 16384 and 16 <= image.height <= 16384, 'Invalid capture dimensions')
+                    if ui_capture_state is not None and path.name == 'atlas-ui-01-pause-menu.png':
+                        ui_capture_state['firstPauseEntry'] = validate_pause_entry(image)
                     pngs.append({'path': path.relative_to(output).as_posix(), 'sha256': digest(path), 'size': image.size})
             frames = [{'path': path.relative_to(output).as_posix(), **verify_frames(path)}
                       for path in sorted((runtime / 'evidence').glob('*.rwfr'))]

@@ -359,7 +359,7 @@ stopped disk checks. Each points to its candidate, input inventory and logs.
 | Gate | Fabric run | NeoForge run | Evidence per loader |
 | --- | --- | --- | --- |
 | Production lifecycle | `b15cf05` | `b15cn05` | Two independently decoded 4,194,304/4,194,304 images |
-| Atlas UI | `b15uf05` | `b15un05` | 21 captures, ordered live revisions, 262,144/262,144 on disk |
+| Atlas UI | `b15uf05` | `b15un05` | 21 captures, ordered live revisions, 262,144/262,144 on disk. First pause entry absent on Fabric (see December 5 correction). |
 | Production noon | `b15nf05` | `b15nn05` | Tangent/handoff/radial captures, three frame traces, complete disk |
 | Iris + Sodium + Complementary | `b15if05` | `b15in05` | Three wall captures, lit-terrain target, 262,144/262,144 |
 | Sodium alone | `b15sf05` | `b15sn05` | Three wall captures, complete disk, near-camera defect below |
@@ -490,3 +490,42 @@ stacks. No general shaderpack or modpack compatibility claim follows.
 The last native runner exited successfully. A host process scan found zero
 Java/Gradle/Minecraft or campaign Python workers. The exclusive slot was
 released to the coordinator. All artifacts and evidence stayed local.
+
+### First pause menu on a cold 1.21.1 join (2026-12-05)
+
+In the retained Fabric run `b15uf05`, the first pause screenshot has no
+RingWorld Map button. The client opened the menu at rendered frame 1 before
+the server processed the settings acknowledgement and sent the Atlas
+identity. NeoForge run `b15un05` received metadata and installed its
+0/262,144-cell Atlas before the first pause. Its screenshot shows the button.
+Both runs constructed the map directly after the capture and again on reopen.
+The later controls, live revisions and saved counts still have their original
+evidence. The old Fabric first-visit result is a failure.
+
+The shared menu now uses the installed Overworld geometry to offer the map
+immediately. The map already shows a loading message and ticks without
+pausing the server. Status requests still require a known world identity
+and the negotiated channel. Both loaders resolve the client Atlas cache
+relative to the game directory. After metadata, a cold cache installs the
+empty server-shaped Atlas and requests tiles. The owner identified the Mac
+incident as Minecraft 1.20.1. This change addresses the separate Windows
+1.21.1 menu defect.
+
+The fixture uses the same Minecraft pause action as Escape, waits for the
+first captured frame to be saved, and dispatches a coordinate click through
+the pause screen on first visit and reopen. Both visits require the map to
+open. The packaged runner additionally checks the default-font label pixels
+in the first 1920x1080, GUI-scale-4 capture against the reviewed NeoForge
+frame. Replaying the archived PNGs rejected Fabric and accepted NeoForge.
+
+Direct Java 21 compilation covered the map screen, pause mixin, client status
+state and UI fixture against the named NeoForge 21.1.239 ABI. A headless
+comparison supplied the same geometry and absent hash through a stand-in
+for ClientRingState. The frozen c9b9367 map rejected entry and the corrected
+map accepted it. Both withheld the status request, and both hid the entry
+without geometry. The probe inputs are under
+`C:/rw-probes/b15-1211-7d7526f/pause-entry-gywy8_go/cold-state-input/`. The two
+diagnostic Python test modules passed 18 cases. The exclusive Windows
+runtime slot was released to 1.20.1 before any new Gradle or game launch.
+A fresh packaged first visit using real input and reviewed frames is pending
+for each loader. No replacement JAR or new native result is claimed here.

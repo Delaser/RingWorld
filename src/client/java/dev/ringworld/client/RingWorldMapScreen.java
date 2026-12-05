@@ -27,7 +27,9 @@ public final class RingWorldMapScreen extends Screen {
     }
 
     public static boolean canOpen() {
-        return ClientRingState.geometry() != null && AtlasPregenerationClientState.canRequestCurrent();
+        // Settings arrive before the first Atlas metadata on a cold join. The non-pausing
+        // map can already show its loading view while requestCurrent() waits for the hash.
+        return ClientRingState.geometry() != null;
     }
 
     @Override

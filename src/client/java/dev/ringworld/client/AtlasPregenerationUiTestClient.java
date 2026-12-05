@@ -49,6 +49,8 @@ public final class AtlasPregenerationUiTestClient {
     private final RingCaptureStateBarrier stateCaptureBarrier = new RingCaptureStateBarrier(SETTLE_FRAMES);
     private int stage;
     private int ticks;
+    private boolean pauseCaptureRequested;
+    private volatile boolean pauseCaptureSaved;
     private boolean capturedInitial;
     private int buildingStage;
     private long buildingUpdatesBeforeStaleRequest;
@@ -151,13 +153,21 @@ public final class AtlasPregenerationUiTestClient {
         AtlasPregenerationStatus status = AtlasPregenerationClientState.status().orElse(null);
         switch (stage) {
             case 0 -> {
-                if (!verifyClientReady(client)) return true;
-                client.setScreen(new PauseScreen(true)); arm(); stage++;
+                if (client.screen != null || !verifyClientReady(client)) return true;
+                RingWorldMod.LOGGER.info("[atlas-ui-test] first pause metadata={} status={}",
+                        ClientRingState.hasServerAtlasWorldHash(), status != null);
+                client.pauseGame(false); arm(); stage++;
             }
             case 1 -> {
-                if (!(client.screen instanceof PauseScreen) || !settled()) return true;
-                capture(client, "atlas-ui-01-pause-menu", false);
-                client.setScreen(new RingWorldMapScreen(client.screen)); arm(); stage++;
+                if (!settled()) return true;
+                if (!(client.screen instanceof PauseScreen pause)) return fail(client, "first pause menu did not open");
+                if (!pauseCaptureRequested) {
+                    pauseCaptureRequested = true;
+                    capture(client, "atlas-ui-01-pause-menu", false);
+                }
+                if (!pauseCaptureSaved) return true;
+                if (!clickMapEntry(client, pause)) return fail(client, "first pause menu lacked a usable RingWorld Map button");
+                arm(); stage++;
             }
             case 2 -> {
                 if (!(client.screen instanceof RingWorldMapScreen screen) || !settled()) return true;
@@ -378,10 +388,19 @@ public final class AtlasPregenerationUiTestClient {
                 if (status == null || status.progress().state() != AtlasPregenerationState.RUNNING
                         || !settled()) return true;
                 client.options.hideGui = false;
-                client.setScreen(new RingWorldMapScreen(new PauseScreen(true))); arm(); stage++;
+                client.pauseGame(false);
+                if (!(client.screen instanceof PauseScreen)) return fail(client, "reopen pause menu did not open");
+                arm(); stage++;
             }
             case 8 -> {
-                if (status == null || status.progress().state() != AtlasPregenerationState.RUNNING || !settled()) return true;
+                if (!settled()) return true;
+                if (client.screen instanceof PauseScreen pause) {
+                    if (!clickMapEntry(client, pause)) return fail(client, "reopen lacked a usable RingWorld Map button");
+                    arm();
+                    return true;
+                }
+                if (!(client.screen instanceof RingWorldMapScreen)) return fail(client, "map did not reopen from pause");
+                if (status == null || status.progress().state() != AtlasPregenerationState.RUNNING) return true;
                 capture(client, "atlas-ui-06-reopened", false);
                 AtlasPregenerationClientState.control(status.worldHash(), AtlasPregenerationAction.PAUSE); arm(); stage++;
             }
@@ -640,6 +659,18 @@ public final class AtlasPregenerationUiTestClient {
         client.stop();
         return true;
     }
+    private static boolean clickMapEntry(Minecraft client, PauseScreen pause) {
+        for (var child : pause.children()) {
+            if (child instanceof Button button && button.visible && button.active
+                    && button.getMessage().getString().equals("RingWorld Map")) {
+                int x = button.getX() + button.getWidth() / 2;
+                int y = button.getY() + button.getHeight() / 2;
+                return pause.mouseClicked(x, y, 0) && client.screen instanceof RingWorldMapScreen;
+            }
+        }
+        return false;
+    }
+
     private static boolean hasCompletedControls(Minecraft client) {
         return client.screen instanceof RingWorldMapScreen
                 && client.screen.children().stream().filter(Button.class::isInstance)
@@ -665,6 +696,7 @@ public final class AtlasPregenerationUiTestClient {
                     name, status.progress().state(), stateCaptureBarrier.firstObservedFrame(), renderedFrames);
         }
         Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), 1, message -> {
+            if (name.equals("atlas-ui-01-pause-menu")) pauseCaptureSaved = true;
             if (finalCapture) finalCaptureSaved = true;
             RingWorldMod.LOGGER.info("[atlas-ui-test] screenshot {}: {}", name, message.getString());
         });
