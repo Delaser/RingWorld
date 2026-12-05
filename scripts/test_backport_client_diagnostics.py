@@ -121,6 +121,9 @@ class BackportClientRecipeTests(unittest.TestCase):
             self.assertEqual(1, first.count('onboardAccessibility:false'))
             self.assertIn('tutorialStep:none\n', first)
             self.assertIn('pauseOnLostFocus:false\n', first)
+            normalize_profile_options(runtime, tutorial_step='movement')
+            self.assertEqual(['tutorialStep:movement'], [
+                line for line in path.read_text().splitlines() if line.startswith('tutorialStep:')])
 
     def test_unicode_build_identity_stays_on_the_native_argument_boundary(self):
         label = '1.4 development · 1.4.0-dev.1+mc1.21.1'

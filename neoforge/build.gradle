@@ -2740,7 +2740,7 @@ tasks.register('prepareNeoForgeAtlasUiRun') {
         def fmlFile = new File(neoForgeAtlasUiRun, 'config/fml.toml')
         fmlFile.text = '# Automated graphical fixture: disable only the separate early splash.\nearlyWindowControl = false\n'
         new File(neoForgeAtlasUiRun, 'options.txt').text =
-                'onboardAccessibility:false\nguiScale:4\ntutorialStep:none\n' +
+                'onboardAccessibility:false\nguiScale:4\ntutorialStep:movement\n' +
                 'renderClouds:"false"\ngraphicsMode:1\nfov:0.0\npauseOnLostFocus:false\n'
     }
 }

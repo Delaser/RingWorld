@@ -35,8 +35,8 @@ def validate_pause_entry(image):
     # the 68x8 text rectangle, ignoring the button texture and the world.
     pixels = image.convert('RGB').load()
     scale = 4
-    left = image.width // scale - 108 + 17
-    top = 6 + 6
+    left = 6 + 17
+    top = 18 + 6
     mask = bytes(255 if min(pixels[x * scale + 2, y * scale + 2]) >= 236 else 0
                  for y in range(top, top + 8) for x in range(left, left + 68))
     fingerprint = hashlib.sha256(mask).hexdigest()

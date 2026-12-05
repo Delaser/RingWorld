@@ -529,3 +529,21 @@ diagnostic Python test modules passed 18 cases. The exclusive Windows
 runtime slot was released to 1.20.1 before any new Gradle or game launch.
 A fresh packaged first visit using real input and reviewed frames is pending
 for each loader. No replacement JAR or new native result is claimed here.
+
+The first-run movement tutorial occupies the rightmost 160x32 logical
+pixels. This covered the entire original 102x20 button. Its new origin
+is (6,18). At 320x240 the button ends at x=108, the toast begins at x=160,
+the half-scale Atlas HUD ends at y=13.5, the button ends at y=38 and the
+pause title starts at y=40. A headless replay of the actual five-row
+pause grid using the respective Fabric and NeoForge 21.1.239 layout
+classes put the first vanilla button at y=68 on both. It also checked
+320x270, 480x270, 640x360, 960x540 and 1920x1080 logical viewports.
+Inputs are in `C:/rw-probes/b15-1211-7d7526f/toast-layout-esrssukq/`.
+
+The first-pause pixel gate now checks the new position. In an offline
+control, moving the archived label to that position and covering the
+full tutorial rectangle preserved the label check. Covering the label
+itself failed the check. The isolated Atlas UI profiles enable the vanilla
+movement tutorial. The first pause can occur before its 100-tick delay
+expires. A separate ordinary first-run pause with the toast visibly on
+screen remains part of the pending packaged check.

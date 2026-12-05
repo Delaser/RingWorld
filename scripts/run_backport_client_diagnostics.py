@@ -237,9 +237,9 @@ def validate_cache_observations(report: dict, original: dict, foreign: dict) -> 
                      else item['revision'] == original['revision']), 'Native reject/repair/reuse observation differs')
 
 
-def normalize_profile_options(runtime: Path) -> None:
+def normalize_profile_options(runtime: Path, *, tutorial_step: str = 'none') -> None:
     path = runtime / 'options.txt'
-    fixed = {'onboardAccessibility': 'false', 'tutorialStep': 'none',
+    fixed = {'onboardAccessibility': 'false', 'tutorialStep': tutorial_step,
              'pauseOnLostFocus': 'false', 'autoJump': 'false',
              'maxFps': '60', 'enableVsync': 'false'}
     lines = path.read_text(encoding='utf-8').splitlines() if path.exists() else []
@@ -349,7 +349,7 @@ def main() -> None:
             print('START', args.loader, case.name, flush=True)
             if case.prepare: gradle(case.prepare, 'prepare.log')
             runtime.mkdir(parents=True, exist_ok=True)
-            normalize_profile_options(runtime)
+            normalize_profile_options(runtime, tutorial_step='movement' if case.name == 'atlas-ui' else 'none')
             (runtime / 'config').mkdir(exist_ok=True)
             config = runtime / 'config/ringworld.properties'
             if not config.exists():

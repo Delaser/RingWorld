@@ -2027,7 +2027,7 @@ tasks.register("prepareAtlasUiRun") {
 		config.setProperty("pregenerateTerrainAtlas", "false")
 		configFile.withOutputStream { config.store(it, "Isolated RingWorld atlas UI regression") }
 		new File(qualificationRunFile("run-atlas-ui"), "options.txt").text =
-				"onboardAccessibility:false\nguiScale:4\ntutorialStep:none\n" +
+				"onboardAccessibility:false\nguiScale:4\ntutorialStep:movement\n" +
 				'renderClouds:"false"\ngraphicsMode:1\nfov:0.0\npauseOnLostFocus:false\n'
 	}
 }
