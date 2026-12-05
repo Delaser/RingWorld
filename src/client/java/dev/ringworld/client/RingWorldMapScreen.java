@@ -27,7 +27,7 @@ public final class RingWorldMapScreen extends Screen {
     }
 
     public static boolean canOpen() {
-        return ClientRingState.geometry() != null && AtlasPregenerationClientState.canRequestCurrent();
+        return ClientRingState.geometry() != null;
     }
 
     @Override

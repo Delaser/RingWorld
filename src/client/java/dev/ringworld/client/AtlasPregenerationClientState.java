@@ -57,11 +57,6 @@ public final class AtlasPregenerationClientState {
         return true;
     }
 
-    public static boolean canRequestCurrent() {
-        return (status != null || ClientRingState.hasServerAtlasWorldHash())
-                && RingClientPayloadTransport.canSend(RingAtlasPregenerationStatusRequestPayload.ID);
-    }
-
     public static void control(long worldHash, AtlasPregenerationAction action) {
         if (RingClientPayloadTransport.canSend(RingAtlasPregenerationControlPayload.ID)) {
             RingClientPayloadTransport.send(new RingAtlasPregenerationControlPayload(worldHash, action));

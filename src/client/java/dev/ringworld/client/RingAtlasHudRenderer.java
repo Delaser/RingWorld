@@ -4,6 +4,7 @@ import dev.ringworld.world.RingAtlasHudProgress;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.Level;
 
 /** Compact play-screen progress for the current incomplete authoritative Atlas. */
 public final class RingAtlasHudRenderer {
@@ -17,6 +18,8 @@ public final class RingAtlasHudRenderer {
     private RingAtlasHudRenderer() { }
 
     public static void render(GuiGraphics graphics, Minecraft minecraft) {
+        if (minecraft.options.hideGui || minecraft.level == null
+                || minecraft.level.dimension() != Level.OVERWORLD || ClientRingState.geometry() == null) return;
         var atlas = ClientRingState.terrainAtlas();
         if (atlas == null) return;
         RingAtlasHudProgress.label(atlas.presentCount(), atlas.cellCount()).ifPresent(label -> {

@@ -13,6 +13,8 @@ import dev.ringworld.client.RingClientCommandRouting;
 import dev.ringworld.client.RingHandoffFoliageCaptureClient;
 import dev.ringworld.client.RingMapCompassCaptureClient;
 import dev.ringworld.client.RingAtlasLightCommand;
+import dev.ringworld.client.RingAtlasHudRenderer;
+import net.minecraftforge.client.event.RenderGuiEvent;
 import dev.ringworld.client.RingProjectionCaptureClient;
 import dev.ringworld.client.RingVisualParityCaptureClient;
 import dev.ringworld.client.RingWorldClientSession;
@@ -214,6 +216,11 @@ public final class ForgeRingWorldClient {
         if (CURVED_OBJECT_CAPTURE.tick(client)) return;
         if (MAP_COMPASS_CAPTURE.tick(client)) return;
         ATLAS_PREGENERATION_UI_TEST.tick(client);
+    }
+
+    @SubscribeEvent
+    public static void onRenderGui(RenderGuiEvent.Post event) {
+        RingAtlasHudRenderer.render(event.getGuiGraphics(), Minecraft.getInstance());
     }
 
     @SubscribeEvent

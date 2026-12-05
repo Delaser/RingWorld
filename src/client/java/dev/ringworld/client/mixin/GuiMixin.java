@@ -1,6 +1,5 @@
 package dev.ringworld.client.mixin;
 
-import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.RingAtlasHudRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -20,8 +19,6 @@ abstract class GuiMixin {
     @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;F)V", at = @At("TAIL"))
     private void ringworld$renderAtlasProgress(
             GuiGraphics graphics, float partialTick, CallbackInfo callback) {
-        if (minecraft.options.hideGui || minecraft.level == null
-                || ClientRingState.geometry() == null) return;
         RingAtlasHudRenderer.render(graphics, minecraft);
     }
 }

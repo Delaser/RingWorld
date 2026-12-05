@@ -51,6 +51,11 @@ class RingAtlasHudUiSourceContractTest {
         assertTrue(mixin.contains("RingAtlasHudRenderer.render(graphics, minecraft)"));
         assertFalse(mixin.contains("RingAtlasHudProgress"));
         assertFalse(mixin.contains("graphics.fill"));
+        String forge = read("src/platform/forgeClient/java/dev/ringworld/platform/forge/ForgeRingWorldClient.java");
+        assertTrue(forge.contains("onRenderGui(RenderGuiEvent.Post event)"));
+        assertTrue(forge.contains("RingAtlasHudRenderer.render(event.getGuiGraphics(), Minecraft.getInstance())"));
+        assertTrue(renderer.contains("minecraft.options.hideGui"));
+        assertTrue(renderer.contains("minecraft.level.dimension() != Level.OVERWORLD"));
 
         assertTrue(renderer.contains("SCALE = 0.5F"));
         assertTrue(renderer.contains("RingAtlasHudProgress.label("));

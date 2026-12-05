@@ -29,6 +29,7 @@ import net.minecraft.network.chat.Component;
 import dev.ringworld.net.RingPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 
@@ -58,6 +59,7 @@ public final class RingTerrainAtlasServer {
     }
     private static final int STREAM_TILES_PER_TICK = 8;
     private static final int PROGRESS_INTERVAL_TICKS = 20;
+    private static final Map<ServerLevel, Set<ServerGamePacketListenerImpl>> WAITING_FOR_ATLAS = new HashMap<>();
     private static final Map<UUID, ClientStream> STREAMS = new HashMap<>();
     private static final Map<UUID, ProgressObserver> PROGRESS_OBSERVERS = new HashMap<>();
     private static final Map<ServerLevel, PreviewJob> PREVIEW_JOBS = new WeakHashMap<>();
@@ -274,11 +276,19 @@ public final class RingTerrainAtlasServer {
         return true;
     }
 
-    public static void load(ServerLevel world) { RingAtlasPregenerationService.load(world); }
+    public static void load(ServerLevel world) { load(world, true); }
     public static void load(ServerLevel world, boolean allowBackgroundAutostart) {
         RingAtlasPregenerationService.load(world, allowBackgroundAutostart);
+        Set<ServerGamePacketListenerImpl> waiting = WAITING_FOR_ATLAS.remove(world);
+        if (waiting == null) return;
+        for (ServerGamePacketListenerImpl connection : waiting) {
+            ServerPlayer player = connection.player;
+            if (world.getServer().getPlayerList().getPlayer(player.getUUID()) == player
+                    && player.connection == connection) sendMetadata(player);
+        }
     }
     public static void unload(ServerLevel world) {
+        WAITING_FOR_ATLAS.remove(world);
         RingAtlasPregenerationService.unload(world);
         STREAMS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PROGRESS_OBSERVERS.entrySet().removeIf(entry -> entry.getValue().world == world);
@@ -311,9 +321,15 @@ public final class RingTerrainAtlasServer {
                     "RingWorld client terrain-atlas protocol is missing or out of date."));
             return;
         }
-        RingTerrainAtlas atlas;
-        try { atlas = RingAtlasPregenerationService.atlas(overworld); }
-        catch (IllegalStateException ignored) { return; }
+        // The geometry ACK is consumed exactly once. Deliver its metadata when the
+        // authoritative Atlas attaches if this connection acknowledged during load.
+        if (RingAtlasPregenerationService.active(overworld).isEmpty()) {
+            WAITING_FOR_ATLAS.computeIfAbsent(overworld, ignored -> new HashSet<>()).add(player.connection);
+            RingWorldMod.LOGGER.info("Deferring RingWorld Atlas metadata for {} until Overworld Atlas load",
+                    player.getName().getString());
+            return;
+        }
+        RingTerrainAtlas atlas = RingAtlasPregenerationService.atlas(overworld);
         sendBuildingSettings(player);
         RingWorldMod.LOGGER.info("[atlas-cache-identity] server revision={} content={} complete={}",
                 atlas.revision(), Long.toUnsignedString(atlas.contentFingerprint(), 16), atlas.isComplete());
@@ -530,6 +546,10 @@ public final class RingTerrainAtlasServer {
     /** Fabric lifecycle adapter calls this on disconnect so old observer state cannot leak into a new session. */
     public static void clearPlayer(ServerPlayer player) {
         UUID playerId = player.getUUID();
+        WAITING_FOR_ATLAS.values().removeIf(waiting -> {
+            waiting.remove(player.connection);
+            return waiting.isEmpty();
+        });
         STREAMS.remove(playerId);
         PROGRESS_OBSERVERS.remove(playerId);
         var iterator = PREVIEW_JOBS.entrySet().iterator();
