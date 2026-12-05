@@ -564,3 +564,39 @@ The helper passed on a new profile and after a simulated reset to full
 volume. A failed readback prevented success. The four focused Python
 modules passed 24 cases. Gradle launch-hook execution and real input/frame
 checks await the Windows slot.
+
+### Packaged first-pause verification at `85c949e` (2026-12-05)
+
+| Loader | Frozen runtime JAR SHA-256 | Ordinary client profile | Generation shown after click |
+| --- | --- | --- | --- |
+| Fabric | `474833dd14d4d3bb1e55ae264b107e570771bf3dac5df997cf8195cc07910192` | `pause85-fabric` | 264/1,024 canonical chunks |
+| NeoForge | `071a231f8711afb10f6030e54bcdd8c5fddce99447346870724b770b4589d728` | `pause85-neoforge` | 208/1,024 canonical chunks |
+
+The Java 21 offline packaging tasks and Fabric refmap verifier passed on
+the clean source revision. Each profile started with its frozen candidate,
+an empty saves directory or no saves directory, no Atlas cache and verified
+master volume 0.0. No RingWorld fixture flags were supplied. Ordinary
+Singleplayer and Create New World clicks opened separate 2048x128 Survival
+worlds. Both clients acknowledged format 5 and installed 0/262,144 cached
+Atlas cells. The HUD appeared and advanced on both.
+
+At 1280x960 with GUI scale 4 (320x240 logical), the first Escape exposed
+the entire RingWorld Map button alongside the fully visible movement
+tutorial. A Windows mouse click on its label opened the generation page.
+Both first-pause F2 frames matched the reviewed 68x8 label mask exactly.
+NeoForge’s additional Mods row moved Back to Game up to y=62, six pixels
+higher than the five-row grid replay at this size. The map entry still
+ended at y=38. On the resulting map page, the tutorial covered part of
+the centered title, and Technical details overlapped the bottom of Stop
+generation. Those minimum-height layout issues remain open.
+
+The six original F2 frames are copied byte-for-byte under
+`C:/rw-probes/b15-1211-7d7526f/candidate-85c949e/first-pause/`, alongside
+per-loader filename and hash receipts. The frozen JARs and their hashes are
+one directory above. Run logs and disposable saves are under
+`dist/qualification/<profile>/`. Both clients saved all dimensions and
+exited normally with master volume still 0.0. The host had zero Java
+workers when the Windows slot was released. This check covered the first
+ordinary visit with a visible toast. The immediate pre-metadata ordering
+remains covered by the earlier isolated probe. This run used the direct
+packaged launch path and did not rerun the automatic 21-frame fixture.
