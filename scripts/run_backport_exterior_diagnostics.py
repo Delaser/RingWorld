@@ -19,6 +19,12 @@ import subprocess
 import time
 import zipfile
 
+try:
+    from .mute_backport_test_client import mute_test_client
+except ImportError:
+    from mute_backport_test_client import mute_test_client
+
+
 ROOT = Path(__file__).resolve().parents[1]
 FAILURE = re.compile(r'Exception in server tick loop|Failed to save chunk|OutOfMemoryError|'
                      r'\[(?:outside-building|off-ring)[^\]]*\].*result=false|'
@@ -180,6 +186,7 @@ def run(args: argparse.Namespace) -> None:
                 (directory / 'options.txt').write_text('tutorialStep:none\nautoJump:false\n')
                 client_arguments(seed, directory, role, flags, args.port)
                 handle = (phase / ('client-' + role.lower() + '-process.log')).open('x', encoding='utf-8'); handles.append(handle)
+                mute_test_client(directory, output)
                 child = subprocess.Popen([str(java), '@java-args.txt'], cwd=directory, env=environment,
                     stdout=handle, stderr=subprocess.STDOUT)
                 children.append(child); clients.append((role, child, directory))

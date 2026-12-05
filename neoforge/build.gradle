@@ -50,6 +50,14 @@ def createCompatRuntime = configurations.create('createCompatRuntime') {
 def qualificationEnabled = rootProject.ext.ringQualificationEnabled
 def qualificationRunDirectory = rootProject.ext.ringQualificationRunDirectory
 def qualificationRunFile = { String historicPath -> project.file(qualificationRunDirectory(historicPath)) }
+if (qualificationEnabled) {
+    tasks.withType(net.neoforged.moddevgradle.internal.RunGameTask).configureEach { launch ->
+        doFirst {
+            def run = neoForge.runs.getByName(launch.name.substring(3).uncapitalize())
+            if (run.type.get() == 'client') rootProject.ext.muteQualificationClient(launch.gameDirectory.get().asFile)
+        }
+    }
+}
 def qualificationMinecraftRange = rootProject.ext.ringQualificationMinecraftRange
 def qualificationNeoForgeRange = rootProject.ext.ringQualificationNeoForgeRange
 def minecraftMetadataVersion = qualificationMinecraftRange ?: "[${rootProject.minecraft_version}]"

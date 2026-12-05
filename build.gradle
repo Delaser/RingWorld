@@ -104,6 +104,25 @@ def qualificationRunDirectory = { String historicPath ->
 	return new File(new File(qualificationCellRoot, "run"), relative).path
 }
 def qualificationRunFile = { String historicPath -> file(qualificationRunDirectory(historicPath)) }
+// Disposable qualification clients read options after profile preparation has finished.
+ext.muteQualificationClient = { File profile ->
+    def runRoot = new File(qualificationCellRoot, 'run').canonicalFile.toPath()
+    if (!profile.canonicalFile.toPath().startsWith(runRoot)) {
+        throw new GradleException("Expected an isolated qualification client: ${profile}")
+    }
+    providers.exec {
+        commandLine(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+                ? 'python' : 'python3', rootProject.file('scripts/mute_backport_test_client.py'), profile)
+    }.result.get().assertNormalExitValue()
+}
+if (qualificationEnabled) {
+    tasks.withType(net.fabricmc.loom.task.RunGameTask).configureEach { launch ->
+        doFirst {
+            def run = loom.runs.getByName(launch.name.substring(3).uncapitalize())
+            if (run.environment == 'client') rootProject.ext.muteQualificationClient(file(run.runDir))
+        }
+    }
+}
 ext.ringQualificationEnabled = qualificationEnabled
 ext.ringQualificationCellRoot = qualificationCellRoot
 ext.ringQualificationRunDirectory = qualificationRunDirectory

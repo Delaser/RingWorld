@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 from unittest.mock import Mock, patch
 
+from scripts.mute_backport_test_client import mute_test_client
 from scripts.run_backport_client_diagnostics import verify_lifecycle_disk, cases, required_native_captures, build_identity_arguments, normalize_profile_options, validate_cache_observations, wait_for_native_exit, validate_cloud_cameras
 
 
@@ -124,6 +125,23 @@ class BackportClientRecipeTests(unittest.TestCase):
             normalize_profile_options(runtime, tutorial_step='movement')
             self.assertEqual(['tutorialStep:movement'], [
                 line for line in path.read_text().splitlines() if line.startswith('tutorialStep:')])
+
+    def test_master_volume_is_verified_after_creation_and_reset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            profile = root / 'client'
+            options = profile / 'options.txt'
+            mute_test_client(profile, root)
+            self.assertEqual('soundCategory_master:0.0\n', options.read_text())
+            options.write_text('guiScale:4\nsoundCategory_master:1.0\nsoundCategory_master:0.7\n')
+            mute_test_client(profile, root)
+            self.assertEqual('guiScale:4\nsoundCategory_master:0.0\n', options.read_text())
+            with self.assertRaises(ValueError):
+                mute_test_client(root, profile)
+            options.write_text('soundCategory_master:1.0\n')
+            with patch('scripts.mute_backport_test_client.os.replace'):
+                with self.assertRaisesRegex(ValueError, 'Cannot verify'):
+                    mute_test_client(profile, root)
 
     def test_unicode_build_identity_stays_on_the_native_argument_boundary(self):
         label = '1.4 development · 1.4.0-dev.1+mc1.21.1'

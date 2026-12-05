@@ -20,6 +20,12 @@ import subprocess
 import time
 
 try:
+    from .mute_backport_test_client import mute_test_client
+except ImportError:
+    from mute_backport_test_client import mute_test_client
+
+
+try:
     from .run_backport_exterior_diagnostics import (ROOT, copy_tree, copy_mods, client_arguments,
         digest, require, runtime_inventory, save_json, wait_marker)
     from .run_backport_client_diagnostics import clean_source, inventory, normalize_profile_options
@@ -167,6 +173,7 @@ def main() -> None:
             (client / 'java-args.txt').write_text('\n'.join(lines), encoding='utf-8')
             log_path = output / ('client-' + role + '-process.log')
             handle = log_path.open('x', encoding='utf-8'); handles.append(handle); logs.append(log_path)
+            mute_test_client(client, output)
             child = subprocess.Popen([str(java), '@java-args.txt'], cwd=client, env=env, stdout=handle, stderr=subprocess.STDOUT)
             children.append(child)
             save_json(client / 'process.json', {'pid': child.pid, 'parentPid': os.getpid()})

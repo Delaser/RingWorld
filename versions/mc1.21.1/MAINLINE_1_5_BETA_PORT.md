@@ -547,3 +547,20 @@ itself failed the check. The isolated Atlas UI profiles enable the vanilla
 movement tutorial. The first pause can occur before its 100-tick delay
 expires. A separate ordinary first-run pause with the toast visibly on
 screen remains part of the pending packaged check.
+
+### Silent disposable client runs
+
+For the owner’s silent-testing requirement, the three packaged launchers
+set and read back `soundCategory_master:0.0` in each disposable client’s
+`options.txt` immediately before starting its process. The optional-stack
+wrapper uses the same packaged launch path. Both Gradle loaders call the
+same helper for client launches under the isolated qualification root,
+after preparation. For an ordinary-input test launched by hand, run
+`python scripts/mute_backport_test_client.py <isolated-game-directory>`
+after the last profile reset and before launching that directory. A failed
+verification stops the launch. The setting is local to the test profile.
+
+The helper passed on a new profile and after a simulated reset to full
+volume. A failed readback prevented success. The four focused Python
+modules passed 24 cases. Gradle launch-hook execution and real input/frame
+checks await the Windows slot.

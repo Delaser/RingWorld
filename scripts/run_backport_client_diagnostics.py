@@ -20,6 +20,12 @@ import time
 import zipfile
 
 try:
+    from .mute_backport_test_client import mute_test_client
+except ImportError:
+    from mute_backport_test_client import mute_test_client
+
+
+try:
     from scripts.run_backport_exterior_diagnostics import ROOT, copy_mods, copy_tree, digest, require, runtime_inventory, save_json
     from scripts.verify_backport_frame_evidence import verify as verify_frames
     from scripts.backport_ui_capture_state_proof import validate as validate_ui_capture_state, validate_pause_entry
@@ -349,7 +355,10 @@ def main() -> None:
             print('START', args.loader, case.name, flush=True)
             if case.prepare: gradle(case.prepare, 'prepare.log')
             runtime.mkdir(parents=True, exist_ok=True)
-            normalize_profile_options(runtime, tutorial_step='movement' if case.name == 'atlas-ui' else 'none')
+            if case.name == 'atlas-ui':
+                normalize_profile_options(runtime, tutorial_step='movement')
+            else:
+                normalize_profile_options(runtime)
             (runtime / 'config').mkdir(exist_ok=True)
             config = runtime / 'config/ringworld.properties'
             if not config.exists():
@@ -378,6 +387,7 @@ def main() -> None:
             (runtime / 'java-args.txt').write_text('\n'.join(lines), encoding='utf-8')
             runtime_inventory(seed)
             with (phase / 'process.log').open('x', encoding='utf-8') as log:
+                mute_test_client(runtime, output)
                 child = subprocess.Popen([str(java), *direct_arguments, '@java-args.txt'], cwd=runtime, env=environment,
                                          stdout=log, stderr=subprocess.STDOUT)
                 save_json(phase / 'process.json', {'parentPid': os.getpid(), 'pid': child.pid, 'runtime': str(runtime)})
