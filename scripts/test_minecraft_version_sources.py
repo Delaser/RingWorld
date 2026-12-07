@@ -217,10 +217,33 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertIn("float tailOffset = depthMapping.z * inverseW", proxy)
             self.assertIn("if (overlay) gl_FragDepth = surfaceDepth", proxy)
             self.assertNotIn("ring_dither_threshold", proxy)
-            self.assertIn("mix(proxyAlpha, 1.0, RingWorldRender.z)", proxy)
+            self.assertIn("ring_handoff_arrival_alpha(proxyAlpha, localDistance,", proxy)
+            self.assertIn("waterBacking ? 1.0 : RingWorldRender.z", proxy)
+            self.assertIn("? length(chartOffset) : intrinsicDistance", proxy)
             self.assertIn("if (coverageAlpha <= 0.001)", proxy)
             self.assertIn("mix(ring_handoff_edge_color(FogColor.rgb), litTerrain, reveal)", proxy)
             self.assertIn("mix(terrain, FogColor.rgb, fog * FogColor.a), coverageAlpha", proxy)
+
+    def test_underfoot_fallback_at_every_standard_render_distance(self):
+        include = ROOT / "src/client/resources/assets/ringworld/shaders/include/handoff.glsl"
+        shader = include.read_text()
+        # Read the actual shader bounds so shifting either one into the native
+        # footprint or beyond the regular handoff fails this regression.
+        outer_cap = float(re.search(r"float outer = min\(([0-9.]+), RingWorldHandoff.z\);", shader)[1])
+        inner_cap, fraction = map(float, re.search(
+            r"float inner = min\(([0-9.]+), ([0-9.]+) \* outer\);", shader).groups())
+        self.assertIn("mix(proxyAlpha, 1.0, fallback * smoothstep(inner, outer, horizontalDistance))",
+                      shader)
+        policy = (ROOT / "src/main/java/dev/ringworld/world/RingRenderProfile.java").read_text()
+        start_factor = float(re.search(r"PROXY_FADE_START_FACTOR = ([0-9.]+)", policy)[1])
+        for chunks in range(2, 33):
+            with self.subTest(chunks=chunks):
+                native_start = chunks * 16 * start_factor
+                outer = min(outer_cap, native_start)
+                inner = min(inner_cap, fraction * outer)
+                self.assertGreaterEqual(inner, 16.0)
+                self.assertLess(inner, outer)
+                self.assertLessEqual(outer, min(native_start, 32.0))
 
     def test_altitude_handoff_covers_terrain_below_native_vertical_range(self):
         # Both resource ABIs must coordinate coverage, including 26.3 OIT.

@@ -18,6 +18,7 @@ layout(location = 2) in float intrinsicDistance;
 layout(location = 6) in float handoffDistance;
 layout(location = 3) in float intrinsicHeight;
 layout(location = 4) in float intrinsicWidth;
+layout(location = 7) in vec2 chartOffset;
 layout(location = 5) flat in vec3 depthMapping;
 
 layout(location = 0) out vec4 fragColor;
@@ -94,15 +95,17 @@ void main() {
         RingWorldHandoff.w,
         handoffDistance
     );
-    // Fill missing destination chunks behind native geometry during a teleport.
-    // Only colour coverage changes. Near proxy fragments still write far depth.
-    float coverageAlpha = mix(proxyAlpha, 1.0, RingWorldRender.z);
     // Opaque backing only where native geometry leaves the bed uncovered.
     // Its depth is behind the live range, so loaded coral and sand still win.
     float waterY = RingWorldVertical.w - intrinsicHeight;
     bool waterBacking = water && proxyAlpha < 1.0
             && TextureMat[3].y > waterY;
-    if (waterBacking) coverageAlpha = 1.0;
+    // Interpolate signed offsets before taking their length on the camera side.
+    // On the opposite arc the signed X offset crosses its wrap discontinuity.
+    float localDistance = intrinsicDistance < 0.25 * float(RingWorldLayout.y)
+            ? length(chartOffset) : intrinsicDistance;
+    float coverageAlpha = ring_handoff_arrival_alpha(proxyAlpha, localDistance,
+            waterBacking ? 1.0 : RingWorldRender.z);
     if (coverageAlpha <= 0.001) {
         discard;
     }

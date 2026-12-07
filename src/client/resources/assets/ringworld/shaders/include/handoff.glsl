@@ -5,6 +5,14 @@ float ring_handoff_smootherstep(float start, float end, float value) {
     return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
+// Reserve the nearest chunk radius for real blocks even before its mesh arrives.
+// Reach full fallback by two chunks or the normal handoff, whichever comes first.
+float ring_handoff_arrival_alpha(float proxyAlpha, float horizontalDistance, float fallback) {
+    float outer = min(32.0, RingWorldHandoff.z);
+    float inner = min(16.0, 0.75 * outer);
+    return mix(proxyAlpha, 1.0, fallback * smoothstep(inner, outer, horizontalDistance));
+}
+
 vec3 ring_handoff_edge_color(vec3 fogColor) {
     // Backdrop id shares the previously unused fourth Atlas-light component.
     if (RingWorldAtlasLight.w > 1.5) return vec3(1.0, 1.0, 3.0) / 255.0;

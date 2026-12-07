@@ -16,6 +16,7 @@ out float intrinsicDistance;
 out float handoffDistance;
 out float intrinsicHeight;
 out float intrinsicWidth;
+out vec2 chartOffset;
 flat out vec3 depthMapping;
 
 const float TAU = 6.28318530717958647692;
@@ -74,8 +75,8 @@ void main() {
     // camera angle. Wrapping the angle gives the shortest distance even
     // at U=0/1, so the handoff cannot acquire a second seam.
     float deltaAngle = mod(vertexAngle - ModelOffset.x + TAU * 0.5, TAU) - TAU * 0.5;
-    float surfaceDistance = abs(deltaAngle) * float(RingWorldLayout.y) / TAU;
-    intrinsicDistance = length(vec2(surfaceDistance, Position.z - ModelOffset.y));
+    chartOffset = vec2(deltaAngle * float(RingWorldLayout.y) / TAU, Position.z - ModelOffset.y);
+    intrinsicDistance = length(chartOffset);
     intrinsicHeight = originalRadius;
     // Native section traversal has a vertical range as well as an X/Z range.
     // Keep horizontal distance for materials; use canonical height for coverage.
