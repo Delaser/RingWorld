@@ -1,6 +1,7 @@
 package dev.ringworld.client.mixin.compat;
 
 import dev.ringworld.client.compat.FlywheelProjectionFrame;
+import dev.ringworld.client.compat.FlywheelEntityEmbeddings;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -11,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Pseudo
 @Mixin(targets = "dev.engine_room.flywheel.backend.gl.shader.GlProgram", remap = false)
-abstract class FlywheelProgramMixin {
+abstract class FlywheelProgramMixin implements FlywheelEntityEmbeddings.Program {
     @Shadow public abstract int getUniformLocation(String name);
     @Unique private long ringworld$revision = -1;
 

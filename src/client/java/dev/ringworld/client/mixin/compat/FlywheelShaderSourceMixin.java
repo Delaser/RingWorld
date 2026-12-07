@@ -15,17 +15,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Pseudo
 @Mixin(targets = "dev.engine_room.flywheel.backend.glsl.ShaderSources$SourceFinder", remap = false)
 abstract class FlywheelShaderSourceMixin {
-    @Unique private boolean ringworld$project;
+    @Unique private FlywheelProjectionShaders.Mode ringworld$mode;
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ringworld$selectShaders(ResourceManager resources, CallbackInfo ci) {
-        ringworld$project = FlywheelProjectionShaders.supported(resources);
+        ringworld$mode = FlywheelProjectionShaders.select(resources);
+        dev.ringworld.client.compat.FlywheelProjectionFrame.entityShaders(ringworld$mode == FlywheelProjectionShaders.Mode.ENTITY);
     }
 
     @ModifyArg(method = "readResource", at = @At(value = "INVOKE",
             target = "Ldev/engine_room/flywheel/backend/glsl/SourceFile;parse"),
             index = 2)
     private String ringworld$projectInstances(Function<?, ?> resolver, ResourceLocation name, String source) {
-        return ringworld$project ? FlywheelProjectionShaders.patch(name, source) : source;
+        return FlywheelProjectionShaders.patch(name, source, ringworld$mode);
     }
 }

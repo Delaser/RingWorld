@@ -43,6 +43,7 @@ legacyForge {
 }
 
 dependencies {
+    compileOnly('dev.engine-room.flywheel:flywheel-forge-api-1.20.1:1.0.5') { transitive = false }
     compileOnly 'maven.modrinth:embeddium:UTbfe5d1'
     compileOnly 'maven.modrinth:oculus:iQ1SwGc3'
     compileOnly "maven.modrinth:distanthorizonsapi:${dh_api_version}"
