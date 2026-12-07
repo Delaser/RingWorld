@@ -600,3 +600,127 @@ workers when the Windows slot was released. This check covered the first
 ordinary visit with a visible toast. The immediate pre-metadata ordering
 remains covered by the earlier isolated probe. This run used the direct
 packaged launch path and did not rerun the automatic 21-frame fixture.
+
+## 2026-12-07 Create objects and shared terrain-format object draws
+
+Local source `0e42b8a1cb05c213aa7c90982dae806953a5b893` uses the session's active
+object projection for both Flywheel embedding transforms. Create still owns its
+local matrices, normals, animation, instances and render-origin lifecycle.
+The shared ShaderInstance mixin now publishes an active RingWorld layout to
+ChunkOffset programs only while LevelRenderer applies the actual section
+shader. That scope is per shader, restores its previous value in a finally
+block, and ends before NeoForge's later render-stage callbacks. A subsequent
+posed object draw may reuse the same material. Ring surface and cloud programs
+have no ChunkOffset. Sodium supplies its own section shader path.
+
+The frozen December 5 NeoForge package already declared the exact Create
+adapter (four common and eight client mixins), and native startup selected it
+for NeoForge 21.1.239, Create 6.0.10 and Flywheel 1.0.6. The Fabric package
+contains zero Create adapter classes. This work preserves that loader scope.
+Java 21 offline NeoForge packaging and the six focused test classes passed
+25 cases, including active and disabled correction on both sides of the seam.
+Fabric remapping and compiled refmap inspection passed.
+
+| Frozen local package | SHA-256 |
+| --- | --- |
+| NeoForge | `02ec4b46856228baf8459a1727f4dc86fbbc07a3518a461646521f2e837646d3` |
+| Fabric | `e3708efd75b00ef260b84677fdb53f6651ac4ee9e329ec0d797d913167324f23` |
+
+Retained packages, runner, pixel comparison script and cropped contact sheets
+are under `C:/rw-probes/b15-1211-7d7526f/create-dec7/`. Each run is a
+separate `dist/qualification/create-dec7-<tag>/` below this worktree, with
+receipt, profile, process log, native screenshots and exit code. The pinned
+Create JAR SHA-256 is `ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a`.
+The native D2 fixture uses a fresh 2048x416 world, seed -2162056627494116761,
+vanilla terrain, 1280x720, 70-degree FOV, an encased large cog, creative
+motor and four stationary reference blocks at Y=120. Master volume was zero
+in the isolated profiles. Close runs also rechecked the setting during play.
+
+The retained packages were frozen from the source worktree before its local
+source commit. No release staging was performed.
+
+The frozen December 5 package (NeoForge SHA-256 beginning `071a231f`) passed
+its original 12-capture indirect run `pre-kinetic` even though its cog
+was visibly separated from its casing. In `off-kinetic` neither expected
+region showed phase motion. The original near camera was about 79 blocks
+from the block entity. The 1.21.1 BlockEntityRenderer default distance is
+64 blocks. The close variant uses 24 blocks around X and 28.5 along Z so
+both renderer paths are visible. For the positive seam, the camera is
+(2044.5, 121.62, 72) and canonical target (20, 120, 100).
+The ordinary camera X is 488.5 with target X 512.
+
+For the matched close comparison, all centre frames use yaw -40.06983
+and pitch 0.22372729. The pixel test spans three motor phases and counts a
+pixel if any RGB channel spans more than 20 over the three PNGs. Bounds below
+use inclusive native coordinates in the box (570,335) to (709,384). The
+casing is centred near (640,360).
+
+| Run tag | Renderer | Motion pixels | Motion bounds X / Y |
+| --- | --- | ---: | --- |
+| old-close | Indirect, original transform | 168 | 670–691 / 351–375 |
+| fixed-close | Indirect, corrected transform | 120 | 633–649 / 349–371 |
+| fixed-normal-close | Indirect, corrected transform, ordinary chart | 112 | 633–649 / 349–371 |
+| final-normal-close | Indirect, exact candidate, ordinary chart | 110 | 633–649 / 349–371 |
+| off-close | OFF, original terrain shader publication | 72 | 631–649 / 338–358 |
+| final-off-close | OFF, corrected terrain shader publication | 117 | 633–649 / 349–371 |
+
+The `old-close` diagnostic (`8dd92a6b7e5538f1eb5a60b6fe20970f9ab4e127d56a86736d92a9a1bebbbc1e`)
+and `fixed-close` build (`c92a992d01d2da134027a8c2354d81972b23c8dedec02c5fa6d5c3b09d6c551a`)
+differ in exactly one JAR entry, RingCreate610FlywheelTransform.class. The
+raw frames show the original cog beyond the gold reference and the corrected
+cog around its casing. In OFF mode the original cog turns above its casing.
+The corrected OFF frames show it surrounding the casing.
+
+A second matched diagnostic, `prior-off-close`
+(`e75f72a1dfe8b1da06982b5c6bdb00979da2fa1ccc2232200e7146c2465fb9c5`),
+restores only GlobalSettingsMixin.class and LegacyTerrainHandoffBlendMixin.class
+from the December 5 JAR. Both profiles include a vanilla no-gravity falling
+diamond block directly atop a stationary diamond block. With the old shader
+publication the cog's 54 changing pixels span X631–649 / Y338–358. The cyan
+blocks form separate components at X674–692 / Y322–336 and Y344–358. With
+the corrected publication the cog turns on its casing and the vanilla pair
+forms a connected 519-pixel region at X674–692 / Y331–358. The
+`create-projection-comparison.png` sheet crops the unmodified phase-zero
+PNG for each case. The three-phase PNGs and native motion logs remain in
+each run directory.
+
+In `pre-bearing` the original high-seam bearing rendered the 27-block glued
+assembly, accelerated and reversed. Its first stop failed restoration. The
+client requested a stop near zero degrees while the authoritative bearing
+was at -58.2 degrees. The fixture now uses its existing server-angle stop
+for both checks. In `final-bearing` the server requested the first stop at
+-350.6 degrees and checked the exact blocks and glue. Reassembly, ordinary
+save/disconnect, reopen and final disassembly passed on the candidate. The
+native run captured the rotating arm, chassis, chest and shulker on the
+indirect backend. This is a fixture timing correction.
+
+On the exact Fabric candidate `fabric-objects` launched without Create,
+acknowledged ring state and captured both vanilla curved-object views.
+The chest and other objects remain on the curved stone platform and the
+Atlas is visible behind them. Per-object GPU paths outside these fixtures,
+Flywheel instancing, shaderpacks and additional Create/Flywheel versions
+were outside this run. The local pixel gate `check_alignment.py` rejects
+the two original close controls and accepts their corrected counterparts.
+
+One terrain observation remains open. In `final-bearing` the rotating
+structure was present, but part of the near foreground smooth-stone
+platform was missing and the hand was dark. The far view drew the
+platform. The old frozen `pre-bearing` and matched `prior-bearing`
+shader control both drew the near platform. A fresh exact-JAR replay
+`repeat-bearing` also drew it at the same camera. In the 390x105 native
+foreground crop starting at (100,510), 0.77% of the first near pixels met
+the platform grey threshold compared with 100% in the replay and both
+controls. Both first and replay frames are in `bearing-replay.png`.
+The stopped original, prior-guard and both candidate saves contain
+smooth stone at (2041,118,64), (2033,118,77) and (2039,118,90) in full
+chunks with the persisted light flag set. This leaves the cause of the
+intermittent visual gap undetermined. Keep it separate from motor motion
+and exact disassembly/restoration evidence.
+
+The replay passed its complete 27-block bearing lifecycle and exited 0.
+The local `evidence.json` binds the installed package, receipt, terminal
+record, process log and all 148 native PNGs from 14 runs, including the
+failed original bearing and diagnostic controls. Its SHA-256 is
+`998186aa053fd7cfad9a06fa14dd336cb6c7d2ef9855978380a8c82d225b878d`.
+The Windows slot was released to 1.20.1 with zero Java and campaign Python
+workers. Weekly quota was 87% remaining at the final milestone check.
