@@ -564,7 +564,7 @@ public final class RingCreate610BearingFixture {
     }
 
     private enum PitchControl {
-        CENTRED(0), EDGE(-40), FORCE_EDGE(-40), RESTORE_EDGE(-40), OUTSIDE(-60);
+        CENTRED(0), EDGE(-40), FORCE_EDGE(-40), RESTORE_EDGE(-40), OUTSIDE(-60), RETURN_CENTRED(0);
         final float pitch;
 
         PitchControl(float pitch) { this.pitch = pitch; }
@@ -610,7 +610,9 @@ public final class RingCreate610BearingFixture {
         PitchControl pose = PitchControl.values()[cameraPoseIndex];
         entity.noCulling = originalNoCulling || pose == PitchControl.FORCE_EDGE;
         orientClient(client, yaw, pose.pitch);
-        if (++cameraPoseTicks < 24) return;
+        // The first teleport can briefly show the Atlas while live sections arrive.
+        // Capture the same centred view again after the edge and outside controls.
+        if (++cameraPoseTicks < (pose == PitchControl.CENTRED ? 80 : 24)) return;
         var frustum = client.levelRenderer.getFrustum();
         AABB box = entity.getBoundingBoxForCulling().inflate(0.5);
         boolean distance = entity.shouldRender(camera.x, camera.y, camera.z);
