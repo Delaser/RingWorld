@@ -589,8 +589,12 @@ public final class RingCreate610BearingFixture {
             UUID id = client.player.getUUID();
             server.execute(() -> runAsync("pitch-edge camera", () -> {
                 ServerPlayer player = server.getPlayerList().getPlayer(id);
-                player.getAbilities().flying = true;
-                player.onUpdateAbilities();
+                // Flight can be revoked while a teleport is awaiting acknowledgement.
+                // Support the camera at the same height on every disposable run.
+                BlockPos support = BlockPos.containing(x, Y - 1, z);
+                server.overworld().setBlockAndUpdate(support, Blocks.SMOOTH_STONE.defaultBlockState());
+                server.overworld().setBlockAndUpdate(support.above(), Blocks.AIR.defaultBlockState());
+                server.overworld().setBlockAndUpdate(support.above(2), Blocks.AIR.defaultBlockState());
                 player.setDeltaMovement(Vec3.ZERO);
                 player.teleportTo(server.overworld(), x, Y, z, Set.of(), yaw, 0.0F);
                 cameraPoseReady = true;
@@ -599,7 +603,10 @@ public final class RingCreate610BearingFixture {
         }
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
         if (!cameraPoseReady || Math.abs(geometry.shortestCircumferenceDelta(x, camera.x)) > 0.1
-                || Math.abs(camera.z - z) > 0.1 || Math.abs(camera.y - (Y + 1.62)) > 0.1) return;
+                || Math.abs(camera.z - z) > 0.1 || Math.abs(camera.y - (Y + 1.62)) > 0.1) {
+            if (stageTicks > 180) finish(client, false, "pitch camera did not settle: " + camera);
+            return;
+        }
         PitchControl pose = PitchControl.values()[cameraPoseIndex];
         entity.noCulling = originalNoCulling || pose == PitchControl.FORCE_EDGE;
         orientClient(client, yaw, pose.pitch);
