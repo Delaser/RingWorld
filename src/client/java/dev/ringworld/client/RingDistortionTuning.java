@@ -39,7 +39,7 @@ public final class RingDistortionTuning {
     }
     public static RingNearbyProjection projection(RingGeometry geometry, Vec3 camera) {
         Minecraft client = Minecraft.getInstance();
-        double top = client.level == null ? 320.0 : client.level.getMinBuildHeight() + client.level.getHeight();
+        double top = client == null || client.level == null ? 320.0 : client.level.getMinBuildHeight() + client.level.getHeight();
         return RingNearbyProjection.create(geometry, camera.y, top, chunks);
     }
     public static Vec3 centerDirection(RingGeometry geometry, Vec3 camera) {

@@ -3,6 +3,7 @@ package dev.ringworld.platform.neoforge.compat.create610;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.world.RingObjectTransform;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
@@ -19,7 +20,7 @@ public final class RingCreate610FlywheelTransform {
             Vec3 cameraPosition, Vec3i renderOrigin, RingGeometry geometry) {
         Vec3 anchor = renderOriginRelativeAnchor.add(
                 renderOrigin.getX(), renderOrigin.getY(), renderOrigin.getZ());
-        RingObjectTransform transform = RingObjectTransform.fromCameraRelative(
+        RingObjectTransform transform = RingDistortionTuning.object(
                 geometry, cameraPosition, anchor.x - cameraPosition.x,
                 anchor.y - cameraPosition.y, anchor.z - cameraPosition.z);
         Vec3 renderLocal = transform.cameraLocalPosition().add(
@@ -48,7 +49,7 @@ public final class RingCreate610FlywheelTransform {
         double flatX = (double) anchor.getX() - renderOrigin.getX();
         double flatY = (double) anchor.getY() - renderOrigin.getY();
         double flatZ = (double) anchor.getZ() - renderOrigin.getZ();
-        RingObjectTransform transform = RingObjectTransform.fromCameraRelative(
+        RingObjectTransform transform = RingDistortionTuning.object(
                 geometry, cameraPosition,
                 anchor.getX() - cameraPosition.x,
                 anchor.getY() - cameraPosition.y,

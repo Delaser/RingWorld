@@ -5,6 +5,7 @@ import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.RingAtlasLightTuning;
 import dev.ringworld.client.render.RingCloudShaderState;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
+import dev.ringworld.client.render.RingSectionShader;
 import dev.ringworld.world.RingCloudBounds;
 import dev.ringworld.world.RingDimensionReport;
 import dev.ringworld.world.RingGenerationBoundary;
@@ -14,6 +15,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -25,7 +27,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * the GLSL compatibility layer mechanical and leaves unrelated shaders alone.
  */
 @Mixin(ShaderInstance.class)
-abstract class GlobalSettingsMixin {
+abstract class GlobalSettingsMixin implements RingSectionShader {
+    @Unique private boolean ringworld$applyingSection;
+
+    @Override
+    public boolean ringworld$setApplyingSection(boolean applying) {
+        boolean previous = ringworld$applyingSection;
+        ringworld$applyingSection = applying;
+        return previous;
+    }
+
     @Inject(method = "apply", at = @At("HEAD"))
     private void ringworld$publishLayout(CallbackInfo ci) {
         ShaderInstance shader = (ShaderInstance)(Object)this;
@@ -37,7 +48,10 @@ abstract class GlobalSettingsMixin {
         int circumference = geometry == null ? 0 : geometry.circumferenceBlocks();
         int ringWidth = geometry == null ? 0 : geometry.widthBlocks();
         int wallHeight = geometry == null ? 0 : ClientRingState.wallHeightBlocks();
-        set(shader, "RingWorldLayout", active, circumference, ringWidth, wallHeight);
+        // BLOCK buffers from ordinary object renderers already contain their posed vertices.
+        // The same program also draws intrinsic section VBOs, which need GPU projection.
+        boolean posedBuffer = shader.CHUNK_OFFSET != null && !ringworld$applyingSection;
+        set(shader, "RingWorldLayout", posedBuffer ? 0 : active, circumference, ringWidth, wallHeight);
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
         set(shader, "RingWorldCamera", (float)camera.x, (float)camera.y,
                 (float)camera.z, 0.0F);

@@ -31,6 +31,7 @@ import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -160,6 +161,7 @@ public final class RingCreate610KineticVisualFixture {
             BlockPos target = canonicalTarget(serverGeometry);
             prepareArena(level, target);
             placeReproducer(level, target);
+            if (closeView()) placeVanillaControl(level, target);
             BlockEntity blockEntity = level.getBlockEntity(target);
             if (blockEntity == null) throw new IllegalStateException("missing kinetic target at " + target);
             BlockEntity motor = level.getBlockEntity(target.south());
@@ -584,7 +586,7 @@ public final class RingCreate610KineticVisualFixture {
         // available for human framing review without making the stability ROI span the cog.
         List<Vec3> referencePoints = blockPoints(referencePositions(target).getFirst());
         List<Vec3> referenceLocal = referencePoints.stream()
-                .map(point -> geometry.toCameraLocal(point, camera)).toList();
+                .map(point -> RingCreate610FixtureProjection.cameraLocal(geometry, camera, point)).toList();
         Vec3 referenceCenter = referenceLocal.stream().reduce(Vec3.ZERO, Vec3::add)
                 .scale(1.0 / referenceLocal.size());
         RingCreate610FixtureProjection.Projection reference =
@@ -800,6 +802,18 @@ public final class RingCreate610KineticVisualFixture {
         }
     }
 
+    private static void placeVanillaControl(ServerLevel level, BlockPos target) {
+        BlockPos stationary = target.offset(-5, 1, -1);
+        BlockState diamond = Blocks.DIAMOND_BLOCK.defaultBlockState();
+        level.setBlockAndUpdate(stationary, diamond);
+        BlockPos upper = stationary.above();
+        level.setBlockAndUpdate(upper, diamond);
+        FallingBlockEntity entity = FallingBlockEntity.fall(level, upper, diamond);
+        entity.setNoGravity(true);
+        RingWorldMod.LOGGER.info("[create-kinetic-d2] vanilla falling-block control id={} "
+                + "stationary={} suspended={}", entity.getId(), stationary, upper);
+    }
+
     private static void placeReproducer(ServerLevel level, BlockPos target) {
         BlockState cog = withProperty(withProperty(
                 block("create:andesite_encased_large_cogwheel").defaultBlockState(), "axis", "z"),
@@ -868,20 +882,25 @@ public final class RingCreate610KineticVisualFixture {
     }
 
     private static BlockPos canonicalTarget(RingGeometry geometry) {
+        int seamOffset = closeView() ? 20 : 70;
         int x = switch (route()) {
             case NORMAL -> geometry.circumferenceBlocks() / 4;
-            case HIGH -> 70;
-            case LOW -> geometry.circumferenceBlocks() - 70;
+            case HIGH -> seamOffset;
+            case LOW -> geometry.circumferenceBlocks() - seamOffset;
         };
         return new BlockPos(x, Y, 100);
     }
 
     private static int cameraCanonicalX(RingGeometry geometry) {
         return switch (route()) {
-            case NORMAL -> geometry.circumferenceBlocks() / 4 - 74;
+            case NORMAL -> geometry.circumferenceBlocks() / 4 - (closeView() ? 24 : 74);
             case HIGH -> geometry.circumferenceBlocks() - 4;
             case LOW -> 4;
         };
+    }
+
+    private static boolean closeView() {
+        return Boolean.getBoolean("ringworld.createCompatKineticVisualClose");
     }
 
     private static BlockPos presentationTarget(RingGeometry geometry, double referenceX) {

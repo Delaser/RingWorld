@@ -1,10 +1,14 @@
 package dev.ringworld.client.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.render.RingSectionShader;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -22,6 +26,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(LevelRenderer.class)
 abstract class LegacyTerrainHandoffBlendMixin {
+    @WrapOperation(method = "renderSectionLayer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/ShaderInstance;apply()V"))
+    private void ringworld$applySectionShader(ShaderInstance shader, Operation<Void> original) {
+        RingSectionShader state = (RingSectionShader) shader;
+        boolean previous = state.ringworld$setApplyingSection(true);
+        try {
+            original.call(shader);
+        } finally {
+            state.ringworld$setApplyingSection(previous);
+        }
+    }
+
     @Unique
     private boolean ringworld$terrainHandoffBlendActive;
 

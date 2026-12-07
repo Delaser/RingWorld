@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingNearbyProjection;
 import dev.ringworld.world.RingObjectTransform;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.BlockPos;
@@ -14,11 +16,23 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RingCreate610FlywheelTransformTest {
-    @Test
-    void curvedEmbeddingPrecedesUntouchedCreateLocalTransforms() {
+    private final boolean originalCorrection = RingDistortionTuning.enabled();
+
+    @AfterEach
+    void restoreCorrection() {
+        RingDistortionTuning.select(originalCorrection);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void curvedEmbeddingPrecedesUntouchedCreateLocalTransforms(boolean correction) {
+        RingDistortionTuning.select(correction);
         RingGeometry geometry = new RingGeometry(128, 2048);
         Vec3 camera = new Vec3(2046.25, 121.75, 9.5);
         Vec3i renderOrigin = new Vec3i(2032, 112, 0);
@@ -31,8 +45,7 @@ class RingCreate610FlywheelTransformTest {
                 actual, relativeToOrigin, camera, renderOrigin, geometry);
         applyNontrivialCreateLocalTransform(actual);
 
-        RingObjectTransform ring = RingObjectTransform.fromCameraRelative(
-                geometry, camera, anchor.x - camera.x,
+        RingObjectTransform ring = expectedPose(geometry, camera, anchor.x - camera.x,
                 anchor.y - camera.y, anchor.z - camera.z);
         Vec3 expectedPosition = ring.cameraLocalPosition().add(
                 camera.x - renderOrigin.getX(), camera.y - renderOrigin.getY(),
@@ -45,8 +58,10 @@ class RingCreate610FlywheelTransformTest {
         assertMatrixEquals(expected.last().pose(), actual.last().pose());
     }
 
-    @Test
-    void blockEmbeddingComposesAroundBlockOriginInBothPresentationCharts() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void blockEmbeddingComposesAroundBlockOriginInBothPresentationCharts(boolean correction) {
+        RingDistortionTuning.select(correction);
         RingGeometry geometry = new RingGeometry(128, 2048);
         assertBlockEmbeddingAlgebra(
                 geometry, new BlockPos(2, 124, 12),
@@ -100,8 +115,7 @@ class RingCreate610FlywheelTransformTest {
                         anchor.getZ() - renderOrigin.getZ())
                 .mul(nativeLocal);
 
-        RingObjectTransform ring = RingObjectTransform.fromCameraRelative(
-                geometry, camera,
+        RingObjectTransform ring = expectedPose(geometry, camera,
                 anchor.getX() - camera.x, anchor.getY() - camera.y,
                 anchor.getZ() - camera.z);
         Vec3 curved = ring.cameraLocalPosition().add(
@@ -111,7 +125,17 @@ class RingCreate610FlywheelTransformTest {
                 .translate((float) curved.x, (float) curved.y, (float) curved.z)
                 .rotateZ((float) ring.tangentAngleRadians())
                 .mul(nativeLocal);
-        assertMatrixEquals(expected, actual, 1.0e-4F);
+        // The float embedding subtracts the flat origin, then Flywheel adds it back.
+        // Across the seam that intermediate translation can span one circumference.
+        float originUlp = Math.ulp((float) (anchor.getX() - renderOrigin.getX()));
+        assertMatrixEquals(expected, actual, Math.max(1.0e-4F, originUlp));
+    }
+
+    private static RingObjectTransform expectedPose(
+            RingGeometry geometry, Vec3 camera, double x, double y, double z) {
+        return RingDistortionTuning.enabled()
+                ? RingNearbyProjection.create(geometry, camera.y, 320.0, 3).object(camera, x, y, z)
+                : RingObjectTransform.fromCameraRelative(geometry, camera, x, y, z);
     }
 
     private static Vector4f embeddedPoint(

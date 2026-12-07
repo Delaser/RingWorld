@@ -16,6 +16,7 @@ import dev.ringworld.platform.neoforge.compat.create610.mixin.RingCreate610Mixin
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingBlockCoordinates;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.world.RingObjectTransform;
 import dev.ringworld.world.RingTopology;
 import java.lang.reflect.Field;
@@ -1236,7 +1237,7 @@ public final class RingCreate610LinearContraptionFixture {
             float yaw, float pitch) {
         RingGeometry geometry = ClientRingState.geometry();
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
-        RingObjectTransform anchor = RingObjectTransform.fromCameraRelative(
+        RingObjectTransform anchor = RingDistortionTuning.object(
                 geometry, camera, entity.getX() - camera.x,
                 entity.getY() - camera.y, entity.getZ() - camera.z);
         double angle = anchor.tangentAngleRadians();

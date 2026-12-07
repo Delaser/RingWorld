@@ -592,7 +592,7 @@ public final class RingCreate610KineticNetworkFixture {
         Map<String, RingCreate610FixtureProjection.Projection> flat = new LinkedHashMap<>();
         for (Map.Entry<String, List<Vec3>> entry : pointsByModule.entrySet()) {
             List<Vec3> curvedLocal = entry.getValue().stream()
-                    .map(point -> geometry.toCameraLocal(point, camera)).toList();
+                    .map(point -> RingCreate610FixtureProjection.cameraLocal(geometry, camera, point)).toList();
             curved.put(entry.getKey(), project(curvedLocal, aim, client));
             List<Vec3> flatLocal = entry.getValue().stream().map(point -> point.subtract(camera)).toList();
             flat.put(entry.getKey(), project(flatLocal, aim, client));
@@ -600,7 +600,7 @@ public final class RingCreate610KineticNetworkFixture {
         BlockPos reference = presentationPosition(
                 canonicalOrigin(geometry).offset(-12, 1, -3), camera.x, geometry);
         List<Vec3> referenceLocal = blockPoints(reference).stream()
-                .map(point -> geometry.toCameraLocal(point, camera)).toList();
+                .map(point -> RingCreate610FixtureProjection.cameraLocal(geometry, camera, point)).toList();
         return new ProjectionSet(aim, Map.copyOf(curved), Map.copyOf(flat),
                 project(referenceLocal, aim, client));
     }
