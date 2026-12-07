@@ -534,3 +534,19 @@ Ten muted packaged launches on Windows used copies of the same 2048×128 save. A
 | NeoForge 47.1.106, Create 6.0.8 | The exact Forge candidate opened the world, rendered the shaft, press and moving structure using the indirect backend, saved and exited. |
 
 The pitched view also exposed a remaining fallback defect. At 96 blocks and pitch −40°, the stationary base was visible but its moving payload was absent with Flywheel OFF on both Forge and Fabric. The corrected accelerated runs showed 44 red payload pixels at rows 556–563. The stage retains 105 original frames, input hashes, motion and live mute readings, render probes, lighting controls and review sheets. Its `qualification.json` SHA-256 is `5c7b5704976ab0ee7df3724426bbbd890ac02f497e83115cb4f340442d28696b`. This stage covers Windows and the listed Create builds.
+
+### December 7 fallback entity visibility at the screen edge
+
+At commit `010240d`, the Create renderer reported a live, ready contraption within render distance at all three camera pitches. At −40°, vanilla rejected its inflated intrinsic box from (125.5,124.5,3.5) to (131.5,127.5,9.5). Toggling only the client entity's noCulling flag restored its moving model in both Forge and Fabric. Restoring the flag made the payload disappear again. This control used identical camera coordinates (32.5,127.62,0.5 eye) and a 960×600 framebuffer.
+
+Product commit `802c2839171083d87e9f0763f06404b610295907` adds a second visibility test at the final vanilla entity-frustum call. A vanilla acceptance still succeeds immediately. Distance, noCulling, renderer readiness and vanilla invalid-box handling run in their original order. After a flat rejection in the active Overworld, the additional test rotates the supplied box about the interpolated entity draw anchor, including the model's render offset and paused frame fraction. It uses the same tangent pose as the entity dispatcher. An extended, off-centre model test checks every transformed corner for two periodic images and an oblique angle. Fabric and Forge each passed 831/831 cases with Java 17. The combined offline build completed Forge; Fabric required an online retry for three uncached dependencies.
+
+| Packaged OFF runtime | Previous / corrected normal red payload pixels at −40° | Corrected normal rows |
+| --- | ---: | --- |
+| Forge 47.4.28, Create 6.0.8 | 0 / 12 | 557–563 |
+| Fabric 0.17.2, Create Fabric 6.0.8.1 build 1744 | 0 / 16 | 557–563 |
+| NeoForge 47.1.106, same Forge-family JAR and Create 6.0.8 | corrected smoke / 12 | 557–563 |
+
+With normal culling, the flat box still failed at −40° on each corrected client and the final renderer decision accepted it. At pitch 0° both tests accepted the entity. At −65° both rejected it. The five follow-up clients had isolated saves, confirmed zero master volume and saved all dimensions before normal exit. In the retained comparison, the moving red and green blocks are visible above the bearing only on the corrected side. The earlier stage supplies the accelerated rendering and press-lighting evidence. This follow-up exercised the OFF path on Windows.
+
+`dist/qualification/beta15-mc1201-create-edge-802c283/` retains both JARs, 25 originals, logs, test inputs, diagnostic code and `edge-comparison.png`. Fabric SHA-256 is `f191ae40a5ee7ea8874df39192fafcca1b316795e3dad4f488a02d16e30db332`. Forge-family SHA-256 is `e150474764f5e8e437163a06705477f30641249c5223375d58f59954ad2bd4bc`. The stage's `qualification.json` SHA-256 is `4f20ebcf9eb319d63290a3985822d5c8a9b46ded9f5f868fadee0bdf9c078a6c`. Both archives retain the previous stage's shaders byte for byte.
