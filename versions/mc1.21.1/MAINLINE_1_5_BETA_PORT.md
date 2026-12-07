@@ -769,3 +769,73 @@ The adapter accounts for both behaviours and the renderer's model offset
 without changing entity state. It preserves the separate leash-holder path.
 Direct Java 21 compilation succeeded against the NeoForge ABI and all four
 RingObjectTransform JUnit cases passed. These checks precede native acceptance.
+
+
+## 2026-12-07 native bearing culling qualification
+
+**Final local packages** come from `c72ac20`. Both files were frozen in
+`C:/rw-probes/b15-1211-7d7526f/create-dec7/culling/candidate-c72ac20/`.
+The previous 0e42b8a artifacts and controls are retained separately.
+
+| Loader | Final package SHA-256 | Checks on that file |
+| --- | --- | --- |
+| NeoForge | `72f13bbfd14b7199869d68259ef22d5d72be82f9948e63c01dfdfa29c2691335` | Create 6.0.10 / Flywheel 1.0.6 OFF, ordinary and high-seam bearing |
+| Fabric | `80df7d5041607a79bc985dabc4c5281c8681ca358d15df9d7a1d6e72ce3d5db0` | Mapped frustum selector, packaged startup, near/far vanilla curved objects |
+
+The offline Java 21 build and Fabric refmap verifier passed. Fabric ran four
+focused geometry tests. NeoForge ran those four and 25 Create tests. Both
+exact packages contain the new common mixin and the RingWorld license. Every
+native client used an isolated profile with master volume 0.0 checked before
+launch and during play. The packaged Fabric views show the chest and other
+objects on the curved stone platform.
+
+The first diagnostic baseline (`frustum-baseline`) was closed normally when
+its camera failed to settle. The saved player was at Y=57 with flight off.
+The matched baseline and correction support the camera with one block at
+Y=119 and use eye Y=121.62. The supported baseline SHA-256 is
+`cc5edc4e0a35cab965b28218840f063bd26576331f301180211809ed5f1141a6`.
+Seven fixture class entries differ from the previous 02ec4b46 package,
+with identical production classes. All run tags below are prefixed
+`dist/qualification/create-dec7-` under this worktree.
+
+At 70-degree FOV, 1280x720, the ordinary camera was (430.5,121.62,100.5)
+and the native rotating entity anchor was (526,121,100). The high-seam
+camera was (2134.5,121.62,100.5) on its presentation chart, canonical
+X=86.5, with anchor X=2038. Each sweep retained one UUID, and entity
+distance, alive and readiness checks stayed true.
+
+| Control | Supported baseline | Final ordinary and seam |
+| --- | --- | --- |
+| 0 degrees | Raw and renderer both accept | Raw and renderer both accept |
+| -40 degrees | Raw and renderer both reject, arm disappears | Raw rejects, renderer accepts, arm visible |
+| -40 degrees, forced visibility | Arm visible | Arm visible |
+| -40 degrees, original visibility restored | Arm disappears again | Arm stays visible |
+| -60 degrees | Raw and renderer both reject | Raw and renderer both reject |
+
+The same native edge crop (X485–794, Y606–704) contains 4 magenta and 0
+gold pixels on the original ordinary edge and restored frames, with only
+the stationary base visible. The final ordinary edge has 26 magenta and
+29 gold pixels, and its restored frame has 25 and 24. Across the seam the
+counts are 25 and 29, then 26 and 32. The arm is visibly attached in each
+corrected edge crop. `bearing-edge-comparison.png` under the culling
+evidence directory shows the matched frames. The first 0-degree captures
+in both ordinary runs show only the Atlas. The final seam centred capture
+contains the bearing, with 14 magenta and 21 gold pixels in the centred
+crop. Native draw decisions and visible pixels are recorded independently.
+
+A supplemental fixture at `e774b64` repeats the 0-degree view after the
+pitch sweep. Its NeoForge JAR
+(`58b0ef106579a59f2a0714fecbff3774aaa84e6bb7e2930f3f5647aab73edbcb`)
+differs from c72ac20 only in bearing fixture classes. In
+`frustum-settled-after` the first centred crop still contained zero marker
+pixels. On returning to the same camera, the rotating arm is visible with
+3 magenta and 26 gold pixels, raw=true and dispatched=true. The reason for
+the difference between initial and returned centred frames was not measured.
+This observation supplements the c72ac20 exact-JAR results above.
+
+The local `native-evidence.json` in the culling directory indexes six runs
+and 23 native PNGs, including the empty first attempt, package hashes,
+retained logs, decisions and mute checks. Its SHA-256 is
+`390b4946750835abe04670be1e2fdc5abd25b2dff753bd5593eac0dc55972d1a`.
+The last client saved and exited. The slot was released with zero Java and
+native probe Python workers, and weekly quota was 75% remaining.
