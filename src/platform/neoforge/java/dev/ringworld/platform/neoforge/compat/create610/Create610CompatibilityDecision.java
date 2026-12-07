@@ -11,13 +11,16 @@ public final class Create610CompatibilityDecision {
 
     private Create610CompatibilityDecision() { }
 
+    public static boolean matchesFlywheel(String minecraft, String neoForge, String flywheel) {
+        return MINECRAFT_VERSION.equals(minecraft) && NEOFORGE_VERSION.equals(neoForge)
+                && FLYWHEEL_VERSION.equals(flywheel);
+    }
+
     public static Result evaluate(String minecraftVersion, String neoForgeVersion,
                                   String createVersion, String flywheelVersion) {
         if (createVersion == null) return new Result(State.CREATE_ABSENT, null);
-        boolean exact = Objects.equals(MINECRAFT_VERSION, minecraftVersion)
-                && Objects.equals(NEOFORGE_VERSION, neoForgeVersion)
-                && Objects.equals(CREATE_VERSION, createVersion)
-                && Objects.equals(FLYWHEEL_VERSION, flywheelVersion);
+        boolean exact = matchesFlywheel(minecraftVersion, neoForgeVersion, flywheelVersion)
+                && Objects.equals(CREATE_VERSION, createVersion);
         if (exact) return new Result(State.EXACT, null);
         return new Result(State.UNQUALIFIED, "Minecraft=" + shown(minecraftVersion)
                 + ", NeoForge=" + shown(neoForgeVersion)

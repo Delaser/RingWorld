@@ -707,6 +707,9 @@ dependencies {
     add('createCompatRuntime', "maven.modrinth:create:${rootProject.create_version}") {
         transitive = false
     }
+    testImplementation("dev.engine-room.flywheel:flywheel-neoforge-1.21.1:${rootProject.flywheel_version}") {
+        transitive = false
+    }
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.engine_room.flywheel.api.instance.InstancerProvider;
+import dev.engine_room.flywheel.api.visualization.VisualEmbedding;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3fc;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.junit.jupiter.api.Test;
 
 class RingCreate610KineticEmbeddingTransformStateTest {
@@ -48,6 +52,43 @@ class RingCreate610KineticEmbeddingTransformStateTest {
                 state.update(anchor, new Vec3(Double.NaN, 121.75, 9.5), origin, geometry));
         assertFalse(state.curved());
         assertTrue(identity(state.pose()));
+    }
+
+    @Test
+    void stationaryOwnerSkipsUploadUntilAnInputChangesOrTheVisualIsRecreated() {
+        var embedding = new RecordingEmbedding();
+        var owner = new RingCreate610KineticEmbeddingOwner();
+        Object key = new Object();
+        var anchor = new BlockPos.MutableBlockPos(512, 120, 100);
+        Vec3 camera = new Vec3(464, 121, 72);
+        RingGeometry geometry = new RingGeometry(416, 2048);
+        owner.register(key, null, owner.createIdentityEmbedding(embedding));
+        owner.updateForTest(key, anchor, camera, Vec3i.ZERO, geometry);
+        owner.updateForTest(key, anchor, camera, Vec3i.ZERO, geometry);
+        assertEquals(2, embedding.uploads);
+
+        anchor.move(1, 0, 0);
+        owner.updateForTest(key, anchor, camera, Vec3i.ZERO, geometry);
+        camera = camera.add(1, 0, 0);
+        owner.updateForTest(key, anchor, camera, Vec3i.ZERO, geometry);
+        owner.updateForTest(key, anchor, camera, Vec3i.ZERO, null);
+        assertEquals(5, embedding.uploads);
+        owner.release(key);
+        assertEquals(1, embedding.deletes);
+        owner.register(key, null, owner.createIdentityEmbedding(embedding));
+        owner.updateForTest(key, anchor, camera, Vec3i.ZERO, null);
+        assertEquals(7, embedding.uploads);
+    }
+
+    private static final class RecordingEmbedding implements VisualEmbedding {
+        int uploads;
+        int deletes;
+
+        public InstancerProvider instancerProvider() { throw new UnsupportedOperationException(); }
+        public Vec3i renderOrigin() { return Vec3i.ZERO; }
+        public VisualEmbedding createEmbedding(Vec3i origin) { return this; }
+        public void transforms(Matrix4fc pose, Matrix3fc normal) { uploads++; }
+        public void delete() { deletes++; }
     }
 
     private static boolean identity(Matrix4f matrix) {

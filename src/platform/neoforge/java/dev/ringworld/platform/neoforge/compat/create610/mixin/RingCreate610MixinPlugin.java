@@ -36,11 +36,10 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
             "com.simibubi.create.content.contraptions.render.ContraptionVisual",
             "com.simibubi.create.content.contraptions.gantry.GantryContraptionEntity",
             "com.simibubi.create.content.contraptions.render.ContraptionEntityRenderer",
+            "com.simibubi.create.foundation.render.RenderTypes");
+    private static final List<String> FLYWHEEL_TARGETS = List.of(
             "dev.engine_room.flywheel.impl.visualization.storage.Storage",
-            "dev.engine_room.flywheel.impl.visualization.VisualizationManagerImpl");
-    private static final List<String> KINETIC_EMBEDDING_DEPENDENCIES = List.of(
-            "com.simibubi.create.content.kinetics.base.KineticBlockEntity",
-            "com.simibubi.create.foundation.render.RenderTypes",
+            "dev.engine_room.flywheel.impl.visualization.VisualizationManagerImpl",
             "dev.engine_room.flywheel.impl.visualization.storage.BlockEntityStorage",
             "dev.engine_room.flywheel.api.visualization.VisualEmbedding");
     private static final Set<String> CLIENT_MIXINS = Set.of(
@@ -57,6 +56,9 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
     private static final AtomicBoolean UNQUALIFIED_WARNING_EMITTED = new AtomicBoolean();
     private static volatile boolean exactTupleEnabled;
 
+    private static final Set<String> FLYWHEEL_MIXINS = Set.of(
+            "StorageKineticEmbeddingMixin", "VisualizationManagerKineticEmbeddingMixin");
+    private boolean flywheelEnabled;
     private boolean enabled;
 
     @Override
@@ -64,6 +66,14 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
         String createVersion = modVersion("create");
         String flywheelVersion = modVersion("flywheel");
         var versionInfo = FMLLoader.versionInfo();
+        flywheelEnabled = FMLLoader.getDist() == Dist.CLIENT
+                && Create610CompatibilityDecision.matchesFlywheel(
+                        versionInfo.mcVersion(), versionInfo.neoForgeVersion(), flywheelVersion);
+        if (flywheelEnabled) {
+            preflightTargets(FLYWHEEL_TARGETS);
+            preflightKineticEmbeddingAbi();
+            RingWorldMod.LOGGER.info("Flywheel 1.0.6 world block visual embeddings enabled");
+        }
         Create610CompatibilityDecision.Result decision = Create610CompatibilityDecision.evaluate(
                 versionInfo.mcVersion(), versionInfo.neoForgeVersion(), createVersion, flywheelVersion);
         if (decision.state() == Create610CompatibilityDecision.State.CREATE_ABSENT) return;
@@ -80,8 +90,6 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
         preflightTargets(SERVER_TARGETS);
         if (FMLLoader.getDist() == Dist.CLIENT) {
             preflightTargets(CLIENT_TARGETS);
-            preflightTargets(KINETIC_EMBEDDING_DEPENDENCIES);
-            preflightKineticEmbeddingAbi();
             preflightGantryAbi();
             preflightContraptionOffRenderAbi();
         }
@@ -367,13 +375,14 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return enabled;
+        String name = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
+        return FLYWHEEL_MIXINS.contains(name) ? flywheelEnabled : enabled;
     }
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass,
                           String mixinClassName, IMixinInfo mixinInfo) {
-        if (!enabled) return;
+        if (!shouldApplyMixin(targetClassName, mixinClassName)) return;
         String simpleName = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
         if (CLIENT_MIXINS.contains(simpleName)) {
             APPLIED_CLIENT_MIXINS.add(mixinClassName);

@@ -71,7 +71,7 @@ public final class RingCreate610FlywheelTransform {
                 .rotateZ((float) angle)
                 .translate((float) -flatX, (float) -flatY, (float) -flatZ);
         normal.identity().rotateZ((float) angle);
-        if (!finite(pose) || !finite(normal)) {
+        if (!pose.isFinite() || !normal.isFinite()) {
             identity(pose, normal);
             return false;
         }
@@ -87,15 +87,4 @@ public final class RingCreate610FlywheelTransform {
         return Double.isFinite(value);
     }
 
-    private static boolean finite(Matrix4f matrix) {
-        float[] values = matrix.get(new float[16]);
-        for (float value : values) if (!Float.isFinite(value)) return false;
-        return true;
-    }
-
-    private static boolean finite(Matrix3f matrix) {
-        float[] values = matrix.get(new float[9]);
-        for (float value : values) if (!Float.isFinite(value)) return false;
-        return true;
-    }
 }

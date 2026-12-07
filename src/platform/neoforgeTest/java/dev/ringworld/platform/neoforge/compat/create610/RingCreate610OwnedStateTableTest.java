@@ -73,6 +73,25 @@ class RingCreate610OwnedStateTableTest {
     }
 
     @Test
+    void cachedEntriesRemainStableAcrossReplacementAndRemoval() {
+        var table = new RingCreate610OwnedStateTable<Object, Object>(ignored -> { });
+        Object owner = new Object();
+        Object initial = new Object();
+        Object replacement = new Object();
+        table.register(owner, initial);
+        var firstFrame = table.entriesSnapshot();
+        table.register(owner, initial);
+        assertSame(firstFrame, table.entriesSnapshot());
+
+        table.register(owner, replacement);
+        var secondFrame = table.entriesSnapshot();
+        table.release(owner);
+        assertEquals(0, table.entriesSnapshot().size());
+        assertSame(initial, firstFrame.getFirst().getValue());
+        assertSame(replacement, secondFrame.getFirst().getValue());
+    }
+
+    @Test
     void replacementFailureLeavesOnlyNewOwner() {
         Object oldValue = new Object();
         Object newValue = new Object();
