@@ -419,6 +419,10 @@ public final class RingCreate610BearingFixture {
     private void sampleAndCapture(Minecraft client) {
         ControlledContraptionEntity controlled = requireStableClientEntity(client);
         if (controlled == null) return;
+        if (Boolean.getBoolean("ringworld.createCompatBearingFrustum")) {
+            capturePitchEdge(client, controlled);
+            return;
+        }
         float angle = controlled.getAngle(1.0F);
         if (clientAngles.isEmpty() || angularDistance(clientAngles.get(clientAngles.size() - 1), angle) >= 8.0F) {
             clientAngles.add(angle);
@@ -556,6 +560,69 @@ public final class RingCreate610BearingFixture {
                             + "seamCrossingObserved={} expectedRangeExit=false",
                     route().id, captures, seamCrossingObserved);
             advance(3);
+        }
+    }
+
+    private enum PitchControl {
+        CENTRED(0), EDGE(-40), FORCE_EDGE(-40), RESTORE_EDGE(-40), OUTSIDE(-60);
+        final float pitch;
+
+        PitchControl(float pitch) { this.pitch = pitch; }
+    }
+
+    private boolean originalNoCulling;
+
+    private void capturePitchEdge(Minecraft client, ControlledContraptionEntity entity) {
+        RingGeometry geometry = ClientRingState.geometry();
+        BlockPos bearing = bearingPos(geometry);
+        boolean seam = route() == Route.HIGH;
+        int eyeColumn = new RingTopology(geometry).canonicalBlockX(bearing.getX() + (seam ? 96 : -96));
+        double x = eyeColumn + 0.5;
+        double z = bearing.getZ() + 0.5;
+        float yaw = seam ? 90.0F : -90.0F;
+        if (!cameraPoseRequested) {
+            cameraPoseRequested = true;
+            originalNoCulling = entity.noCulling;
+            client.options.hideGui = true;
+            client.options.fov().set(70);
+            var server = client.getSingleplayerServer();
+            UUID id = client.player.getUUID();
+            server.execute(() -> runAsync("pitch-edge camera", () -> {
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                player.getAbilities().flying = true;
+                player.onUpdateAbilities();
+                player.setDeltaMovement(Vec3.ZERO);
+                player.teleportTo(server.overworld(), x, Y, z, Set.of(), yaw, 0.0F);
+                cameraPoseReady = true;
+            }));
+            return;
+        }
+        Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
+        if (!cameraPoseReady || Math.abs(geometry.shortestCircumferenceDelta(x, camera.x)) > 0.1
+                || Math.abs(camera.z - z) > 0.1 || Math.abs(camera.y - (Y + 1.62)) > 0.1) return;
+        PitchControl pose = PitchControl.values()[cameraPoseIndex];
+        entity.noCulling = originalNoCulling || pose == PitchControl.FORCE_EDGE;
+        orientClient(client, yaw, pose.pitch);
+        if (++cameraPoseTicks < 24) return;
+        var frustum = client.levelRenderer.getFrustum();
+        AABB box = entity.getBoundingBoxForCulling().inflate(0.5);
+        boolean distance = entity.shouldRender(camera.x, camera.y, camera.z);
+        boolean dispatched = client.getEntityRenderDispatcher().shouldRender(entity, frustum,
+                camera.x, camera.y, camera.z);
+        String name = "ringworld-bearing-frustum-" + route().id + "-"
+                + pose.name().toLowerCase(java.util.Locale.ROOT);
+        RingWorldMod.LOGGER.info("[create-bearing-frustum] name={} entity={} camera={} yaw={} pitch={} "
+                        + "anchor={} box={} distance={} alive={} ready={} originalNoCulling={} "
+                        + "noCulling={} raw={} dispatched={} angle={}",
+                name, entity.getUUID(), camera, yaw, pose.pitch, entity.position(), box, distance,
+                entity.isAliveOrStale(), entity.isReadyForRender(), originalNoCulling, entity.noCulling,
+                frustum.isVisible(box), dispatched, entity.getAngle(1.0F));
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), 1,
+                message -> RingWorldMod.LOGGER.info("[create-bearing-frustum] {}", message.getString()));
+        cameraPoseTicks = 0;
+        if (++cameraPoseIndex == PitchControl.values().length) {
+            entity.noCulling = originalNoCulling;
+            finish(client, true, "pitch-edge observations captured");
         }
     }
 

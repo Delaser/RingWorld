@@ -724,3 +724,36 @@ failed original bearing and diagnostic controls. Its SHA-256 is
 `998186aa053fd7cfad9a06fa14dd336cb6c7d2ef9855978380a8c82d225b878d`.
 The Windows slot was released to 1.20.1 with zero Java and campaign Python
 workers. Weekly quota was 87% remaining at the final milestone check.
+
+## 2026-12-07 bearing pitch-edge preflight
+
+Create 6.0.10's ContraptionEntityRenderer checks for an assembled, live or
+stale, render-ready entity before delegating to vanilla. Both the mapped
+Fabric 1.21.1 and NeoForge 21.1.239 EntityRenderer test distance and
+noCulling, inflate the intrinsic culling AABB by 0.5, replace invalid boxes
+and test the primary frustum at bytecode offset 113. The separate test at 154
+belongs to the leash holder. RingWorld wraps chunk collection in a curved
+frustum. EntityRenderDispatcher receives the original level frustum and
+applies the active curved translation and tangent rotation only at draw time.
+
+The retained high-route far-edge image shows the arm at X338–456 in a 1280
+pixel frame. That camera is 96 blocks away along Z and about three along X
+with a 25-degree yaw offset. Its success leaves vertical pitch culling open.
+The lightweight Java 21 probe under
+`C:/rw-probes/b15-1211-7d7526f/create-dec7/culling/` uses the actual target
+Frustum and the branch projection with default three-chunk correction. At
+eye (430.5,121.62,100.5), anchor (526.5,121,100.5), yaw -90 degrees and
+70-degree vertical FOV, the projected local anchor is (93.861,14.711,0).
+An intentionally oversized intrinsic box covering both 13-block arms fails
+at pitch -40 degrees while the rigid box and one-block root both pass.
+Pitch 0 accepts all three, and -60 rejects all three. The equivalent
+positive-seam crossing uses eye X=86.5, presentation anchor X=-9.5
+(canonical X=2038.5), and yaw +90. This is a geometry selector.
+
+The opt-in `ringworld.createCompatBearingFrustum` fixture records original,
+forced and restored culling at fixed pitch together with a centred and fully
+outside control. It logs the actual camera, inflated box, raw frustum,
+distance, ready state, renderer decision, UUID and native screenshots.
+A diagnostic baseline over the frozen 02ec4b46 NeoForge package changes
+only the bearing fixture and its nested classes. Its SHA-256 is
+`326e963fa8683a04961b8d24bb063982f60e81480695d828a0a4d7bf3bc0c102`.
