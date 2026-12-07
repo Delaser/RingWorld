@@ -10,12 +10,13 @@ public final class LegacyTerrainShaders {
     private static final Pattern POSITION = Pattern.compile("(?m)^\\h*vec3\\h+position\\h*=\\s*[^;{}#]+;");
     private static final Pattern PACK_DECODER = Pattern.compile(
             "\\bvec4\\s+getVertexPosition\\s*\\(\\s*\\)\\s*\\{\\s*return\\s+(vec4\\s*\\([^;]+\\))\\s*;\\s*\\}");
-    private static final String PROJECTION = """
+    static final String GEOMETRY = """
             uniform ivec4 RingWorldLayout;
             uniform vec4 RingWorldVertical;
             uniform vec4 RingWorldDistortion;
+            """ + include("projection");
+    private static final String PROJECTION = GEOMETRY + """
             uniform float RingWorldCameraY;
-            """ + include("projection") + """
             vec3 ringworldProjectLocal(vec3 local) {
                 if (RingWorldLayout.x == 0) return local;
                 vec3 eye = vec3(0.0, RingWorldCameraY, 0.0);
