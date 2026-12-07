@@ -870,12 +870,12 @@ previous c72ac20 directory retains both frozen packages. Fabric's existing
 file is its last qualified candidate. This change uses NeoForge's
 Flywheel integration.
 
-Each block-visual trial created a disposable 2048 Ã— 416 Overworld with
+Each block-visual trial created a disposable 2048 x 416 Overworld with
 seed `-2162056627494116761`, target (512,120,100), eye
-(464.5,121.62,72.5), yaw -59.633686Â°, pitch -2.8629453Â°, FOV 70 and
+(464.5,121.62,72.5), yaw -59.633686 degrees, pitch -2.8629453 degrees, FOV 70 and
 default nearby correction. Quartz, magenta concrete and gold provide
 stationary terrain references. Client options retained master volume 0.0
-before launch, during play and on exit. Each trial retained four 1280 Ã— 720
+before launch, during play and on exit. Each trial retained four 1280 x 720
 frames, the exact mod inventory, inputs and native log.
 
 On c72ac20 the default accelerated analog lever handle floats about 35
