@@ -24,6 +24,7 @@
     "DripstoneModelMixin",
     "DripstoneShapeMixin",
     "EntityRenderManagerMixin",
+    "EntityRendererVisibilityMixin",
     "ExteriorEntityVisibilityMixin",
     "FogRendererMixin",
     "GuiMixin",

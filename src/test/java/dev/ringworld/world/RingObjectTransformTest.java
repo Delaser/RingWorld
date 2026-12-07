@@ -1,5 +1,6 @@
 package dev.ringworld.world;
 
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,32 @@ final class RingObjectTransformTest {
         assertVecEquals(
                 geometry.toCameraLocal(new Vec3(2_048.25, 64.0, 0.0), camera),
                 transform.cameraLocalPosition());
+    }
+
+    @Test
+    void rigidCullingBoxEnclosesEachCornerOfAnOffCenterModelAtTheSeam() {
+        RingGeometry geometry = new RingGeometry(256, 2_048);
+        Vec3 camera = new Vec3(2_018.5, 115.0, -30.0);
+        AABB model = new AABB(-48, -3, 5, -12, 24, 17);
+        for (double dx : new double[]{96.0, 96.0 - 2_048.0, -677.0}) {
+            RingObjectTransform pose = RingObjectTransform.fromCameraRelative(geometry, camera, dx, -4, 17);
+            AABB actual = pose.rigidBounds(model);
+            double angle = (float)pose.tangentAngleRadians();
+            AABB expected = null;
+            for (double x : new double[]{model.minX, model.maxX})
+                for (double y : new double[]{model.minY, model.maxY})
+                    for (double z : new double[]{model.minZ, model.maxZ}) {
+                        Vec3 corner = pose.cameraLocalPosition().add(
+                                x * Math.cos(angle) - y * Math.sin(angle),
+                                x * Math.sin(angle) + y * Math.cos(angle), z);
+                        AABB point = new AABB(corner, corner);
+                        expected = expected == null ? point : expected.minmax(point);
+                    }
+            assertVecEquals(expected.getCenter(), actual.getCenter());
+            assertEquals(expected.getXsize(), actual.getXsize(), EPSILON);
+            assertEquals(expected.getYsize(), actual.getYsize(), EPSILON);
+            assertEquals(expected.getZsize(), actual.getZsize(), EPSILON);
+        }
     }
 
     @Test

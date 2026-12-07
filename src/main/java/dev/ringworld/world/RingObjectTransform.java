@@ -1,5 +1,6 @@
 package dev.ringworld.world;
 
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -13,6 +14,23 @@ import net.minecraft.world.phys.Vec3;
  */
 public record RingObjectTransform(Vec3 cameraLocalPosition, double tangentAngleRadians,
                                   double tangentScale) {
+    /** Enclose an entity-local box after the dispatcher translates and rotates its rigid model. */
+    public AABB rigidBounds(AABB localBox) {
+        double angle = (float)tangentAngleRadians;
+        double cos = Math.cos(angle);
+        double sin = Math.sin(angle);
+        Vec3 center = localBox.getCenter();
+        double x = cameraLocalPosition.x + cos * center.x - sin * center.y;
+        double y = cameraLocalPosition.y + sin * center.x + cos * center.y;
+        double z = cameraLocalPosition.z + center.z;
+        double halfX = localBox.getXsize() * 0.5;
+        double halfY = localBox.getYsize() * 0.5;
+        double halfZ = localBox.getZsize() * 0.5;
+        double extentX = Math.abs(cos) * halfX + Math.abs(sin) * halfY;
+        double extentY = Math.abs(sin) * halfX + Math.abs(cos) * halfY;
+        return new AABB(x - extentX, y - extentY, z - halfZ, x + extentX, y + extentY, z + halfZ);
+    }
+
     public static RingObjectTransform fromCameraRelative(
             RingGeometry geometry, Vec3 cameraIntrinsicPosition,
             double relativeX, double relativeY, double relativeZ) {

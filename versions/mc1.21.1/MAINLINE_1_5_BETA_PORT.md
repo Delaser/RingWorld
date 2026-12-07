@@ -757,3 +757,15 @@ distance, ready state, renderer decision, UUID and native screenshots.
 A diagnostic baseline over the frozen 02ec4b46 NeoForge package changes
 only the bearing fixture and its nested classes. Its SHA-256 is
 `326e963fa8683a04961b8d24bb063982f60e81480695d828a0a4d7bf3bc0c102`.
+
+The source adapter shares RingObjectTransform.rigidBounds and its independent
+corner regression byte-for-byte with 1.20.1 commit 802c283. It changes only
+the first isVisible invocation. A flat hit takes the vanilla path. After a
+flat rejection it transforms the box in the entity's rigid frame and tests
+the same frustum. The 1.21.1 LevelRenderer takes the partial tick from
+DeltaTracker with the inverse of TickRateManager.isEntityFrozen(entity).
+On its first frame the renderer seeds old XYZ from current XYZ after culling.
+The adapter accounts for both behaviours and the renderer's model offset
+without changing entity state. It preserves the separate leash-holder path.
+Direct Java 21 compilation succeeded against the NeoForge ABI and all four
+RingObjectTransform JUnit cases passed. These checks precede native acceptance.
