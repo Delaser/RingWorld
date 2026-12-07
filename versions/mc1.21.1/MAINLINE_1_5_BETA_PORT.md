@@ -839,3 +839,99 @@ retained logs, decisions and mute checks. Its SHA-256 is
 `390b4946750835abe04670be1e2fdc5abd25b2dff753bd5593eac0dc55972d1a`.
 The last client saved and exited. The slot was released with zero Java and
 native probe Python workers, and weekly quota was 75% remaining.
+
+## 2026-12-08 registered Flywheel world block visuals
+
+Local source `927177c` extends the NeoForge 21.1.239 client adapter for
+Flywheel 1.0.6 on Minecraft 1.21.1. Create 6.0.10 registers
+`AnalogLeverVisual` for its analog lever. Its owner extends
+`SmartBlockEntity` directly and previously missed the kinetic subclass
+check. The renderer now admits a registered visual in the active client
+Overworld's root block-entity storage. It passes one child embedding at
+the original render origin into the provider. The provider owns its local
+animation and any nested embeddings. Existing embedded contexts and other
+storage instances bypass admission. Create's belt, tank, gantry and
+contraption hooks retain their separate Create version gate.
+
+On a stationary camera the storage reuses its immutable entry snapshot
+until ownership changes. It uploads a pose when the camera, origin,
+geometry, correction setting or anchor changes, or a new visual first
+renders. The per-visual finiteness checks use JOML directly. The focused
+offline Java 21 NeoForge test task passed 28 cases, including exact ABI
+selection, replacement during a captured traversal, stationary uploads,
+anchor movement, geometry teardown and owner recreation.
+
+The NeoForge candidate is
+`C:/rw-probes/b15-1211-7d7526f/block-visual-dec8/candidate-927177c/ringworld-neoforge-1.5.0-beta.1+mc1.21.1.jar`
+(SHA-256 `d742909d5b74d5a07b120a722735a2f9b7b76fbbf0571ccce715f8b8e7586540`).
+The package contains the project license and MPL-2.0 metadata. The
+previous c72ac20 directory retains both frozen packages. Fabric's existing
+`80df7d5041607a79bc985dabc4c5281c8681ca358d15df9d7a1d6e72ce3d5db0`
+file is its last qualified candidate. This change uses NeoForge's
+Flywheel integration.
+
+Each block-visual trial created a disposable 2048 Ã— 416 Overworld with
+seed `-2162056627494116761`, target (512,120,100), eye
+(464.5,121.62,72.5), yaw -59.633686Â°, pitch -2.8629453Â°, FOV 70 and
+default nearby correction. Quartz, magenta concrete and gold provide
+stationary terrain references. Client options retained master volume 0.0
+before launch, during play and on exit. Each trial retained four 1280 Ã— 720
+frames, the exact mod inventory, inputs and native log.
+
+On c72ac20 the default accelerated analog lever handle floats about 35
+pixels below its casing. Increasing power from 0 to 15 moves it at the
+displaced position. On 927177c the default backend reports
+`flywheel:indirect`; the handle moves on its casing. In the fixed image
+rectangles [633,350,646,367) at the casing and [633,386,646,403) below,
+the numbers of pixels changing by more than 25 in any RGB channel are
+0/21 on the baseline and 11/0 on the candidate. At the stationary
+camera the native owner logged one curved update across both power
+states. Removal deleted its embedding, and replacing the lever created
+a new visual and embedding.
+
+The independent profile contains RingWorld, Flywheel
+(`31dda15c205eb596d3b3449ef03f6af7363a6cd35b3da4bfe916b304f9e5337e`)
+and a local diagnostic mod. It registers a vanilla chest provider through
+Flywheel's public `SimpleBlockEntityVisualizer` builder with
+`neverSkipVanillaRender()`. Its child embedding offsets a diamond cube
+one block upward. The indirect frame shows the cube above the ordinary
+chest beside a stationary diamond terrain block. Removing the chest
+leaves the terrain block; replacing it restores the chest and cube.
+Flywheel reported a finite curved parent and a fresh identity on
+replacement. The mod inventory and all four frame records confirm Create was absent.
+
+On the exact candidate the OFF lever also gives 11/0 changed pixels.
+Each corresponding indirect/OFF casing crop differs by at most one RGB
+level per channel over all four stages. With Flywheel OFF and Create
+absent the chest and terrain reference remain visible and the added
+diamond cube is absent. Replaced and removed frames agree with their
+respective ownership states.
+
+The five targeted runs are under the dedicated worktree's
+`dist/qualification/block-visual-dec8-*` directories. The local
+`C:/rw-probes/b15-1211-7d7526f/block-visual-dec8/` directory holds
+`analog-lever.png`, `standalone-chest.png`, the diagnostic mod source
+and runner and `world-block-evidence.json` with SHA-256
+`58fbc4644c9bb6d32072ed7ace3f88327e004825b2b736a8f0985ba11ad7f885`.
+The index binds all 20 full-size screenshots, native logs, inventories,
+the two diagnostic builds and frame records. Only the diagnostic logger
+changed between the baseline and corrected clients to record the selected
+backend ID. Both diagnostic builds are retained outside the shipping JAR.
+
+The existing high-seam encased-cog fixture passed all 12 captures from
+the same candidate with the diagnostic provider absent. Late geometry
+preserved visual and embedding identities. Origin recreation, removal
+and re-add passed, and shutdown deleted all eight created embeddings
+with zero failed deletes. The existing rotation check found 122 moving
+pixels bounded by X633–649, Y349–371 across the stationary casing.
+See `dist/qualification/create-dec7-dec8-kinetic-close/` and the local
+`kinetic-regression-evidence.json` (SHA-256 `cb55b38c6eb4ab34b215ca6f4ccade11d84c50b17f087bcc846124c3e487f328`).
+
+These runs cover the default indirect and OFF backends on Windows 11
+amd64, Java 21.0.12.1 and LWJGL 3.3.3+5. The public provider and stock
+lever were exercised in ordinary world storage. The existing kinetic
+fixture covered the seam. Preview and offscreen storage exclusions were
+checked in source; native preview, instancing-only, other mod providers,
+other Flywheel versions and large-population frame timings were outside
+this run. The Windows slot was released with zero Java and native-probe
+Python workers. Weekly allowance was 68% remaining.
