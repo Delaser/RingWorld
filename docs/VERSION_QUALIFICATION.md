@@ -94,6 +94,28 @@ The per-line nightly coordinator validates the inventoried copy of the retained
 requires a real quick-run ID for the reviewed source and frozen JARs.
 The development runs above precede strict quick and full qualification.
 
+The 26.4 integration of MacBook commit `745cf74` includes the shared water
+handoff, periodic C2ME chunk keys, structure rim checks and locator waypoint
+changes. Both loaders pass 555 Java tests and their packaged dedicated servers
+accept a save, flush and normal stop. With Fabric C2ME 0.4.2-alpha.0.159,
+the seed-297 Atlas reached 262,144/262,144 cells. Gold and diamond seam markers
+were readable at their canonical and wrapped positions after a restart. All
+3,840 populated Overworld chunks had canonical X coordinates.
+
+Eight-chunk shallow-water captures cover both stock loaders and both Sodium
+0.9.4 clients. Each recorded six views through submersion, resurfacing and a
+resource reload. Sodium 0.9.4 moved the terrain bind-group layout into
+`SodiumTerrainPipelines`. The 26.4 adapter registers the shared RingWorld
+uniforms and surface sampler on that class. These runs cover Sodium without
+a shader pack. A multiplayer locator-bar visual check remains separate.
+
+Both stock loaders also passed all six deep-water views on fresh copies of the
+16,384-by-256 production ring. The original pool setup triggered 65 NeoForge
+warnings when Minecraft tried to restore old block entities after the fixture
+had replaced their blocks with water. The 26.4 fixture now materializes the
+affected block entities before filling the pool. Both repeats finished without
+those warnings.
+
 ## Repeatable procedure
 
 1. Copy a manifest for the new stable line. Set its `line`, exact Minecraft

@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FogType;
 
@@ -98,6 +99,7 @@ public final class RingUnderwaterCaptureClient {
                     int top = DEEP_HANDOFF ? 63 : 126;
                     int endX = DEEP_HANDOFF ? 800 : 544;
                     int halfWidth = DEEP_HANDOFF ? 120 : 24;
+                    preparePoolBlockEntities(context.world(), bottom, DEEP_HANDOFF ? 128 : top, endX, halfWidth);
                     for (BlockPos pos : BlockPos.betweenClosed(480, bottom, -halfWidth, endX, top, halfWidth)) {
                         boolean shell = pos.getY() == bottom || pos.getX() == 480 || pos.getX() == endX
                                 || pos.getZ() == -halfWidth || pos.getZ() == halfWidth;
@@ -163,6 +165,22 @@ public final class RingUnderwaterCaptureClient {
     }
 
     private static double[] heights() { return DEEP_HANDOFF ? DEEP_HEIGHTS : HEIGHTS; }
+
+    private static void preparePoolBlockEntities(ServerLevel world, int bottom, int top, int endX, int halfWidth) {
+        // A copied chunk can still hold serialized block entities. Let Minecraft
+        // instantiate them against their original state before the fixture replaces it.
+        for (int x = 480 >> 4; x <= endX >> 4; x++) {
+            for (int z = -halfWidth >> 4; z <= halfWidth >> 4; z++) {
+                var chunk = world.getChunk(x, z);
+                for (BlockPos pos : chunk.getBlockEntitiesPos()) {
+                    if (pos.getX() >= 480 && pos.getX() <= endX && Math.abs(pos.getZ()) <= halfWidth
+                            && pos.getY() >= bottom && pos.getY() <= top) {
+                        chunk.getBlockEntity(pos);
+                    }
+                }
+            }
+        }
+    }
 
     private static boolean deepSceneChunksReady(Minecraft client, int distance) {
         // An idle compiler does not prove that the floor chunks have arrived.
