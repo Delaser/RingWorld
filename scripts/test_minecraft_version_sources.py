@@ -42,6 +42,14 @@ def adapter_contract(path: Path) -> set[tuple[str, str, str]]:
 
 
 class MinecraftVersionSourcesTest(unittest.TestCase):
+    def test_sodium_terrain_layout_follows_its_owner_in_each_abi(self):
+        relative = "client/java/dev/ringworld/client/mixin/compat/SodiumPipelineBindingsMixin.java"
+        for version, owner in (("26.3", "ShaderChunkRenderer"), ("26.4", "shader.SodiumTerrainPipelines")):
+            source = (VERSION_ROOT / version / relative).read_text()
+            self.assertIn(f'targets = "net.caffeinemc.mods.sodium.client.render.chunk.{owner}"', source)
+            for binding in ("Globals", "RingWorld", "RingWorldSurface"):
+                self.assertIn(f'withUniform("{binding}"', source)
+
     def test_26_4_registers_shared_chunk_and_locator_mixins(self):
         shared = ROOT / "src/main/resources"
         selected = VERSION_ROOT / "26.4/main/resources"
