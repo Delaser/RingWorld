@@ -29,8 +29,18 @@ logger.lifecycle("RingWorld source ABI: ${candidates.last().name}")
 rootProject.ext.ringExcludeVersionOverrides = { sources, String kind, String type = 'java' ->
     def shared = rootProject.file("src/${kind}/${type}").toPath()
     def versioned = new File(rootProject.ext.ringSourceAbiDirectory, "${kind}/${type}")
+    // 26.4 inherits unchanged 26.3 adapters. A matching path in 26.4 wins.
+    def inherited = rootProject.ext.ringSourceAbiDirectory.name == '26.4'
+            ? rootProject.file("src/versions/26.3/${kind}/${type}") : null
+    if (inherited != null) sources.srcDir(inherited)
     sources.exclude { element ->
         def path = element.file.toPath()
-        path.startsWith(shared) && new File(versioned, shared.relativize(path).toString()).isFile()
+        if (path.startsWith(shared)) {
+            def relative = shared.relativize(path).toString()
+            return new File(versioned, relative).isFile() ||
+                    (inherited != null && new File(inherited, relative).isFile())
+        }
+        inherited != null && path.startsWith(inherited.toPath()) &&
+                new File(versioned, inherited.toPath().relativize(path).toString()).isFile()
     }
 }

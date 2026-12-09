@@ -17,7 +17,7 @@ import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.network.chat.Component;
 
 /** Pre-creation editor and cost preview for immutable RingWorld layout. */
-public final class RingWorldCreationScreen extends Screen {
+public final class RingWorldCreationScreen extends RingGuiScreen {
     private static final int COMPACT_HEIGHT = 360;
     private static final int PANEL_MAX_WIDTH = 536;
     private static final int PANEL_REGULAR_HEIGHT = 336;

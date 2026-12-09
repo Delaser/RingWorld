@@ -522,6 +522,9 @@ sourceSets.client.java.srcDir new File(ringSourceAbiDirectory, 'client/java')
 sourceSets.test.java.srcDir new File(ringSourceAbiDirectory, 'test/java')
 ringExcludeVersionOverrides(sourceSets.main.java, 'main')
 ringExcludeVersionOverrides(sourceSets.client.java, 'client')
+sourceSets.client.java.srcDir new File(ringSourceAbiDirectory, 'platform/fabricClient/java')
+ringExcludeVersionOverrides(sourceSets.client.java, 'platform/fabricClient')
+ringExcludeVersionOverrides(sourceSets.test.java, 'test')
 sourceSets.main.resources.srcDir new File(ringSourceAbiDirectory, 'main/resources')
 sourceSets.client.resources.srcDir new File(ringSourceAbiDirectory, 'client/resources')
 ringExcludeVersionOverrides(sourceSets.main.resources, 'main', 'resources')
@@ -1817,9 +1820,9 @@ tasks.register("verifyProductionProjectionClient") {
 tasks.register("verifyOutboundPositionPacketInventory") {
 	group = "ringworld verification"
 	description = "Fails unless every audited outbound positional block packet is canonicalized."
-	def relativeMixin = "client/java/dev/ringworld/client/mixin/ClientConnectionMixin.java"
-	def selectedMixin = new File(ringSourceAbiDirectory, relativeMixin)
-	if (!selectedMixin.isFile()) selectedMixin = file("src/${relativeMixin}")
+	def selectedMixin = sourceSets.client.java.matching {
+		include 'dev/ringworld/client/mixin/ClientConnectionMixin.java'
+	}.singleFile
 	inputs.file(selectedMixin)
 	doLast {
 		def outboundPositionMixin = selectedMixin.text

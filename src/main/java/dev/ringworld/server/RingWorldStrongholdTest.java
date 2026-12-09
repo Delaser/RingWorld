@@ -25,7 +25,6 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
@@ -98,7 +97,7 @@ public final class RingWorldStrongholdTest {
         if (startChunk == null) throw new IllegalStateException("Stronghold start chunk did not load");
         StructureStart start = dev.ringworld.world.RingMinecraftFixtureAccess.structureStart(
                 world, stronghold, startChunk);
-        if (start == null || !start.isValid()) {
+        if (start == null || start.getPieces().isEmpty()) {
             throw new IllegalStateException("Guaranteed stronghold start was not generated at " + expected);
         }
 
@@ -344,7 +343,7 @@ public final class RingWorldStrongholdTest {
                 }
                 for (Map.Entry<Structure, StructureStart> entry : chunk.getAllStarts().entrySet()) {
                     StructureStart start = entry.getValue();
-                    if (!start.isValid()) continue;
+                    if (start.getPieces().isEmpty()) continue;
                     validStarts++;
                     String structureId = String.valueOf(structureRegistry.getKey(entry.getKey()));
                     structureIds.add(structureId);
@@ -412,9 +411,9 @@ public final class RingWorldStrongholdTest {
             int[] baseLow = new int[lowSideHeights.length];
             for (int z = interiorMinimumZ; z <= interiorMaximumZ; z++) {
                 int index = z - interiorMinimumZ;
-                baseHigh[index] = generator.getBaseHeight(geometry.circumferenceBlocks() - 1, z,
+                baseHigh[index] = generator.getFirstFreeHeight(geometry.circumferenceBlocks() - 1, z,
                         Heightmap.Types.WORLD_SURFACE_WG, world, world.getChunkSource().randomState());
-                baseLow[index] = generator.getBaseHeight(0, z,
+                baseLow[index] = generator.getFirstFreeHeight(0, z,
                         Heightmap.Types.WORLD_SURFACE_WG, world, world.getChunkSource().randomState());
             }
             RingWorldMod.LOGGER.error("[worldgen-matrix] seam undecorated base={}",
@@ -422,9 +421,9 @@ public final class RingWorldStrongholdTest {
             for (int cut : new int[]{-32, -16, -8, -4, 4, 8, 16, 32, 1024, 4096}) {
                 for (int z = interiorMinimumZ; z <= interiorMaximumZ; z++) {
                     int index = z - interiorMinimumZ;
-                    baseHigh[index] = generator.getBaseHeight(geometry.wrapBlockX(cut - 1), z,
+                    baseHigh[index] = generator.getFirstFreeHeight(geometry.wrapBlockX(cut - 1), z,
                             Heightmap.Types.WORLD_SURFACE_WG, world, world.getChunkSource().randomState());
-                    baseLow[index] = generator.getBaseHeight(geometry.wrapBlockX(cut), z,
+                    baseLow[index] = generator.getFirstFreeHeight(geometry.wrapBlockX(cut), z,
                             Heightmap.Types.WORLD_SURFACE_WG, world, world.getChunkSource().randomState());
                 }
                 RingWorldMod.LOGGER.error("[worldgen-matrix] reference base cut={} report={}",
@@ -534,7 +533,7 @@ public final class RingWorldStrongholdTest {
         if (startChunk == null) throw new IllegalStateException("Monument start chunk did not load");
         StructureStart start = dev.ringworld.world.RingMinecraftFixtureAccess.structureStart(
                 world, monument, startChunk);
-        if (start == null || !start.isValid() || start.getPieces().isEmpty()) {
+        if (start == null || start.getPieces().isEmpty()) {
             throw new IllegalStateException("Guaranteed monument did not generate at " + candidate);
         }
         BoundingBox box = start.getBoundingBox();
@@ -646,9 +645,9 @@ public final class RingWorldStrongholdTest {
                 boolean seamCardinal = canonicalX == 0 || canonicalX == circumference - 1;
                 boolean compareFreshNoise = !seamCardinal && !Boolean.getBoolean(
                         "ringworld.strongholdTestResume") && !terrainWasLoaded;
-                int canonicalHeight = generator.getBaseHeight(
+                int canonicalHeight = generator.getFirstFreeHeight(
                         canonicalX, z, Heightmap.Types.WORLD_SURFACE_WG, world, randomState);
-                int aliasHeight = generator.getBaseHeight(
+                int aliasHeight = generator.getFirstFreeHeight(
                         aliasX, z, Heightmap.Types.WORLD_SURFACE_WG, world, randomState);
                 if (canonicalHeight != aliasHeight) {
                     throw new IllegalStateException("Periodic base-height mismatch at canonicalX="
@@ -656,11 +655,11 @@ public final class RingWorldStrongholdTest {
                             + canonicalHeight + " != " + aliasHeight);
                 }
 
-                NoiseColumn canonicalColumn = generator.getBaseColumn(
+                var canonicalColumn = generator.getBaseColumn(
                         canonicalX, z, world, randomState);
-                NoiseColumn aliasColumn = generator.getBaseColumn(aliasX, z, world, randomState);
+                var aliasColumn = generator.getBaseColumn(aliasX, z, world, randomState);
                 for (int y = world.getMinY(); y < world.getMaxY(); y++) {
-                    if (!canonicalColumn.getBlock(y).equals(aliasColumn.getBlock(y))) {
+                    if (!java.util.Objects.equals(canonicalColumn.getBlock(y), aliasColumn.getBlock(y))) {
                         throw new IllegalStateException("Periodic base-column mismatch at canonicalX="
                                 + canonicalX + ", aliasX=" + aliasX + ", z=" + z + ", y=" + y);
                     }

@@ -31,6 +31,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permission;
 import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -84,8 +85,8 @@ public final class RingTerrainAtlasServer {
                     .executes(context -> chunkGenerationRate(context.getSource(), rate)));
         }
         dispatcher.register(Commands.literal("ringworld")
-                        .requires(source -> source.permissions().hasPermission(
-                                new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS)))
+                        .requires(Commands.hasPermission(new PermissionCheck.Require(
+                                new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS))))
                         .then(generationRate)
                         .then(Commands.literal("building").then(Commands.literal("outside")
                                 .then(Commands.literal("on").executes(c -> outsideBuilding(c.getSource(), true)))
@@ -116,12 +117,12 @@ public final class RingTerrainAtlasServer {
                                         context.getSource().getServer().getLevel(Level.OVERWORLD),
                                         AtlasPregenerationAction.RESUME, context.getSource()))))
                         .then(Commands.literal("sky")
-                                .then(Commands.argument("backdrop", StringArgumentType.word())
+                                .then(Commands.argument("backdrop", RingCommandArguments.word())
                                         .executes(context -> setSkyBackdrop(
                                                 context.getSource(),
                                                 StringArgumentType.getString(context, "backdrop")))))
                         .then(Commands.literal("sun")
-                                .then(Commands.argument("style", StringArgumentType.word())
+                                .then(Commands.argument("style", RingCommandArguments.word())
                                         .executes(context -> setSunStyle(
                                                 context.getSource(),
                                                 StringArgumentType.getString(context, "style"))))));

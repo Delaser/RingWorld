@@ -37,7 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /** Fast, chunk-free preview of the selected seed wrapped across the whole ring. */
-public final class RingSeedPreviewScreen extends Screen {
+public final class RingSeedPreviewScreen extends RingGuiScreen {
     private static final int PANEL_COLOR = 0xE0101116;
     private static final int BORDER_COLOR = 0xFF606872;
     private static final int LABEL_COLOR = 0xFFB8BDC5;

@@ -13,7 +13,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** Compact preset and advanced editor for the immutable new-world rim style. */
-public final class RingWallStyleScreen extends Screen {
+public final class RingWallStyleScreen extends RingGuiScreen {
     private static final int PANEL_COLOR = 0xE0101116;
     private static final int BORDER_COLOR = 0xFF606872;
     private static final int SECTION_COLOR = 0xFFE0B860;

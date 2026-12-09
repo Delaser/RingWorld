@@ -20,7 +20,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.WorldOptions;
 
 /** One draft for the five new-world pages; Use locks the preview seed until Apply. */
-public final class RingWorldEditorScreen extends Screen {
+public final class RingWorldEditorScreen extends RingGuiScreen {
     private static final int PANEL = 0xE0172226;
     private static final int BORDER = 0xFF64776D;
     private static final int LABEL = 0xFFC4D0CA;

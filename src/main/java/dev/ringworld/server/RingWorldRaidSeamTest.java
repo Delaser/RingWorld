@@ -243,7 +243,7 @@ public final class RingWorldRaidSeamTest {
     private static void ensureOccupiedPois(ServerLevel world, RingGeometry geometry) {
         PoiManager pois = world.getPoiManager();
         Holder<PoiType> home = world.registryAccess()
-                .lookupOrThrow(Registries.POINT_OF_INTEREST_TYPE).getOrThrow(PoiTypes.HOME);
+                .lookupOrThrow(Registries.POINT_OF_INTEREST_TYPE).getOrThrow(net.minecraft.resources.ResourceKey.create(Registries.POINT_OF_INTEREST_TYPE, net.minecraft.resources.Identifier.withDefaultNamespace("home")));
         for (BlockPos poi : List.of(highSidePoi(geometry), lowSidePoi())) {
             world.setBlock(poi, RingWorldVanillaFixtureRegistries.block("red_bed").defaultBlockState(), 3);
             pois.remove(poi);

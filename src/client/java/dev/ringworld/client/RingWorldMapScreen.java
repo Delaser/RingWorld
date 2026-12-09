@@ -15,7 +15,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** Non-pausing generation progress, shared world policy and local display controls. */
-public final class RingWorldMapScreen extends Screen {
+public final class RingWorldMapScreen extends RingGuiScreen {
     private enum Page { GENERATION, WORLD, DISPLAY }
     private Page page = Page.GENERATION;
     private boolean showDetails;

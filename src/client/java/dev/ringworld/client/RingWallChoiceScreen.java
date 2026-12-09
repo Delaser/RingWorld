@@ -8,7 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** Direct material and preset selection; the parent owns the draft. */
-final class RingWallChoiceScreen extends Screen {
+final class RingWallChoiceScreen extends RingGuiScreen {
     enum Kind { MATERIAL, PRESET }
     private final Screen parent;
     private final Kind kind;

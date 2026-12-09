@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /** New-world terrain options; render detail is a separate client choice. */
-public final class RingWorldGenerationScreen extends Screen {
+public final class RingWorldGenerationScreen extends RingGuiScreen {
     private static final int PANEL_COLOR = 0xE0101116;
     private static final int BORDER_COLOR = 0xFF606872;
     private static final int LABEL_COLOR = 0xFFB8BDC5;

@@ -22,6 +22,12 @@ import java.util.Map;
 final class RingAtlasColours {
     private final Map<Biome, ClimateSample> climates = new IdentityHashMap<>();
 
+    static BiomeManager waterBiomes(ServerLevel world, ChunkAccess chunk, int chunkX, int chunkZ, boolean coloursOnly) {
+        return coloursOnly ? world.getBiomeManager().withDifferentSource((x, y, z) ->
+                (x >> 2) == chunkX && (z >> 2) == chunkZ ? chunk.getNoiseBiome(x, y, z) : world.getNoiseBiome(x, y, z))
+                : world.getBiomeManager();
+    }
+
     int surface(ServerLevel world, ChunkAccess chunk, BlockPos pos, BlockState state) {
         return surface(world, chunk, pos, state, world.getBiomeManager());
     }

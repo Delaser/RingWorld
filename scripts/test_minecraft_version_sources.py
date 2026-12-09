@@ -41,6 +41,13 @@ def adapter_contract(path: Path) -> set[tuple[str, str, str]]:
 
 
 class MinecraftVersionSourcesTest(unittest.TestCase):
+    def test_26_4_prepares_ring_even_when_vanilla_skips_its_flat_sky_occluder(self):
+        sky = (VERSION_ROOT / "26.4/client/java/dev/ringworld/client/mixin/SkyRenderingMixin.java").read_text()
+        # The stock 26.4 method returns early when hasSkyOccluder is false.
+        # TAIL would miss that exit even with a complete network Atlas.
+        self.assertRegex(sky, r'@Inject\(method = "prepare", at = @At\("(?:HEAD|RETURN)"\)\)\s+'
+                              r'private void ringworld\$prepareSurface')
+
     def test_private_uniform_bridge_is_present_in_every_selected_abi(self):
         # ABI selection adds one version directory, not all older directories.
         # Code shared by 26.1 and 26.2 must therefore live in shared sources.

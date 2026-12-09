@@ -65,18 +65,26 @@ with Java 25. The POSIX wrapper accepts the same arguments.
   -Prelease_label=development
 ```
 
-The initial compile uses the 26.3 source adapter to identify API changes.
-The first Fabric compile reported 25 errors in eight common and version-owned
-files. They include biome lookup and filling for Atlas colours and world
-generation, generator height and column queries, structure starts, raid POIs,
-and position encoding. Fabric's client compilation depends on this common
-step. NeoForge completed game artifact preparation, then reported 83 compiler
-errors across 31 files in its combined common and client sources. These
-overlap the Fabric errors and also cover GPU render passes, sky and Atlas
-drawing, widget visibility, screen input, entity position packets and Iris's
-removed `GlFramebuffer` type. Both loader cells remain pending. Verify terrain
-generation, seam behavior, Atlas persistence and rendering on both loaders
-before promoting the new line.
+The December 10 Windows development build passes 554 Java tests per loader.
+The sparse 26.4 adapter inherits unchanged 26.3 sources. It accounts for the
+new density-volume order, chunk-cache overload, packed terrain vertices,
+render-pass depth attachments and serializable command arguments.
+The 26.3 on-demand shader worker workaround is unnecessary here:
+26.4's `PipelineCache.get` finishes a cache miss directly without submitting
+it to the chunk worker pool.
+
+Packaged Fabric and NeoForge dedicated servers started a disposable safe-small
+world, accepted a flush and stopped normally. Both development clients passed
+the 26-capture creation-settings check and the in-world Atlas check, including
+background generation, pause/resume, cancel/retry, completion and a revisioned
+block edit. The packaged NeoForge server logged diagnostic appender errors
+while probing the unavailable BSD and Linux Netty transports on Windows.
+
+The per-line nightly coordinator validates the inventoried copy of the retained
+26.1 production world and plans ten fixtures per loader when passed
+`--manifest config/minecraft-version-matrix-26.4.json`. Executing this plan
+requires a real quick-run ID for the reviewed source and frozen JARs.
+The development runs above precede strict quick and full qualification.
 
 ## Repeatable procedure
 

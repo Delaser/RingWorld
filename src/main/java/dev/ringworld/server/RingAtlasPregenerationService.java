@@ -520,9 +520,7 @@ public final class RingAtlasPregenerationService {
         }
         // Detached FULL chunks carry their saved biome palette. Vanilla resolves its fuzzy
         // quart coordinates first. At the chunk edge the normal non-loading resolver wins.
-        var waterBiomes = coloursOnly ? world.getBiomeManager().withDifferentSource((x, y, z) ->
-                (x >> 2) == chunkX && (z >> 2) == chunkZ ? chunk.getNoiseBiome(x, y, z) : world.getNoiseBiome(x, y, z))
-                : world.getBiomeManager();
+        var waterBiomes = RingAtlasColours.waterBiomes(world, chunk, chunkX, chunkZ, coloursOnly);
         boolean changed = false;
         int step = atlas.sampleStep();
         int minBlockZ = chunk.getPos().getMinBlockZ();

@@ -31,7 +31,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
+
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -130,7 +130,7 @@ public final class RingWorldClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         dev.ringworld.client.compat.DhAtlasSupport.initialize(net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("distanthorizons"));
-        RenderPipelines.register(RingSurfaceTextureRenderer.pipeline());
+        RingFabricClientAccess.registerPipeline();
         registerAtlasLightCommand();
         RingClientPayloadTransport.configure(new FabricRingClientPayloadTransport());
         ClientRingState.configureCacheDirectory(
@@ -238,7 +238,7 @@ public final class RingWorldClient implements ClientModInitializer {
             RingAtlasPerformanceFeedback.tick(client);
             if (client.getConnection() != null && ClientCommands.getActiveDispatcher() != null) {
                 dev.ringworld.world.RingLodCommandSuggestions.ensurePresent(
-                        client.getConnection().getCommands());
+                        RingFabricClientAccess.commands(client.getConnection()));
             }
             if (dev.ringworld.client.RingDistortionTrialClient.tick(client)) return;
             if (creationUiTest.startMenuIfEnabled(client)) {

@@ -92,7 +92,7 @@
       "pending_inputs": [
         {
           "name": "Qualification evidence",
-          "reason": "26.4 source builds, runtime parity and frozen release qualification are pending."
+          "reason": "26.4 development builds and targeted smokes pass. Frozen quick and full qualification are pending."
         }
       ],
       "profile": {
@@ -203,7 +203,7 @@
       "pending_inputs": [
         {
           "name": "Qualification evidence",
-          "reason": "26.4 source builds, runtime parity and frozen release qualification are pending."
+          "reason": "26.4 development builds and targeted smokes pass. Frozen quick and full qualification are pending."
         }
       ],
       "profile": {

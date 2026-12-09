@@ -86,6 +86,8 @@ sourceSets.main.resources.setSrcDirs([
 sourceSets.main.resources.exclude('fabric.mod.json')
 rootProject.ext.ringExcludeVersionOverrides(sourceSets.main.java, 'main')
 rootProject.ext.ringExcludeVersionOverrides(sourceSets.main.java, 'client')
+sourceSets.main.java.srcDir new File(rootProject.ext.ringSourceAbiDirectory, 'platform/neoforgeClient/java')
+rootProject.ext.ringExcludeVersionOverrides(sourceSets.main.java, 'platform/neoforgeClient')
 
 // A frozen-candidate run must not expose the checkout's compiled RingWorld
 // classes through ModDevGradle's selected source set. Keep only the resolved
@@ -107,6 +109,7 @@ sourceSets.test.resources.setSrcDirs([
         rootProject.file('src/main/resources')
 ])
 rootProject.ext.ringExcludeVersionOverrides(sourceSets.main.resources, 'main', 'resources')
+rootProject.ext.ringExcludeVersionOverrides(sourceSets.test.java, 'test')
 rootProject.ext.ringExcludeVersionOverrides(sourceSets.main.resources, 'client', 'resources')
 
 neoForge {
