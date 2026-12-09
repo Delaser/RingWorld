@@ -23,6 +23,12 @@ from run_gradle_production_render_qualification import (  # noqa: E402
 
 
 class GradleProductionRenderQualificationTest(unittest.TestCase):
+    def test_projection_client_requests_and_waits_for_distant_chunks(self) -> None:
+        source = (ROOT / "src/client/java/dev/ringworld/client/RingProjectionCaptureClient.java").read_text()
+        self.assertRegex(source, r"renderDistance\(\)\.set\(viewDistance\);\s+client\.options\.broadcastOptions\(\);")
+        wait = source.index("!chunks.hasChunk(cameraChunkX - westOffset, cameraChunkZ)")
+        self.assertLess(wait, source.index("armCaptureStage(client, geometry, atlas)"))
+
     def test_task_inventory_is_loader_symmetric(self) -> None:
         fabric, neoforge = _tasks("fabric"), _tasks("neoforge")
         self.assertEqual(set(fabric), set(neoforge))

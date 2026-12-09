@@ -104,7 +104,17 @@ public final class RingProjectionCaptureClient {
         }
 
         if (!ensureCaptureSetup(client, geometry)) return true;
-        if (!client.levelRenderer.hasRenderedAllSections()) {
+        int cameraChunkX = client.player.blockPosition().getX() >> 4;
+        int cameraChunkZ = client.player.blockPosition().getZ() >> 4;
+        // The tangent and handoff poses look west. Check inside the requested
+        // range and within the nearest image on small rings.
+        int westOffset = Math.min(Math.max(1, client.options.renderDistance().get() - 2),
+                (geometry.circumferenceChunks() - 1) / 2);
+        var chunks = client.level.getChunkSource();
+        if (!chunks.hasChunk(cameraChunkX, cameraChunkZ)
+                || !chunks.hasChunk(cameraChunkX - westOffset, cameraChunkZ)
+                || !client.levelRenderer.hasRenderedAllSections()) {
+            settleTicks = 0;
             if (++renderReadyWaitTicks > RENDER_TIMEOUT_TICKS) {
                 finish(client, false, "timed out rendering centered capture pose");
             }
@@ -219,6 +229,7 @@ public final class RingProjectionCaptureClient {
         double targetZ = 0.5;
         if (!captureSetupRequested) {
             client.options.renderDistance().set(viewDistance);
+            client.options.broadcastOptions();
             captureSetupRequested = true;
             RingIntegratedCaptureControl.execute(client, "projection setup",
                     context -> {

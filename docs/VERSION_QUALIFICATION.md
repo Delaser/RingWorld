@@ -116,6 +116,26 @@ had replaced their blocks with water. The 26.4 fixture now materializes the
 affected block entities before filling the pool. Both repeats finished without
 those warnings.
 
+### 26.4 Improved Fog
+
+The Windows Vulkan check uses the copied production world at X=3072, Y=120,
+Z=0.5 at dusk. The projection fixture now broadcasts its render-distance
+change after login and waits for chunks at the camera and down the west-facing
+view. With an eight-chunk login setting, the server previously kept sending
+the shorter range after the fixture selected 16. An idle client mesher could
+therefore satisfy the old capture gate before distant terrain arrived.
+The corrected fixture passed tangent, handoff and radial-up views on Fabric
+and NeoForge with Improved Fog both on and off, holding Improved Transparency
+on. The test observer confirmed the applied fog setting and a loaded chunk
+14 chunks west of the camera in each run.
+
+A separate fixed-camera Fabric sweep used 16 chunks and Fancy clouds.
+Switching Improved Fog off, on and off again preserved the ring and rim with
+both Improved Transparency settings. A horizontal colour boundary on distant
+water stayed at the same image row in all six captures. Both loaders also
+completed the eight-chunk shallow-water check while toggling fog live,
+including submersion, resource reload and resurfacing.
+
 ## Repeatable procedure
 
 1. Copy a manifest for the new stable line. Set its `line`, exact Minecraft
