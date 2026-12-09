@@ -51,7 +51,7 @@ class SodiumTerrainShadersTest {
                 """;
         String adapted = SodiumTerrainShaders.adapt(shader("blocks/block_layer_opaque.vsh"), source);
         assertTrue(adapted.contains("ring_project_position(position + ringworldCamera, ringworldCamera)"));
-        assertTrue(adapted.contains("ringworldDistances = vec2(length(position.xz), length(position))"));
+        assertTrue(adapted.contains("ring_water_distances(position, ringworldCamera.y)"));
         assertTrue(adapted.contains("uniform float RingWorldCameraY"));
         assertTrue(adapted.contains("max(v_FragDistance, getFragDistance(ringworldFlat))"));
         assertEquals(adapted, SodiumTerrainShaders.adapt(shader("blocks/block_layer_opaque.vsh"), adapted));
@@ -106,7 +106,7 @@ class SodiumTerrainShadersTest {
                 }
                 """;
         String adapted = SodiumTerrainShaders.adapt(shader("shaders/blocks/block_layer_opaque.fsh"), source);
-        assertTrue(adapted.contains("layout(location = 4) in vec2 ringworldDistances"));
+        assertTrue(adapted.contains("layout(location = 4) in vec4 ringworldDistances"));
         assertTrue(adapted.indexOf("vec4 ring_material_atmosphere(") < adapted.indexOf("vec4 calculateFinalColor("));
         assertTrue(adapted.indexOf("color = ring_material_atmosphere(") < adapted.indexOf("color = sampleColorForAccumulation("));
         assertTrue(adapted.indexOf("discard;", adapted.indexOf("void main()")) < adapted.indexOf("color = ring_material_coverage("));

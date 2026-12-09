@@ -1,6 +1,8 @@
 package dev.ringworld.client;
 
 import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingWorldVanillaFixtureRegistries;
 import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
@@ -275,6 +277,17 @@ public final class RingWorldClient implements ClientModInitializer {
 
     private static void registerAtlasLightCommand() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            // Fabric owns this client root. Forward unmatched subcommands without re-entering the client dispatcher.
+            dispatcher.register(ClientCommands.literal("ringworld").then(
+                    ClientCommands.argument("server_command",
+                            StringArgumentType.greedyString())
+                            .executes(context -> {
+                                var connection = Minecraft.getInstance().getConnection();
+                                if (connection == null) return 0;
+                                connection.send(new ServerboundChatCommandPacket(
+                                        context.getInput()));
+                                return 1;
+                            })));
             dispatcher.register(ClientCommands.literal("ringworld").then(
                 dev.ringworld.world.RingLodCommandSuggestions.shaderSupport(
                     context -> {
@@ -348,18 +361,6 @@ public final class RingWorldClient implements ClientModInitializer {
                 }));
             }
             dispatcher.register(ClientCommands.literal("ringworld").then(lod));
-            // The client root must explicitly forward server-owned building commands.
-            var outside = ClientCommands.literal("outside");
-            for (String operation : new String[] { "on", "off", "show" }) {
-                outside.then(ClientCommands.literal(operation).executes(context -> {
-                    var connection = Minecraft.getInstance().getConnection();
-                    if (connection == null) return 0;
-                    connection.send(new net.minecraft.network.protocol.game.ServerboundChatCommandPacket(context.getInput()));
-                    return 1;
-                }));
-            }
-            dispatcher.register(ClientCommands.literal("ringworld").then(ClientCommands.literal("building").then(outside)));
-
             var falloff = ClientCommands.argument("falloff", FloatArgumentType.floatArg(
                             dev.ringworld.world.RingAtlasLightProfile.MIN_FALLOFF,
                             dev.ringworld.world.RingAtlasLightProfile.MAX_FALLOFF))

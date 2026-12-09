@@ -89,6 +89,8 @@ abstract class ChunkGeneratorLocateMixin {
                                 placement, chunkX, chunkZ)
                                 || !placement.isStructureChunk(state, chunkX, chunkZ)) continue;
                         ChunkPos candidateChunk = new ChunkPos(chunkX, chunkZ);
+                        BlockPos locate = placement.getLocatePos(candidateChunk);
+                        if (!RingWorldServer.canLocateStructureAt(world, locate.getZ())) continue;
                         StructureCheckResult presence = manager.checkStructurePresence(
                                 candidateChunk, structure.value(), placement, skipKnownStructures);
                         if (presence == StructureCheckResult.START_NOT_PRESENT) continue;
@@ -100,7 +102,6 @@ abstract class ChunkGeneratorLocateMixin {
                         if (skipKnownStructures) {
                             if (!start.canBeReferenced()) continue;
                         }
-                        BlockPos locate = placement.getLocatePos(candidateChunk);
                         int imageX = (int)Math.round(geometry.nearestImageX(
                                 locate.getX(), origin.getX()));
                         BlockPos image = new BlockPos(imageX, locate.getY(), locate.getZ());
@@ -152,6 +153,7 @@ abstract class ChunkGeneratorLocateMixin {
 
         ChunkPos candidateChunk = new ChunkPos(saved.chunkX(), saved.chunkZ());
         BlockPos locatePos = placement.getLocatePos(candidateChunk);
+        if (!RingWorldServer.canLocateStructureAt(world, locatePos.getZ())) return null;
         int imageX = (int) Math.round(geometry.nearestImageX(locatePos.getX(), origin.getX()));
         BlockPos imagePos = new BlockPos(imageX, locatePos.getY(), locatePos.getZ());
         if (vanillaResult != null && ringworld$periodicDistanceSquared(

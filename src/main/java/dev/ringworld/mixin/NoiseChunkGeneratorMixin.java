@@ -1,6 +1,8 @@
 package dev.ringworld.mixin;
 
+import dev.ringworld.world.RingCompiledDensity;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingSourceNoiseRouter;
 import dev.ringworld.world.RingClimateSampler;
 import dev.ringworld.world.RingGenerationBoundary;
 import dev.ringworld.world.RingNoiseRouter;
@@ -217,6 +219,12 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
     private synchronized NoiseRouter ringworld$getOrCreatePeriodicRouter(RandomState noiseConfig, NoiseRouter vanilla) {
         if (ringworld$cachedNoiseConfig != noiseConfig || ringworld$cachedRouter == null) {
             ringworld$cachedNoiseConfig = noiseConfig;
+            // C2ME compiled closures require their cache-node types. Rewrite vanilla's seeded
+            // graph for this ring generator; leave the world's compiled router available elsewhere.
+            if (vanilla.temperature() instanceof RingCompiledDensity
+                    || vanilla.finalDensity() instanceof RingCompiledDensity) {
+                vanilla = ((RingSourceNoiseRouter)(Object)noiseConfig).ringworld$seededRouter();
+            }
             ringworld$cachedRouter = RingNoiseRouter.wrap(
                     vanilla, ringworld$geometry, ringworld$terrainNoiseMapping,
                     ringworld$generationSettings, ringworld$generatorSeed, settings.value().seaLevel());

@@ -29,7 +29,7 @@ bool ring_material_water_sprite(vec2 uv, vec4 bounds) {
 uniform sampler2D RingWorldSurface;
 #endif
 vec4 ring_material_coverage(vec4 color, vec4 vertexColor, vec2 texCoord0,
-        float ringIntrinsicDistance, float ringHandoffDistance) {
+        float ringIntrinsicDistance, float ringHandoffDistance, vec2 waterDistances) {
     if ((RingWorldLayout.x != 0) && ringIntrinsicDistance >= 0.0) {
         float proxyReveal = ring_material_smootherstep(
             RingWorldHandoff.x,
@@ -43,16 +43,18 @@ vec4 ring_material_coverage(vec4 color, vec4 vertexColor, vec2 texCoord0,
                 || ring_material_water_sprite(texCoord0, RingWorldWaterFlow)) {
             // Seal translucent water over the same 3D band in which the Atlas appears.
             float waterMatch = ring_material_smootherstep(RingWorldHandoff.z, RingWorldHandoff.x,
-                                            ringHandoffDistance);
+                                            waterDistances.x);
             // The Atlas captures the bed from above. At grazing angles its ledges
             // appear on the water plane, so retain the live bed's parallax longer.
             // Fully seal at the original distance, before live coverage drops.
             if (RingWorldWaterChart.z > 0.5) {
-                float horizontalFraction = ringIntrinsicDistance / max(ringHandoffDistance, 0.001);
+                float horizontalFraction = ringIntrinsicDistance / max(waterDistances.x, 0.001);
                 float grazing = smoothstep(0.70, 0.97, horizontalFraction);
                 waterMatch = mix(waterMatch, waterMatch * waterMatch * waterMatch, grazing);
             }
-            float matchedAlpha = mix(color.a, 1.0, waterMatch);
+            // The seabed can leave native coverage before the water surface does.
+            float waterOpacity = ring_material_smootherstep(RingWorldHandoff.z, RingWorldHandoff.x, waterDistances.y);
+            float matchedAlpha = mix(color.a, 1.0, max(waterMatch, waterOpacity));
             vec3 atlasWater = vertexColor.rgb * 0.58;
             float waterPeak = max(atlasWater.r, max(atlasWater.g, atlasWater.b));
             atlasWater = mix(atlasWater, vec3(waterPeak), 0.06) * 0.89;

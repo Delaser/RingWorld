@@ -45,7 +45,7 @@ public final class SodiumTerrainShaders {
         String direction = vertex ? "out" : "in";
         String header = "\n// RingWorld terrain adapter\n" + include("render_uniforms")
                 + (vertex ? include("projection") : include("handoff"))
-                + (explicit ? "layout(location = 4) " : "") + direction + " vec2 ringworldDistances;\n";
+                + (explicit ? "layout(location = 4) " : "") + direction + " vec4 ringworldDistances;\n";
         header += (explicit ? "layout(location = 5) " : "") + direction + " vec2 ringWaterUv;\n";
         if (!vertex) header += "#ifndef OIT_ALPHA_ONLY\nuniform sampler2D u_LightTex;\n#define RING_WATER_LIGHTMAP u_LightTex\n#endif\n" + include("material");
         if (vertex) {
@@ -59,11 +59,13 @@ public final class SodiumTerrainShaders {
             if (position.find()) throw new IllegalStateException("Ambiguous decoded terrain position");
             source = source.substring(0, endOfPosition) + "\n" + """
                     vec3 ringworldFlat = position;
-                    ringworldDistances = vec2(-1.0);
+                    ringworldDistances = vec4(-1.0);
                     ringWaterUv = vec2(0.0);
                     if (RingWorldLayout.x != 0) {
                         vec3 ringworldCamera = vec3(0.0, CAMERA_Y, 0.0);
-                        ringworldDistances = vec2(length(position.xz), length(position));
+                        ringworldDistances = vec4(length(position.xz),
+                                ring_handoff_distance(length(position.xz), position.y),
+                                ring_water_distances(position, ringworldCamera.y));
                         ringWaterUv = (position.xz + RingWorldWaterChart.xy - vec2(0.0, RingWorldRender.x))
                                 / vec2(RingWorldLayout.yz);
                         position = ring_project_position(position + ringworldCamera, ringworldCamera);
@@ -80,7 +82,7 @@ public final class SodiumTerrainShaders {
                         }
                     #endif
                     color = ring_material_coverage(color, v_Color, v_TexCoord,
-                            ringworldDistances.x, ringworldDistances.y);
+                            ringworldDistances.x, ringworldDistances.y, ringworldDistances.zw);
                     """);
             if (explicit) {
                 source = replaceOnce(source, "vec4 calculateFinalColor(vec4 color) {", """

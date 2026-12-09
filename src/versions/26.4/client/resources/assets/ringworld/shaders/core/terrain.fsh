@@ -38,6 +38,7 @@ layout(location = 3) in vec2 texCoord0;
 layout(location = 4) in float chunkVisibility;
 layout(location = 5) in float ringIntrinsicDistance;
 layout(location = 6) in float ringHandoffDistance;
+layout(location = 8) in vec2 ringWaterDistances;
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;
@@ -111,7 +112,7 @@ void main() {
 #ifndef OIT_ALPHA_ONLY
         color = mix(FogColor * vec4(1, 1, 1, color.a), color, max(chunkVisibility, RingWorldRender.z));
 #endif
-        color = ring_material_coverage(color, vertexColor, texCoord0, ringIntrinsicDistance, ringHandoffDistance);
+        color = ring_material_coverage(color, vertexColor, texCoord0, ringIntrinsicDistance, ringHandoffDistance, ringWaterDistances);
 #ifndef OIT_ALPHA_ONLY
         color = ring_material_atmosphere(color, ringIntrinsicDistance, FogColor.rgb);
         color = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance,

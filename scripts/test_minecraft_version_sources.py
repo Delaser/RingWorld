@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import math
 import re
 import unittest
@@ -41,6 +42,16 @@ def adapter_contract(path: Path) -> set[tuple[str, str, str]]:
 
 
 class MinecraftVersionSourcesTest(unittest.TestCase):
+    def test_26_4_registers_shared_chunk_and_locator_mixins(self):
+        shared = ROOT / "src/main/resources"
+        selected = VERSION_ROOT / "26.4/main/resources"
+        common = json.loads((shared / "ringworld.mixins.json").read_text())
+        port = json.loads((selected / "ringworld.mixins.json").read_text())
+        self.assertEqual(port["plugin"], common["plugin"])
+        self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {"SurfaceExtensionsMixin"})
+        client = json.loads((selected / "ringworld.client.mixins.json").read_text())
+        self.assertIn("LocatorWaypointImageMixin", client["client"])
+
     def test_26_4_prepares_ring_even_when_vanilla_skips_its_flat_sky_occluder(self):
         sky = (VERSION_ROOT / "26.4/client/java/dev/ringworld/client/mixin/SkyRenderingMixin.java").read_text()
         # The stock 26.4 method returns early when hasSkyOccluder is false.
@@ -153,7 +164,8 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         self.assertFalse((ROOT / "src/main/java/dev/ringworld/mixin/SurfaceNoiseThresholdMixin.java").exists())
         self.assertFalse((ROOT / "src/main/java/dev/ringworld/mixin/DensityCoordinateConsumerMixin.java").exists())
         chunk_region = (ROOT / "src/main/java/dev/ringworld/mixin/ChunkRegionMixin.java").read_text()
-        self.assertIn('method = {"markPosForPostprocessing", "markPosForPostProcessing"}', chunk_region)
+        self.assertIn("getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)", chunk_region)
+        self.assertIn("nearestImageChunkX", chunk_region)
         self.assertIn(
             "WorldGenRegion;getChunk(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/chunk/ChunkAccess;",
             chunk_region,
@@ -253,25 +265,27 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
                 self.assertLessEqual(outer, min(native_start, 32.0))
 
     def test_altitude_handoff_covers_terrain_below_native_vertical_range(self):
-        # Both resource ABIs must coordinate coverage, including 26.3 OIT.
-        for resources in (ROOT / "src/client/resources",
-                          VERSION_ROOT / "26.3/client/resources"):
-            proxy_vertex = (resources / "assets/ringworld/shaders/core/ring_surface.vsh").read_text()
-            proxy_fragment = (resources / "assets/ringworld/shaders/core/ring_surface.fsh").read_text()
-            live_vertex = (resources / "assets/ringworld/shaders/core/terrain.vsh").read_text()
-            live_fragment = (resources / "assets/ringworld/shaders/core/terrain.fsh").read_text()
+        shared = ROOT / "src/client/resources"
+        v263 = VERSION_ROOT / "26.3/client/resources"
+        v264 = VERSION_ROOT / "26.4/client/resources"
+        # 26.4 replaces live terrain but inherits the 26.3 proxy shaders.
+        for proxy, live in ((shared, shared), (v263, v263), (v263, v264)):
+            proxy_vertex = (proxy / "assets/ringworld/shaders/core/ring_surface.vsh").read_text()
+            proxy_fragment = (proxy / "assets/ringworld/shaders/core/ring_surface.fsh").read_text()
+            live_vertex = (live / "assets/ringworld/shaders/core/terrain.vsh").read_text()
+            live_fragment = (live / "assets/ringworld/shaders/core/terrain.fsh").read_text()
             self.assertIn("float cameraY = TextureMat[3].y", proxy_vertex)
             self.assertIn("ring_trial_position(point, TextureMat[3].xyz)", proxy_vertex)
             self.assertIn("TextureMat[3].y > waterY", proxy_fragment)
             self.assertIn("float worldY = RingWorldVertical.w - intrinsicHeight", proxy_vertex)
-            self.assertIn("handoffDistance = length(vec2(intrinsicDistance, worldY - cameraY))", proxy_vertex)
+            self.assertIn("handoffDistance = ring_handoff_distance(intrinsicDistance, worldY - cameraY)", proxy_vertex)
             self.assertRegex(proxy_fragment, r"RingWorldHandoff\.w,\s+handoffDistance")
-            self.assertIn("ringHandoffDistance = length(vanillaPos)", live_vertex)
+            self.assertIn("ringHandoffDistance = ring_handoff_distance(ringIntrinsicDistance, vanillaPos.y)", live_vertex)
             self.assertIn("ringHandoffDistance = -1.0", live_vertex)
-            self.assertRegex(live_fragment, r"ring_material_coverage\(color,\s+vertexColor,\s+texCoord0,\s+ringIntrinsicDistance,\s+ringHandoffDistance\)")
+            self.assertRegex(live_fragment, r"ring_material_coverage\(color,\s+vertexColor,\s+texCoord0,\s+ringIntrinsicDistance,\s+ringHandoffDistance, ringWaterDistances\)")
             material = (ROOT / "src/client/resources/assets/ringworld/shaders/include/material.glsl").read_text()
             self.assertRegex(material, r"RingWorldHandoff\.y,\s+ringHandoffDistance")
-            self.assertRegex(material, r"float waterMatch = ring_material_smootherstep\(RingWorldHandoff\.z, RingWorldHandoff\.x,\s+ringHandoffDistance\)")
+            self.assertRegex(material, r"float waterMatch = ring_material_smootherstep\(RingWorldHandoff\.z, RingWorldHandoff\.x,\s+waterDistances\.x\)")
             # Atmospheric detail distance stays horizontal, including the X seam.
             self.assertIn("ringIntrinsicDistance = length(vanillaPos.xz)", live_vertex)
             self.assertIn("mod(vertexAngle - ModelOffset.x + TAU * 0.5, TAU) - TAU * 0.5", proxy_vertex)

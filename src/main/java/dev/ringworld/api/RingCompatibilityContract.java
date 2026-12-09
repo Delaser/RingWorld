@@ -23,8 +23,6 @@ public final class RingCompatibilityContract {
                     "rewrites world views and entity/chunk relationships RingWorld makes periodic"),
             new Conflict("gravity_changer", "Gravity Changer", Area.GRAVITY,
                     "changes vanilla -Y gameplay gravity required by RingWorld's intrinsic coordinates"),
-            new Conflict("c2me", "C2ME", Area.CHUNK_PIPELINE,
-                    "rewrites chunk and world-generation internals not covered by RingWorld's seam gate"),
             new Conflict("optifabric", "OptiFabric", Area.RENDERER,
                     "replaces terrain and shader internals used by curved rendering"),
             new Conflict("nvidium", "Nvidium", Area.RENDERER,

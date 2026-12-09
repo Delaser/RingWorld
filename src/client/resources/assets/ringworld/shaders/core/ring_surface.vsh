@@ -82,7 +82,7 @@ void main() {
     // Keep horizontal distance for materials; use canonical height for coverage.
     float cameraY = TextureMat[3].y;
     float worldY = RingWorldVertical.w - intrinsicHeight;
-    handoffDistance = length(vec2(intrinsicDistance, worldY - cameraY));
+    handoffDistance = ring_handoff_distance(intrinsicDistance, worldY - cameraY);
     intrinsicWidth = Position.z;
     texCoord0 = UV0;
     vertexColor = Color;
