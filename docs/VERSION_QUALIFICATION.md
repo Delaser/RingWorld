@@ -80,6 +80,14 @@ background generation, pause/resume, cancel/retry, completion and a revisioned
 block edit. The packaged NeoForge server logged diagnostic appender errors
 while probing the unavailable BSD and Linux Netty transports on Windows.
 
+On product commit `2015b28`, Fabric and NeoForge also passed the copied-world
+projection check on the GTX 1080 Ti with the stock Vulkan backend. Both loaded
+the same retained 26.1 production save, published a complete 4,194,304-cell
+Atlas, and saved all twelve tangent, handoff and radial-up views across noon,
+dusk, night and rain at 16 chunks. Minecraft 26.4 can return early from
+`SkyRenderer.prepare` when its flat sky occluder is absent. RingWorld prepares
+the Atlas on method entry so that this vanilla path still draws the ring.
+
 The per-line nightly coordinator validates the inventoried copy of the retained
 26.1 production world and plans ten fixtures per loader when passed
 `--manifest config/minecraft-version-matrix-26.4.json`. Executing this plan
