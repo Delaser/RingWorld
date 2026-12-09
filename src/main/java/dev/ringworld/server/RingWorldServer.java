@@ -175,6 +175,20 @@ public final class RingWorldServer {
         return geometry != null ? geometry : attachWorldGeometry(world);
     }
 
+    /** Map and command targets must leave room for the wall actually saved in this world. */
+    public static boolean canLocateStructureAt(ServerLevel world, int z) {
+        RingGeometry geometry = geometryFor(world);
+        ChunkGenerator generator = world.getChunkSource().getGenerator();
+        int thickness;
+        if (generator instanceof RingWorldGeneratorAccess access) {
+            thickness = access.ringworld$getWallHeight() > 0 ? access.ringworld$getWallStyle().thicknessBlocks() : 0;
+        } else {
+            var settings = RingWorldSettings.get(world);
+            thickness = settings.wallHeightBlocks() > 0 ? settings.wallStyle().thicknessBlocks() : 0;
+        }
+        return z >= geometry.minWidthZ() + thickness && z <= geometry.maxWidthZ() - thickness;
+    }
+
     public static void recordNonCanonicalHolderRequest() {
         NON_CANONICAL_HOLDER_REQUESTS.incrementAndGet();
     }

@@ -21,6 +21,7 @@ out vec4 vertexColor;
 out vec2 texCoord0;
 out float ringIntrinsicDistance;
 out float ringHandoffDistance;
+out vec2 ringWaterDistances;
 
 out vec2 ringWaterUv;
 
@@ -52,6 +53,7 @@ void main() {
         texCoord0 = UV0;
         ringIntrinsicDistance = -1.0;
         ringHandoffDistance = -1.0;
+        ringWaterDistances = vec2(-1.0);
         return;
     }
 
@@ -85,5 +87,6 @@ void main() {
     // distant ring beneath only the final live terrain band.
     ringIntrinsicDistance = length(vanillaPos.xz);
     // Match the proxy's intrinsic horizontal + canonical vertical coverage.
-    ringHandoffDistance = length(vanillaPos);
+    ringHandoffDistance = ring_handoff_distance(ringIntrinsicDistance, vanillaPos.y);
+    ringWaterDistances = ring_water_distances(vanillaPos, cameraCanonical.y);
 }

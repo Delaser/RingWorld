@@ -146,7 +146,8 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         self.assertFalse((ROOT / "src/main/java/dev/ringworld/mixin/SurfaceNoiseThresholdMixin.java").exists())
         self.assertFalse((ROOT / "src/main/java/dev/ringworld/mixin/DensityCoordinateConsumerMixin.java").exists())
         chunk_region = (ROOT / "src/main/java/dev/ringworld/mixin/ChunkRegionMixin.java").read_text()
-        self.assertIn('method = {"markPosForPostprocessing", "markPosForPostProcessing"}', chunk_region)
+        self.assertIn("getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)", chunk_region)
+        self.assertIn("nearestImageChunkX", chunk_region)
         self.assertIn(
             "WorldGenRegion;getChunk(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/chunk/ChunkAccess;",
             chunk_region,
@@ -257,14 +258,14 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertIn("ring_trial_position(point, TextureMat[3].xyz)", proxy_vertex)
             self.assertIn("TextureMat[3].y > waterY", proxy_fragment)
             self.assertIn("float worldY = RingWorldVertical.w - intrinsicHeight", proxy_vertex)
-            self.assertIn("handoffDistance = length(vec2(intrinsicDistance, worldY - cameraY))", proxy_vertex)
+            self.assertIn("handoffDistance = ring_handoff_distance(intrinsicDistance, worldY - cameraY)", proxy_vertex)
             self.assertRegex(proxy_fragment, r"RingWorldHandoff\.w,\s+handoffDistance")
-            self.assertIn("ringHandoffDistance = length(vanillaPos)", live_vertex)
+            self.assertIn("ringHandoffDistance = ring_handoff_distance(ringIntrinsicDistance, vanillaPos.y)", live_vertex)
             self.assertIn("ringHandoffDistance = -1.0", live_vertex)
-            self.assertRegex(live_fragment, r"ring_material_coverage\(color,\s+vertexColor,\s+texCoord0,\s+ringIntrinsicDistance,\s+ringHandoffDistance\)")
+            self.assertRegex(live_fragment, r"ring_material_coverage\(color,\s+vertexColor,\s+texCoord0,\s+ringIntrinsicDistance,\s+ringHandoffDistance, ringWaterDistances\)")
             material = (ROOT / "src/client/resources/assets/ringworld/shaders/include/material.glsl").read_text()
             self.assertRegex(material, r"RingWorldHandoff\.y,\s+ringHandoffDistance")
-            self.assertRegex(material, r"float waterMatch = ring_material_smootherstep\(RingWorldHandoff\.z, RingWorldHandoff\.x,\s+ringHandoffDistance\)")
+            self.assertRegex(material, r"float waterMatch = ring_material_smootherstep\(RingWorldHandoff\.z, RingWorldHandoff\.x,\s+waterDistances\.x\)")
             # Atmospheric detail distance stays horizontal, including the X seam.
             self.assertIn("ringIntrinsicDistance = length(vanillaPos.xz)", live_vertex)
             self.assertIn("mod(vertexAngle - ModelOffset.x + TAU * 0.5, TAU) - TAU * 0.5", proxy_vertex)

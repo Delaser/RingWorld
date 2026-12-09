@@ -20,6 +20,7 @@ in vec4 vertexColor;
 in vec2 texCoord0;
 in float ringIntrinsicDistance;
 in float ringHandoffDistance;
+in vec2 ringWaterDistances;
 
 out vec4 fragColor;
 
@@ -108,7 +109,7 @@ void main() {
 #endif
 
     color = ring_material_coverage(color, vertexColor, texCoord0,
-            ringIntrinsicDistance, ringHandoffDistance);
+            ringIntrinsicDistance, ringHandoffDistance, ringWaterDistances);
 
     if (ring_active() && ringIntrinsicDistance >= 0.0) {
         color = ring_material_atmosphere(color, ringIntrinsicDistance, FogColor.rgb);

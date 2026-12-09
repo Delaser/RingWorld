@@ -283,7 +283,6 @@ The loader probe logs a warning for shader-pack conflicts and an error for the o
 | Bobby | `bobby` | Retains client chunks outside the transient presentation chart |
 | Immersive Portals | `imm_ptl_core` | Rewrites world views and entity/chunk relationships |
 | Gravity Changer | `gravity_changer` | Changes the vanilla `-Y` intrinsic gravity contract |
-| C2ME | `c2me` | Rewrites chunk and world-generation internals |
 | OptiFabric | `optifabric` | Replaces terrain and shader internals |
 | Nvidium | `nvidium` | Replaces Sodium terrain with a separate unsupported rendering pipeline |
 
@@ -291,6 +290,12 @@ The Java inventory is authoritative for early detection:
 `RingCompatibilityContract.VERSION == 1`. Adding a new entry does not break
 the API version. Changing the meaning of a published status, coordinate
 domain, or method does.
+
+### C2ME chunk generation on Fabric
+
+RingWorld maps C2ME's Overworld holder, dependency and generation-lock keys into the saved ring circumference. Other dimensions keep their original coordinates. On Minecraft versions with the C2ME density compiler, the ring generator uses the seeded noise graph to apply its periodic coordinates.
+
+To check a build, generate a fresh 2,048-by-128 ring with seed 297. After the Atlas reaches 262,144 cells, place different blocks at X=0 and X=2047, read them back at X=2048 and X=−1, and repeat the reads after a clean restart. In the Overworld terrain region headers, every populated chunk must have X in `[0, 128)`. Empty region files and the native generation margin along Z are expected. Optional C2ME accelerators and third-party modpacks need separate testing.
 
 ## Public read-only API
 

@@ -3,6 +3,7 @@
   "package": "dev.ringworld.client.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "LocatorWaypointImageMixin",
     "FidelityGalleryWindowMixin",
     "CompassAngleStateFixtureAccessor",
     "CompassAngleStateMixin",
