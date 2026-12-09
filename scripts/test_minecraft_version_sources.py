@@ -56,9 +56,19 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         common = json.loads((shared / "ringworld.mixins.json").read_text())
         port = json.loads((selected / "ringworld.mixins.json").read_text())
         self.assertEqual(port["plugin"], common["plugin"])
-        self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {"SurfaceExtensionsMixin"})
+        self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {"NoiseChunkHeightAccessor", "SurfaceExtensionsMixin"})
         client = json.loads((selected / "ringworld.client.mixins.json").read_text())
         self.assertIn("LocatorWaypointImageMixin", client["client"])
+
+    def test_26_4_worldgen_fixture_captures_the_chunk_noise_columns_before_carving(self):
+        mixins = VERSION_ROOT / "26.4/main/java/dev/ringworld/mixin"
+        surface = (mixins / "PeriodicSurfaceSystemMixin.java").read_text()
+        capture = surface.index("RingMinecraftFixtureAccess.captureNoiseHeights")
+        self.assertLess(surface.index('Boolean.getBoolean("ringworld.strongholdTest")'), capture)
+        self.assertLess(capture, surface.index("builder.fillChunk("))
+        self.assertIn("firstY + heights.ringworld$columnMaxY(x, z) + 1", surface)
+        self.assertIn('@Invoker("getColumnMaxY")', (mixins / "NoiseChunkHeightAccessor.java").read_text())
+        self.assertNotIn("captureNoiseHeights", (mixins / "NoiseChunkGeneratorMixin.java").read_text())
 
     def test_26_4_prepares_ring_even_when_vanilla_skips_its_flat_sky_occluder(self):
         sky = (VERSION_ROOT / "26.4/client/java/dev/ringworld/client/mixin/SkyRenderingMixin.java").read_text()

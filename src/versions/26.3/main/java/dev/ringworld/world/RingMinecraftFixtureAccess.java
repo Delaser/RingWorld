@@ -28,11 +28,14 @@ public final class RingMinecraftFixtureAccess {
     }
     public static ChunkStatus terrainStatus() { return ChunkStatus.TERRAIN; }
     /** TERRAIN now includes surfaces and carving; retain actual noise output before either. */
-    public static synchronized void captureNoiseHeights(ChunkAccess chunk) {
+    public static void captureNoiseHeights(ChunkAccess chunk) {
+        captureNoiseHeights(chunk, (x, z) -> chunk.getHeight(
+                net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, x, z) + 1);
+    }
+    public static synchronized void captureNoiseHeights(ChunkAccess chunk, java.util.function.IntBinaryOperator firstFreeY) {
         int[] heights = new int[256];
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            heights[z * 16 + x] = chunk.getHeight(
-                    net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, x, z) + 1;
+            heights[z * 16 + x] = firstFreeY.applyAsInt(x, z);
         }
         NOISE_HEIGHTS.put(chunk, heights);
     }

@@ -149,6 +149,13 @@ water whose immediate vertical neighbours agree within three blue-channel
 levels and exceed the centre by more than ten on average. The four original
 frames had 596–597 such pixels. All four repaired frames had zero.
 
+The 26.4 world-generation fixture compares the single-column structure height
+query with the generated chunk's density and aquifer output. Minecraft applies
+carving and surface materials inside the same terrain-building call. Read the
+chunk's noise-column heights before that call and convert their Y indices to
+first-free world heights. At X=4096, Z=-120 on the production test seed, the
+noise height was 94 and the finished chunk height was 82.
+
 ## Repeatable procedure
 
 1. Copy a manifest for the new stable line. Set its `line`, exact Minecraft

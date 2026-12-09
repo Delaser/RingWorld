@@ -133,10 +133,4 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
     private int ringworld$canonicalizeHeightQueryX(int x) {
         return ringworld$geometry == null ? x : ringworld$geometry.wrapBlockX(x);
     }
-    @Inject(method = "buildTerrain(Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/levelgen/blending/Blender;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/server/level/WorldGenRegion;Ljava/util/Set;Lnet/minecraft/world/level/levelgen/NoiseSettings;)Lnet/minecraft/world/level/chunk/ChunkAccess;", at = @At("RETURN"))
-    private void ringworld$captureFixtureNoiseHeights(CallbackInfoReturnable<ChunkAccess> cir) {
-        if (ringworld$geometry != null && Boolean.getBoolean("ringworld.strongholdTest")) {
-            dev.ringworld.world.RingMinecraftFixtureAccess.captureNoiseHeights(cir.getReturnValue());
-        }
-    }
 }
