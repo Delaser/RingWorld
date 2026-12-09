@@ -40,6 +40,44 @@ forward upgrades; the production reader also binds the Atlas hash to those
 settings. Older saved option omissions use the runtime codec defaults.
 See [26.3 port status](26_3_PORT_STATUS.md).
 
+## 26.4 build preparation
+
+The pending [26.4 manifest](../config/minecraft-version-matrix-26.4.json)
+pins the December 8 release for both loaders on Java 25. Minecraft reports
+world data version 5136, protocol 778, data pack 129.0 and resource pack 104.0.
+The Fabric and NeoForge cells use ports 26401 and 26402 respectively.
+[Mojang release notes](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4)
+
+The existing Loom 1.17.21 fails during game setup when reading Mojang's
+suffixed LWJGL versions. The port branch uses Loom 1.19.7 and the hash-pinned
+Gradle 9.8.0 distribution. Iris 1.12.3 for Fabric supplies the shared
+compile-only renderer classes for both loaders. NeoForge Iris compatibility
+requires its own runtime check when a matching release is available.
+
+To reproduce the first source compile on Windows, run from the port checkout
+with Java 25. The POSIX wrapper accepts the same arguments.
+
+```powershell
+.\gradlew.bat --continue :compileClientJava :neoforge:compileJava `
+  -Pminecraft_version=26.4 -Ploader_version=0.20.1 -Ploom_version=1.19.7 `
+  '-Pfabric_api_version=0.169.3+26.4' -Pneoforge_version=26.4.0.0-beta `
+  -Pmoddevgradle_version=2.0.150 '-Pmod_version=1.5.0-dev+mc26.4' `
+  -Prelease_label=development
+```
+
+The initial compile uses the 26.3 source adapter to identify API changes.
+The first Fabric compile reported 25 errors in eight common and version-owned
+files. They include biome lookup and filling for Atlas colours and world
+generation, generator height and column queries, structure starts, raid POIs,
+and position encoding. Fabric's client compilation depends on this common
+step. NeoForge completed game artifact preparation, then reported 83 compiler
+errors across 31 files in its combined common and client sources. These
+overlap the Fabric errors and also cover GPU render passes, sky and Atlas
+drawing, widget visibility, screen input, entity position packets and Iris's
+removed `GlFramebuffer` type. Both loader cells remain pending. Verify terrain
+generation, seam behavior, Atlas persistence and rendering on both loaders
+before promoting the new line.
+
 ## Repeatable procedure
 
 1. Copy a manifest for the new stable line. Set its `line`, exact Minecraft

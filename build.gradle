@@ -232,7 +232,10 @@ ext.ringDhApiDependency = "maven.modrinth:distanthorizonsapi:LTP8vW3B" // API 7.
 ext.ringIrisCompileVersion = [
     '26.1': [fabric: 'sZbVsl2Q', neoforge: 'qE5Y7GrZ'],
     '26.2': [fabric: 'gxZWWnKH', neoforge: 'k55HdONq'],
-    '26.3': [fabric: 'vTN4NRGW', neoforge: 'Ag5S66CF']
+    '26.3': [fabric: 'vTN4NRGW', neoforge: 'Ag5S66CF'],
+    // Iris currently publishes only the Fabric 26.4 JAR. Both builds use its
+    // shared renderer classes as a compile-only dependency.
+    '26.4': [fabric: 'azsy2hvt', neoforge: 'azsy2hvt']
 ][irisAbi]
 allprojects {
     repositories {
