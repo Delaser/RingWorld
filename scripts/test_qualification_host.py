@@ -1,6 +1,7 @@
 """Host launch contracts, argument preservation and Windows tree cleanup."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -74,6 +75,27 @@ class QualificationHostTest(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 host.terminate_process_tree(process)
         process.wait.assert_not_called()
+
+    def test_windows_taskkill_race_requires_only_our_exited_child(self):
+        prefix = f"ERROR: The process with PID 1234 (child process of PID {os.getpid()}) could not be terminated.\r\n".encode()
+        gone = prefix + b"Reason: There is no running instance of the task.\r\r\n"
+        for status, diagnostic, accepted in (
+                (0, gone, True), (None, gone, False),
+                (0, gone.replace(b"PID 1234 ", b"PID 5678 "), False),
+                (0, gone + prefix + b"Reason: Access is denied.", False),
+                (0, prefix + b"Reason: Access is denied.", False)):
+            with self.subTest(status=status, diagnostic=diagnostic):
+                process = Mock(pid=1234)
+                process.poll.side_effect = [None, status]
+                error = subprocess.CalledProcessError(255, "taskkill", stderr=diagnostic)
+                with patch.object(host, "is_windows", return_value=True), \
+                        patch.object(host.subprocess, "run", side_effect=error):
+                    if accepted:
+                        host.terminate_process_tree(process)
+                        process.wait.assert_called_once_with(timeout=5)
+                    else:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            host.terminate_process_tree(process)
 
 
 if __name__ == "__main__":

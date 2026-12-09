@@ -40,10 +40,14 @@ def terminate_process_tree(process: subprocess.Popen, *, timeout: int = 5) -> No
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=timeout,
             )
         except subprocess.CalledProcessError as error:
-            # The process may exit between poll() and taskkill. Windows returns
-            # 128 when the PID is no longer present; confirm that race before
-            # accepting it. A live process or another cleanup error still fails.
-            if error.returncode != 128 or process.poll() is None:
+            # A PID already gone at lookup returns 128. If our direct child
+            # exits just after lookup, taskkill can instead report 255. Match
+            # that one diagnostic in full so a failed descendant still fails.
+            exited_during_kill = error.returncode == 255 and (error.stderr or b"").strip().splitlines() == [
+                f"ERROR: The process with PID {process.pid} (child process of PID {os.getpid()}) could not be terminated.".encode(),
+                b"Reason: There is no running instance of the task.",
+            ]
+            if (error.returncode != 128 and not exited_during_kill) or process.poll() is None:
                 raise
         process.wait(timeout=timeout)
         return
