@@ -136,6 +136,19 @@ water stayed at the same image row in all six captures. Both loaders also
 completed the eight-chunk shallow-water check while toggling fog live,
 including submersion, resource reload and resurfacing.
 
+The water stripe in those captures came from interpolated terrain UVs. On its
+single pixel row the Vulkan renderer interpolated the still-water coordinate
+one representable float outside the sprite rectangle. Those fragments missed
+the water colour and opacity adjustment. Both uniform publishers now expand
+the valid still and flowing water bounds by one float step at each edge.
+
+The repaired 26.4 stock clients repeated all three dusk views on Fabric and
+NeoForge with Improved Fog on and off, Improved Transparency on and Fancy
+clouds at 16 chunks. In the 854-by-480 tangent view, scan row 379 for blue
+water whose immediate vertical neighbours agree within three blue-channel
+levels and exceed the centre by more than ten on average. The four original
+frames had 596–597 such pixels. All four repaired frames had zero.
+
 ## Repeatable procedure
 
 1. Copy a manifest for the new stable line. Set its `line`, exact Minecraft

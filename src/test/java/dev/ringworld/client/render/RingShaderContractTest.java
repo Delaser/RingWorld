@@ -1,6 +1,8 @@
 package dev.ringworld.client.render;
 
+import com.mojang.blaze3d.buffers.Std140Builder;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -9,6 +11,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingShaderContractTest {
+    @Test void waterSpriteBoundsAdmitOneInterpolationStepAtEachEdge() {
+        var builder = Std140Builder.intoBuffer(ByteBuffer.allocate(16));
+        RingShaderContract.putWaterSpriteBounds(builder, 0.125F, 0.25F, 0.1875F, 0.3125F);
+        var bounds = builder.get();
+        assertEquals(Math.nextDown(0.125F), bounds.getFloat());
+        assertEquals(Math.nextDown(0.25F), bounds.getFloat());
+        assertEquals(Math.nextUp(0.1875F), bounds.getFloat());
+        assertEquals(Math.nextUp(0.3125F), bounds.getFloat());
+    }
+
     @Test void curvedMaterialsOwnBothStagesOrNeither() {
         var foreign = Identifier.fromNamespaceAndPath("another_mod", "core/terrain");
         var atlas = Identifier.fromNamespaceAndPath("ringworld", "core/ring_surface");

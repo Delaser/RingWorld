@@ -12,6 +12,7 @@ import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingRenderProfile;
 import dev.ringworld.client.render.RingRenderUniforms;
 import dev.ringworld.client.render.RingUniformCache;
+import dev.ringworld.client.render.RingShaderContract;
 import dev.ringworld.client.render.RingSkyView;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import net.minecraft.client.Minecraft;
@@ -29,7 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Publishes RingWorld-owned uniforms without replacing Minecraft's Globals. */
 @Mixin(GameRenderer.class)
 abstract class RingFrameUniformsMixin implements RingRenderUniforms.SkyViewSource {
-    @Unique private static final int RINGWORLD_GLOBALS_SIZE = dev.ringworld.client.render.RingShaderContract.UNIFORM_BYTES;
+    @Unique private static final int RINGWORLD_GLOBALS_SIZE = RingShaderContract.UNIFORM_BYTES;
 
     @Unique private static final Identifier RINGWORLD_BLOCK_ATLAS = net.minecraft.data.AtlasIds.BLOCKS;
     @Unique private static final Identifier RINGWORLD_WATER_STILL = Identifier.withDefaultNamespace("block/water_still");
@@ -48,7 +49,7 @@ abstract class RingFrameUniformsMixin implements RingRenderUniforms.SkyViewSourc
         if (sprite == null || !sprite.contents().name().equals(texture)) {
             builder.putVec4(-1.0F, -1.0F, -1.0F, -1.0F);
         } else {
-            builder.putVec4(sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
+            RingShaderContract.putWaterSpriteBounds(builder, sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
         }
     }
 
