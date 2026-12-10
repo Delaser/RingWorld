@@ -388,14 +388,22 @@ def _verify_fixture(prepared: AtlasRecoveryInvocation) -> tuple[dict[str, Any], 
 
 
 def _wait_for_clients(server: Any, clients: Mapping[str, Any], timeout: int,
-                      *, clock: Any = time.monotonic, sleeper: Any = time.sleep) -> None:
-    """Wait for both clients, but fail immediately when their server is gone."""
+                      *, server_output: Any = None, clock: Any = time.monotonic,
+                      sleeper: Any = time.sleep) -> None:
+    """Wait for clean exits while watching for a definitive fixture failure."""
+    failure = b"[multiplayer] full scenario result=false"
+    tail = b""
     pending = set(clients)
     deadline = clock() + timeout
     while pending:
         if server.poll() is not None:
             raise GradleMultiplayerError(
                 f"server exited {server.returncode} before clients completed")
+        if server_output is not None:
+            data = tail + server_output.read()
+            if failure in data:
+                raise GradleMultiplayerError("server reported full multiplayer scenario failure")
+            tail = data[-(len(failure) - 1):]
         for name in tuple(pending):
             process = clients[name]
             if process.poll() is None:
@@ -457,10 +465,12 @@ def _execute(prepared: AtlasRecoveryInvocation, dependency_cache: Path | None,
         for name, record, output, with_stdin in process_specs[1:]:
             process, stream = _start(record, output, stdin=with_stdin)
             running[name] = (process, stream, output, datetime.now(timezone.utc).isoformat(), time.monotonic())
-        _wait_for_clients(
-            running["server"][0],
-            {name: running[name][0] for name in ("client-a", "client-b")}, timeout,
-        )
+        with server_log.open("rb") as server_output:
+            _wait_for_clients(
+                running["server"][0],
+                {name: running[name][0] for name in ("client-a", "client-b")}, timeout,
+                server_output=server_output,
+            )
         _wait_marker(running["server"][0], server_log, PASS_MARKERS[0], min(timeout, 300))
         server = running["server"][0]
         _graceful_rcon_stop(rcon_port, rcon_password)

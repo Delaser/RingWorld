@@ -68,6 +68,15 @@ class GradleMultiplayerQualificationTest(unittest.TestCase):
             _wait_for_clients(server, {"client-a": client, "client-b": client}, 60,
                               sleeper=lambda _seconds: None)
 
+    def test_terminal_failure_split_across_reads_ends_client_wait(self) -> None:
+        running = SimpleNamespace(returncode=None, poll=lambda: None)
+        chunks = iter((b"[multiplayer] server seam result=true\n[multiplayer] full scenario ",
+                       b"result=false (baseline=false)\n"))
+        with self.assertRaisesRegex(GradleMultiplayerError, "full multiplayer scenario failure"):
+            _wait_for_clients(running, {"client-a": running, "client-b": running}, 60,
+                              server_output=SimpleNamespace(read=lambda: next(chunks)),
+                              sleeper=lambda _seconds: None)
+
     def test_client_wait_accepts_two_clean_client_exits(self) -> None:
         server = SimpleNamespace(returncode=None, poll=lambda: None)
         client = SimpleNamespace(returncode=0, poll=lambda: 0)
