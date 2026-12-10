@@ -164,6 +164,8 @@ public final class RingWorldMultiplayerTest {
             // clients begin watching the seam chunks. Clear them again here,
             // before either client is allowed to acquire the new fixture.
             clearStaleTestVehicles(world);
+            playerA.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            playerA.containerMenu.broadcastChanges();
             prepareCreativePlayer(playerA);
             prepareCreativePlayer(playerB);
         }
@@ -188,6 +190,12 @@ public final class RingWorldMultiplayerTest {
         }
 
         if (stage == 1) {
+            if (clientPassed("A", "movement_started") && clientPassed("B", "movement_started")
+                    && !playerA.getOffhandItem().is(RingWorldVanillaFixtureRegistries.block("blue_concrete").asItem())) {
+                playerA.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RingWorldVanillaFixtureRegistries.block("blue_concrete")));
+                playerA.containerMenu.broadcastChanges();
+                RingWorldMod.LOGGER.info("[multiplayer] both clients armed; releasing seam walk");
+            }
             double canonicalStep = geometry.shortestCircumferenceDelta(previousAX, playerA.getX());
             maximumAStep = Math.max(maximumAStep, Math.abs(canonicalStep));
             if (previousAX - playerA.getX() > geometry.circumferenceBlocks() / 2.0
@@ -221,7 +229,9 @@ public final class RingWorldMultiplayerTest {
         }
 
         if (stage == 2) {
-            if (playerB.getHealth() < playerB.getMaxHealth()) {
+            if (playerB.getHealth() < playerB.getMaxHealth() && clientPassed("B", "seam_visibility")) {
+                playerA.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                playerA.containerMenu.broadcastChanges();
                 combatPassed = true;
                 world.setBlock(combatResultMarker(), RingWorldVanillaFixtureRegistries
                         .block("lime_concrete").defaultBlockState(), 3);

@@ -265,13 +265,15 @@ public final class MultiplayerTestClient {
             }
         }
         positionedTicks++;
-        if (!seamArmed && positionedTicks >= 80) {
+        // Stagger the real observers so qualification exercises the server handshake.
+        int settleTicks = role.equals("B") ? 100 : 80;
+        if (!seamArmed && positionedTicks >= settleTicks) {
+            if (!sendResult("movement_started", true, client.player.getX())) return;
             seamArmed = true;
             if (role.equals("A")) {
                 localWalkTargetX = seamWalkTargetX(geometry, client.player.getX());
             }
             previousRemoteX = remote.getX();
-            sendResult("movement_started", true, client.player.getX());
             RingWorldMod.LOGGER.info(
                     "[multiplayer:{}] armed localX={} localWalkTargetX={} remote={} remoteLogicalX={} shortestDistance={}",
                     role, client.player.getX(), localWalkTargetX,
@@ -286,6 +288,8 @@ public final class MultiplayerTestClient {
         previousRemoteX = remote.getX();
 
         if (role.equals("A") && client.player.getX() < localWalkTargetX) {
+            // A receives the ordinary inventory update only after B has sampled the start pose.
+            if (!client.player.getOffhandItem().is(RingWorldVanillaFixtureRegistries.block("blue_concrete").asItem())) return;
             double nextX = Math.min(localWalkTargetX,
                     client.player.getX() + SEAM_WALK_STEP);
             client.player.setPos(nextX, client.player.getY(), client.player.getZ());

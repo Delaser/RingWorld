@@ -3,15 +3,28 @@ package dev.ringworld.server;
 import dev.ringworld.world.RingAtlasSurfaceInvalidation.Cell;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RingAtlasRecaptureQueueTest {
+    @Test
+    void sideRefreshWrapsTheSeamAndStopsAtTheRim() {
+        var queue = new RingAtlasRecaptureQueue(16);
+        queue.enqueueSideNeighbours(new Cell(0, 0), 8);
+        assertEquals(Set.of(new Cell(15, 0), new Cell(1, 0), new Cell(0, 1)),
+                Set.copyOf(queue.drain(16)));
+        queue.enqueueSideNeighbours(new Cell(15, 7), 8);
+        assertEquals(Set.of(new Cell(14, 7), new Cell(0, 7), new Cell(15, 6)),
+                Set.copyOf(queue.drain(16)));
+    }
+
     @Test
     void duplicatesAndBatchesDoNotLoseEdits() {
         var queue = new RingAtlasRecaptureQueue(32);
@@ -72,6 +85,38 @@ class RingAtlasRecaptureQueueTest {
         queue.beginFinalDrain();
         assertEquals(List.of(neighbour), queue.drain(64));
         assertFalse(queue.hasPending());
+    }
+
+    @Test
+    void savingOwnerSeesBothPendingAndParkedEditsAndAcknowledgesOnlyItsCells() {
+        var queue = new RingAtlasRecaptureQueue(32);
+        var parked = new Cell(3, 5);
+        var queued = new Cell(4, 5);
+        var otherChunk = new Cell(19, 5);
+        queue.defer(parked);
+        queue.enqueue(queued);
+        queue.defer(otherChunk);
+        var captured = new ArrayList<Integer>();
+        queue.captureOutstandingRange(160, 16, captured::add);
+        assertEquals(List.of(163, 164), captured);
+        assertTrue(queue.hasOutstanding());
+        queue.beginFinalDrain();
+        assertEquals(List.of(otherChunk), queue.drain(64));
+        assertFalse(queue.hasOutstanding());
+    }
+
+    @Test
+    void failedOwnerCapturePreservesTheCurrentAndRemainingCellsForRetry() {
+        var queue = new RingAtlasRecaptureQueue(32);
+        queue.defer(new Cell(1, 0));
+        queue.enqueue(new Cell(2, 0));
+        queue.defer(new Cell(3, 0));
+        assertThrows(IllegalStateException.class, () ->
+                queue.captureOutstandingRange(0, 16, index -> {
+                    if (index == 2) throw new IllegalStateException("sampling failed");
+                }));
+        queue.beginFinalDrain();
+        assertEquals(List.of(new Cell(2, 0), new Cell(3, 0)), queue.drain(64));
     }
 
     @Test
