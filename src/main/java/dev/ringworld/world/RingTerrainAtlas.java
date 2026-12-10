@@ -405,6 +405,13 @@ public final class RingTerrainAtlas {
         return page.present[index & PAGE_MASK] ? page.heights[index & PAGE_MASK] : (int)RingGeometry.SURFACE_Y;
     }
 
+    /** A published lighting change preserves every material field and the presence bit. */
+    public boolean updateCellLight(int column, int row, int blockLight) {
+        if (!hasCell(column, row) || cellBlockLight(column, row) == blockLight) return false;
+        return putCell(column, row, cellHeight(column, row), cellColor(column, row), blockLight,
+                cellSideColor(column, row), cellWaterCoverage(column, row), cellLayer(column, row));
+    }
+
     /** Raw exposed block-light level, from zero through vanilla's maximum fifteen. */
     public int cellBlockLight(int column, int row) {
         if (row < 0 || row >= rows) return 0;
