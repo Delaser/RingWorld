@@ -36,6 +36,7 @@ import net.minecraft.util.Mth;
 /** A real-network, two-process client driver. It is dormant outside its JVM test flag. */
 public final class MultiplayerTestClient {
     private static final int COMPLETION_GRACE_TICKS = 40;
+    private static final double SEAM_WALK_STEP = 0.25;
     private final String role = System.getProperty("ringworld.multiplayerTestRole", "").trim();
     private boolean optionsApplied;
     private boolean connectionRequested;
@@ -48,7 +49,7 @@ public final class MultiplayerTestClient {
 
     private int positionedTicks;
     private boolean seamArmed;
-    private double localSeamBoundary = Double.NaN;
+    private double localWalkTargetX = Double.NaN;
     private double previousRemoteX = Double.NaN;
     private double maximumRemoteStep;
     private int remoteMissingTicks;
@@ -223,6 +224,12 @@ public final class MultiplayerTestClient {
         ConnectScreen.startConnecting(parent, client, address, server, false, null);
     }
 
+    static double seamWalkTargetX(RingGeometry geometry, double startX) {
+        // Stepped interpolation can finish a fraction short of its packet endpoint.
+        // Walk through the boundary so B can observe an actual change of side.
+        return geometry.nextPositiveSeamX(startX) + SEAM_WALK_STEP;
+    }
+
     private void runSeamScenario(Minecraft client) {
         RingGeometry geometry = ClientRingState.geometry();
         if (geometry == null || client.gameMode == null
@@ -261,13 +268,13 @@ public final class MultiplayerTestClient {
         if (!seamArmed && positionedTicks >= 80) {
             seamArmed = true;
             if (role.equals("A")) {
-                localSeamBoundary = geometry.nextPositiveSeamX(client.player.getX());
+                localWalkTargetX = seamWalkTargetX(geometry, client.player.getX());
             }
             previousRemoteX = remote.getX();
             sendResult("movement_started", true, client.player.getX());
             RingWorldMod.LOGGER.info(
-                    "[multiplayer:{}] armed localX={} localSeam={} remote={} remoteLogicalX={} shortestDistance={}",
-                    role, client.player.getX(), localSeamBoundary,
+                    "[multiplayer:{}] armed localX={} localWalkTargetX={} remote={} remoteLogicalX={} shortestDistance={}",
+                    role, client.player.getX(), localWalkTargetX,
                     remote.getName().getString(), remote.getX(),
                     Math.abs(geometry.shortestCircumferenceDelta(client.player.getX(), remote.getX())));
         }
@@ -275,12 +282,12 @@ public final class MultiplayerTestClient {
 
         double remoteStep = Math.abs(remote.getX() - previousRemoteX);
         maximumRemoteStep = Math.max(maximumRemoteStep, remoteStep);
-        if (previousRemoteX < 0.0 && remote.getX() >= 0.0) remoteCrossedZero = true;
+        if (previousRemoteX <= 0.0 && remote.getX() > 0.0) remoteCrossedZero = true;
         previousRemoteX = remote.getX();
 
-        if (role.equals("A") && client.player.getX() < localSeamBoundary) {
-            double nextX = Math.min(localSeamBoundary,
-                    client.player.getX() + 0.25);
+        if (role.equals("A") && client.player.getX() < localWalkTargetX) {
+            double nextX = Math.min(localWalkTargetX,
+                    client.player.getX() + SEAM_WALK_STEP);
             client.player.setPos(nextX, client.player.getY(), client.player.getZ());
             // Vanilla sends this pose on the next client tick. A second
             // position packet in the same tick is invalid in 26.3.
@@ -289,7 +296,7 @@ public final class MultiplayerTestClient {
 
         boolean localCrossed = role.equals("B")
                 ? remoteCrossedZero
-                : client.player.getX() >= localSeamBoundary;
+                : client.player.getX() >= localWalkTargetX;
         if (!localCrossed) return;
 
         boolean remoteStillAdjacent = Math.abs(geometry.shortestCircumferenceDelta(
