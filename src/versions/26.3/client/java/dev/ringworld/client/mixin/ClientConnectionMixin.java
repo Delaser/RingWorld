@@ -30,7 +30,7 @@ abstract class ClientConnectionMixin {
             method = "send(Lnet/minecraft/network/protocol/Packet;)V",
             at = @At("HEAD"), argsOnly = true)
     private Packet<?> ringworld$canonicalizeOutboundPosition(Packet<?> packet) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) return packet;
         if (packet instanceof ServerboundPlayerActionPacket action) {
             return new ServerboundPlayerActionPacket(action.getAction(), canonical(action.getPos(), geometry),
@@ -43,9 +43,9 @@ abstract class ClientConnectionMixin {
                     RingInteractionCoordinates.canonicalizeBlockHit(
                             geometry, hit.getBlockPos().getX(), hitPosition.x);
             BlockHitResult canonicalHit = new BlockHitResult(
-                    new Vec3(canonical.hitX(), hitPosition.y, hitPosition.z),
+                    new Vec3(canonical.hitX(), hitPosition.y, hitPosition.z + (geometry.wrapBlockZ(hit.getBlockPos().getZ()) - hit.getBlockPos().getZ())),
                     hit.getDirection(), new BlockPos(canonical.blockX(),
-                            hit.getBlockPos().getY(), hit.getBlockPos().getZ()),
+                            hit.getBlockPos().getY(), geometry.wrapBlockZ(hit.getBlockPos().getZ())),
                     hit.isInside(), hit.isWorldBorderHit());
             return new ServerboundUseItemOnPacket(interaction.hand(), canonicalHit, interaction.sequence());
         }
@@ -98,6 +98,6 @@ abstract class ClientConnectionMixin {
     }
 
     private static BlockPos canonical(BlockPos pos, RingGeometry geometry) {
-        return new BlockPos(geometry.wrapBlockX(pos.getX()), pos.getY(), pos.getZ());
+        return new BlockPos(geometry.wrapBlockX(pos.getX()), pos.getY(), geometry.wrapBlockZ(pos.getZ()));
     }
 }

@@ -24,7 +24,7 @@ abstract class PlayerInteractionDistanceMixin {
         RingGeometry geometry = geometry(player);
         if (geometry == null) return;
         double range = player.blockInteractionRange() + additionalRange;
-        AABB blockImage = new RingTopology(geometry).projectBoxNear(new AABB(pos), player.getX());
+        AABB blockImage = new RingTopology(geometry).projectBoxNear(new AABB(pos), player.getX(), player.getZ());
         cir.setReturnValue(blockImage.distanceToSqr(player.getEyePosition()) < range * range);
     }
 
@@ -35,7 +35,7 @@ abstract class PlayerInteractionDistanceMixin {
         RingGeometry geometry = geometry(player);
         if (geometry == null) return;
         double range = player.entityInteractionRange() + additionalRange;
-        AABB entityImage = new RingTopology(geometry).projectBoxNear(box, player.getX());
+        AABB entityImage = new RingTopology(geometry).projectBoxNear(box, player.getX(), player.getZ());
         cir.setReturnValue(entityImage.distanceToSqr(player.getEyePosition()) < range * range);
     }
 
@@ -50,13 +50,13 @@ abstract class PlayerInteractionDistanceMixin {
         Player player = (Player) (Object) this;
         RingGeometry geometry = geometry(player);
         if (geometry == null) return;
-        AABB entityImage = new RingTopology(geometry).projectBoxNear(box, player.getX());
+        AABB entityImage = new RingTopology(geometry).projectBoxNear(box, player.getX(), player.getZ());
         cir.setReturnValue(player.getAttackRangeWith(weaponItem)
                 .isInRange(player, entityImage, additionalRange));
     }
 
     private static RingGeometry geometry(Player player) {
-        return player.level() instanceof ServerLevel world && world.dimension() == Level.OVERWORLD
+        return player.level() instanceof ServerLevel world && RingWorldServer.periodic(world)
                 ? RingWorldServer.geometryFor(world) : null;
     }
 }

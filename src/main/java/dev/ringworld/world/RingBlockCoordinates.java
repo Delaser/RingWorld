@@ -31,12 +31,13 @@ public final class RingBlockCoordinates {
         return (int) result;
     }
 
-    /** Returns the canonical storage position while preserving Y and Z. */
+    /** Returns the canonical storage position. Only the toroidal Nether wraps Z. */
     public static BlockPos canonicalBlockPos(BlockPos position, RingGeometry geometry) {
         int canonicalX = canonicalBlockX(position.getX(), geometry);
-        return canonicalX == position.getX()
+        int z = geometry.wrapBlockZ(position.getZ());
+        return canonicalX == position.getX() && z == position.getZ()
                 ? position
-                : new BlockPos(canonicalX, position.getY(), position.getZ());
+                : new BlockPos(canonicalX, position.getY(), z);
     }
 
     /**

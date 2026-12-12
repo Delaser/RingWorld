@@ -17,16 +17,19 @@ public record RingRenderView(RingGeometry geometry, Vec3 camera,
 
     /** Capture on the client thread; subsequent queries never read live client state. */
     public static RingRenderView capture(RingGeometry geometry, Vec3 camera) {
-        return new RingRenderView(geometry, camera, RingDistortionTuning.enabled()
+        return new RingRenderView(geometry, camera, !geometry.toroidal() && RingDistortionTuning.enabled()
                 ? RingDistortionTuning.projection(geometry, camera) : null);
     }
 
     public Vec3 position(Vec3 canonical) {
+        if (geometry.toroidal()) return RingDistortionTuning.object(geometry, camera, canonical.x - camera.x,
+                canonical.y - camera.y, canonical.z - camera.z).cameraLocalPosition();
         return nearbyCorrection == null ? geometry.toCameraLocal(canonical, camera)
                 : nearbyCorrection.position(canonical, camera);
     }
 
     public AABB bounds(AABB canonical) {
+        if (geometry.toroidal()) return RingDistortionTuning.bounds(geometry, canonical, camera);
         return nearbyCorrection == null ? geometry.toCameraLocalBounds(canonical, camera)
                 : nearbyCorrection.bounds(canonical, camera);
     }

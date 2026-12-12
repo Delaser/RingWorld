@@ -5,7 +5,10 @@ import net.minecraft.world.phys.Vec3;
 public final class RingPositionPaths {
     private RingPositionPaths() { }
     public static PositionPath shift(PositionPath path, double x) {
-        Vec3 delta = new Vec3(x, 0, 0);
+        return shift(path, x, 0);
+    }
+    public static PositionPath shift(PositionPath path, double x, double z) {
+        Vec3 delta = new Vec3(x, 0, z);
         if (path instanceof PositionPath.Linear linear) return new PositionPath.Linear(linear.endPosition().add(delta));
         if (path instanceof PositionPath.Stepped stepped) return new PositionPath.Stepped(
                 stepped.endPosition().add(delta), stepped.steps().stream().map(step -> step.addDelta(delta)).toList(), stepped.startImmediately());

@@ -35,7 +35,7 @@ abstract class PlayerPositionDebugHudEntryMixin {
                                                    @Nullable LevelChunk clientChunk,
                                                    @Nullable LevelChunk chunk,
                                                    CallbackInfo ci) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) return;
 
         Minecraft client = Minecraft.getInstance();
@@ -46,7 +46,7 @@ abstract class PlayerPositionDebugHudEntryMixin {
         double canonicalX = ringPosition.canonicalX() == 0.0 ? 0.0 : ringPosition.canonicalX();
         BlockPos rawBlockPos = entity.blockPosition();
         BlockPos blockPos = new BlockPos(geometry.wrapBlockX(rawBlockPos.getX()),
-                rawBlockPos.getY(), rawBlockPos.getZ());
+                rawBlockPos.getY(), geometry.wrapBlockZ(rawBlockPos.getZ()));
         ChunkPos chunkPos = new ChunkPos(
                 SectionPos.blockToSectionCoord(blockPos.getX()),
                 SectionPos.blockToSectionCoord(blockPos.getZ()));
@@ -60,6 +60,21 @@ abstract class PlayerPositionDebugHudEntryMixin {
         };
         LongSet forcedChunks = world instanceof ServerLevel serverWorld
                 ? serverWorld.getForceLoadedChunks() : LongSets.EMPTY_SET;
+        if (geometry.toroidal()) {
+            lines.addToGroup(net.minecraft.client.gui.components.debug.DebugGroups.POSITION, List.of(
+                    String.format(Locale.ROOT, "Nether XYZ  %.3f / %.5f / %.3f",
+                            canonicalX, entity.getY(), geometry.wrapZ(entity.getZ())),
+                    String.format(Locale.ROOT, "Block  %d %d %d", blockPos.getX(), blockPos.getY(), blockPos.getZ()),
+                    String.format(Locale.ROOT, "Chunk  %d %d %d", chunkPos.x(),
+                            SectionPos.blockToSectionCoord(blockPos.getY()), chunkPos.z()),
+                    String.format(Locale.ROOT, "Facing  %s (%.1f / %.1f)", direction,
+                            Mth.wrapDegrees(entity.getYRot()), Mth.wrapDegrees(entity.getXRot())),
+                    String.format(Locale.ROOT, "Nether loops  X 0-%d / Z 0-%d",
+                            geometry.circumferenceBlocks() - 1, geometry.widthBlocks() - 1)
+            ));
+            ci.cancel();
+            return;
+        }
         RingTerrainAtlas atlas = ClientRingState.terrainAtlas();
         String atlasStatus = atlas == null ? "not received"
                 : String.format(Locale.ROOT, "%d/%d cells (%.1f%%), step %d",

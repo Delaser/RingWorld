@@ -169,6 +169,14 @@ public final class ClientRingState {
     }
 
     @Nullable
+    public static RingGeometry terrainGeometry() {
+        var client = Minecraft.getInstance();
+        if (client.level != null && client.level.dimension() == Level.NETHER)
+            return dev.ringworld.server.RingNether.geometry(client.getSingleplayerServer());
+        return geometry();
+    }
+
+    @Nullable
     public static RingGeometry geometry() {
         return geometry(Minecraft.getInstance().level);
     }

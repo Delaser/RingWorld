@@ -78,6 +78,7 @@ public final class RingWorldServer {
     /** Clears loader-neutral state after a platform level-unload callback. */
     public static void onLevelUnloaded(ServerLevel world) {
         WORLD_GEOMETRY.remove(world);
+        RingNether.unload(world);
         if (isOverworld(world)) RingNoiseCoordinates.clearCache();
     }
 
@@ -169,8 +170,13 @@ public final class RingWorldServer {
                 guaranteeStronghold, policy.oceanMonument().status(), terrainNoiseMapping);
     }
 
+    public static boolean periodic(ServerLevel world) {
+        return isOverworld(world) || (world.dimension() == Level.NETHER && RingNether.geometry(world.getServer()) != null);
+    }
+
     /** Allocation-free geometry lookup for chunk and network hot paths. */
     public static RingGeometry geometryFor(ServerLevel world) {
+        if (world.dimension() == Level.NETHER) return RingNether.geometry(world.getServer());
         RingGeometry geometry = WORLD_GEOMETRY.get(world);
         return geometry != null ? geometry : attachWorldGeometry(world);
     }
@@ -203,7 +209,7 @@ public final class RingWorldServer {
     }
 
     public static void tickRingWorld(ServerLevel world) {
-        if (!isOverworld(world)) return;
+        if (!periodic(world)) return;
         RingGeometry geometry = geometryFor(world);
         // The server owns exactly one circumference plane. Clients may keep a
         // nearby presentation image for smooth seam rendering, but no entity
@@ -211,6 +217,7 @@ public final class RingWorldServer {
         for (Entity entity : world.getAllEntities()) {
             canonicalizeEntityPosition(entity, geometry);
         }
+        if (geometry.toroidal()) return;
         // The raid proof owns a separate disposable server run and deliberately
         // does not share the long baseline multiplayer state machine.
         if (RingWorldRaidSeamTest.enabled()) {
@@ -228,11 +235,12 @@ public final class RingWorldServer {
      * @return the X shift applied to the entity
      */
     public static double canonicalizeEntityPosition(Entity entity, RingGeometry geometry) {
-        if (!(entity.level() instanceof ServerLevel world) || !isOverworld(world)) return 0.0;
+        if (!(entity.level() instanceof ServerLevel world) || !periodic(world)) return 0.0;
         double sourceX = entity.getX();
         double canonicalX = geometry.wrapX(sourceX);
-        if (canonicalX == sourceX) return 0.0;
-        entity.setPos(canonicalX, entity.getY(), entity.getZ());
+        double z = geometry.wrapZ(entity.getZ());
+        if (canonicalX == sourceX && z == entity.getZ()) return 0.0;
+        entity.setPos(canonicalX, entity.getY(), z);
         double shift = canonicalX - sourceX;
         if (entity instanceof RingEntityFoldAccess access) {
             access.ringworld$onCanonicalFold(shift);

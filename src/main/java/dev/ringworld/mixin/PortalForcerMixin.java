@@ -39,6 +39,31 @@ abstract class PortalForcerMixin {
     private void ringworld$findPeriodicPortal(
             BlockPos approximateExitPos, boolean toNether, WorldBorder worldBorder,
             CallbackInfoReturnable<Optional<BlockPos>> cir) {
+        if (level.dimension() == Level.NETHER && RingWorldServer.periodic(level)) {
+            var ring = RingWorldServer.geometryFor(level);
+            var anchor = new BlockPos(ring.wrapBlockX(approximateExitPos.getX()), approximateExitPos.getY(),
+                    ring.wrapBlockZ(approximateExitPos.getZ()));
+            PoiManager manager = level.getPoiManager();
+            Set<BlockPos> exits = new LinkedHashSet<>();
+            for (int dx : new int[]{0, -ring.circumferenceBlocks(), ring.circumferenceBlocks()})
+                for (int dz : new int[]{0, -ring.widthBlocks(), ring.widthBlocks()}) {
+                    var q = anchor.offset(dx, 0, dz);
+                    if (q.getX() < -16 || q.getX() >= ring.circumferenceBlocks() + 16
+                            || q.getZ() < -16 || q.getZ() >= ring.widthBlocks() + 16) continue;
+                    manager.ensureLoadedAndValid(level, q, 16);
+                    manager.getInSquare(type -> type.is(PoiTypes.NETHER_PORTAL), q, 16, PoiManager.Occupancy.ANY)
+                            .map(PoiRecord::getPos).filter(worldBorder::isWithinBounds)
+                            .filter(pos -> level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL))
+                            .forEach(exits::add);
+                }
+            cir.setReturnValue(exits.stream().min(Comparator.<BlockPos>comparingDouble(pos -> {
+                double x = ring.shortestCircumferenceDelta(anchor.getX(), pos.getX());
+                double z = ring.deltaZ(anchor.getZ(), pos.getZ());
+                double y = pos.getY() - anchor.getY();
+                return x*x + y*y + z*z;
+            }).thenComparingInt(BlockPos::getY)));
+            return;
+        }
         if (level.dimension() != Level.OVERWORLD) return;
         RingGeometry geometry = RingWorldServer.geometryFor(level);
         int rimThickness = RingWorldSettings.get(level).wallStyle().thicknessBlocks();

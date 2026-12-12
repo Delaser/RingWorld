@@ -40,9 +40,9 @@ public final class RingNoiseRouter implements DfRewriteRule {
         else if (input instanceof RingCoordinateDensityFunction
                 || (mapping >= RingTerrainNoiseMapping.ANNULAR_COMPLETE_V2 && input instanceof BlendedNoise)) {
             // The whole noise leaf sees one transform, including its shift children.
-            result = new Cylindrical(input, coordinates);
+            result = geometry.toroidal() ? new Periodic(input, geometry) : new Cylindrical(input, coordinates);
         } else result = input.rewriteChildren(this);
-        if (macro.active()) {
+        if (!geometry.toroidal() && macro.active()) {
             if (original == router.finalDensity()) result = new Macro(result, macro, Mode.FINAL_DENSITY, seaLevel);
             else if (original == router.chunkSurfaceLevel()) result = new Macro(result, macro, Mode.SURFACE, seaLevel);
             else if (original == router.continents() && settings.layout() == RingWorldLayout.ARCHIPELAGO)
@@ -50,6 +50,51 @@ public final class RingNoiseRouter implements DfRewriteRule {
         }
         rewritten.put(original, result);
         return result;
+    }
+
+    // Crossfade the vanilla noise leaves only in the final 96 blocks of each
+    // period. At a corner all four images contribute. The seam has zero blend
+    // derivative, and the same function drives volume and point sampling.
+    private record Periodic(DensityFunction input, RingGeometry ring) implements DensityFunction {
+        private static float weight(int distance) {
+            float t = Math.max(0, 1 - distance / 96f);
+            return t * t * (3 - 2 * t);
+        }
+        @Override public DensitySampler compileSampler(CompileContext compiler) {
+            var delegate = input.compileSampler(compiler);
+            return new DensitySampler() {
+                private float row(SamplerContext context, int x, int y, int z, float tx) {
+                    float a = delegate.sampleValue(context, x, y, z);
+                    if (tx == 0) return a;
+                    float b = delegate.sampleValue(context, x - ring.circumferenceBlocks(), y, z);
+                    return a + (b - a) * tx;
+                }
+                @Override public float sampleValue(SamplerContext context, int x, int y, int z) {
+                    x = ring.wrapBlockX(x);
+                    z = ring.wrapBlockZ(z);
+                    float tx = weight(ring.circumferenceBlocks() - x);
+                    float tz = weight(ring.widthBlocks() - z);
+                    float a = row(context, x, y, z, tx);
+                    if (tz == 0) return a;
+                    float b = row(context, x, y, z - ring.widthBlocks(), tx);
+                    return a + (b - a) * tz;
+                }
+                @Override public void sampleVolume(SamplerContext context, DensityBuffer output, DensityVolume volume) {
+                    int i = 0;
+                    for (int x = 0; x < volume.sizeX(); x++) for (int z = 0; z < volume.sizeZ(); z++)
+                        for (int y = 0; y < volume.sizeY(); y++)
+                            output.set(i++, sampleValue(context, volume.blockX(x), volume.blockY(y), volume.blockZ(z)));
+                }
+            };
+        }
+        @Override public DensityFunction rewriteChildren(DfRewriteRule rule) {
+            return new Periodic(input.rewriteChildren(rule), ring);
+        }
+        @Override public Interval range() { return input.range(); }
+        @Override public int domainAxes() { return input.domainAxes() | AXIS_X | AXIS_Z; }
+        @Override public MapCodec<? extends DensityFunction> codec() {
+            throw new UnsupportedOperationException("Runtime-only periodic sampler");
+        }
     }
 
     private record Cylindrical(DensityFunction input, RingNoiseCoordinates coordinates) implements DensityFunction {

@@ -63,7 +63,7 @@ abstract class ChunkRenderingDataPreparerMixin {
 
     private static Frustum ringworld$wrap(Frustum frustum) {
         if (frustum instanceof CurvedRingFrustum) return frustum;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.gameRenderer == null
                 || !dev.ringworld.client.RingMinecraftClientAccess.camera(client).isInitialized()) return frustum;

@@ -1,0 +1,47 @@
+package dev.ringworld.world;
+
+import com.mojang.serialization.Codec;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+
+/** Last used exit for each portal frame. Each dimension owns its own keys. */
+public final class RingTorusPortals extends SavedData {
+    private static final SavedDataType<RingTorusPortals> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath("ringworld", "torus_portals"), RingTorusPortals::new,
+            Codec.unboundedMap(Codec.STRING, BlockPos.CODEC).xmap(RingTorusPortals::new, p -> p.links),
+            DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+    private final Map<String, BlockPos> links = new HashMap<>();
+    private RingTorusPortals() {}
+    private RingTorusPortals(Map<String, BlockPos> saved) { links.putAll(saved); }
+
+    public static RingTorusPortals get(ServerLevel world) {
+        return world.getDataStorage().computeIfAbsent(TYPE);
+    }
+
+    public BlockPos lookup(BlockPos entry) { return links.get(Long.toString(entry.asLong())); }
+    public void remember(BlockPos entry, BlockPos exit) {
+        if (!exit.equals(links.put(Long.toString(entry.asLong()), exit.immutable()))) setDirty();
+    }
+
+    public static BlockPos target(RingGeometry ring, BlockPos source, boolean toNether) {
+        int c = ring.circumferenceBlocks(), w = ring.widthBlocks();
+        // Preserve 8:1 on all three presets. Custom worlds close at the
+        // nearest whole cycle so a wrapped coordinate never changes its target.
+        int cycles = Math.max(1, (int)Math.round(8.0 * w / c));
+        if (toNether) {
+            int z = (int)((long)ring.wrapBlockX(source.getX()) * w / ((long)cycles * c));
+            return new BlockPos(ring.wrapBlockX(c / 2 - Math.floorDiv(source.getZ(), 8)), source.getY(), z);
+        }
+        int x = (int)(((long)ring.wrapBlockZ(source.getZ()) * cycles * c / w) % c);
+        int band = w / 8;
+        int local = Math.floorMod((c / 2 - ring.wrapBlockX(source.getX())) * 8 + band / 2, 2 * band);
+        int z = (local < band ? local : 2 * band - 1 - local) - band / 2;
+        return new BlockPos(x, source.getY(), z);
+    }
+}

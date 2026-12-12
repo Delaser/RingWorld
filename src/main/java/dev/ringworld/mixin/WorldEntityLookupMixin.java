@@ -63,7 +63,7 @@ abstract class WorldEntityLookupMixin {
     }
 
     private RingTopology topologyFor(AABB box) {
-        if (!((Object) this instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD) return null;
+        if (!((Object) this instanceof ServerLevel world) || !RingWorldServer.periodic(world)) return null;
         var geometry = RingWorldServer.geometryFor(world);
         if (!RingTopology.needsEntityImages(box, geometry)) return null;
         return new RingTopology(geometry);
