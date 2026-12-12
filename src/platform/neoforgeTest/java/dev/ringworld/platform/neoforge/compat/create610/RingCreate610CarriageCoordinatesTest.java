@@ -14,6 +14,33 @@ class RingCreate610CarriageCoordinatesTest {
             new RingTrackCompatibilitySchema(1, 2_048, "6.0.10");
 
     @Test
+    void wheelHeadingStaysContinuousDuringBothDirectionsOfTravel() {
+        // The trailing contact crossed last on the outward run and first on return.
+        // At x=-0.58 native X subtraction yielded -2046 instead of +2.
+        double[] positions = {-1.2925, -.58, .155, .89, 1.625};
+        for (int i = 0; i < positions.length * 2; i++) {
+            double x = positions[i < positions.length ? i : positions.length * 2 - 1 - i];
+            Vec3 lead = new Vec3((x + 1 + 2048) % 2048, 120, 72.5);
+            Vec3 tail = new Vec3((x - 1 + 2048) % 2048, 120, 72.5);
+            Vec3 axle = lead.subtract(RingCreate610CarriageCoordinates.nearestImage(tail, lead, SCHEMA));
+            assertEquals(2, axle.x, 1e-10);
+            assertEquals(0, Math.atan2(axle.z, axle.x), 1e-10);
+        }
+    }
+
+    @Test
+    void inclinedDiagonalWheelOrientationMatchesAwayFromSeamInEitherFacing() {
+        Vec3 low = new Vec3(2047.25, 120, 72);
+        Vec3 high = new Vec3(.75, 120.5, 73);
+        for (boolean reverse : new boolean[]{true, false}) {
+            Vec3 lead = reverse ? low : high;
+            Vec3 tail = reverse ? high : low;
+            Vec3 axle = lead.subtract(RingCreate610CarriageCoordinates.nearestImage(tail, lead, SCHEMA));
+            assertEquals(new Vec3(1.5, .5, 1).scale(reverse ? -1 : 1), axle);
+        }
+    }
+
+    @Test
     void normalWheelRelationshipIsUnchanged() {
         Vec3 first = new Vec3(400.5, 120.0, 72.5);
         Vec3 second = new Vec3(405.5, 120.0, 72.5);

@@ -1,7 +1,9 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.simibubi.create.content.trains.entity.Carriage;
 import com.simibubi.create.content.trains.entity.CarriageBogey;
 import com.simibubi.create.content.trains.graph.TrackGraph;
@@ -21,6 +23,22 @@ public abstract class CarriageBogeyMixin {
     @Shadow public Carriage carriage;
 
     @Shadow public abstract ResourceKey<Level> getDimension();
+
+    // Create derives yaw and pitch from leading minus trailing. Keep both
+    // contact points in one chart for that subtraction only. The stored
+    // track points and the signed travel used for wheel spin stay untouched.
+    @ModifyExpressionValue(
+            method = "updateAngles(Lcom/simibubi/create/content/trains/entity/CarriageContraptionEntity;D)V",
+            at = @At(value = "INVOKE", ordinal = 1,
+                    target = "Lcom/simibubi/create/content/trains/entity/TravellingPoint;"
+                            + "getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;)"
+                            + "Lnet/minecraft/world/phys/Vec3;"),
+            require = 1, expect = 1, allow = 1)
+    private Vec3 ringworld$trailingContactNearLead(Vec3 trailing, @Local Vec3 leading) {
+        RingTrackCompatibilitySchema schema = ringworld$schema();
+        return schema == null ? trailing
+                : RingCreate610CarriageCoordinates.nearestImage(trailing, leading, schema);
+    }
 
     @WrapOperation(method = "getStress()D", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/phys/Vec3;distanceTo("

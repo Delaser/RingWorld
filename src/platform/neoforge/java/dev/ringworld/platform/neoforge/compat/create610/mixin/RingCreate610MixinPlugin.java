@@ -507,6 +507,12 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
         requireField(bogey, "carriage",
                 "Lcom/simibubi/create/content/trains/entity/Carriage;");
         requireMethod(bogey, "getDimension", "()Lnet/minecraft/resources/ResourceKey;");
+        MethodNode angles = requireMethod(bogey, "updateAngles",
+                "(Lcom/simibubi/create/content/trains/entity/CarriageContraptionEntity;D)V");
+        requireInvocationCount(angles, Opcodes.INVOKEVIRTUAL,
+                "com/simibubi/create/content/trains/entity/TravellingPoint", "getPosition",
+                "(Lcom/simibubi/create/content/trains/graph/TrackGraph;)Lnet/minecraft/world/phys/Vec3;", 2);
+        requireFieldAccessCount(angles, Opcodes.GETFIELD, "net/minecraft/world/phys/Vec3", "x", "D", 2);
         MethodNode stress = requireMethod(bogey, "getStress", "()D");
         requireInvocationCount(stress, Opcodes.INVOKEVIRTUAL,
                 "net/minecraft/world/phys/Vec3", "distanceTo",
