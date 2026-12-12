@@ -27,6 +27,8 @@ final class RingSurfaceGpu {
             BufferBuilder builder = new BufferBuilder(allocator, VertexFormat.Mode.TRIANGLES, format);
             mesh.emitTriangles(new RingSurfaceMesh.VertexConsumer() {
                 private int sideColor = -1;
+                private int drop;
+                @Override public void underlayDrop(int blocks) { drop = blocks; }
                 private float intrinsicX, intrinsicY, intrinsicZ;
                 private boolean intrinsicReady;
                 @Override public void sideColor(int rgb) { sideColor = rgb; }
@@ -37,8 +39,10 @@ final class RingSurfaceGpu {
                 @Override public void vertex(float x, float y, float z, float u, float v) {
                     if (!intrinsicReady) throw new IllegalStateException("surface vertex lacks intrinsic coordinates");
                     intrinsicReady = false;
+                    int color = sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor;
                     builder.addVertex(intrinsicX, intrinsicY, intrinsicZ).setUv(u, v)
-                            .setColor(sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor);
+                            .setColor((color & 0xFFFFFF) | ((255 - drop) << 24));
+                    drop = 0;
                 }
             });
             MeshData data = builder.buildOrThrow();

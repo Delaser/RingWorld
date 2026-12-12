@@ -38,7 +38,9 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(shader.contains("pow(lightCore, lightFalloff) * nightVisibility"));
         assertTrue(shader.contains("vec3 lampColor = vec3(1.00, 0.63, 0.28)"));
         assertTrue(shader.contains("sampled = vec4(wall.rgb, 0.0)"));
-        assertTrue(shader.contains("float coverageAlpha = waterBacking ? 1.0 : proxyAlpha"));
+        assertTrue(shader.contains("float coverageAlpha = waterBacking ? 1.0 : fillAlpha"));
+        assertTrue(shader.contains("if (waterBacking || fillAlpha > proxyAlpha)"));
+        assertTrue(shader.contains("if (rimBridge && handoffDistance < RingWorldHandoff.y)"));
         assertTrue(shader.contains("mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.8)"));
         assertTrue(shader.contains("smoothstep(restoreStart, RingWorldHandoff.z, handoffDistance)"));
         assertTrue(shader.contains("mix(edgeColor, litTerrain, reveal), coverageAlpha)"));
@@ -47,6 +49,19 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(descriptor.contains("\"RingWorldAtlasLight\""));
         assertTrue(globals.contains("RingAtlasLightTuning.profile()"));
         assertTrue(globals.contains("set(shader, \"RingWorldAtlasLight\""));
+    }
+
+    @Test
+    void interpolatedLayerTagsHaveMarginOnBothSides() throws IOException {
+        String shader = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.fsh");
+        // U varies through a whole texture width. Test both sides of each gap,
+        // including the observed round-down of the constant replacement tag.
+        for (int tag : new int[]{2, 4, 8}) {
+            float cutoff = tag - 0.5f;
+            assertTrue(shader.contains("surfaceUv.x >= " + cutoff));
+            assertTrue(Math.nextDown((float) tag) > cutoff);
+            assertTrue(Math.nextUp((float) tag - 1) < cutoff);
+        }
     }
 
     private static String read(String relative) throws IOException {

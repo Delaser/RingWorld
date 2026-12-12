@@ -55,8 +55,11 @@ void main() {
     vec2 surfaceUv = texCoord0;
     bool water = surfaceUv.x < 0.0;
     if (water) surfaceUv.x = -1.0 - surfaceUv.x;
-    bool replacement = surfaceUv.x >= 8.0;
-    bool covered = surfaceUv.x >= 4.0 && !replacement;
+    // U occupies [0,1] or [2,3], with +4 for covered terrain and +8 for
+    // replacement faces. Perspective interpolation can round a constant
+    // 8.0 down by one ULP. Decode in the unused gaps, never at a valid UV.
+    bool replacement = surfaceUv.x >= 7.5;
+    bool covered = surfaceUv.x >= 3.5 && !replacement;
     // Retain the distant single surface outside the transition neighbourhood.
     // Near coverage continues to use the regular native-to-Atlas fade below.
     if (covered || replacement) {
@@ -66,7 +69,7 @@ void main() {
         if (replacement != useLayers) discard;
         surfaceUv.x -= replacement ? 8.0 : 4.0;
     }
-    bool side = surfaceUv.x >= 2.0;
+    bool side = surfaceUv.x >= 1.5;
     if (side) surfaceUv.x -= 2.0;
 
     vec4 previous = texture(Sampler1, surfaceUv);
@@ -106,19 +109,27 @@ void main() {
         RingWorldLegacyStreaming.y,
         handoffDistance
     );
-    proxyAlpha = max(proxyAlpha, streamingProxyAlpha);
+    // A streaming fallback fills holes in colour only. Keep its depth behind native terrain.
+    float fillAlpha = max(proxyAlpha, streamingProxyAlpha);
     bool waterBacking = water && proxyAlpha < 1.0
             && RingWorldCamera.y > RingWorldVertical.w - intrinsicHeight;
-    float coverageAlpha = waterBacking ? 1.0 : proxyAlpha;
+    float coverageAlpha = waterBacking ? 1.0 : fillAlpha;
     if (coverageAlpha <= 0.001) discard;
 
     float nativeDepth = depthMapping.x + depthMapping.y * gl_FragCoord.w;
     float surfaceDepth = min(nativeDepth, 1.0 + depthMapping.z * gl_FragCoord.w);
     gl_FragDepth = mix(1.0, surfaceDepth, proxyAlpha);
-    if (waterBacking) {
+    if (waterBacking || fillAlpha > proxyAlpha) {
         float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / (1.05 * RingWorldHandoff.y));
         float backDepth = min(depthMapping.x + depthMapping.y * inverseW, 1.0 + depthMapping.z * inverseW);
         gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha);
+    }
+    // Give native wall faces depth priority while their colour fades over the Atlas rim.
+    if (rimBridge && handoffDistance < RingWorldHandoff.y) {
+        float nativeWeight = 1.0 - smoothstep(RingWorldHandoff.z, RingWorldHandoff.y, handoffDistance);
+        float behindW = gl_FragCoord.w / (1.0 + 1.5 * nativeWeight * gl_FragCoord.w);
+        float rimDepth = min(depthMapping.x + depthMapping.y * behindW, 1.0 + depthMapping.z * behindW);
+        gl_FragDepth = max(gl_FragDepth, rimDepth);
     }
     float terrainDetail = smootherstep(
         RingWorldDetail.x, RingWorldDetail.y, intrinsicDistance);
@@ -145,7 +156,7 @@ void main() {
     const vec2 fullSkyNoBlockLight = vec2(0.5 / 16.0, 15.0 / 16.0);
     vec3 surfaceLight = texture(Sampler2, fullSkyNoBlockLight).rgb;
     vec3 litTerrain = sampled.rgb * surfaceLight;
-    if (waterBacking && RingWorldLegacyStreaming.y > 0.0) {
+    if (waterBacking) {
         // This ABI reaches full proxy depth at the end of the legacy ramp.
         float restoreStart = mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.8);
         litTerrain *= mix(0.30, 1.0, smoothstep(restoreStart, RingWorldHandoff.z, handoffDistance));

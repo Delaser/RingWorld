@@ -9,6 +9,7 @@ uniform mat4 ProjMat;
 uniform ivec4 RingWorldLayout;
 uniform vec4 RingWorldVertical;
 uniform vec4 RingWorldCamera;
+uniform vec4 RingWorldHandoff;
 uniform vec4 RingWorldDistortion;
 
 #moj_import <ringworld_projection.glsl>
@@ -25,7 +26,17 @@ const float TAU = 6.28318530717958647692;
 const float FAR_BACKGROUND_DEPTH = 0.9999;
 
 void main() {
-    vec3 projected = ring_project_position(Position, RingWorldCamera.xyz);
+    vec3 point = Position;
+    // Vertex alpha is unused by the opaque surface. A zero drop is 255.
+    // The full unmodified silhouette returns before live terrain fades.
+    if (Color.a < 1.0) {
+        float c = float(RingWorldLayout.y);
+        vec3 delta = Position - RingWorldCamera.xyz;
+        delta.x = mod(delta.x + 0.5 * c, c) - 0.5 * c;
+        float nativeWeight = 1.0 - smoothstep(RingWorldHandoff.z, RingWorldHandoff.x, length(delta));
+        point.y -= round((1.0 - Color.a) * 255.0) * nativeWeight;
+    }
+    vec3 projected = ring_project_position(point, RingWorldCamera.xyz);
     gl_Position = ProjMat * ModelViewMat * vec4(projected, 1.0);
     // Join perspective depth to an ordered far tail at the clipping boundary.
     float ndcOffset = ProjMat[2][2] / ProjMat[2][3];
@@ -48,8 +59,8 @@ void main() {
     float deltaX = mod(Position.x - RingWorldCamera.x + circumference * 0.5, circumference)
             - circumference * 0.5;
     intrinsicDistance = length(vec2(deltaX, Position.z - RingWorldCamera.z));
-    intrinsicHeight = circumference / TAU + RingWorldVertical.x - Position.y;
-    handoffDistance = length(vec2(intrinsicDistance, Position.y - RingWorldCamera.y));
+    intrinsicHeight = circumference / TAU + RingWorldVertical.x - point.y;
+    handoffDistance = length(vec2(intrinsicDistance, point.y - RingWorldCamera.y));
     intrinsicWidth = Position.z;
     texCoord0 = UV0;
     vertexColor = Color;
