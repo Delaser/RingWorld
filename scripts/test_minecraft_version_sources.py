@@ -261,6 +261,26 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertIn("mix(ring_handoff_edge_color(FogColor.rgb), litTerrain, reveal)", proxy)
             self.assertIn("mix(terrain, FogColor.rgb, fog * FogColor.a), coverageAlpha", proxy)
 
+    def test_medium_ground_is_continuous_across_the_layer_band(self):
+        # Both shader ABIs must move the same lattice before projection. A hard
+        # fragment switch between different ground heights exposed sky in 1.5.
+        for resources in (ROOT / "src/client/resources", VERSION_ROOT / "26.3/client/resources"):
+            core = resources / "assets/ringworld/shaders/core"
+            vertex = (core / "ring_surface.vsh").read_text()
+            fragment = (core / "ring_surface.fsh").read_text()
+            for shader in (vertex, fragment):
+                self.assertIn("<ringworld:surface_layers.glsl>", shader)
+            self.assertIn("float offset = 2.0 * floor(UV0.y * 0.5)", vertex)
+            self.assertIn("float floorY = offset * 0.5 - sign(offset) * 2.0", vertex)
+            self.assertLess(vertex.index("ring_layer_weight(distanceToEye)"),
+                            vertex.index("ring_trial_position(point,"))
+            self.assertNotIn("replacement != useLayers", fragment)
+            # Even a constant 8.0 can interpolate a fraction below 8.0 on GL.
+            threshold = float(re.search(r"bool replacement = surfaceUv.x > ([0-9.]+);", fragment)[1])
+            self.assertGreater(threshold, 3.0)  # steep side + maximum U
+            self.assertLess(threshold, 7.99999)
+            self.assertIn("replacement ? ring_layer_weight(handoffDistance) : 1.0", fragment)
+
     def test_underfoot_fallback_at_every_standard_render_distance(self):
         include = ROOT / "src/client/resources/assets/ringworld/shaders/include/handoff.glsl"
         shader = include.read_text()

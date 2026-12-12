@@ -4,6 +4,7 @@
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:globals.glsl>
 #include <ringworld:render_uniforms.glsl>
+#include <ringworld:surface_layers.glsl>
 #include <ringworld:projection.glsl>
 #include <minecraft:projection.glsl>
 
@@ -36,7 +37,32 @@ void main() {
     // geometry from Position instead, so shared vertices stay shared.
     float vertexAngle = atan(Position.x, -Position.y);
     float originalRadius = length(Position.xy);
+    // Position.xy is the global cylinder and ModelOffset.x is the canonical
+    // camera angle. Wrapping the angle gives the shortest distance even
+    // at U=0/1, so the handoff cannot acquire a second seam.
+    float deltaAngle = mod(vertexAngle - ModelOffset.x + TAU * 0.5, TAU) - TAU * 0.5;
+    chartOffset = vec2(deltaAngle * float(RingWorldLayout.y) / TAU, Position.z - ModelOffset.y);
+    intrinsicDistance = length(chartOffset);
+    // RingLayerBand.groundV packs a signed floor outside the wall markers.
+    // Move the shared vertex, never cut two differently projected sheets.
     vec3 projected = Position;
+    texCoord0 = UV0;
+    vertexColor = vec4(Color.rgb, 0.0);
+    if (abs(UV0.y) >= 4.0) {
+        float offset = 2.0 * floor(UV0.y * 0.5);
+        texCoord0.y -= offset;
+        float floorY = offset * 0.5 - sign(offset) * 2.0;
+        float distanceToEye = ring_handoff_distance(intrinsicDistance,
+                RingWorldVertical.w - originalRadius - TextureMat[3].y);
+        float weight = ring_layer_weight(distanceToEye);
+        float radius = mix(originalRadius, RingWorldVertical.w - floorY, weight);
+        projected.xy *= radius / max(originalRadius, 0.0001);
+        originalRadius = radius;
+        vertexColor.a = weight;
+    }
+    // Premultiply only floor colours. Steep sides and roofs own their RGB.
+    float materialU = UV0.x < 0.0 ? -1.0 - UV0.x : UV0.x;
+    if (materialU < 2.0) vertexColor.rgb *= vertexColor.a;
     if (RingWorldDistortion.x > 0.5) {
         vec3 point = vec3(vertexAngle * float(RingWorldLayout.y) / TAU,
                 float(RingWorldLayout.y) / TAU + RingWorldVertical.x - originalRadius, Position.z);
@@ -75,12 +101,6 @@ void main() {
 #endif
     }
 
-    // Position.xy is the global cylinder and ModelOffset.x is the canonical
-    // camera angle. Wrapping the angle gives the shortest distance even
-    // at U=0/1, so the handoff cannot acquire a second seam.
-    float deltaAngle = mod(vertexAngle - ModelOffset.x + TAU * 0.5, TAU) - TAU * 0.5;
-    chartOffset = vec2(deltaAngle * float(RingWorldLayout.y) / TAU, Position.z - ModelOffset.y);
-    intrinsicDistance = length(chartOffset);
     intrinsicHeight = originalRadius;
     // Native section traversal has a vertical range as well as an X/Z range.
     // Keep horizontal distance for materials; use canonical height for coverage.
@@ -88,6 +108,4 @@ void main() {
     float worldY = RingWorldVertical.w - intrinsicHeight;
     handoffDistance = ring_handoff_distance(intrinsicDistance, worldY - cameraY);
     intrinsicWidth = Position.z;
-    texCoord0 = UV0;
-    vertexColor = Color;
 }
