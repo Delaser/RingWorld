@@ -6,6 +6,12 @@ import net.minecraftforge.fml.loading.LoadingModList;
 public final class FlywheelVersion {
     private FlywheelVersion() { }
 
+    public static boolean supportsTrains() {
+        var mods = LoadingModList.get();
+        return mods != null && mods.getMods().stream().anyMatch(mod ->
+                mod.getModId().equals("create") && mod.getVersion().toString().equals("6.0.8"));
+    }
+
     public static boolean supported() {
         var mods = LoadingModList.get();
         return mods != null && mods.getMods().stream().anyMatch(mod ->

@@ -20,7 +20,7 @@ class RingWallAppearanceSourceContractTest {
 
         assertTrue(gpu.contains("DefaultVertexFormat.POSITION_TEX_COLOR"));
         assertTrue(gpu.contains("int color = sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor;"));
-        assertTrue(gpu.contains("bytes.put((byte)(color >>> 16)).put((byte)(color >>> 8)).put((byte)color).put((byte)(color >>> 24))"));
+        assertTrue(gpu.contains("bytes.put((byte)(color >>> 16)).put((byte)(color >>> 8)).put((byte)color).put((byte)(255 - drop))"));
         assertTrue(renderer.contains("RingWallShaderStyle.encode("));
         assertTrue(renderer.contains("RingSurfaceGpu.packMesh("));
         assertTrue(renderer.contains("inputs.wallStyle()"));

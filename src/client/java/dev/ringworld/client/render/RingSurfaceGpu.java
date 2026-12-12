@@ -26,6 +26,8 @@ final class RingSurfaceGpu {
         try {
             mesh.emitTriangles(new RingSurfaceMesh.VertexConsumer() {
                 private int sideColor = -1;
+                private int drop;
+                @Override public void underlayDrop(int blocks) { drop = blocks; }
                 private float intrinsicX, intrinsicY, intrinsicZ;
                 private boolean intrinsicReady;
                 @Override public void sideColor(int rgb) { sideColor = rgb; }
@@ -39,7 +41,8 @@ final class RingSurfaceGpu {
                     int color = sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor;
                     bytes.putFloat(intrinsicX).putFloat(intrinsicY).putFloat(intrinsicZ);
                     bytes.putFloat(u).putFloat(v);
-                    bytes.put((byte)(color >>> 16)).put((byte)(color >>> 8)).put((byte)color).put((byte)(color >>> 24));
+                    bytes.put((byte)(color >>> 16)).put((byte)(color >>> 8)).put((byte)color).put((byte)(255 - drop));
+                    drop = 0;
                 }
             });
             if (bytes.hasRemaining()) throw new IllegalStateException("Surface mesh emitted too few vertices");

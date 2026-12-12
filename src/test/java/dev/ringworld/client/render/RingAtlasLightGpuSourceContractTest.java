@@ -52,6 +52,19 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(globals.contains("set(shader, \"RingWorldAtlasLight\""));
     }
 
+    @Test
+    void interpolatedLayerTagsHaveMarginOnBothSides() throws IOException {
+        String shader = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.fsh");
+        // U varies through a whole texture width. Test both sides of each gap,
+        // including the observed round-down of the constant replacement tag.
+        for (int tag : new int[]{2, 4, 8}) {
+            float cutoff = tag - 0.5f;
+            assertTrue(shader.contains("surfaceUv.x >= " + cutoff));
+            assertTrue(Math.nextDown((float) tag) > cutoff);
+            assertTrue(Math.nextUp((float) tag - 1) < cutoff);
+        }
+    }
+
     private static String read(String relative) throws IOException {
         return Files.readString(ROOT.resolve(relative)).replace("\r\n", "\n");
     }

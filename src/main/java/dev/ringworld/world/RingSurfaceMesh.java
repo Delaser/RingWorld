@@ -99,8 +99,16 @@ public final class RingSurfaceMesh {
     public interface VertexConsumer {
         void vertex(float x, float y, float z, float u, float v);
         default void sideColor(int rgb) { }
+        /** One-shot, visual-only relief below a narrow elevated feature. */
+        default void underlayDrop(int blocks) { }
         /** Optional private-renderer input, emitted immediately before each physical vertex. */
         default void intrinsic(float x, float y, float z) { }
+    }
+
+    static int crestDrop(float top, float left, float right) {
+        float rise = top - Math.max(left, right);
+        if (rise < 16 || Math.abs(left - right) > 12) return 0;
+        return Math.min(255, Math.round(rise));
     }
 
     /** Immutable, shared-vertex mesh data; triangles are emitted without indices. */
@@ -276,7 +284,10 @@ public final class RingSurfaceMesh {
                     }
                 }
             }
-            if (layers != null) layers.classify();
+            if (layers != null) {
+                layers.classify();
+                layers.findNarrowCrests();
+            }
             if (detailed) {
                 classifyFootprints(atlas, mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep());
             }
@@ -500,6 +511,7 @@ public final class RingSurfaceMesh {
             // U=1 and U=0 have identical canonical geometry, including GPU rounding.
             float x = segment == segments ? 0.0F
                     : (float)((double)segment * geometry.circumferenceBlocks() / segments);
+            if (layers != null) consumer.underlayDrop(layers.drop[point] & 255);
             consumer.intrinsic(x, heights[point], positionsZ[point]);
             consumer.vertex(positionsX[point], positionsY[point], positionsZ[point], u, v);
         }
@@ -508,6 +520,7 @@ public final class RingSurfaceMesh {
          * quads share roof vertices and only exposed edges need a vertical face. */
         private final class Layers {
             final short[] spans;
+            final byte[] drop;
             final short[] stored;
             final int[] rgb;
             final BitSet covered = new BitSet();
@@ -516,6 +529,7 @@ public final class RingSurfaceMesh {
             int faces;
             Layers(int size) {
                 spans = new short[size];
+                drop = new byte[size];
                 stored = new short[size];
                 rgb = new int[size];
             }
@@ -532,6 +546,26 @@ public final class RingSurfaceMesh {
             int other(int i) {
                 return net.minecraft.world.level.material.MapColor.byId((spans[i] >>> 9) & 63).col;
             }
+            // A pier narrower than the Medium lattice can turn into a tall
+            // pyramid. Only lower the nearby underlay where both flanks
+            // independently agree on a much lower floor. Never cross a rim.
+            void findNarrowCrests() {
+                if (segments < 5 || geometry.circumferenceBlocks() > 4L * segments) return;
+                for (int z = 2; z < bands - 1; z++) {
+                    int row = z * columns;
+                    for (int x = 0; x < segments; x++) {
+                        int i = row + x;
+                        if (spans[i] != 0) continue;
+                        int left = x == 0 ? i + segments - 1 : i - 1;
+                        int right = i + 1;
+                        drop[i] = (byte)Math.max(
+                                crestDrop(heights[i], heights[left], heights[right]),
+                                crestDrop(heights[i], heights[i - columns], heights[i + columns]));
+                    }
+                    drop[row + segments] = drop[row];
+                }
+            }
+
             void classify() {
                 for (int x = 0; x < segments; x++) for (int z = 0; z < bands; z++) {
                     int a = index(x, z), b = a + 1, d = a + columns, c = d + 1;
@@ -576,6 +610,7 @@ public final class RingSurfaceMesh {
                     y = top(source) - (face == 2 ? thickness(source) : 0);
                     color = spans[source] < 0 ? other(source) : rgb[source];
                 }
+                if (face == 0 && spans[i] == 0) out.underlayDrop(drop[i] & 255);
                 out.sideColor(color);
                 emitBridgeVertex(out, i % columns, y, positionsZ[i], RingLayerBand.REPLACEMENT, 0.5f);
             }

@@ -3,6 +3,7 @@ package dev.ringworld.client.mixin;
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.render.CurvedRingFrustum;
 import dev.ringworld.world.RingGeometry;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -11,6 +12,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Makes terrain visibility use the same cylindrical space as its shader. */
 @Mixin(LevelRenderer.class)
@@ -27,6 +30,18 @@ abstract class ChunkRenderingDataPreparerMixin {
             target = "Lnet/minecraft/client/Minecraft;smartCull:Z"))
     private boolean ringworld$useFlatSectionOcclusion(Minecraft client) {
         return ClientRingState.geometry() == null && client.smartCull;
+    }
+
+    // ViewArea follows the player but the traversal invalidation follows the eye.
+    // Rebuild recycled slots even if a detached observer has remained stationary.
+    @Inject(method = "setupRender", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/ViewArea;repositionCamera(DD)V",
+            shift = At.Shift.AFTER), require = 1, allow = 1)
+    private void ringworld$refreshDetachedView(Camera camera, Frustum frustum,
+                                                boolean captured, boolean spectator, CallbackInfo ci) {
+        if (ClientRingState.geometry() != null && camera.getEntity() != Minecraft.getInstance().player) {
+            ((LevelRenderer)(Object)this).needsUpdate();
+        }
     }
 
     @ModifyVariable(method = "applyFrustum", at = @At("HEAD"), argsOnly = true)

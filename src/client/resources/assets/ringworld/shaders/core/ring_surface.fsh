@@ -55,8 +55,11 @@ void main() {
     vec2 surfaceUv = texCoord0;
     bool water = surfaceUv.x < 0.0;
     if (water) surfaceUv.x = -1.0 - surfaceUv.x;
-    bool replacement = surfaceUv.x >= 8.0;
-    bool covered = surfaceUv.x >= 4.0 && !replacement;
+    // U occupies [0,1] or [2,3], with +4 for covered terrain and +8 for
+    // replacement faces. Perspective interpolation can round a constant
+    // 8.0 down by one ULP. Decode in the unused gaps, never at a valid UV.
+    bool replacement = surfaceUv.x >= 7.5;
+    bool covered = surfaceUv.x >= 3.5 && !replacement;
     // Retain the distant single surface outside the transition neighbourhood.
     // Near coverage continues to use the regular native-to-Atlas fade below.
     if (covered || replacement) {
@@ -66,7 +69,7 @@ void main() {
         if (replacement != useLayers) discard;
         surfaceUv.x -= replacement ? 8.0 : 4.0;
     }
-    bool side = surfaceUv.x >= 2.0;
+    bool side = surfaceUv.x >= 1.5;
     if (side) surfaceUv.x -= 2.0;
 
     vec4 previous = texture(Sampler1, surfaceUv);
