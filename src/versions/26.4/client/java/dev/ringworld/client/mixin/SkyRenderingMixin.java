@@ -102,11 +102,14 @@ abstract class SkyRenderingMixin {
         if (view == null || view != ringworld$centeredSunView) {
             return vanillaColor;
         }
+        double radial = view.geometry().physicalRadiusAt(view.eye().y);
+        float visibility = (float)dev.ringworld.world.RingAxisFlight.smooth(
+                (Math.hypot(radial, view.eye().z) - 2.0) / 12.0);
         return new Vector4f(
                 view.sun().red(),
                 view.sun().green(),
                 view.sun().blue(),
-                vanillaColor.w() * view.sun().brightness()
+                vanillaColor.w() * view.sun().brightness() * visibility
                         * (view.profile().lightSource()
                                 == RingSkyProfile.LightSource.LARGE ? 0.72F : 1.0F));
     }

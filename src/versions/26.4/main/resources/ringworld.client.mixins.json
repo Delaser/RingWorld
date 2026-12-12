@@ -3,6 +3,9 @@
   "package": "dev.ringworld.client.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "AxisFlightCameraMixin",
+    "AxisFlightMouseMixin",
+    "AxisFlightPlayerMixin",
     "FidelityGalleryWindowMixin",
     "CompassAngleStateFixtureAccessor",
     "CompassAngleStateMixin",

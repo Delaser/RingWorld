@@ -22,10 +22,33 @@ public final class RingDistortionTuning {
         return "Nearby block correction: " + (enabled ? "on" : "off")
                 + "; correction " + chunks + " chunks in each direction (this client only)";
     }
+    public interface AxisView {
+        boolean ringworld$canCross();
+        float ringworld$roll(float partial);
+    }
+
+    public static float axisBlend(RingGeometry geometry, Vec3 eye) {
+        var client = Minecraft.getInstance();
+        if (!(client.player instanceof AxisView flight) || !flight.ringworld$canCross()) return 0;
+        double centre = geometry.physicalCenterY();
+        double clearance = centre - client.level.getMaxY();
+        if (clearance <= 32) return 0;
+        double span = Math.min(128.0, clearance - 24);
+        double t = Math.clamp((eye.y - (centre - 24 - span)) / span, 0.0, 1.0);
+        return (float)(t * t * (3 - 2 * t));
+    }
+
     public static RingNearbyProjection projection(RingGeometry geometry, Vec3 camera) {
         Minecraft client = Minecraft.getInstance();
         double top = client.level == null ? 320.0 : client.level.getMinY() + client.level.getHeight();
-        return RingNearbyProjection.create(geometry, camera.y, top, chunks);
+        var local = RingNearbyProjection.create(geometry, camera.y, top, chunks);
+        float blend = axisBlend(geometry, camera);
+        if (blend == 0) return local;
+        // At the axis every longitude must describe the same physical cylinder.
+        // Keep a positive core for the projection's slope calculations.
+        return new RingNearbyProjection(geometry,
+                local.referenceRadius() + blend * (geometry.radius() - local.referenceRadius()),
+                camera.y, Math.max(0.001, local.coreBlocks() * (1.0 - blend)));
     }
     public static Vec3 centerDirection(RingGeometry geometry, Vec3 camera) {
         return enabled ? new Vec3(0, projection(geometry, camera).cameraRadius(), -camera.z).normalize()

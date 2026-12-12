@@ -115,6 +115,8 @@ abstract class RingFrameUniformsMixin implements RingRenderUniforms.SkyViewSourc
         float viewDistanceBlocks = active == 1
                 ? client.options.getEffectiveRenderDistance() * 16.0F
                 : 0.0F;
+        float axis = geometry == null ? 0f : dev.ringworld.client.RingDistortionTuning.axisBlend(geometry, eye);
+        viewDistanceBlocks += (16f - viewDistanceBlocks) * axis;
         RingRenderProfile profile = geometry == null
                 ? null
                 : dev.ringworld.client.RingClientLodTuning.profile(geometry, viewDistanceBlocks);
@@ -159,16 +161,16 @@ abstract class RingFrameUniformsMixin implements RingRenderUniforms.SkyViewSourc
                             atlasLight.peakStrength(), ClientRingState.skyProfile().backdrop().id());
             ringworld$waterBounds(builder, client, RINGWORLD_WATER_STILL, active == 1 && world != null);
             ringworld$waterBounds(builder, client, RINGWORLD_WATER_FLOW, active == 1 && world != null);
-            // Uploaded correction parameters are independent of camera Y.
+            // Diameter flight blends local correction back to the physical cylinder.
             // The shared shader reads the actual camera from vanilla Globals.
             var distortion = geometry == null ? null
-                    : dev.ringworld.client.RingDistortionTuning.projection(geometry, Vec3.ZERO);
+                    : dev.ringworld.client.RingDistortionTuning.projection(geometry, eye);
             builder.putVec4(geometry != null && dev.ringworld.client.RingDistortionTuning.enabled() ? 1.0F : 0.0F,
                     distortion == null ? 0.0F : (float)distortion.coreBlocks(),
                     distortion == null ? 0.0F : (float)distortion.blendEnd(),
                     distortion == null ? 0.0F : (float)distortion.referenceRadius());
             builder.putVec4(geometry == null ? 0F : (float)geometry.wrapX(eye.x), (float)eye.z,
-                    dev.ringworld.client.render.RingSurfaceTextureRenderer.waterSurface() == null ? 0F : 1F, 0F);
+                    dev.ringworld.client.render.RingSurfaceTextureRenderer.waterSurface() == null ? 0F : 1F, axis);
             var data = builder.get();
             if (!contents.matches(data)) {
                 dev.ringworld.client.render.RingSurfaceGpu.writeBuffer(buffer.slice(), data.duplicate());

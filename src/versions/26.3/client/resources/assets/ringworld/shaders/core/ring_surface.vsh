@@ -42,7 +42,9 @@ void main() {
     // at U=0/1, so the handoff cannot acquire a second seam.
     float deltaAngle = mod(vertexAngle - ModelOffset.x + TAU * 0.5, TAU) - TAU * 0.5;
     chartOffset = vec2(deltaAngle * float(RingWorldLayout.y) / TAU, Position.z - ModelOffset.y);
-    intrinsicDistance = length(chartOffset);
+    // A diameter crossing changes the longitude chart by half a turn. Fade
+    // to chart-independent distant detail before the source chunks retire.
+    intrinsicDistance = mix(length(chartOffset), 0.5 * float(RingWorldLayout.y), RingWorldWaterChart.w);
     // RingLayerBand.groundV packs a signed floor outside the wall markers.
     // Move the shared vertex, never cut two differently projected sheets.
     vec3 projected = Position;

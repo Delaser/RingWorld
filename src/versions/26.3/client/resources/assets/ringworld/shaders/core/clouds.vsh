@@ -129,6 +129,6 @@ void main() {
     vertexDistance = fog_spherical_distance(flatPos);
     vertexColor = (useTopColor ? faceColors[1] : faceColors[direction]) * CloudColor;
     if (ring_active()) {
-        vertexColor.a *= ring_cloud_visibility(flatPos);
+        vertexColor.a *= ring_cloud_visibility(flatPos) * (1.0 - RingWorldWaterChart.w);
     }
 }

@@ -56,9 +56,12 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         common = json.loads((shared / "ringworld.mixins.json").read_text())
         port = json.loads((selected / "ringworld.mixins.json").read_text())
         self.assertEqual(port["plugin"], common["plugin"])
-        self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {"NoiseChunkHeightAccessor", "SurfaceExtensionsMixin"})
+        self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {
+            "NoiseChunkHeightAccessor", "SurfaceExtensionsMixin", "AxisFlightServerMixin"})
         client = json.loads((selected / "ringworld.client.mixins.json").read_text())
         self.assertIn("LocatorWaypointImageMixin", client["client"])
+        for mixin in ("AxisFlightCameraMixin", "AxisFlightPlayerMixin", "AxisFlightMouseMixin"):
+            self.assertIn(mixin, client["client"])
 
     def test_26_4_worldgen_fixture_captures_the_chunk_noise_columns_before_carving(self):
         mixins = VERSION_ROOT / "26.4/main/java/dev/ringworld/mixin"
