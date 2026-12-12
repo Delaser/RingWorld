@@ -981,3 +981,77 @@ Java 21 measured 4.92 to 1.04, 3.23 to 1.56 and 12.80 to 10.27 respectively.
 These measure the coordinate operation alone. They establish no frame-rate
 or server tick improvement. The harness and logs are in the coordinator's
 local `.codex-tmp/factory13` directory.
+
+## 2026-12-13 | Actuator resynchronization, wide vaults and pump transfers
+
+The same 2×2×2 Z-axis vault formed away from the seam but split into
+separate columns at X=2047/0. With either flow direction the intended
+controller owned only two blocks and the output hopper remained empty.
+The corresponding offset control at X=31/32 joined eight blocks and
+delivered three items. The native bounds test compares X for both Y
+and Z axes. Project that comparison into the origin's nearest image,
+leave the X-axis case alone, and extend the tank controller policy to
+vaults. A client member at X=0 resolves its neighbour at X=-1 but
+writes X=2047 to the controller tag. The stopped server stores X=2047.
+
+A separate actuator correction handles the absolute position rebuilt
+from a saved anchor when Create resets a linear actuator to its offset.
+Only the result in the current client Overworld changes. No motor speed,
+assembly data, controller anchor, packet protocol or saved coordinate changes.
+
+The opt-in `ringworld.reviewWorks` client review uses an isolated
+2,048-block ring. Two motors drive a piston and gantry in opposite
+directions, then reverse after both cross the X=0 stripe. They carry
+glued gold, red concrete, diamond and chest blocks. Create's own
+`onStall()` notification requests an authoritative movement refresh
+on each leg. This exercises the update path without physically jamming
+the drive or setting a contraption position. Raw client coordinates and
+client steps are checked before accepting the round trip. A second rig
+uses paired hoppers, two vaults, mechanical pumps, fluid pipes and tanks.
+A matching setup 32 blocks away provides the control.
+
+The corrected runs used ordinary tick-driven formation and assembly.
+All four vaults per run had eight members and each delivered three items.
+Each single-source pump transferred the same nonzero water amount as its
+local control. The stopped region files were read independently. The
+nine reviewed frames per run include seven motion samples and both
+logistics views. These are bounded Windows integrated checks, with no
+dedicated multiplayer, add-on coverage or sustained throughput claim.
+
+Use `-Dringworld.createCompatClient=true -Dringworld.reviewWorks=true`
+in an isolated muted fixture profile. Windows NeoForge 21.1.239 with
+Create 6.0.10 and Flywheel 1.0.6, Java 21. The focused Gradle results
+were 18 NeoForge and one root test with no failures. The runs below are
+under `dist/qualification/train-dec12-` followed by the run label.
+
+- The earlier `lin13p` and `lin13g` exercised active saves, reopen and
+  reversal. The clipped piston framing led to the dedicated side view.
+  The X-axis narrow vault passed in `works01a`. The wide failure is
+  `works02a`. In `works03a` server logistics passed but the new client
+  assertion failed. Mixin rejected the shared remappable shadows.
+  The controller field now explicitly disables remapping on both targets.
+- `works04a` passed the natural crossing. Only FactoryCrossingReview.class
+  changed in the follow-up which requests resynchronization.
+  Exact runtime SHA-256
+  `f918c8928be793bddca5a64e7b51f03182d0c4e0dc6843b1c72a0eaa77554dff`.
+  Both `works05a` and `works05ha` passed. The former used a fresh world.
+  The latter opened a copy of the train save with all 851,968 server
+  cells, still streaming to the client during motion. Starting the player
+  at 2044.5 in the save still selected the low client chart.
+  Both restored 2041 to -7 and 2050.875 to 2.875. Maximum sampled X steps
+  were 0.453125 and 0.265625 blocks. Each tank received 209 mB.
+- In `works05ca` only the Mixin configuration changed, omitting the new
+  actuator hook. The forced reset moved the client to X=2041 and the
+  lower load vanished in all six subsequent frames despite successful
+  server motion and logistics. This expected failure is retained.
+  Diagnostic SHA-256
+  `45be464ce0876e6ca5c895b0c942d6b9d9352a4b4136356889c0f7eba74d3785`.
+- Supplemental `works07ha` changed only RingCreate610ClientFixture.class
+  in an isolated copy. The driver positioned the observer before assembly
+  and waited for the full client Atlas at player X=2047. The camera at
+  X=2048 showed both loads throughout, with maximum X step 0.312 blocks
+  or less. The local control resolved X=2079 and serialized X=31. The
+  stationary spikes below the viaduct remain an open visual finding,
+  with no causal attribution. Diagnostic SHA-256
+  `4cf17a7a1d299a336fcec395aa0e8c0fdce15e7545b6932354889a8bda2a3b86`.
+  The preceding 06 attempt stopped before launch on a staging path error.

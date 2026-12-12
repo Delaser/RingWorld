@@ -162,6 +162,7 @@ public final class RingCreate610ClientFixture {
         } else {
             ClientRingState.updateCameraPosition(client.player.getX());
         }
+        if (Boolean.getBoolean("ringworld.reviewWorks")) return FactoryCrossingReview.tick(client);
         return offMode() ? tickOff(client, geometry) : tickDefault(client, geometry);
     }
 
