@@ -32,7 +32,73 @@ final class RingCreate608Circuit {
         level.setBlock(p, material.defaultBlockState(), 2);
     }
 
-    static void span(ServerLevel level, BlockPos p) {
+    // Surveyed offsets along the two coves and the western sand bar on the small course.
+    // End tangents are parallel to the adjoining rails. No curve crosses the chart boundary.
+    private static final int[][] SHORE = {
+            {296, -6}, {604, -12}, {750, -4}, {796, 4}, {858, 12},
+            {946, 4}, {1000, -4}, {1064, -12}, {1756, -19}, {1856, -12}
+    };
+    private static final int RUN = 28;
+
+    static double shoreZ(double x) {
+        x -= 2048 * Math.floor(x / 2048);
+        double z = -12;
+        for (int[] bend : SHORE) {
+            if (x <= bend[0]) break;
+            double t = Math.min(1, (x - bend[0]) / RUN);
+            z += (bend[1] - z) * t * t * (3 - 2 * t);
+        }
+        return z;
+    }
+
+    static void observeCurve(net.minecraft.world.level.Level level, double front, int y) {
+        for (int[] bend : SHORE) {
+            double dx = Math.IEEEremainder(bend[0] - front, 2048);
+            if (Math.abs(dx) > 60) continue;
+            BlockPos p = new BlockPos((int)Math.round(front + dx), y, (int)shoreZ(bend[0]));
+            var entity = level.getBlockEntity(p);
+            if (entity instanceof TrackBlockEntity track) {
+                RingWorldMod.LOGGER.info("[curve] active={} owner={} connections={} primary={}",
+                        RingCreate608ClientLevelIdentity.owns(level), track.getBlockPos(),
+                        track.getConnections().keySet(), track.getConnections().values().stream()
+                                .filter(BezierConnection::isPrimary).count());
+            } else RingWorldMod.LOGGER.info("[curve] missing {} state={}",p,level.getBlockState(p));
+        }
+    }
+
+    static void shoreline(ServerLevel level, BlockState rail, int y) {
+        for (int x = 0; x < 2048; x++) {
+            BlockPos p = new BlockPos(x, y, (int) Math.round(shoreZ(x)));
+            boolean curve = false;
+            for (int[] bend : SHORE) {
+                if (bend[0] < x && x < bend[0] + RUN) curve = true;
+            }
+            // Cut the right of way only. Leave the water, slopes and woods beside it intact.
+            clear(level, p, -4, 4);
+            span(level, p, !curve);
+            if (!curve) level.setBlockAndUpdate(p, rail);
+        }
+        for (int[] bend : SHORE) {
+            int x = bend[0];
+            connect(level, rail, new BlockPos(x, y, (int) shoreZ(x)),
+                    new BlockPos(x + RUN, y, bend[1]));
+        }
+        for (int start : new int[]{392, 1416}) {
+            passingLoop(level, rail, start, y, (int) shoreZ(start));
+        }
+    }
+
+    private static void clear(ServerLevel level, BlockPos center, int low, int high) {
+        for (int offset = low; offset <= high; offset++) {
+            BlockPos p = center.south(offset);
+            int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,
+                    p.getX(), p.getZ());
+            for (int y = top - 1; y >= p.getY(); y--)
+                block(level, p.atY(y), Blocks.AIR);
+        }
+    }
+
+    private static void span(ServerLevel level, BlockPos p, boolean lamps) {
         int x = p.getX();
         int t = Math.abs((x + 16) % 32 - 16);
         for (int z = -2; z <= 2; z++) {
@@ -50,7 +116,7 @@ final class RingCreate608Circuit {
                 }
             }
         }
-        if (x % 32 == 0) {
+        if (lamps && x % 32 == 0) {
             var post = p.north(2);
             block(level, post, Blocks.DEEPSLATE_BRICKS);
             for (int j = 1; j <= 3; j++) block(level, post.above(j), Blocks.IRON_BARS);
@@ -65,11 +131,13 @@ final class RingCreate608Circuit {
             int edge = Math.min(offset, 120 - offset);
             BlockPos p = first.offset(offset, 0, -9);
             if (edge >= 20) {
-                span(level, p);
+                clear(level, p, -3, 3);
+                span(level, p, false);
                 level.setBlockAndUpdate(p, rail);
             } else {
                 double f = edge / 20.0;
                 int center = (int)Math.round(9 * f * f * (3 - 2 * f));
+                clear(level, first.offset(offset,0,-center), -3, Math.min(3,center-3));
                 for (int k = Math.max(3, center - 3); k <= center + 3; k++) {
                     block(level, first.offset(offset,-1,-k), Blocks.STONE_BRICKS);
                     block(level, first.offset(offset,-2,-k), Blocks.WAXED_WEATHERED_CUT_COPPER);
@@ -102,8 +170,10 @@ final class RingCreate608Circuit {
         };
         for (int x = -56; x <= 8; x++) {
             var p = track.east(x);
+            int side = index == 2 ? -1 : 1;
+            clear(level, p, side == 1 ? -12 : 3, side == 1 ? -3 : 12);
             for (int z = 3; z <= 11; z++) {
-                var base = p.north(z);
+                var base = p.north(z * side);
                 block(level, base, z == 3 ? Blocks.YELLOW_TERRACOTTA : Blocks.SMOOTH_STONE);
                 block(level, base.below(), Blocks.DEEPSLATE_BRICKS);
                 if (x % 16 == 0 && z == 9) {
@@ -121,10 +191,10 @@ final class RingCreate608Circuit {
                             : i>=2 && i<=4 ? Blocks.LIGHT_BLUE_STAINED_GLASS : Blocks.BRICKS);
                 block(level, base.above(7), z==7||z==8 ? Blocks.GLASS : accent);
             }
-            block(level,p.offset(0,6,-3),Blocks.SMOOTH_QUARTZ);
+            block(level,p.offset(0,6,-3 * side),Blocks.SMOOTH_QUARTZ);
         }
         for (int x=-28;x<=-22;x++) for (int z=7;z<=12;z++) {
-            BlockPos p = track.offset(x,0,-z);
+            BlockPos p = track.offset(x,0,index == 2 ? z : -z);
             for (int i=8;i<=15;i++) block(level,p.above(i),
                     i==14 || i==9 ? Blocks.SMOOTH_QUARTZ :
                     i>=11 && i<=13 && x>-27 && x<-23 ? Blocks.OCHRE_FROGLIGHT : Blocks.BRICKS);
@@ -142,6 +212,6 @@ final class RingCreate608Circuit {
         }
         RingWorldMod.LOGGER.info("[orbit] nodes={} junctions={} directed curves={}",
                 graph.getNodes().size(), switches, curves);
-        if (switches < 4 || curves < 8) throw new IllegalStateException("Disconnected passing loop");
+        if (switches < 4 || curves < 8 + 2 * SHORE.length) throw new IllegalStateException("Disconnected passing loop");
     }
 }
