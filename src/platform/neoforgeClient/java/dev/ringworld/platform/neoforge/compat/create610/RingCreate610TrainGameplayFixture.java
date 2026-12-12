@@ -1,0 +1,642 @@
+package dev.ringworld.platform.neoforge.compat.create610;
+
+import com.simibubi.create.Create;
+import com.simibubi.create.content.contraptions.actors.trainControls.ControlsBlock;
+import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
+import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
+import com.simibubi.create.content.trains.entity.Train;
+import com.simibubi.create.content.trains.entity.TravellingPoint;
+import com.simibubi.create.content.trains.track.TrackBlock;
+import com.simibubi.create.content.trains.track.ITrackBlock;
+import com.simibubi.create.content.trains.track.TrackShape;
+import com.simibubi.create.content.trains.track.TrackTargetingBlockItem;
+import com.simibubi.create.content.trains.track.TrackTargetingBehaviour;
+import com.simibubi.create.AllDataComponents;
+import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import dev.ringworld.RingWorldMod;
+import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.compat.Screenshot;
+import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
+import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.RingGeometry;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.lang.reflect.InvocationTargetException;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+/** Drive a four-car locomotive, tender and coach consist across the periodic X seam. */
+public final class RingCreate610TrainGameplayFixture {
+    public static final String ENABLE_PROPERTY = "ringworld.createCompatTrainGameplay";
+    private static final String WORLD_NAME = "RingWorld Create Train Gameplay";
+    private static final int Y = 120;
+    private static final int Z = 72;
+    private static final int STATION_TRACK_DX = -16;
+    private static final int CARS = 4;
+    private static final int SPACING = 14;
+    private static final RingCreate610TrainGameplayFixture INSTANCE =
+            new RingCreate610TrainGameplayFixture();
+
+    private boolean worldScreenOpened;
+    private boolean worldStarted;
+    private volatile boolean serverPending;
+    private volatile String failure;
+    private volatile Motion motion;
+    private volatile boolean finished;
+    private UUID trainId;
+    private List<UUID> carriageEntityIds = List.of();
+    private Train assembledTrain;
+    private List<CarriageContraptionEntity> assembledEntities = List.of();
+    private int controlsKey = 0;
+    private int stage;
+    private int stageTicks;
+    private int ticks;
+    private boolean assembled;
+    private boolean stationPlaced;
+    private String pointFacts;
+
+    private RingCreate610TrainGameplayFixture() { }
+
+    public static RingCreate610TrainGameplayFixture instance() {
+        return INSTANCE;
+    }
+
+    public boolean startWorldIfEnabled(Minecraft client) {
+        if (!Boolean.getBoolean(ENABLE_PROPERTY) || client.level != null || worldStarted)
+            return false;
+        if (!worldScreenOpened) {
+            if (!(client.screen instanceof TitleScreen)) return true;
+            CreateWorldScreen.openFresh(client, client.screen);
+            worldScreenOpened = true;
+            return true;
+        }
+        if (client.screen instanceof CreateWorldScreen screen) {
+            WorldCreationUiState creator = screen.getUiState();
+            creator.setName(WORLD_NAME);
+            creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
+            creator.setAllowCommands(true);
+            creator.setSeed("-2162056627494116761");
+            ((CreateWorldScreenInvoker) screen).ringworld$createLevel();
+            worldStarted = true;
+        }
+        return true;
+    }
+
+    public boolean tick(Minecraft client) {
+        if (!Boolean.getBoolean(ENABLE_PROPERTY)) return false;
+        if (startWorldIfEnabled(client)) return true;
+        client.options.pauseOnLostFocus = false;
+        if (client.screen instanceof PauseScreen) client.setScreen(null);
+        if (++ticks > 2_400) return finish(client, false,
+                "timeout stage=" + stage + (pointFacts == null ? "" : " " + pointFacts));
+        if (failure != null) return finish(client, false, failure);
+        if (client.level == null || client.player == null
+                || client.getSingleplayerServer() == null
+                || ClientRingState.geometry() == null) return true;
+        try {
+            switch (stage) {
+                case 0 -> prepare(client);
+                case 1 -> assemble(client);
+                case 2 -> proveVisible(client);
+                case 3 -> drive(client, true);
+                case 4 -> drive(client, false);
+                default -> { return finish(client, false, "invalid stage=" + stage); }
+            }
+        } catch (Throwable caught) {
+            return finish(client, false, "fixture failure: " + caught);
+        }
+        stageTicks++;
+        return true;
+    }
+
+    private void prepare(Minecraft client) {
+        if (stageTicks < 30 || serverPending) return;
+        runServer(client, "prepare", level -> {
+            RingGeometry geometry = RingWorldServer.geometryFor(level);
+            level.setDayTime(6_000L);
+            level.setWeatherParameters(0, 0, false, false);
+            BlockState track = BuiltInRegistries.BLOCK.get(id("track"))
+                    .defaultBlockState().setValue(TrackBlock.SHAPE, TrackShape.XO);
+            for (int dx = -120; dx <= 120; dx++) {
+                BlockPos pos = new BlockPos(geometry.wrapBlockX(dx), Y, Z);
+                level.setChunkForced(new ChunkPos(pos).x, new ChunkPos(pos).z, true);
+                for (int dz = -2; dz <= 2; dz++) {
+                    BlockPos deck = pos.offset(0, -1, dz);
+                    level.setBlockAndUpdate(deck, (dx == 0 ? Blocks.GOLD_BLOCK
+                            : Math.abs(dz) == 2 ? Blocks.POLISHED_ANDESITE : Blocks.STONE_BRICKS).defaultBlockState());
+                    int span = Math.abs(Math.floorMod(dx + 8, 16) - 8);
+                    int depth = span <= 1 ? 78 : Math.max(1, 6 - span);
+                    for (int dy = 1; dy <= depth; dy++)
+                        level.setBlock(deck.below(dy),
+                                (dx == 0 ? Blocks.YELLOW_CONCRETE : Blocks.DEEPSLATE_BRICKS).defaultBlockState(), 2);
+                }
+                level.setBlockAndUpdate(pos, track);
+            }
+            BlockPos stationPos = new BlockPos(
+                    geometry.wrapBlockX(STATION_TRACK_DX), Y, Z + 3);
+            BlockPos trackPos = new BlockPos(
+                    geometry.wrapBlockX(STATION_TRACK_DX), Y, Z);
+            level.setBlockAndUpdate(stationPos.below(), Blocks.WHITE_CONCRETE.defaultBlockState());
+            level.setBlockAndUpdate(stationPos, Blocks.AIR.defaultBlockState());
+            ServerPlayer player = level.players().getFirst();
+            player.getInventory().selected = 0;
+            player.getInventory().setItem(0,
+                    new ItemStack(BuiltInRegistries.ITEM.get(id("track_station"))));
+            player.containerMenu.broadcastChanges();
+            player.teleportTo(trackPos.getX() + .5, Y + 2.0, trackPos.getZ() + 1.5);
+        });
+        advance(1);
+    }
+
+    private void assemble(Minecraft client) {
+        if (serverPending || stageTicks < 60) return;
+        if (assembled) { advance(2); return; }
+        runServer(client, "assemble", level -> {
+            if (!Create.RAILWAYS.trains.isEmpty()) {
+                Train train = Create.RAILWAYS.trains.values().iterator().next();
+                if (!carriageEntitiesReady(level, train)) {
+                    if (stageTicks > 400)
+                        throw new IllegalStateException(
+                                "native carriage entities did not resolve within 400 client ticks");
+                    return;
+                }
+                List<CarriageContraptionEntity> entities = ownedEntities(level, train);
+                CarriageContraptionEntity entity = entities.getFirst();
+                trainId = train.id;
+                carriageEntityIds = entities.stream()
+                        .map(CarriageContraptionEntity::getUUID).toList();
+                assembledTrain = train;
+                assembledEntities = entities;
+                if (train.carriages.stream().anyMatch(carriage -> !carriage.isOnTwoBogeys()))
+                    throw new IllegalStateException("Every car needs two bogeys");
+                selectSeamwardControl(level, train, entity);
+                ServerPlayer player = level.players().getFirst();
+                player.getInventory().setItem(0, ItemStack.EMPTY);
+                player.containerMenu.broadcastChanges();
+                if (entity.getContraption().getSeats().size() != 1)
+                    throw new IllegalStateException("Driver seat missing");
+                if (player.getVehicle() != entity) entity.addSittingPassenger(player, 0);
+                RingWorldMod.LOGGER.info("[create-train-gameplay] assembled train={} bogeys={} blocks={} ids={}",
+                        trainId, train.carriages.stream().map(c -> c.isOnTwoBogeys()).toList(),
+                        entities.stream().map(e -> e.getContraption().getBlocks().size()).toList(), carriageEntityIds);
+                assembled = true;
+                return;
+            }
+            RingGeometry geometry = RingWorldServer.geometryFor(level);
+            BlockPos trackOwner = new BlockPos(
+                    geometry.wrapBlockX(STATION_TRACK_DX), Y, Z);
+            BlockPos stationOwner = new BlockPos(
+                    geometry.wrapBlockX(STATION_TRACK_DX), Y, Z + 3);
+            if (!stationPlaced) {
+                ServerPlayer player = level.players().getFirst();
+                ItemStack stack = player.getMainHandItem();
+                if (!(stack.getItem() instanceof TrackTargetingBlockItem item))
+                    throw new IllegalStateException("server player is not holding station item");
+                BlockState trackState = level.getBlockState(trackOwner);
+                ITrackBlock nativeTrack = (ITrackBlock) trackState.getBlock();
+                Vec3 nativeAxis = nativeTrack.getTrackAxes(
+                        level, trackOwner, trackState).getFirst().normalize();
+                double seamImage = geometry.nearestImageX(0, trackOwner.getX());
+                Vec3 towardSeam = nativeAxis.x * (seamImage - trackOwner.getX()) >= 0
+                        ? nativeAxis : nativeAxis.scale(-1);
+                float yaw = (float) Math.toDegrees(
+                        Math.atan2(-towardSeam.x, towardSeam.z));
+                player.setYRot(yaw);
+                player.setYHeadRot(yaw);
+                player.setXRot(0.0F);
+                InteractionResult first = item.useOn(new UseOnContext(
+                        player, InteractionHand.MAIN_HAND, hit(trackOwner)));
+                if (!first.consumesAction())
+                    throw new IllegalStateException(
+                            "native server station track click failed: " + first);
+                BlockPos selected = stack.get(
+                        AllDataComponents.TRACK_TARGETING_ITEM_SELECTED_POS);
+                if (!trackOwner.equals(selected))
+                    throw new IllegalStateException(
+                            "native server station selection missing/noncanonical: " + selected);
+                InteractionResult second = item.useOn(new UseOnContext(
+                        player, InteractionHand.MAIN_HAND, hit(stationOwner.below())));
+                if (!second.consumesAction())
+                    throw new IllegalStateException(
+                            "native server station placement failed: " + second);
+                if (level.getBlockEntity(stationOwner) == null)
+                    throw new IllegalStateException(
+                            "native station placement created no block entity");
+                BlockEntity station = level.getBlockEntity(stationOwner);
+                Direction assemblyDirection = (Direction) invoke(
+                        station, "getAssemblyDirection");
+                TrackTargetingBehaviour<?> targeting = BlockEntityBehaviour.get(
+                        station, TrackTargetingBehaviour.TYPE);
+                BlockPos upNormal = BlockPos.containing(targeting.getTrack().getUpNormal(
+                        level, trackOwner, targeting.getTrackBlockState()));
+                BlockPos nativeSearchAnchor = trackOwner.offset(upNormal)
+                        .relative(assemblyDirection);
+                BlockPos bogeyPos = trackOwner.relative(assemblyDirection).offset(upNormal);
+                if (!nativeSearchAnchor.equals(bogeyPos))
+                    throw new IllegalStateException("carriage search anchor mismatch: native="
+                            + nativeSearchAnchor + " bogey=" + bogeyPos);
+                BlockState bogey = BuiltInRegistries.BLOCK.get(id("small_bogey")).defaultBlockState();
+                for (int car = 0; car < CARS; car++) {
+                    BlockPos front = bogeyPos.relative(assemblyDirection, SPACING * car);
+                    level.setBlockAndUpdate(front, bogey);
+                    level.setBlockAndUpdate(front.relative(assemblyDirection, 7), bogey);
+                    buildCarriageBody(level, front, assemblyDirection, car);
+                }
+                stationPlaced = true;
+                return;
+            }
+            BlockEntity station = level.getBlockEntity(stationOwner);
+            if (station == null || !station.getClass().getName().equals(
+                    "com.simibubi.create.content.trains.station.StationBlockEntity")) return;
+            TrackTargetingBehaviour<?> targeting = BlockEntityBehaviour.get(
+                    station, TrackTargetingBehaviour.TYPE);
+            if (targeting == null || targeting.getEdgePoint() == null) return;
+            ServerPlayer player = level.players().getFirst();
+            if (!(Boolean) invoke(station, "isAssembling")
+                    && !(Boolean) invoke(station, "enterAssemblyMode",
+                            new Class<?>[] {ServerPlayer.class}, player))
+                throw new IllegalStateException("station refused assembly mode");
+            invoke(station, "assemble", new Class<?>[] {UUID.class}, player.getUUID());
+        });
+
+    }
+
+    private static BlockHitResult hit(BlockPos position) {
+        return new BlockHitResult(
+                Vec3.atCenterOf(position), Direction.UP, position, false);
+    }
+
+    private ArmorStand tripod;
+    private int frame;
+    private int settled;
+    private boolean straddled;
+
+    private void frameTrain(Minecraft client, double x, double z, double height, float yaw, float pitch) {
+        if (tripod == null) {
+            tripod = new ArmorStand(client.level, 0, 0, 0);
+            tripod.setInvisible(true);
+        }
+        double localX = ClientRingState.geometry().nearestImageX(x, client.player.getX());
+        tripod.moveTo(localX, Y + height, Z + .5 + z, yaw, pitch);
+        tripod.setYHeadRot(yaw);
+        tripod.yHeadRotO = yaw;
+        tripod.setOldPosAndRot();
+        if (client.getCameraEntity() != tripod) client.setCameraEntity(tripod);
+        client.options.hideGui = true;
+    }
+
+    private void proveVisible(Minecraft client) {
+        if (serverPending || clientEntities(client).size() != CARS) return;
+        frameTrain(client, -28, 30, 7, 165, 6);
+        if (++settled == 60) capture(client, "departure");
+        if (settled >= 80) {
+            settled = 0;
+            advance(3);
+        }
+    }
+
+    private void drive(Minecraft client, boolean forward) {
+        if (serverPending) return;
+        RingGeometry geometry = ClientRingState.geometry();
+        Motion observed = motion;
+        if (observed != null) {
+            List<Double> xs = observed.carriageXs();
+            double front = geometry.nearestImageX(xs.getFirst(), 0);
+            double rear = geometry.nearestImageX(xs.getLast(), 0);
+            List<CarriageContraptionEntity> visible = clientEntities(client);
+            if (visible.size() != CARS)
+                throw new IllegalStateException("carriage missing from client");
+            if (front > 1 && rear < -1) straddled = true;
+            boolean cleared = forward ? rear > 13 : front < -10;
+            if (cleared && !straddled)
+                throw new IllegalStateException("no observation spanning the seam");
+            if (cleared && Math.abs(observed.speed()) < .002) {
+                if (++settled == 8) capture(client, forward ? "far-bank" : "return");
+                if (settled >= 20) {
+                    RingWorldMod.LOGGER.info("[create-train-gameplay] crossing PASS forward={} x={} ids={} passenger=true",
+                            forward, xs, carriageEntityIds);
+                    if (forward) {
+                        advance(4);
+                        settled = 0;
+                        straddled = false;
+                    } else {
+                        client.setCameraEntity(client.player);
+                        finish(client, true, "all cars crossed and returned");
+                    }
+                    return;
+                }
+            }
+            CarriageContraptionEntity engine = visible.getFirst();
+            if (client.player.getVehicle() != engine || Math.abs(client.player.getX() - engine.getX() + 7) > 1)
+                throw new IllegalStateException("Driver lost the cab on the client");
+            for (int i = 0; i < CARS; i++) {
+                double x = visible.get(i).getX();
+                if (Math.abs(engine.getX() - x - i * SPACING) > 1.5
+                        || Math.abs(geometry.nearestImageX(xs.get(i), x) - x) > 5)
+                    throw new IllegalStateException("Client lost the moving train at car " + i);
+            }
+            double centre = engine.getX() - (SPACING * (CARS - 1) + 7) * .5;
+            if (forward) frameTrain(client, centre + 13, 30, 7, 165, 6);
+            else frameTrain(client, 2, 16, 2.4, 173, 0);
+            capture(client, "pass-" + (forward ? "east-" : "west-")
+                    + String.format(java.util.Locale.ROOT, "%04d", frame++));
+            RingWorldMod.LOGGER.info("[create-train-gameplay] frame={} x={} speed={} driverX={} clientCars={} mounted=true",
+                    frame - 1, xs, observed.speed(), client.player.getX(),
+                    visible.stream().map(CarriageContraptionEntity::getX).toList());
+        }
+        runServer(client, "drive", level -> {
+            Train train = Create.RAILWAYS.trains.get(trainId);
+            if (train != assembledTrain || train.derailed)
+                throw new IllegalStateException("lost train or derailed");
+            List<CarriageContraptionEntity> entities = ownedEntities(level, train);
+            if (!entities.equals(assembledEntities) || entities.stream().anyMatch(e -> e.isRemoved()))
+                throw new IllegalStateException("carriage identities changed");
+            ServerPlayer driver = level.players().getFirst();
+            CarriageContraptionEntity engine = entities.getFirst();
+            if (driver.getVehicle() != engine) throw new IllegalStateException("lost driver");
+            RingGeometry ring = RingWorldServer.geometryFor(level);
+            double front = ring.nearestImageX(engine.getX(), 0);
+            double rear = ring.nearestImageX(entities.getLast().getX(), 0);
+            for (int i = 1; i < CARS; i++) {
+                double x = ring.nearestImageX(entities.get(i).getX(), front);
+                if (Math.abs(front - x - i * SPACING) > 1.5)
+                    throw new IllegalStateException("carriage spacing changed at car " + i + " " + front + " " + x);
+            }
+            int key = forward ? controlsKey : 1 - controlsKey;
+            boolean coast = (forward ? rear > 13 : front < -10)
+                    || Math.abs(train.speed) > .52;
+            if (!engine.control(controls(engine), coast ? List.of() : List.of(key), driver))
+                throw new IllegalStateException("native controls rejected at " + front);
+            motion = new Motion(train.speed, entities.stream().map(CarriageContraptionEntity::getX).toList());
+        });
+    }
+
+
+    private void selectSeamwardControl(
+            ServerLevel level, Train train, CarriageContraptionEntity entity) {
+        TravellingPoint point = train.carriages.getFirst().getLeadingPoint();
+        if (point == null || point.edge == null || point.node1 == null || point.node2 == null)
+            throw new IllegalStateException("native leading travelling point is incomplete");
+        RingGeometry geometry = RingWorldServer.geometryFor(level);
+        Vec3 position = point.getPosition(train.graph);
+        Vec3 ahead = point.getPositionWithOffset(train.graph, .25, false);
+        double aheadX = geometry.nearestImageX(ahead.x, position.x) - position.x;
+        double seamX = geometry.nearestImageX(0, position.x) - position.x;
+        if (Math.abs(aheadX) < 1.0e-6 || Math.abs(seamX) < 1.0e-6)
+            throw new IllegalStateException("native travelling direction is indeterminate");
+        int desiredSpeedSign = Math.signum(aheadX) == Math.signum(seamX) ? 1 : -1;
+        BlockPos controlsPos = controls(entity);
+        Direction controlsFacing = entity.getContraption().getBlocks().get(controlsPos)
+                .state().getValue(ControlsBlock.FACING);
+        boolean controlsReversed = controlsFacing
+                != entity.getInitialOrientation().getCounterClockWise();
+        controlsKey = desiredSpeedSign > 0
+                ? (controlsReversed ? 1 : 0)
+                : (controlsReversed ? 0 : 1);
+        pointFacts = "leadingNode1=" + point.node1.getNetId()
+                + " leadingNode2=" + point.node2.getNetId()
+                + " edgeLength=" + point.edge.getLength()
+                + " edgePosition=" + point.position
+                + " pointX=" + position.x
+                + " forwardDeltaX=" + aheadX
+                + " seamDeltaX=" + seamX
+                + " desiredSpeedSign=" + desiredSpeedSign
+                + " controlsFacing=" + controlsFacing
+                + " initialOrientation=" + entity.getInitialOrientation()
+                + " controlKey=" + controlsKey;
+        RingWorldMod.LOGGER.info("[create-train-gameplay] travelling-point {}", pointFacts);
+    }
+
+    private static void buildCarriageBody(ServerLevel level, BlockPos bogey,
+                                          Direction axis, int car) {
+        Direction side = axis.getClockWise();
+        BlockPos floor = bogey.above();
+        for (int length = -2; length <= 9; length++) {
+            for (int width = -2; width <= 2; width++) {
+                for (int layer = 0; layer <= 6; layer++) {
+                    BlockState state = bodyBlock(car, length, width, layer, axis);
+                    if (state == null) continue;
+                    BlockPos pos = floor.relative(axis, length).relative(side, width).above(layer);
+                    level.setBlockAndUpdate(pos, state);
+                }
+            }
+        }
+        // One glue volume per car. Both trucks belong to the same chassis.
+        BlockPos corner = bogey.relative(axis, -2).relative(side, -2);
+        BlockPos opposite = floor.relative(axis, 9).relative(side, 2).above(6);
+        if (!level.addFreshEntity(new SuperGlueEntity(level, SuperGlueEntity.span(corner, opposite))))
+            throw new IllegalStateException("Could not glue car " + car);
+    }
+
+    private static BlockState bodyBlock(int car, int x, int w, int h, Direction axis) {
+        int side = Math.abs(w);
+        boolean end = x == -2 || x == 9;
+        if (h == 0) {
+            if (side == 2) {
+                if (car == 0 && x < 6) return Blocks.RED_NETHER_BRICK_SLAB.defaultBlockState();
+                return null;
+            }
+            if (end) return Blocks.RED_CONCRETE.defaultBlockState();
+            return Blocks.POLISHED_BLACKSTONE.defaultBlockState();
+        }
+        if (car == 0) {
+            if (x >= 5) {
+                if (h == 5) return Blocks.DEEPSLATE_TILE_SLAB.defaultBlockState();
+                if (h > 5 || side > 1) return null;
+                if (x == 6 && w == 0 && h == 1)
+                    return BuiltInRegistries.BLOCK.get(id("controls")).defaultBlockState()
+                            .setValue(ControlsBlock.FACING, axis);
+                if (x == 7 && w == 0 && h == 1)
+                    return BuiltInRegistries.BLOCK.get(id("red_seat")).defaultBlockState();
+                if (side == 0 && x > 5 && x < 9) return null;
+                if (h == 4) return Blocks.YELLOW_TERRACOTTA.defaultBlockState();
+                if (h >= 2 && x != 5 && x != 9) return Blocks.GLASS.defaultBlockState();
+                if (h == 3 && w == 0) return Blocks.GLASS.defaultBlockState();
+                return Blocks.CYAN_TERRACOTTA.defaultBlockState();
+            }
+            if (x == -2) {
+                if (w == 0 && h == 2) return Blocks.OCHRE_FROGLIGHT.defaultBlockState();
+                if (h == 1 && side == 1) return Blocks.RED_CONCRETE.defaultBlockState();
+                return null;
+            }
+            if (h > 3) {
+                if (side != 0) return null;
+                if (x == 0) return (h == 6 ? Blocks.POLISHED_BLACKSTONE_SLAB
+                        : h == 5 ? Blocks.POLISHED_BLACKSTONE : Blocks.POLISHED_BLACKSTONE_WALL)
+                        .defaultBlockState();
+                if (x == 3 && h == 4) return Blocks.GOLD_BLOCK.defaultBlockState();
+                return null;
+            }
+            if (side > 1) return null;
+            if (x == -1) return Blocks.POLISHED_BLACKSTONE.defaultBlockState();
+            if (side == 1 && h != 2) {
+                return Blocks.DEEPSLATE_TILE_STAIRS.defaultBlockState()
+                        .setValue(StairBlock.FACING, w > 0 ? axis.getCounterClockWise() : axis.getClockWise())
+                        .setValue(StairBlock.HALF, h == 3 ? Half.BOTTOM : Half.TOP);
+            }
+            if (x == 1 || x == 4) return BuiltInRegistries.BLOCK.get(id("brass_casing")).defaultBlockState();
+            return Blocks.DEEPSLATE_TILES.defaultBlockState();
+        }
+        if (side > 1) return null;
+        if (car == 1) {
+            if (h == 1 || h == 2) {
+                if (h == 2 && side == 1 && (x == 3 || x == 4))
+                    return BuiltInRegistries.BLOCK.get(id("brass_casing")).defaultBlockState();
+                if (end || x == 0 || x == 7) return Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
+                return Blocks.CYAN_TERRACOTTA.defaultBlockState();
+            }
+            if (h == 3 && !end) return Blocks.COAL_BLOCK.defaultBlockState();
+            if (h == 4 && side == 0 && x > 0 && x < 7) return Blocks.COAL_BLOCK.defaultBlockState();
+            return null;
+        }
+        if (h == 4) return (side == 0 ? Blocks.POLISHED_DEEPSLATE
+                : Blocks.POLISHED_DEEPSLATE_SLAB).defaultBlockState();
+        if (h > 4) return null;
+        if (side == 0 && !end) {
+            if (h == 3 && (x == 0 || x == 4 || x == 8)) return Blocks.OCHRE_FROGLIGHT.defaultBlockState();
+            return null;
+        }
+        if (h == 1) return Blocks.RED_TERRACOTTA.defaultBlockState();
+        if (h == 3) return Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+        if (x == 0 || x == 6) return BuiltInRegistries.BLOCK.get(id("brass_casing")).defaultBlockState();
+        if (end || x % 3 == 0) return Blocks.DARK_OAK_PLANKS.defaultBlockState();
+        return Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState();
+    }
+
+
+    private static Object invoke(Object owner, String name) {
+        return invoke(owner, name, new Class<?>[0]);
+    }
+
+    private static Object invoke(
+            Object owner, String name, Class<?>[] parameters, Object... arguments) {
+        try {
+            return owner.getClass().getMethod(name, parameters).invoke(owner, arguments);
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException runtime) throw runtime;
+            if (cause instanceof Error error) throw error;
+            throw new IllegalStateException("native station operation failed", cause);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Create station ABI drift", failure);
+        }
+    }
+
+    private static List<CarriageContraptionEntity> ownedEntities(
+            ServerLevel level, Train train) {
+        if (train.carriages.size() != CARS)
+            throw new IllegalStateException(
+                    "expected four native carriages, found " + train.carriages.size());
+        return train.carriages.stream().map(carriage -> {
+            if (carriage.train != train)
+                throw new IllegalStateException("carriage is not owned by assembled train");
+            var dimensional = carriage.getDimensionalIfPresent(level.dimension());
+            if (dimensional == null)
+                throw new IllegalStateException("carriage has no Overworld dimensional owner");
+            CarriageContraptionEntity entity = dimensional.entity.get();
+            if (entity == null || entity.getCarriage() != carriage)
+                throw new IllegalStateException("dimensional owner has no carriage entity");
+            return entity;
+        }).toList();
+    }
+
+    private static boolean carriageEntitiesReady(ServerLevel level, Train train) {
+        if (train.carriages.size() != CARS) return false;
+        return train.carriages.stream().allMatch(carriage -> {
+            var dimensional = carriage.getDimensionalIfPresent(level.dimension());
+            if (dimensional == null) return false;
+            CarriageContraptionEntity entity = dimensional.entity.get();
+            return entity != null && !entity.isRemoved() && entity.getCarriage() == carriage;
+        });
+    }
+
+    private List<CarriageContraptionEntity> clientEntities(Minecraft client) {
+        if (carriageEntityIds.size() != CARS) return List.of();
+        List<CarriageContraptionEntity> matches = new ArrayList<>(CARS);
+        for (var candidate : client.level.entitiesForRendering()) {
+            if (candidate instanceof CarriageContraptionEntity carriage
+                    && carriageEntityIds.contains(carriage.getUUID())) {
+                if (carriage.isRemoved()) return List.of();
+                matches.add(carriage);
+            }
+        }
+        matches.sort(java.util.Comparator.comparingInt(e -> carriageEntityIds.indexOf(e.getUUID())));
+        return matches;
+    }
+
+    private static BlockPos controls(CarriageContraptionEntity entity) {
+        return entity.getContraption().getBlocks().entrySet().stream()
+                .filter(entry -> BuiltInRegistries.BLOCK.getKey(entry.getValue().state().getBlock())
+                        .equals(id("controls")))
+                .map(java.util.Map.Entry::getKey).findFirst()
+                .orElseThrow(() -> new IllegalStateException("train controls missing"));
+    }
+
+    private void runServer(Minecraft client, String label,
+            java.util.function.Consumer<ServerLevel> operation) {
+        if (serverPending || finished) return;
+        var server = client.getSingleplayerServer();
+        if (server == null) return;
+        serverPending = true;
+        server.execute(() -> {
+            try {
+                ServerLevel level = server.overworld();
+                if (finished || level.players().isEmpty()) return;
+                operation.accept(level);
+            } catch (Throwable caught) {
+                failure = label + ": " + caught;
+                RingWorldMod.LOGGER.error("[create-train-gameplay] {} failed", label, caught);
+            } finally {
+                serverPending = false;
+            }
+        });
+    }
+
+    private static void capture(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), 1,
+                message -> RingWorldMod.LOGGER.info(
+                        "[create-train-gameplay] screenshot {} {}", name, message.getString()));
+    }
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath("create", path);
+    }
+
+    private void advance(int next) {
+        stage = next;
+        stageTicks = 0;
+    }
+
+    private boolean finish(Minecraft client, boolean passed, String detail) {
+        finished = true;
+        RingWorldMod.LOGGER.info("[create-train-gameplay] result={} {}", passed, detail);
+        client.stop();
+        return true;
+    }
+
+    private record Motion(double speed, List<Double> carriageXs) { }
+}

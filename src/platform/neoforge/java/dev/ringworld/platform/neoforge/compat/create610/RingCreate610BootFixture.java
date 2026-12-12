@@ -1,5 +1,12 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
+import com.simibubi.create.content.trains.entity.Navigation;
+import com.simibubi.create.content.trains.entity.Carriage;
+import com.simibubi.create.content.trains.entity.CarriageBogey;
+import com.simibubi.create.content.trains.entity.Train;
+import com.simibubi.create.content.trains.graph.TrackGraphHelper;
+import com.simibubi.create.content.trains.track.CurvedTrackSelectionPacket;
+import com.simibubi.create.content.trains.track.TrackTargetingBlockItem;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.platform.neoforge.compat.create610.mixin.RingCreate610MixinPlugin;
 import java.util.Optional;
@@ -17,7 +24,10 @@ public final class RingCreate610BootFixture {
     public static void tick(MinecraftServer server) {
         if (complete) return;
         String mode = System.getProperty(PROPERTY);
-        if (mode == null || server.overworld() == null || ++readyTicks < 20) return;
+        if (mode == null || server.overworld() == null) return;
+        if (RingCreate610TrainGraphFixture.requested()
+                && !RingCreate610TrainGraphFixture.complete()) return;
+        if (++readyTicks < 20) return;
 
         try {
             switch (mode) {
@@ -28,7 +38,7 @@ public final class RingCreate610BootFixture {
             complete = true;
             RingWorldMod.LOGGER.info(
                     "[create-compat-boot] PASS mode={} appliedServerMixins={} appliedClientMixins={}",
-                    mode, RingCreate610MixinPlugin.appliedServerMixinCount(),
+                    mode, serverMixinCount(),
                     RingCreate610MixinPlugin.appliedClientMixinCount());
         } catch (Throwable failure) {
             complete = true;
@@ -36,6 +46,12 @@ public final class RingCreate610BootFixture {
         } finally {
             server.halt(false);
         }
+    }
+
+    private static int serverMixinCount() {
+        return RingCreate610TrainGraphFixture.requested()
+                ? RingCreate610MixinPlugin.appliedServerMixinCount()
+                : RingCreate610MixinPlugin.machineServerMixinCount();
     }
 
     private static void verifyAbsent() {
@@ -56,12 +72,38 @@ public final class RingCreate610BootFixture {
             throw new IllegalStateException("exact Create tuple did not enable its strict mixin config");
         }
         RingCreate610ServerFixture.verify(server.overworld());
-        if (RingCreate610MixinPlugin.appliedServerMixinCount() != 4) {
-            throw new IllegalStateException("expected four strict server mixins, observed "
-                    + RingCreate610MixinPlugin.appliedServerMixinCount());
+        if (RingCreate610TrainGraphFixture.requested()) {
+            ensureAllStrictCommonTargetsTransformed();
+        }
+        int expectedServerMixins = RingCreate610TrainGraphFixture.requested() ? 20 : 4;
+        if (RingCreate610TrainGraphFixture.requested()
+                && !RingCreate610TrainGraphFixture.passed()) {
+            throw new IllegalStateException("native Create train graph fixture failed");
+        }
+        if (serverMixinCount() != expectedServerMixins) {
+            throw new IllegalStateException("expected " + expectedServerMixins
+                    + " strict server mixins, observed "
+                    + serverMixinCount());
         }
         if (RingCreate610MixinPlugin.appliedClientMixinCount() != 0) {
             throw new IllegalStateException("dedicated server applied client compatibility mixins");
+        }
+    }
+
+    /**
+     * Resolves the two C3 targets not naturally used by the C2 graph fixture so
+     * the exact-tuple activation gate proves that all strict common targets
+     * transform. Real helper and navigation behavior remains qualified by C3.
+     */
+    public static void ensureAllStrictCommonTargetsTransformed() {
+        if (TrackGraphHelper.class.getName().isEmpty() || Navigation.class.getName().isEmpty()
+                || Carriage.class.getName().isEmpty()
+                || CarriageBogey.class.getName().isEmpty()
+                || Carriage.DimensionalCarriageEntity.class.getName().isEmpty()
+                || Train.class.getName().isEmpty()
+                || TrackTargetingBlockItem.class.getName().isEmpty()
+                || CurvedTrackSelectionPacket.class.getName().isEmpty()) {
+            throw new IllegalStateException("Create train graph target resolution failed");
         }
     }
 

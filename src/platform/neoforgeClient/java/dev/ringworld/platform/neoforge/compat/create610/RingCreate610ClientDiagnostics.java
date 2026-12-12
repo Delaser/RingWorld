@@ -225,14 +225,27 @@ public final class RingCreate610ClientDiagnostics {
 
     /** Exact-fixture hook; production and Create-absent runs always return the input. */
     public static RingGeometry kineticEmbeddingGeometry(RingGeometry geometry) {
-        return Boolean.getBoolean(KINETIC_VISUAL_PROPERTY) && kineticGeometrySuppressed
+        return embeddingGeometrySuppressionEnabled() && kineticGeometrySuppressed
+                ? null : geometry;
+    }
+
+    /** Exact track fixture hook; ordinary clients return the live geometry unchanged. */
+    public static RingGeometry trackVisualGeometry(RingGeometry geometry) {
+        return Boolean.getBoolean("ringworld.createCompatTrainCurveEmbeddingLifecycle")
+                        && kineticGeometrySuppressed
                 ? null : geometry;
     }
 
     public static void suppressKineticEmbeddingGeometryForFixture(boolean suppressed) {
-        if (Boolean.getBoolean(KINETIC_VISUAL_PROPERTY)) {
+        if (embeddingGeometrySuppressionEnabled()) {
             kineticGeometrySuppressed = suppressed;
         }
+    }
+
+    private static boolean embeddingGeometrySuppressionEnabled() {
+        return Boolean.getBoolean(KINETIC_VISUAL_PROPERTY)
+                || Boolean.getBoolean(
+                        "ringworld.createCompatTrainCurveEmbeddingLifecycle");
     }
 
     private static boolean enabled() {

@@ -5,8 +5,10 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.ControlledContraptionEntity;
 import dev.engine_room.flywheel.api.visualization.VisualizationContext;
+import dev.engine_room.flywheel.lib.instance.TransformedInstance;
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.RingWorldMod;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610ContraptionStructureAccess;
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610FlywheelTransform;
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610ClientDiagnostics;
 import dev.ringworld.world.RingGeometry;
@@ -15,6 +17,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -25,9 +28,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Pseudo
 @Mixin(targets = "com.simibubi.create.content.contraptions.render.ContraptionVisual",
         remap = false)
-abstract class ContraptionVisualMixin {
+abstract class ContraptionVisualMixin implements RingCreate610ContraptionStructureAccess {
+    @Shadow protected TransformedInstance structure;
+
     @Unique private int ringworld$diagnosticEntityId = -1;
     @Unique private AbstractContraptionEntity ringworld$diagnosticEntity;
+
+    @Override
+    public TransformedInstance ringworld$structureInstance() {
+        return structure;
+    }
 
     @Inject(method = "<init>", at = @At("RETURN"), require = 1)
     private void ringworld$traceVisualCreate(

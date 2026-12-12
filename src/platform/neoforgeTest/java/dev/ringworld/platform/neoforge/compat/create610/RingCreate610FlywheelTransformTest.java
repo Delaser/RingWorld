@@ -72,6 +72,33 @@ class RingCreate610FlywheelTransformTest {
     }
 
     @Test
+    void carriageBogeyEmbeddingPreservesNativeWheelPoseInBothPresentationCharts() {
+        RingGeometry geometry = new RingGeometry(128, 2048);
+        assertPointEmbeddingAlgebra(geometry,
+                new Vec3(2.375, 123.625, 12.25),
+                new Vec3(2046.25, 121.75, 9.5), new Vec3i(2032, 112, 0));
+        assertPointEmbeddingAlgebra(geometry,
+                new Vec3(2050.375, 123.625, 12.25),
+                new Vec3(2053.75, 121.75, 9.5), new Vec3i(2048, 112, 0));
+    }
+
+    @Test
+    void carriageCouplingPoseMatchesFlywheelVisualInterpolation() {
+        Vec3i renderOrigin = new Vec3i(2032, 112, 64);
+        Vec3 actual = RingCreate610FlywheelTransform.recoverVisualWorldPosition(
+                2047.75, 120.25, 72.0,
+                2048.375, 121.75, 73.25,
+                0.6F, renderOrigin);
+
+        assertEquals((double) (float) (2048.125 - renderOrigin.getX())
+                + renderOrigin.getX(), actual.x, 1.0e-5);
+        assertEquals((double) (float) (121.15 - renderOrigin.getY())
+                + renderOrigin.getY(), actual.y, 1.0e-5);
+        assertEquals((double) (float) (72.75 - renderOrigin.getZ())
+                + renderOrigin.getZ(), actual.z, 1.0e-5);
+    }
+
+    @Test
     void blockEmbeddingSurvivesRenderOriginRecreation() {
         RingGeometry geometry = new RingGeometry(128, 2048);
         BlockPos anchor = new BlockPos(2050, 124, 12);
@@ -138,6 +165,39 @@ class RingCreate610FlywheelTransformTest {
                 : RingObjectTransform.fromCameraRelative(geometry, camera, x, y, z);
     }
 
+    private static void assertPointEmbeddingAlgebra(
+            RingGeometry geometry, Vec3 anchor, Vec3 camera, Vec3i renderOrigin) {
+        Matrix4f embedding = new Matrix4f();
+        Matrix3f normal = new Matrix3f();
+        assertTrue(RingCreate610FlywheelTransform.setCurvedPointEmbedding(
+                embedding, normal, anchor, camera, renderOrigin, geometry));
+
+        Matrix4f nativeLocal = new Matrix4f()
+                .translate(-0.5F, -1.2578125F, 1.0F)
+                .rotateX(0.61F)
+                .scale(0.9980469F);
+        Matrix4f actual = new Matrix4f(embedding)
+                .translate((float) (anchor.x - renderOrigin.getX()),
+                        (float) (anchor.y - renderOrigin.getY()),
+                        (float) (anchor.z - renderOrigin.getZ()))
+                .mul(nativeLocal);
+
+        RingObjectTransform ring = expectedPose(
+                geometry, camera, anchor.x - camera.x,
+                anchor.y - camera.y, anchor.z - camera.z);
+        Vec3 curved = ring.cameraLocalPosition().add(
+                camera.x - renderOrigin.getX(), camera.y - renderOrigin.getY(),
+                camera.z - renderOrigin.getZ());
+        Matrix4f expected = new Matrix4f()
+                .translate((float) curved.x, (float) curved.y, (float) curved.z)
+                .rotateZ((float) ring.tangentAngleRadians())
+                .mul(nativeLocal);
+        // A seam-spanning float translation cancels a whole lap before the local pose.
+        // Bound only its X component by the representable precision of that subtraction.
+        float originUlp = Math.ulp((float) (anchor.x - renderOrigin.getX()));
+        assertMatrixEquals(expected, actual, 1.0e-4F, Math.max(1.0e-4F, originUlp));
+    }
+
     private static Vector4f embeddedPoint(
             RingGeometry geometry, BlockPos anchor, Vec3 camera,
             Vec3i renderOrigin, Vector4f local) {
@@ -163,10 +223,15 @@ class RingCreate610FlywheelTransformTest {
 
     private static void assertMatrixEquals(
             Matrix4f expected, Matrix4f actual, float tolerance) {
+        assertMatrixEquals(expected, actual, tolerance, tolerance);
+    }
+
+    private static void assertMatrixEquals(
+            Matrix4f expected, Matrix4f actual, float tolerance, float xTranslationTolerance) {
         float[] expectedValues = expected.get(new float[16]);
         float[] actualValues = actual.get(new float[16]);
         for (int i = 0; i < expectedValues.length; i++) {
-            assertEquals(expectedValues[i], actualValues[i], tolerance,
+            assertEquals(expectedValues[i], actualValues[i], i == 12 ? xTranslationTolerance : tolerance,
                     "matrix component " + i);
         }
     }

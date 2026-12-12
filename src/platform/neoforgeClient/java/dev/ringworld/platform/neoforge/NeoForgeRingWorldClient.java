@@ -34,6 +34,11 @@ import dev.ringworld.platform.neoforge.compat.create610.RingCreate610KineticNetw
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610LinearContraptionFixture;
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610KineticVisualFixture;
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610WindmillFixture;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrainGraphClientFixture;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrainGameplayFixture;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrainCurveClientFixture;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrainInfrastructureClientFixture;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrainTargetingClientFixture;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingWorldSettings;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -339,6 +344,33 @@ public final class NeoForgeRingWorldClient {
         dev.ringworld.client.RingAtlasPerformanceFeedback.tick(client);
         dev.ringworld.client.RingDistortionTuning.tick(client);
         dev.ringworld.client.render.RingProjectionGpuProbe.tick(client);
+        if (Boolean.getBoolean(RingCreate610TrainTargetingClientFixture.ENABLE_PROPERTY)) {
+            if (RingCreate610TrainTargetingClientFixture.instance()
+                    .startWorldIfEnabled(client)) return;
+            RingCreate610TrainTargetingClientFixture.instance().tick(client);
+            return;
+        }
+        if (Boolean.getBoolean(RingCreate610TrainInfrastructureClientFixture.ENABLE_PROPERTY)) {
+            if (RingCreate610TrainInfrastructureClientFixture.instance()
+                    .startWorldIfEnabled(client)) return;
+            RingCreate610TrainInfrastructureClientFixture.instance().tick(client);
+            return;
+        }
+        if (Boolean.getBoolean(RingCreate610TrainCurveClientFixture.ENABLE_PROPERTY)) {
+            if (RingCreate610TrainCurveClientFixture.instance().startWorldIfEnabled(client)) return;
+            RingCreate610TrainCurveClientFixture.instance().tick(client);
+            return;
+        }
+        if (Boolean.getBoolean(RingCreate610TrainGameplayFixture.ENABLE_PROPERTY)) {
+            if (RingCreate610TrainGameplayFixture.instance().startWorldIfEnabled(client)) return;
+            RingCreate610TrainGameplayFixture.instance().tick(client);
+            return;
+        }
+        if (Boolean.getBoolean(RingCreate610TrainGraphClientFixture.ENABLE_PROPERTY)) {
+            if (RingCreate610TrainGraphClientFixture.instance().startWorldIfEnabled(client)) return;
+            RingCreate610TrainGraphClientFixture.instance().tick(client);
+            return;
+        }
         if (Boolean.getBoolean(RingCreate610KineticNetworkFixture.ENABLE_PROPERTY)) {
             if (RingCreate610KineticNetworkFixture.instance().startWorldIfEnabled(client)) return;
             RingCreate610KineticNetworkFixture.instance().tick(client);

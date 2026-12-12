@@ -1,0 +1,57 @@
+package dev.ringworld.platform.neoforge.compat.create610.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.simibubi.create.content.trains.entity.Carriage;
+import com.simibubi.create.content.trains.entity.CarriageBogey;
+import com.simibubi.create.content.trains.graph.TrackGraph;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610CarriageCoordinates;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrackGraphAccess;
+import dev.ringworld.world.RingTrackCompatibilitySchema;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+
+/** Keeps Create bogey wheel relationships local while retaining canonical ownership anchors. */
+@Mixin(value = CarriageBogey.class, remap = false)
+public abstract class CarriageBogeyMixin {
+    @Shadow public Carriage carriage;
+
+    @Shadow public abstract ResourceKey<Level> getDimension();
+
+    @WrapOperation(method = "getStress()D", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/phys/Vec3;distanceTo("
+                    + "Lnet/minecraft/world/phys/Vec3;)D"),
+            require = 1, expect = 1, allow = 1)
+    private double ringworld$periodicWheelDistance(
+            Vec3 first, Vec3 second, Operation<Double> original) {
+        RingTrackCompatibilitySchema schema = ringworld$schema();
+        if (schema == null) return original.call(first, second);
+        return RingCreate610CarriageCoordinates.distance(first, second, schema);
+    }
+
+    @WrapOperation(method = "getAnchorPosition(Z)Lnet/minecraft/world/phys/Vec3;",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add("
+                    + "Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"),
+            require = 1, expect = 1, allow = 1)
+    private Vec3 ringworld$canonicalLocalAnchorSum(
+            Vec3 first, Vec3 second, Operation<Vec3> original) {
+        RingTrackCompatibilitySchema schema = ringworld$schema();
+        if (schema == null) return original.call(first, second);
+        // Native scales this sum by 0.5 immediately after the audited call.
+        return RingCreate610CarriageCoordinates.canonicalMidpoint(first, second, schema)
+                .scale(2.0);
+    }
+
+    private RingTrackCompatibilitySchema ringworld$schema() {
+        if (getDimension() != Level.OVERWORLD || carriage == null || carriage.train == null)
+            return null;
+        TrackGraph graph = carriage.train.graph;
+        if (!(graph instanceof RingCreate610TrackGraphAccess access)
+                || !access.ringworld$trackReady()) return null;
+        return access.ringworld$trackSchemaOrNull();
+    }
+}

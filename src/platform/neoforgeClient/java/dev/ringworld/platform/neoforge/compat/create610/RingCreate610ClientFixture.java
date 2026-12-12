@@ -212,11 +212,11 @@ public final class RingCreate610ClientFixture {
             if (!driveToHighChart(client, geometry)) return true;
             if (stageTicks < 80 || !client.levelRenderer.hasRenderedAllSections()) return true;
             if (BackendManager.isBackendOn()) return finish(client, false, "OFF launch selected a live backend");
-            if (RingCreate610MixinPlugin.appliedServerMixinCount() != 4
-                    || RingCreate610MixinPlugin.appliedClientMixinCount() != 8) {
+            if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
+                    || RingCreate610MixinPlugin.machineClientMixinCount() != 8) {
                 return finish(client, false, "OFF mixin-counts server="
-                        + RingCreate610MixinPlugin.appliedServerMixinCount() + " client="
-                        + RingCreate610MixinPlugin.appliedClientMixinCount());
+                        + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
+                        + RingCreate610MixinPlugin.machineClientMixinCount());
             }
             if (RingCreate610ClientDiagnostics.snapshot().curvedEmbeddingTransforms() != 0) {
                 return finish(client, false, "OFF path invoked ContraptionVisual embedding");
@@ -595,11 +595,11 @@ public final class RingCreate610ClientFixture {
                 || !verifyClientControllerChart(client, geometry, false)) return;
         captureWithoutEntityTarget(client, "ringworld-create-default-reopened-low",
                 "durable-controller", "none", "low", "durable+gameplay");
-        if (RingCreate610MixinPlugin.appliedServerMixinCount() != 4
-                || RingCreate610MixinPlugin.appliedClientMixinCount() != 8) {
+        if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
+                || RingCreate610MixinPlugin.machineClientMixinCount() != 8) {
             finish(client, false, "mixin-counts server="
-                    + RingCreate610MixinPlugin.appliedServerMixinCount() + " client="
-                    + RingCreate610MixinPlugin.appliedClientMixinCount());
+                    + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
+                    + RingCreate610MixinPlugin.machineClientMixinCount());
             return;
         }
         finish(client, true, summary("default realClicks=both-directions preview=both-charts transfer=true durable=true controllerCharts=both"));
@@ -1006,8 +1006,8 @@ public final class RingCreate610ClientFixture {
         RingCreate610ClientDiagnostics.Snapshot diagnostics = RingCreate610ClientDiagnostics.snapshot();
         String backend = Backend.REGISTRY.getIdOrThrow(BackendManager.currentBackend()).toString();
         return detail + " backend=" + backend
-                + " serverMixins=" + RingCreate610MixinPlugin.appliedServerMixinCount()
-                + " clientMixins=" + RingCreate610MixinPlugin.appliedClientMixinCount()
+                + " serverMixins=" + RingCreate610MixinPlugin.machineServerMixinCount()
+                + " clientMixins=" + RingCreate610MixinPlugin.machineClientMixinCount()
                 + " attachedReads=" + diagnostics.attachedControllerReads()
                 + " detachedReads=" + diagnostics.detachedControllerReads()
                 + " deferredRepairs=" + diagnostics.deferredControllerRepairs()

@@ -566,11 +566,11 @@ public final class RingCreate610LinearContraptionFixture {
                     + " actual=" + captures);
             return;
         }
-        if (RingCreate610MixinPlugin.appliedServerMixinCount() != 3
-                || RingCreate610MixinPlugin.appliedClientMixinCount() != 8) {
+        if (RingCreate610MixinPlugin.machineServerMixinCount() != 3
+                || RingCreate610MixinPlugin.machineClientMixinCount() != 8) {
             finish(client, false, "mixin count changed server="
-                    + RingCreate610MixinPlugin.appliedServerMixinCount() + " client="
-                    + RingCreate610MixinPlugin.appliedClientMixinCount());
+                    + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
+                    + RingCreate610MixinPlugin.machineClientMixinCount());
             return;
         }
         finish(client, true, "backend=" + backend() + " route=" + route().id

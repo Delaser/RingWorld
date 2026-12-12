@@ -1080,11 +1080,11 @@ public final class RingCreate610BearingFixture {
                     + " actual=" + backend());
             return;
         }
-        if (RingCreate610MixinPlugin.appliedServerMixinCount() != 4
-                || RingCreate610MixinPlugin.appliedClientMixinCount() != 8) {
+        if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
+                || RingCreate610MixinPlugin.machineClientMixinCount() != 8) {
             finish(client, false, "mixin counts changed server="
-                    + RingCreate610MixinPlugin.appliedServerMixinCount() + " client="
-                    + RingCreate610MixinPlugin.appliedClientMixinCount());
+                    + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
+                    + RingCreate610MixinPlugin.machineClientMixinCount());
             return;
         }
         finish(client, true, "backend=" + backend() + " realBearing=true glued=true "
