@@ -18,12 +18,17 @@ public final class RingCreate608CarriageCoordinates {
 
     public static double distance(
             Vec3 first, Vec3 second, RingTrackCompatibilitySchema schema) {
-        return first.distanceTo(nearestImage(second, first, schema));
+        return Math.sqrt(distanceSquared(first, second, schema));
     }
 
     public static double distanceSquared(
             Vec3 first, Vec3 second, RingTrackCompatibilitySchema schema) {
-        return first.distanceToSqr(nearestImage(second, first, schema));
+        requireFinite(first, "reference");
+        requireFinite(second, "value");
+        double dx = RingCreate608TrackRuntime.nearestPeriodicX(second.x, first.x, schema) - first.x;
+        double dy = second.y - first.y;
+        double dz = second.z - first.z;
+        return dx * dx + dy * dy + dz * dz;
     }
 
     /** Selects one transient compact image for a coupling without mutating its anchors. */

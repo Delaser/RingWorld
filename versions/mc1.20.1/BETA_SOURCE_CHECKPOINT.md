@@ -604,3 +604,67 @@ Separate Forge and Fabric launches joined and saved the Overworld with Create, t
 The local stage contains `seam-crossings.png`, the marked 20 FPS `RingWorld-1.20.1-train.mp4` (two Forge tracking shots with a labeled station still between), full-resolution reference images, input records and logs. The 814 original PNGs are indexed by `qualification.json` (SHA-256 `906fe781f041015ac571237755a280ad412f16b92240c1614bc2929831ea6407`) and remain in the three disposable run folders. The video combines the first outbound leg with the last inbound leg. It is an edited motion review, not a frame-time benchmark.
 
 Future cross-version changes should compare the 1.20.1 and 1.21.1 implementations together and run matched client courses serially on the shared machine. The 1.21.1 reference course is `train-dec12-film4` (NeoForge, Create 6.0.10). It was not rebuilt in this pass. Separate client/server sessions, other versions of Create, junctions and automatic migration of existing unmarked rail networks are outside this check. Nonempty unmarked networks are rejected before use. Back up existing worlds and use isolated copies for beta testing.
+
+## Factory seam checks, 13 December 2026
+
+Windows 1.20.1. All three muted integrated clients saved and exited. The Java
+17 Fabric and Forge graphs passed 41 focused tests each. Retained profiles
+are under `.codex-tmp/create-long/`. Reproduce with a disposable copy of the
+2048 x 128 Optional Visual Smoke world with a complete Atlas, test master
+volume zero, and both `ringworld.createCompatTrainGameplay` and
+`ringworld.factorySeam` set to true. This fixture places blocks, changes
+the selected slot and saves the world. Never point it at a player save.
+
+| Run | Loader | Create | SHA-256 of RingWorld JAR |
+| --- | --- | --- | --- |
+| factory-g05 | Forge 47.4.28 | 6.0.8 | `a5de525b1e85de62144f95538c3cdf00aca084a454c37f92e9e757500e2ea74c` |
+| factory-n05 | NeoForge 47.1.106 | 6.0.8 | Same Forge JAR |
+| factory-f05 | Fabric 0.17.2 | 6.0.8.1 build 1744 | `474deb3ea6471478930b86a28b515ee105ff61d0193d4f8a80c90da9c8831c05` |
+
+On the prior Forge build factory-g01, both seam connectors reported
+success while validation rejected both endpoints and the first belt had
+a gap. The seam tank formed at width 1 beside a width 2 control. The g02
+mapping failure and g04 save mismatch remain separate diagnostic records.
+
+The new adapter keeps endpoint comparisons local and writes only canonical
+positions. It projects vertical multiblock bounds into the controller's chart.
+On each loader the normal server-side connector use path formed three
+five-segment belts, including opposite orders at X 2045 and 1. Both tanks
+formed at 2 x 2 x 2. Client controller images were local and serialized back
+to canonical X. Two powered belts each moved a stack of three diamonds across
+the seam. The three daylight frames were inspected. The 1.21.1 lane tested
+actual player clicks. These 1.20.1 tests exercised server-side use directly.
+
+In g04 one stopped inventory recorded position 1.00 after the live item had
+passed 3.13. Advancing a stack can leave the controller chunk clean after
+an intermediate save. The new hook flags the loaded owner on a crossing.
+It neither loads another chunk nor forces a save on every tick. Each final
+run forced a full save at about 1.00 before either stack crossed. Independent
+region-file inspection of the stopped worlds found all 15 belt and 16 tank
+records with canonical owners and three diamonds per belt beyond the crossing
+positions of 3 and 2. Final positions were 3.20 on Forge and 3.23 on both
+other loaders. This is stopped-file evidence, not a second 1.20.1 launch.
+
+Two Redstone Link transmitters and two receivers used Create's registered
+behaviours. Both sides read 7, 12, 7, 0 as opposite transmitters were driven
+and turned off. The unscoped distance predicate rejected the same cross-seam
+range before and after the network calls. Frequency and strength processing
+remain native. Gantry correction passed five coordinate tests per graph.
+A moving gantry, remote multiplayer, add-ons and a fresh train circuit were
+outside this focused pass.
+
+Both backports now share the nearest-image calculation. For positive canonical
+positions, nearby and one-lap lookups skip the floating-point remainder and
+division. Half-lap ties, signed zero, noncanonical values and longer distances
+keep the original rounding rules. Carriage distances use scalar deltas instead
+of constructing a temporary shifted vector. The regression test compares
+161,716 inputs with the original calculation, including half-lap neighbours.
+
+Local synthetic timings use 15 alternating paired samples after seven warmups,
+each measuring 20 passes over 65,536 seeded positions at circumference 2,048.
+Median nanoseconds per pair on Java 17 were 6.79 to 1.21 nearby, 4.70 to
+1.67 across the seam and 21.17 to 21.43 on scattered multi-lap inputs.
+Java 21 measured 4.92 to 1.04, 3.23 to 1.56 and 12.80 to 10.27 respectively.
+These measure the coordinate operation alone. They establish no frame-rate
+or server tick improvement. The harness and logs are in the coordinator's
+local `.codex-tmp/factory13` directory.

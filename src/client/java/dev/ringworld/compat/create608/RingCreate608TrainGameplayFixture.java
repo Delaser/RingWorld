@@ -78,6 +78,7 @@ public final class RingCreate608TrainGameplayFixture {
     private Train assembledTrain;
     private List<CarriageContraptionEntity> assembledEntities = List.of();
     private int controlsKey = 0;
+    private volatile int transferred;
     private int stage;
     private int stageTicks;
     private long constructedAt;
@@ -113,6 +114,31 @@ public final class RingCreate608TrainGameplayFixture {
                 case 3 -> drive(client, true);
                 case 4 -> drive(client, false);
                 case 5 -> service(client);
+                case 6 -> {
+                    // Show both ends of each belt and the tank without moving the observer's chart.
+                    frameTrain(client, 5, 15.5 - Z, 145 - Y, 45, 39);
+                    if (stageTicks > 60 && !serverPending) {
+                        runServer(client, "factory verification", world -> {
+                            RingCreate608FactoryFixture.verify(world);
+                            RingCreate608FactoryFixture.power(world);
+                        });
+                        advance(7);
+                    }
+                }
+                case 7 -> {
+                    if (stageTicks > 240) throw new IllegalStateException("Belt transfer timeout " + transferred);
+                    if (!serverPending && failure == null) {
+                        if (transferred == 7) {
+                            RingCreate608FactoryFixture.clientCheck(client.level,client.player.getBlockX());
+                            capture(client, "ringworld-factory-transfer");
+                            client.setCameraEntity(client.player);
+                            client.options.hideGui = false;
+                            return finish(client, true, "factory seam verified");
+                        }
+                        runServer(client,"transfer",world ->
+                                transferred = RingCreate608FactoryFixture.transferred(world,transferred));
+                    }
+                }
                 default -> { return finish(client, false, "invalid stage=" + stage); }
             }
         } catch (Throwable caught) {
@@ -137,6 +163,13 @@ public final class RingCreate608TrainGameplayFixture {
         }
         if (MEDIUM && Boolean.getBoolean("ringworld.surveyOnly")) {
             finish(client,true,"Medium Atlas complete");
+            return;
+        }
+        if (Boolean.getBoolean("ringworld.factorySeam")) {
+            if (stage == 0) {
+                runServer(client, "factory placement", RingCreate608FactoryFixture::place);
+                advance(6);
+            }
             return;
         }
         if (ORBIT) RingWorldMod.LOGGER.info("[orbit] render distance selected={} effective={}",

@@ -6,12 +6,17 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "ringworld.create608.refmap.json",
   "mixins": [
+    "BeltConnectorItemMixin",
+    "BeltInventoryMixin",
     "CarriageBogeyMixin",
     "CarriageMixin",
+    "ConnectivityHandlerMixin",
     "CurvedTrackSelectionPacketMixin",
     "DimensionalCarriageEntityMixin",
+    "MultiblockControllerMixin",
     "NavigationMixin",
     "RailwaySavedDataMixin",
+    "RedstoneLinkNetworkMixin",
     "TrackBlockEntityMixin",
     "TrackEdgeMixin",
     "TrackGraphHelperMixin",
@@ -24,8 +29,10 @@
     "TrainMixin"
   ],
   "client": [
+    "BeltConnectorHandlerMixin",
     "CarriageCouplingRendererMixin",
     "ClientRingStateTrackGraphMixin",
+    "GantryContraptionEntityMixin",
     "TrackGraphPacketClientMixin",
     "TrackGraphSyncPacketClientMixin",
     "TrackTargetingBlockItemClientMixin",
