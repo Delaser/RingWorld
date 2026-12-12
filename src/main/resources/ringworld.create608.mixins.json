@@ -33,6 +33,7 @@
     "CarriageCouplingRendererMixin",
     "ClientRingStateTrackGraphMixin",
     "GantryContraptionEntityMixin",
+    "LinearActuatorBlockEntityMixin",
     "TrackGraphPacketClientMixin",
     "TrackGraphSyncPacketClientMixin",
     "TrackTargetingBlockItemClientMixin",

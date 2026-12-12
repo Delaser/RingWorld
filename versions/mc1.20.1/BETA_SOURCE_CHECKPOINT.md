@@ -668,3 +668,61 @@ Java 21 measured 4.92 to 1.04, 3.23 to 1.56 and 12.80 to 10.27 respectively.
 These measure the coordinate operation alone. They establish no frame-rate
 or server tick improvement. The harness and logs are in the coordinator's
 local `.codex-tmp/factory13` directory.
+
+## 2026-12-13 | Actuator resynchronization, wide vaults and pump transfers
+
+The same 2×2×2 Z-axis vault formed away from the seam but split into
+separate columns at X=2047/0. With either flow direction the intended
+controller owned only two blocks and the output hopper remained empty.
+The corresponding offset control at X=31/32 joined eight blocks and
+delivered three items. The native bounds test compares X for both Y
+and Z axes. Project that comparison into the origin's nearest image,
+leave the X-axis case alone, and extend the tank controller policy to
+vaults. A client member at X=0 resolves its neighbour at X=-1 but
+writes X=2047 to the controller tag. The stopped server stores X=2047.
+
+A separate actuator correction handles the absolute position rebuilt
+from a saved anchor when Create resets a linear actuator to its offset.
+Only the result in the current client Overworld changes. No motor speed,
+assembly data, controller anchor, packet protocol or saved coordinate changes.
+
+The opt-in `ringworld.reviewWorks` client review uses an isolated
+2,048-block ring. Two motors drive a piston and gantry in opposite
+directions, then reverse after both cross the X=0 stripe. They carry
+glued gold, red concrete, diamond and chest blocks. Create's own
+`onStall()` notification requests an authoritative movement refresh
+on each leg. This exercises the update path without physically jamming
+the drive or setting a contraption position. Raw client coordinates and
+client steps are checked before accepting the round trip. A second rig
+uses paired hoppers, two vaults, mechanical pumps, fluid pipes and tanks.
+A matching setup 32 blocks away provides the control.
+
+The corrected runs used ordinary tick-driven formation and assembly.
+All four vaults per run had eight members and each delivered three items.
+Each single-source pump transferred the same nonzero water amount as its
+local control. The stopped region files were read independently. The
+nine reviewed frames per run include seven motion samples and both
+logistics views. These are bounded Windows integrated checks, with no
+dedicated multiplayer, add-on coverage or sustained throughput claim.
+
+Use `-Dringworld.createCompatTrainGameplay=true -Dringworld.reviewWorks=true`
+in an isolated, muted Optional Visual Smoke copy. Local receipt roots are
+`.codex-tmp/create-long/works05f`, `works05n` and `works05fb`. The two
+47.x runs used the identical jar. Both Java 17 builds passed 41 focused
+tests each. Each archive differs from the corresponding 04 run only in
+the opt-in review class. The 04 runs used natural updates only. The 05
+runs all recorded actuator corrections 2041 → -7 and 2050.875 → 2.875.
+The largest observed X steps were 0.2511 blocks or less on Forge and
+0.265625 on NeoForge and Fabric. Each loader ran with a complete server
+Atlas on disk. The server counts for the pumps were 209 mB on 47.x and
+17,937 droplets on Fabric. The matching comparisons are within each loader.
+
+- Forge 47.4.28 and NeoForge 47.1.106, Create 6.0.8, SHA-256
+  `3318c760e465c2f55392adf68d0d26f1c99cd84dc2f309ec7796d6335557bbfd`.
+- Fabric 0.17.2, API 0.92.12, Create 6.0.8.1 build 1744, SHA-256
+  `b0b6ae93c61170f9305a648377b7d2b1c2a4eeaf4e12ac40e5c82b3a99802640`.
+
+The earlier `works01f` narrow X-axis vault passed. The pre-fix wide-vault
+failure is `works02f`. The isolated reset negative control was performed
+on 1.21.1. The 1.20.1 runs establish live corrections on the named
+versions and do not establish the old disappearance rate.

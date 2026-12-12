@@ -106,6 +106,7 @@ public final class RingCreate608TrainGameplayFixture {
         if (client.level == null || client.player == null
                 || client.getSingleplayerServer() == null
                 || ClientRingState.geometry() == null) return true;
+        if (Boolean.getBoolean("ringworld.reviewWorks")) return FactoryCrossingReview.tick(client);
         try {
             switch (stage) {
                 case 0 -> prepare(client);

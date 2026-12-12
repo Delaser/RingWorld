@@ -17,10 +17,11 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Belt and tank controllers use the same storage and presentation contract on both loaders. */
+/** Belt, tank and vault controllers use the same storage and presentation contract on both loaders. */
 @Pseudo
 @Mixin(targets = {"com.simibubi.create.content.kinetics.belt.BeltBlockEntity",
-        "com.simibubi.create.content.fluids.tank.FluidTankBlockEntity"}, remap = false)
+        "com.simibubi.create.content.fluids.tank.FluidTankBlockEntity",
+        "com.simibubi.create.content.logistics.vault.ItemVaultBlockEntity"}, remap = false)
 abstract class MultiblockControllerMixin {
     @Shadow(remap = false) protected BlockPos controller;
     @Unique private boolean ringworld$waitingForLevel;
@@ -57,7 +58,7 @@ abstract class MultiblockControllerMixin {
         return RingCreate608ServerCoordinates.canonicalController(owner, position);
     }
 
-    // Tanks also serialize LastKnownPos. Never translate unrelated position tags.
+    // Tanks and vaults also serialize LastKnownPos. Never translate unrelated position tags.
     @ModifyArg(method = "write(Lnet/minecraft/nbt/CompoundTag;Z)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/nbt/NbtUtils;writeBlockPos(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/nbt/CompoundTag;"),
             index = 0, require = 1, allow = 2)
