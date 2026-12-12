@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-/** Opt-in, destructive scenery fixture for a disposable 2,048 x 128 Overworld. */
+/** Opt-in, destructive scenery fixture for a disposable Small or Medium Overworld. */
 final class RingCreate608Circuit {
     private RingCreate608Circuit() {}
 
@@ -34,14 +34,60 @@ final class RingCreate608Circuit {
 
     // Surveyed offsets along the two coves and the western sand bar on the small course.
     // End tangents are parallel to the adjoining rails. No curve crosses the chart boundary.
-    private static final int[][] SHORE = {
+    static final boolean MEDIUM = Boolean.getBoolean("ringworld.trainCircuit")
+            && Boolean.getBoolean("ringworld.mediumCircuit");
+    static final int LENGTH = MEDIUM ? RingMediumRoute.LENGTH : 2048;
+    private static volatile int[][] SHORE = {
             {296, -6}, {604, -12}, {750, -4}, {796, 4}, {858, 12},
             {946, 4}, {1000, -4}, {1064, -12}, {1756, -19}, {1856, -12}
     };
-    private static final int RUN = 28;
+    private static final int RUN = RingMediumRoute.RUN;
+    private static volatile double[] heights;
+
+    // Plan from the finished unmodified Atlas. Keep the train at the waterline and
+    // ease the camera up ahead of a hillside, including across X=0.
+    private static void survey(ServerLevel level) {
+        var atlas = dev.ringworld.server.RingAtlasPregenerationService.atlas(level);
+        if (!atlas.isComplete() || atlas.columns() != LENGTH || atlas.rows() != 256)
+            throw new IllegalStateException("Expected full resolution Medium Atlas");
+        SHORE = RingMediumRoute.survey((x,z) -> atlas.cellHeight(x,z+128),
+                (x,z) -> atlas.cellWaterCoverage(x,z+128));
+        RingWorldMod.LOGGER.info("[orbit] Medium shoreline turns={}", java.util.Arrays.deepToString(SHORE));
+        double[] requirements = new double[LENGTH];
+        for (int x=0; x<LENGTH; x++) {
+            double theta = Math.toRadians(RingMediumRoute.angle(x));
+            double center = x - 25;
+            double z = shoreZ(center);
+            double high = RingMediumRoute.elevation(x);
+            for (int d=7; d<=46; d++) {
+                int px = (int)Math.round(center + d*Math.sin(theta));
+                int pz = (int)Math.round(z - d*Math.cos(theta));
+                int offset = (int)Math.round(pz - shoreZ(px));
+                if (Math.abs(offset) <= 3) continue;
+                int top = atlas.cellHeight(px,pz+128);
+                high = Math.max(high, 3 + (top+3-69) * 43.0/d);
+            }
+            requirements[x] = Math.min(92,high);
+        }
+        double[] envelope = new double[LENGTH];
+        for (int x=0;x<LENGTH;x++) for (int dx=-192;dx<=192;dx++)
+            envelope[x] = Math.max(envelope[x],
+                    requirements[Math.floorMod(x+dx,LENGTH)] - Math.abs(dx)*.45);
+        double[] smooth = new double[LENGTH];
+        for (int x=0;x<LENGTH;x++) for (int dx=-16;dx<=16;dx++)
+            smooth[x] += (envelope[Math.floorMod(x+dx,LENGTH)] + 2.5)/33;
+        heights=smooth;
+    }
+
+    static double cameraHeight(double x) {
+        int base = (int)Math.floor(x);
+        return net.minecraft.util.Mth.lerp(x-base, heights[Math.floorMod(base,LENGTH)],
+                heights[Math.floorMod(base+1,LENGTH)]);
+    }
+
 
     static double shoreZ(double x) {
-        x -= 2048 * Math.floor(x / 2048);
+        x -= LENGTH * Math.floor(x / LENGTH);
         double z = -12;
         for (int[] bend : SHORE) {
             if (x <= bend[0]) break;
@@ -53,7 +99,7 @@ final class RingCreate608Circuit {
 
     static void observeCurve(net.minecraft.world.level.Level level, double front, int y) {
         for (int[] bend : SHORE) {
-            double dx = Math.IEEEremainder(bend[0] - front, 2048);
+            double dx = Math.IEEEremainder(bend[0] - front, LENGTH);
             if (Math.abs(dx) > 60) continue;
             BlockPos p = new BlockPos((int)Math.round(front + dx), y, (int)shoreZ(bend[0]));
             var entity = level.getBlockEntity(p);
@@ -67,7 +113,8 @@ final class RingCreate608Circuit {
     }
 
     static void shoreline(ServerLevel level, BlockState rail, int y) {
-        for (int x = 0; x < 2048; x++) {
+        if (MEDIUM) survey(level);
+        for (int x = 0; x < LENGTH; x++) {
             BlockPos p = new BlockPos(x, y, (int) Math.round(shoreZ(x)));
             boolean curve = false;
             for (int[] bend : SHORE) {
@@ -83,7 +130,10 @@ final class RingCreate608Circuit {
             connect(level, rail, new BlockPos(x, y, (int) shoreZ(x)),
                     new BlockPos(x + RUN, y, bend[1]));
         }
-        for (int start : new int[]{392, 1416}) {
+        if (MEDIUM) {
+            for (int start=656;start<LENGTH;start+=RingMediumRoute.LEG)
+                passingLoop(level,rail,start,y,(int)shoreZ(start));
+        } else for (int start : new int[]{392, 1416}) {
             passingLoop(level, rail, start, y, (int) shoreZ(start));
         }
     }
@@ -211,6 +261,7 @@ final class RingCreate608Circuit {
         }
         RingWorldMod.LOGGER.info("[orbit] nodes={} junctions={} directed curves={}",
                 graph.getNodes().size(), switches, curves);
-        if (switches < 4 || curves < 8 + 2 * SHORE.length) throw new IllegalStateException("Disconnected passing loop");
+        int expected = MEDIUM ? 16 : 4;
+        if (switches < expected || curves < 2 * (expected + SHORE.length)) throw new IllegalStateException("Disconnected passing loop");
     }
 }

@@ -47,6 +47,8 @@ final class RingCircuitCapture {
         }
     }
 
+    int frames() { return frames; }
+
     void close() throws IOException {
         if (pipe == null) return;
         pipe.close();
