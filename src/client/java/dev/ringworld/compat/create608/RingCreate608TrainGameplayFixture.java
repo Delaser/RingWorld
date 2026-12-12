@@ -136,6 +136,11 @@ public final class RingCreate608TrainGameplayFixture {
                 client.options.renderDistance().get(), client.options.getEffectiveRenderDistance());
         RingWorldMod.LOGGER.info("[service] complete Atlas {}/{} state=COMPLETE captureReady=true",
                 atlas.presentCount(), atlas.cellCount());
+        if (ORBIT) {
+            // Reserve room for the detached camera and prefetch margin without changing the lens.
+            client.level.getChunkSource().updateViewRadius(client.options.getEffectiveRenderDistance()
+                    + dev.ringworld.world.RingFilmWindow.MARGIN);
+        }
         runServer(client, "prepare", level -> {
             RingGeometry geometry = RingWorldServer.geometryFor(level);
             level.setDayTime(6_000L);
@@ -148,8 +153,10 @@ public final class RingCreate608TrainGameplayFixture {
                     throw new IllegalStateException("Circuit requires disposable small course");
                 RingCreate608Circuit.lockDay(level);
                 for (int x=0; x<2048; x+=16) {
-                    for (int z = -2; z <= 1; z++) level.setChunkForced(x / 16, z, true);
+                    for (int z = geometry.minChunkZ(); z <= geometry.maxChunkZ(); z++)
+                        level.setChunkForced(x / 16, z, true);
                 }
+                dev.ringworld.world.RingFilmWindow.start(level);
                 RingCreate608Circuit.shoreline(level, track, Y);
                 constructedAt = level.getGameTime();
                 RingWorldMod.LOGGER.info("[orbit] completed railway construction");
@@ -225,6 +232,19 @@ public final class RingCreate608TrainGameplayFixture {
                 RingWorldMod.LOGGER.info("[create-train-gameplay] assembled train={} bogeys={} blocks={} ids={}",
                         trainId, train.carriages.stream().map(c -> c.isOnTwoBogeys()).toList(),
                         entities.stream().map(e -> e.getContraption().getBlocks().size()).toList(), carriageEntityIds);
+                if (ORBIT) {
+                    for (int car = 0; car < entities.size(); car++) {
+                        int lights = 0;
+                        for (var block : entities.get(car).getContraption().getBlocks().values()) {
+                            if (block.state().is(Blocks.IRON_BARS))
+                                throw new IllegalStateException("Signal post attached to car " + car);
+                            if (block.state().is(Blocks.OCHRE_FROGLIGHT)) lights++;
+                        }
+                        if (lights != (car == 0 ? 1 : car == 1 ? 0 : 3))
+                            throw new IllegalStateException("Unexpected lamp count on car " + car + ": " + lights);
+                        RingWorldMod.LOGGER.info("[orbit] car={} lights={} post=false", car, lights);
+                    }
+                }
                 assembled = true;
                 return;
             }
@@ -315,6 +335,31 @@ public final class RingCreate608TrainGameplayFixture {
     private ArmorStand tripod;
     private int frame;
     private int settled;
+    private int previousLoaded;
+    private int warmTicks;
+    private int sampleCount;
+    private int meshMisses;
+    private int windowMisses;
+
+    private boolean bufferResident(Minecraft client) {
+        var geometry = ClientRingState.geometry();
+        int center = client.player.chunkPosition().x;
+        int guard = client.options.getEffectiveRenderDistance() + 4;
+        for (int x = center - guard; x <= center + guard; x++) {
+            for (int z = geometry.minChunkZ(); z <= geometry.maxChunkZ(); z++) {
+                if (client.level.getChunkSource().getChunk(x, z,
+                        net.minecraft.world.level.chunk.ChunkStatus.FULL, false) == null) return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean readyAroundCamera(Minecraft client) {
+        return client.levelRenderer instanceof dev.ringworld.client.render.RingDrawableSectionView view
+                && view.ringworld$hasCompiledSectionsInsideProxyHole(ClientRingState.geometry(),
+                client.gameRenderer.getMainCamera().getPosition(), client.options.getEffectiveRenderDistance(),
+                (client.options.getEffectiveRenderDistance() - 3) * 16.0);
+    }
     private boolean straddled;
 
     private void frameTrain(Minecraft client, double x, double z, double height, float yaw, float pitch) {
@@ -335,6 +380,20 @@ public final class RingCreate608TrainGameplayFixture {
         if (serverPending || clientEntities(client).size() != CARS
                 || !RingSurfaceTextureRenderer.captureReady()) return;
         frameTrain(client, -28, 30, 7, 165, 6);
+        if (ORBIT && settled == 0) {
+            // Demand consecutive ready turns of the game clock, not a fixed delay.
+            boolean ready = readyAroundCamera(client)
+                    && RingSurfaceTextureRenderer.legacyStreamingWindowComplete()
+                    && bufferResident(client);
+            int loaded = client.level.getChunkSource().getLoadedChunksCount();
+            warmTicks = ready && loaded == previousLoaded ? warmTicks + 1 : 0;
+            previousLoaded = loaded;
+            if (stageTicks % 100 == 0 || warmTicks == 60)
+                RingWorldMod.LOGGER.info("[orbit] preflight ready={} stable={} loaded={} radius={}",
+                        ready, warmTicks, client.level.getChunkSource().getLoadedChunksCount(),
+                        client.options.getEffectiveRenderDistance());
+            if (warmTicks < 60) return;
+        }
         if (settled == 55) {
             var rider = client.player;
             RingWorldMod.LOGGER.info("[course] client={} mount={} cars={} camera={}", rider.position(),
@@ -495,7 +554,7 @@ public final class RingCreate608TrainGameplayFixture {
         for (int i = 1; i < CARS; i++)
             if (Math.abs(Math.hypot(engine.getX() - visible.get(i).getX(),
                     visible.get(i).getZ() - engine.getZ()) - SPACING * i) > 1.5)
-                throw new IllegalStateException("Client spacing changed");
+                throw new IllegalStateException("Client spacing changed " + visible.stream().map(e -> e.position()).toList());
         double front = engine.getX();
         double centre = front - (SPACING * (CARS - 1) + 7) * .5;
         int section = leg;
@@ -630,6 +689,11 @@ public final class RingCreate608TrainGameplayFixture {
         if (!ORBIT || !Boolean.getBoolean("ringworld.loopRecord") || finished
                 || arrivals == 0 || subject == null || client.getCameraEntity() != tripod) return;
         try {
+            sampleCount++;
+            if (!readyAroundCamera(client)) meshMisses++;
+            if (!RingSurfaceTextureRenderer.legacyStreamingWindowComplete()) windowMisses++;
+            if (sampleCount % 1200 == 0)
+                RingWorldMod.LOGGER.info("[orbit] draws={} unbuilt={} incomplete={}",sampleCount,meshMisses,windowMisses);
             movie.render(client.getMainRenderTarget(), subject.tickCount + client.getFrameTime());
         } catch (java.io.IOException fault) {
             failure = "Loop recorder: " + fault;
@@ -644,7 +708,7 @@ public final class RingCreate608TrainGameplayFixture {
                 picture, view, System.nanoTime(), partial, x, client.gameRenderer.getMainCamera().getPosition().x,
                 subject.xo, subject.getX(), subject.tickCount, System.identityHashCode(subject.getCarriageData()));
         boolean filming = Boolean.getBoolean("ringworld.trainFilm") && (view.equals("route0") || view.equals("route4"));
-        if (ORBIT ? picture % 80 == 0 : (filming || picture % 12 == 0))
+        if (ORBIT ? picture % 320 == 0 : (filming || picture % 12 == 0))
             capture(client, view + "-" + String.format(java.util.Locale.ROOT, "%05d", picture));
         picture++;
     }
@@ -973,6 +1037,11 @@ public final class RingCreate608TrainGameplayFixture {
     private boolean finish(Minecraft client, boolean passed, String detail) {
         finished = true;
         try {
+            if (ORBIT) {
+                RingWorldMod.LOGGER.info("[orbit] final draws={} unbuilt={} incomplete={}",
+                        sampleCount, meshMisses, windowMisses);
+                dev.ringworld.world.RingFilmWindow.stop();
+            }
             movie.close();
         } catch (java.io.IOException fault) {
             passed = false;

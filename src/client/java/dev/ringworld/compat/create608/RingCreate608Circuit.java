@@ -117,11 +117,10 @@ final class RingCreate608Circuit {
             }
         }
         if (lamps && x % 32 == 0) {
-            var post = p.north(2);
-            block(level, post, Blocks.DEEPSLATE_BRICKS);
-            for (int j = 1; j <= 3; j++) block(level, post.above(j), Blocks.IRON_BARS);
-            block(level, post.above(4), Blocks.OCHRE_FROGLIGHT);
-            block(level, post.above(5), Blocks.POLISHED_BLACKSTONE_SLAB);
+            // The outside two columns are inside the assembly glue box up to roof height.
+            // Recess both lights below the train, including in the assembly yard.
+            block(level, p.north(2).below(), Blocks.OCHRE_FROGLIGHT);
+            block(level, p.south(2).below(), Blocks.OCHRE_FROGLIGHT);
         }
     }
 

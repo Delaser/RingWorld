@@ -82,7 +82,8 @@ abstract class ServerChunkLoadingManagerMixin {
 
     @Unique
     private void ringworld$updateWatch(ServerPlayer player) {
-        RingChunkFilter next = new RingChunkFilter(player.getLastSectionPos().chunk(), viewDistance,
+        RingChunkFilter next = new RingChunkFilter(player.getLastSectionPos().chunk(),
+                dev.ringworld.world.RingFilmWindow.watchRadius(level, viewDistance),
                 RingWorldServer.geometryFor(level));
         RingChunkFilter previous = ringworld$filters.put(player, next);
         Consumer<ChunkPos> add = pos -> updateChunkTracking(player, pos, new MutableObject<>(), false, true);

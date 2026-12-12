@@ -21,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class SodiumViewportMixin {
     @Unique private RingRenderView ringworld$view;
     @Unique private FrustumIntersection ringworld$planes;
+    @Unique private boolean ringworld$panorama;
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ringworld$capture(@Coerce Object frustum, Vector3d position, CallbackInfo ci) {
@@ -28,6 +29,7 @@ abstract class SodiumViewportMixin {
         if (geometry != null && frustum instanceof SodiumSimpleFrustumAccessor accessor) {
             ringworld$view = RingRenderView.capture(geometry, new Vec3(position.x, position.y, position.z));
             ringworld$planes = accessor.ringworld$planes();
+            ringworld$panorama = dev.ringworld.world.RingFilmWindow.active();
         }
     }
 
@@ -41,7 +43,8 @@ abstract class SodiumViewportMixin {
     private void ringworld$section(int x, int y, int z, float halfX, float halfY, float halfZ,
                                    CallbackInfoReturnable<Boolean> cir) {
         if (ringworld$view != null) {
-            cir.setReturnValue(ringworld$visible(new AABB((double)x - halfX, (double)y - halfY, (double)z - halfZ,
+            // Build the reverse shot too. The native section radius still limits traversal.
+            cir.setReturnValue(ringworld$panorama || ringworld$visible(new AABB((double)x - halfX, (double)y - halfY, (double)z - halfZ,
                     (double)x + halfX, (double)y + halfY, (double)z + halfZ)));
         }
     }
