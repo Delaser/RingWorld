@@ -65,6 +65,7 @@ final class RingCreate610ServerFixture {
     static QualificationSetup prepareClientQualification(
             ServerLevel level, ServerPlayer player) {
         verify(level);
+        WirelessFixture.place(level, block("redstone_link"));
         RingGeometry geometry = RingWorldServer.geometryFor(level);
         int circumference = geometry.circumferenceBlocks();
         prepareShaftPair(level, geometry, circumference - 3, 1, FORWARD_CLICK_Z);
@@ -116,6 +117,8 @@ final class RingCreate610ServerFixture {
                 .filter(candidate -> candidate.stack.is(Items.DIAMOND))
                 .findFirst().orElse(null);
         if (item == null || item.beltPosition < 3.0F) return false;
+        if (!WirelessFixture.armReceivers(level)) return false;
+        WirelessFixture.verify(level);
         level.setBlock(new BlockPos(geometry.circumferenceBlocks() - 3,
                 Y, SEAM_BELT_Z + 1), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         belt.setSpeed(0.0F);

@@ -25,6 +25,8 @@ import org.spongepowered.asm.service.MixinService;
 /** Enables the strict adapter only for the one qualified NeoForge/Create ABI. */
 public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
     private static final List<String> SERVER_TARGETS = List.of(
+            "com.simibubi.create.content.kinetics.belt.transport.BeltInventory",
+            "com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler",
             "com.simibubi.create.content.kinetics.belt.BeltBlockEntity",
             "com.simibubi.create.content.kinetics.belt.item.BeltConnectorItem",
             "com.simibubi.create.api.connectivity.ConnectivityHandler",

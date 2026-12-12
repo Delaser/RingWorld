@@ -210,10 +210,8 @@ public final class RingCreate610TrackRuntime {
             double value, double reference, RingTrackCompatibilitySchema schema) {
         if (!Double.isFinite(value) || !Double.isFinite(reference))
             throw new IllegalStateException("non-finite Create periodic coordinate");
-        double circumference = schema.circumferenceBlocks();
-        double wrapped = value % circumference;
-        if (wrapped < 0.0) wrapped += circumference;
-        double result = wrapped + Math.rint((reference - wrapped) / circumference) * circumference;
+        double result = dev.ringworld.world.RingPeriodicCoordinates.nearestX(
+                value, reference, schema.circumferenceBlocks());
         if (!Double.isFinite(result))
             throw new IllegalStateException("Create periodic coordinate overflow");
         return result;

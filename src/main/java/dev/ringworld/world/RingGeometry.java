@@ -84,9 +84,7 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
 
     /** Selects the periodic copy of {@code canonicalX} nearest {@code referenceX}. */
     public double nearestImageX(double canonicalX, double referenceX) {
-        double wrapped = wrapX(canonicalX);
-        double imageIndex = Math.rint((referenceX - wrapped) / circumferenceBlocks);
-        return wrapped + imageIndex * circumferenceBlocks;
+        return RingPeriodicCoordinates.nearestX(canonicalX, referenceX, circumferenceBlocks);
     }
 
     /** Next presentation-chart seam strictly ahead while travelling in +X. */

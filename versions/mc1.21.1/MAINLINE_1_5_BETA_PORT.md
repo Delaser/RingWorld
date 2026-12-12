@@ -935,3 +935,49 @@ checked in source; native preview, instancing-only, other mod providers,
 other Flywheel versions and large-population frame timings were outside
 this run. The Windows slot was released with zero Java and native-probe
 Python workers. Weekly allowance was 68% remaining.
+
+## Create factory seam checks, 13 December 2026
+
+Windows 1.21.1 NeoForge 21.1.239 with Create 6.0.10 and Flywheel indirect.
+The muted packaged run `dist/qualification/train-dec12-fac13e` used SHA-256
+`223c4fa2edf651db66aa71139edeb904e00ebf289d632d71c97ac5b78ed20f71`.
+Java 21 passed 41 focused NeoForge cases and 24 shared Fabric geometry cases.
+Create was exercised on NeoForge only.
+
+Two transmitters and two receivers used normal registered Redstone Link behaviours.
+A flat comparison rejected the cross-seam pair before and after the network
+calls. Both receivers followed 7, 12, 7, 0 as transmissions changed sides and
+stopped. The test drives the transmit API directly. Creating a receiver already
+in receive mode left its deferred behaviour unavailable in fac13d. The passing
+fixture starts in transmit mode and switches after initialization. The range
+adapter scopes geometry to the two native server comparisons and leaves the
+configured radius, frequency, signal aggregation and non-ring levels alone.
+
+Both real connector click orders, previews and client controller charts passed.
+The mounted assembly and vehicle kept their identities during both crossings
+and for 40 ticks afterward. A normal reopen restored the three-diamond stack at
+position 3.5333314 and 3,000 of 64,000 tank units with canonical controller NBT.
+All five overview frames were inspected. The diagnostic camera changes only
+after the endpoint clicks. Atlas generation was active during this test.
+
+The shared belt inventory correction flags the owning chunk on a physical seam
+crossing. The 1.21.1 fixture also stops the motor and marks the controller
+updated, so its successful reopen does not isolate the dirty-flag correction.
+The controlled mid-transfer save belongs to the 1.20.1 lane. This pass did
+not retest every contraption, rail schedules, dedicated multiplayer or add-ons.
+
+Both backports now share the nearest-image calculation. For positive canonical
+positions, nearby and one-lap lookups skip the floating-point remainder and
+division. Half-lap ties, signed zero, noncanonical values and longer distances
+keep the original rounding rules. Carriage distances use scalar deltas instead
+of constructing a temporary shifted vector. The regression test compares
+161,716 inputs with the original calculation, including half-lap neighbours.
+
+Local synthetic timings use 15 alternating paired samples after seven warmups,
+each measuring 20 passes over 65,536 seeded positions at circumference 2,048.
+Median nanoseconds per pair on Java 17 were 6.79 to 1.21 nearby, 4.70 to
+1.67 across the seam and 21.17 to 21.43 on scattered multi-lap inputs.
+Java 21 measured 4.92 to 1.04, 3.23 to 1.56 and 12.80 to 10.27 respectively.
+These measure the coordinate operation alone. They establish no frame-rate
+or server tick improvement. The harness and logs are in the coordinator's
+local `.codex-tmp/factory13` directory.

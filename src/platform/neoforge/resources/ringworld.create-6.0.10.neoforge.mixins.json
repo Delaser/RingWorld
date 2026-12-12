@@ -6,6 +6,7 @@
   "mixins": [
     "BeltBlockEntityMixin",
     "BeltConnectorItemMixin",
+    "BeltInventoryMixin",
     "ConnectivityHandlerMixin",
     "FluidTankBlockEntityMixin",
     "TrackPlacementMixin",
@@ -17,6 +18,7 @@
     "TrackEdgeMixin",
     "TrackGraphSyncMixin",
     "RailwaySavedDataMixin",
+    "RedstoneLinkNetworkMixin",
     "TrackGraphSyncPacketMixin",
     "TrackTargetingBlockItemMixin",
     "CurvedTrackSelectionPacketMixin",
