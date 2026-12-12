@@ -5,6 +5,7 @@
 #include <minecraft:fog.glsl>
 #include <minecraft:globals.glsl>
 #include <ringworld:render_uniforms.glsl>
+#include <ringworld:surface_layers.glsl>
 #include <ringworld:handoff.glsl>
 
 uniform sampler2D Sampler0;
@@ -51,23 +52,19 @@ void main() {
     vec2 surfaceUv = texCoord0;
     bool water = surfaceUv.x < 0.0;
     if (water) surfaceUv.x = -1.0 - surfaceUv.x;
-    bool replacement = surfaceUv.x >= 8.0;
-    bool covered = surfaceUv.x >= 4.0 && !replacement;
-    // Retain the distant single surface outside the transition neighbourhood.
-    // Near coverage continues to use the regular native-to-Atlas fade below.
-    if (covered || replacement) {
-        // Scale the width from the near edge, leaving the native handoff fixed.
-        float outer = mix(RingWorldHandoff.z, RingWorldHandoff.y * 1.4, ColorModulator.x);
-        bool useLayers = handoffDistance >= RingWorldHandoff.z && handoffDistance < outer;
-        if (replacement != useLayers) discard;
-        surfaceUv.x -= replacement ? 8.0 : 4.0;
-    }
+    // Only the extra canopy/deck faces end at the band. The terrain
+    // triangles remain continuous underneath, including at the X wrap.
+    bool replacement = surfaceUv.x > 7.5;
+    float capAlpha = replacement ? ring_layer_weight(handoffDistance) : 1.0;
+    if (capAlpha <= 0.001) discard;
+    if (replacement) surfaceUv.x -= 8.0;
     bool side = surfaceUv.x >= 2.0;
     if (side) surfaceUv.x -= 2.0;
     vec4 previous = texture(Sampler1, surfaceUv);
     vec4 current = texture(Sampler0, surfaceUv);
     vec4 sampled = mix(previous, current, clamp(ColorModulator.z, 0.0, 1.0));
     if (side) sampled.rgb = vertexColor.rgb * 0.85;
+    else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
     if (replacement) sampled = vec4(vertexColor.rgb, 0.0);
     bool rimBridge = texCoord0.y < 0.0 || texCoord0.y > 1.0;
     if (rimBridge) {
@@ -106,6 +103,7 @@ void main() {
             ? length(chartOffset) : intrinsicDistance;
     float coverageAlpha = ring_handoff_arrival_alpha(proxyAlpha, localDistance,
             waterBacking ? 1.0 : RingWorldRender.z);
+    coverageAlpha *= capAlpha;
     if (coverageAlpha <= 0.001) {
         discard;
     }

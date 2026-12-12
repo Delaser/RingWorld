@@ -867,10 +867,21 @@ Zero is the original single-surface representation.
 
 On an older save, visiting chunks fills in this detail. To refresh unvisited
 saved terrain, an operator can run `/ringworld atlas recolour`. New worlds
-collect it during Atlas generation. The client stores ground and cap geometry
-after the ordinary surface and walls in its mesh. It draws the range of caps
-near the camera, splitting the draw at the X wrap when necessary. Moving the
-camera or changing the band width does not invalidate the mesh. Replacement
+collect it during Atlas generation.
+
+The client always draws one connected terrain lattice. A split vertex carries
+its integer floor height alongside texture V in disjoint two-unit intervals
+outside the wall markers. The vertex shader unpacks V and moves the vertex
+toward the floor inside the band, easing back to the original surface at both
+edges. This happens before projection, including on steep triangles with
+constant upper-sample UVs. Cutting two differently elevated surfaces at one
+fragment distance previously allowed both to reject the same viewing ray.
+
+Only canopy and deck faces follow the terrain and walls in the buffer. Their
+U marker (8) has a margin to tolerate interpolation error. These faces fade
+at the band edges and draw near the camera, splitting at the X wrap when
+necessary. Moving the camera or changing the band width does not invalidate
+the mesh. Replacement
 meshes upload in whole-triangle pages. Changed texture rows are staged in
 batches of at most 524,288 RGBA texels, and the renderer publishes the mesh
 and texture together when both are ready.

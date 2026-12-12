@@ -48,7 +48,10 @@ class RingAtlasLayerTest {
         var levels = new java.util.HashSet<Integer>();
         mesh.emitTriangles((x, y, z, u, v) -> {
             counts[0]++;
-            if (u >= RingLayerBand.REPLACEMENT) {
+            if (Math.abs(v) >= 4f) {
+                levels.add(decodeFloor(v));
+            }
+            if (u == RingLayerBand.CAP) {
                 counts[1]++;
                 int level = (int)Math.round(geometry.physicalCenterY() - Math.hypot(x, y));
                 levels.add(level);
@@ -64,5 +67,58 @@ class RingAtlasLayerTest {
         assertTrue(offsets[mesh.segments()] > offsets[mesh.segments()-1]);
         for (int i = 1; i < offsets.length; i++) assertTrue(offsets[i] >= offsets[i-1]);
         assertEquals(mesh.vertexCount(), offsets[mesh.segments()]);
+    }
+
+    private static int decodeFloor(float v) {
+        return (int)Math.floor(v * 0.5) - (v < 0 ? -2 : 2);
+    }
+
+    @Test void splitFloorPreservesTextureAndNeverAliasesARimMarker() {
+        for (int y = -64; y < 320; y++) {
+            for (float v : new float[]{0f, 0.012345f, 0.5f, 0.99999f, 1f}) {
+                float packed = RingLayerBand.groundV(y, v);
+                assertTrue(Math.abs(packed) >= 4f);
+                assertEquals(y, decodeFloor(packed));
+                assertEquals(v, packed - 2 * Math.floor(packed * 0.5), 0.000031);
+            }
+        }
+    }
+
+    @Test void forestTransitionUsesOneContinuousGroundAcrossSteepFacesAndWrap() {
+        var atlas = new RingTerrainAtlas(geometry, 92, 2);
+        for (int z = 0; z < atlas.rows(); z++) for (int x = 0; x < atlas.columns(); x++) {
+            // Alternating crowns, some with stored ground and some with stored roof.
+            boolean tree = z > 8 && z < 52 && (x % 8 != 3);
+            boolean floor = x % 4 == 1;
+            int y = tree && !floor ? 95 : 81;
+            int span = tree ? (floor ? 0x8000 : 0) | 0x022c : 0; // 2 thick, 12 air
+            atlas.putCell(x, z, y, 0x335533, 0, 0x554433, 0, span);
+        }
+        var mesh = RingSurfaceMesh.build(geometry, atlas, true, 64, 96, 160,
+                RingWallStyle.DEFAULT, 0L, RingLodQuality.MEDIUM.profile(geometry, 256), true);
+        int[] seen = new int[2];
+        var floors = new java.util.HashMap<java.util.List<Float>, Integer>();
+        int capStart = mesh.segments() * (mesh.bands() * 6 + 84);
+        mesh.emitTriangles((x, y, z, u, v) -> {
+            int vertex = seen[0]++;
+            if (vertex >= capStart) {
+                assertEquals(RingLayerBand.CAP, u);
+                return;
+            }
+            if (vertex >= mesh.segments() * mesh.bands() * 6) return;
+            assertTrue(Math.abs(u) < 4f, "ground must never use a discard tag");
+            int floor = Math.abs(v) >= 4f ? decodeFloor(v) : Integer.MIN_VALUE;
+            if (floor != Integer.MIN_VALUE) {
+                assertEquals(81, floor);
+                seen[1]++;
+            }
+            var key = java.util.List.of(x, y, z);
+            Integer previous = floors.putIfAbsent(key, floor);
+            if (previous != null) assertEquals(previous.intValue(), floor);
+        });
+        assertEquals(capStart, mesh.layerOffsets()[0]);
+        assertTrue(seen[1] > 1000);
+        assertEquals(mesh.segments() * (mesh.bands() + 1), floors.size());
+        assertEquals(mesh.vertexCount(), seen[0]);
     }
 }
