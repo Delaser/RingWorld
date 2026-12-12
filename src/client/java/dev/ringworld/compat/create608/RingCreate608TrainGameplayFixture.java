@@ -57,8 +57,9 @@ import net.minecraft.world.phys.Vec3;
 /** Drive a four-car locomotive, tender and coach consist across the periodic X seam. */
 public final class RingCreate608TrainGameplayFixture {
     public static final String ENABLE_PROPERTY = "ringworld.createCompatTrainGameplay";
+    private static final boolean ORBIT = Boolean.getBoolean("ringworld.trainCircuit");
     private static final int Y = 120;
-    private static final int Z = 0;
+    private static final int Z = ORBIT ? -12 : 0;
     private static final int STATION_TRACK_DX = -16;
     private static final int CARS = 4;
     private static final int SPACING = 14;
@@ -76,6 +77,7 @@ public final class RingCreate608TrainGameplayFixture {
     private int controlsKey = 0;
     private int stage;
     private int stageTicks;
+    private long constructedAt;
     private int ticks;
     private boolean assembled;
     private boolean stationPlaced;
@@ -94,7 +96,7 @@ public final class RingCreate608TrainGameplayFixture {
             return finish(client, false, "profile must be muted");
         client.options.pauseOnLostFocus = false;
         if (client.screen instanceof PauseScreen) client.setScreen(null);
-        if (++ticks > 4800) return finish(client, false,
+        if (++ticks > (ORBIT ? 7600 : 4800)) return finish(client, false,
                 "timeout stage=" + stage + (pointFacts == null ? "" : " " + pointFacts));
         if (failure != null) return finish(client, false, failure);
         if (client.level == null || client.player == null
@@ -138,7 +140,24 @@ public final class RingCreate608TrainGameplayFixture {
             level.setWeatherParameters(0, 0, false, false);
             BlockState track = BuiltInRegistries.BLOCK.get(id("track"))
                     .defaultBlockState().setValue(TrackBlock.SHAPE, TrackShape.XO);
-            for (int dx = -120; dx <= 120; dx++) {
+            if (ORBIT) {
+                if (geometry.circumferenceBlocks() != 2048 || geometry.widthBlocks() != 128
+                        || !TIMETABLE || !level.getServer().getWorldData().getLevelName().contains("Optional Visual Smoke"))
+                    throw new IllegalStateException("Circuit requires disposable small course");
+                RingCreate608Circuit.lockDay(level);
+                for (int x=0; x<2048; x+=16) {
+                    level.setChunkForced(x/16, -1, true);
+                    level.setChunkForced(x/16, -2, true);
+                }
+                for (int x=0; x<2048; x++) {
+                    var p = new BlockPos(x,Y,Z);
+                    RingCreate608Circuit.span(level,p);
+                    level.setBlockAndUpdate(p,track);
+                }
+                for (int start : new int[]{392,1416}) RingCreate608Circuit.passingLoop(level,track,start,Y,Z);
+                constructedAt = level.getGameTime();
+                RingWorldMod.LOGGER.info("[orbit] completed railway construction");
+            } else for (int dx = -120; dx <= 120; dx++) {
                 BlockPos pos = new BlockPos(geometry.wrapBlockX(dx), Y, Z);
                 level.setChunkForced(new ChunkPos(pos).x, new ChunkPos(pos).z, true);
                 for (int dz = -2; dz <= 2; dz++) {
@@ -174,6 +193,15 @@ public final class RingCreate608TrainGameplayFixture {
         if (serverPending || stageTicks < 60) return;
         if (assembled) { advance(2); return; }
         runServer(client, "assemble", level -> {
+            if (ORBIT && !stationPlaced) {
+                long age = level.getGameTime() - constructedAt;
+                int nodes = Create.RAILWAYS.trackNetworks.values().stream().mapToInt(g -> g.getNodes().size()).sum();
+                if (age % 20 == 0) RingWorldMod.LOGGER.info("[orbit] age={} nodes={}", age, nodes);
+                if (age < 40 || nodes < 140) {
+                    if (age > 220) throw new IllegalStateException("Incomplete rail graph, nodes=" + nodes);
+                    return;
+                }
+            }
             if (!Create.RAILWAYS.trains.isEmpty()) {
                 Train train = Create.RAILWAYS.trains.values().iterator().next();
                 if (!carriageEntitiesReady(level, train)) {
@@ -337,9 +365,13 @@ public final class RingCreate608TrainGameplayFixture {
     private static final Stop EAST = new Stop(84, "East Terminal");
     private static final Stop WEST = new Stop(-86, "West Terminal");
     private static final Stop SEAM = new Stop(10, "Seam Exchange");
-    private static final List<Stop> STOPS = List.of(EAST, WEST, SEAM);
-    private static final List<Stop> SERVICE = List.of(EAST, WEST, SEAM, EAST, WEST);
-    private int arrivals;
+    private static final Stop CENTRAL = new Stop(192, "Meridian Central");
+    private static final Stop BAY = new Stop(704, "Copper Bay");
+    private static final Stop RIDGE = new Stop(1216, "Azure Ridge");
+    private static final Stop SUN = new Stop(1728, "Sunspire");
+    private static final List<Stop> STOPS = ORBIT ? List.of(CENTRAL, BAY, RIDGE, SUN) : List.of(EAST, WEST, SEAM);
+    private static final List<Stop> SERVICE = ORBIT ? List.of(CENTRAL,BAY,RIDGE,SUN,CENTRAL) : List.of(EAST, WEST, SEAM, EAST, WEST);
+    private volatile int arrivals;
     private long arrivedAt = -1;
     private long serviceStart;
     private volatile int leg;
@@ -359,9 +391,9 @@ public final class RingCreate608TrainGameplayFixture {
             if (anchor == null) throw new IllegalStateException("Missing bogey " + i);
             double x = ring.nearestImageX(anchor.x, 0);
             double before = previousBogeyX[i];
-            if (!Double.isFinite(x) || Math.abs(x) > 125)
+            if (!Double.isFinite(x) || (!ORBIT && Math.abs(x) > 125))
                 throw new IllegalStateException("Bogey left the course " + i + " x=" + x);
-            if (sampledBogeys && (before < 0) != (x < 0)) {
+            if (sampledBogeys && (!ORBIT || Math.abs(before) < 100) && (before < 0) != (x < 0)) {
                 if (Math.abs(x - before) > 4)
                     throw new IllegalStateException("Discontinuous bogey " + i);
                 if (x >= 0) eastCrossings |= 1 << i;
@@ -391,7 +423,8 @@ public final class RingCreate608TrainGameplayFixture {
         for (Stop stop : STOPS) {
             BlockPos track = stop.track(ring);
             BlockPos platform = stop.platform(ring);
-            for (int dx = -7; dx <= 7; dx++)
+            if (ORBIT) RingCreate608Circuit.platform(level, track, STOPS.indexOf(stop));
+            else for (int dx = -7; dx <= 7; dx++)
                 for (int dz = -6; dz <= -3; dz++) {
                     BlockPos base = track.offset(dx, 0, dz);
                     level.setBlockAndUpdate(base, (dz == -3 ? Blocks.YELLOW_TERRACOTTA
@@ -427,6 +460,7 @@ public final class RingCreate608TrainGameplayFixture {
                 throw new IllegalStateException("Unresolved station " + stop);
         }
         Train train = assembledTrain;
+        if (ORBIT) RingCreate608Circuit.checkJunctions(train);
         if (!train.doubleEnded || !train.hasForwardConductor() || !train.hasBackwardConductor())
             throw new IllegalStateException("Missing controls/conductor " + train.doubleEnded + "/"
                     + train.hasForwardConductor() + "/" + train.hasBackwardConductor());
@@ -452,7 +486,7 @@ public final class RingCreate608TrainGameplayFixture {
     private void service(Minecraft client) {
         if (complete) {
             client.setCameraEntity(client.player);
-            finish(client, true, "timetable completed with intermediate waypoint");
+            finish(client, true, ORBIT ? "full circuit completed" : "timetable completed with intermediate waypoint");
             return;
         }
         var visible = clientEntities(client);
@@ -466,7 +500,9 @@ public final class RingCreate608TrainGameplayFixture {
         double front = engine.getX();
         double centre = front - (SPACING * (CARS - 1) + 7) * .5;
         int section = leg;
-        if (section == 0 || section == 3) {
+        if (ORBIT) {
+            orbitCamera(client,engine,front);
+        } else if (section == 0 || section == 3) {
             follow(client, engine, centre);
         } else if (section == 1) {
             frameTrain(client, 2, 16, 2.4, 173, 0);
@@ -484,7 +520,9 @@ public final class RingCreate608TrainGameplayFixture {
                 throw new IllegalStateException("Train, carriage or rider changed");
             if (serviceStart == 0) beginService(level);
             RingGeometry ring = RingWorldServer.geometryFor(level);
-            double x = ring.nearestImageX(assembledEntities.get(0).getX(), 0);
+            double x = ring.nearestImageX(assembledEntities.get(0).getX(), ORBIT ? lastFront : 0);
+            if (ORBIT && (train.speed < -.001 || level.getDayTime()!=6000 || level.isRaining()))
+                throw new IllegalStateException("Unexpected reversal or daylight change");
             for (int i = 1; i < CARS; i++)
                 if (Math.abs(x - ring.nearestImageX(assembledEntities.get(i).getX(), x) - SPACING * i) > 1.5)
                     throw new IllegalStateException("Server spacing changed");
@@ -495,19 +533,21 @@ public final class RingCreate608TrainGameplayFixture {
                     time, x, train.speed, target == null ? "-" : target.name,
                     current == null ? "-" : current.name, train.runtime.currentEntry, train.runtime.state,
                     train.navigation.distanceToDestination);
-            if (arrivals == 0 && lastFront < SEAM.x() && x >= SEAM.x()) {
+            if (!ORBIT && arrivals == 0 && lastFront < SEAM.x() && x >= SEAM.x()) {
                 if (target != platform(level, EAST) || current != null || train.speed <= 0)
                     throw new IllegalStateException("Unexpected stop at intermediate waypoint");
                 passedExchange = true;
                 RingWorldMod.LOGGER.info("[service] through {} speed={}", SEAM.name(), train.speed);
             }
-            if (lastFront > SEAM.x() && x <= SEAM.x() && target == platform(level, WEST)) {
+            if (!ORBIT && lastFront > SEAM.x() && x <= SEAM.x() && target == platform(level, WEST)) {
                 if (current != null || train.speed >= 0)
                     throw new IllegalStateException("Unexpected stop during westbound passage");
                 passedWest = true;
                 RingWorldMod.LOGGER.info("[service] through {} speed={}", SEAM.name(), train.speed);
             }
-            observeBogeys(train, ring, time);
+            if (ORBIT) {
+                if (arrivals > 0) observeBogeys(train, ring, time);
+            } else observeBogeys(train, ring, time);
             lastFront = x;
             if (arrivedAt >= 0) {
                 Stop stop = SERVICE.get(arrivals - 1);
@@ -523,7 +563,7 @@ public final class RingCreate608TrainGameplayFixture {
                 var stop = SERVICE.get(arrivals);
                 var platform = platform(level, stop);
                 if (current == platform && Math.abs(train.speed) < .001 && platform.getPresentTrain() == train) {
-                    if (Math.abs((stop == WEST ? x - (CARS - 1) * SPACING - 7 : x) - stop.x()) > 3)
+                    if (Math.abs((stop == WEST ? x - (CARS - 1) * SPACING - 7 : x) - stop.x() - (ORBIT && arrivals == 4 ? 2048 : 0)) > 3)
                         throw new IllegalStateException("Incorrect station position " + x);
                     RingWorldMod.LOGGER.info("[service] arrival {} t={} x={} stop={}", arrivals, time, x, stop.name());
                     arrivedAt = time;
@@ -532,20 +572,53 @@ public final class RingCreate608TrainGameplayFixture {
             }
             if (train.runtime.completed) {
                 int all = (1 << previousBogeyX.length) - 1;
-                if (eastCrossings != all || westCrossings != all || !passedWest)
+                if (eastCrossings != all || (ORBIT ? westCrossings != 0 : (westCrossings != all || !passedWest)))
                     throw new IllegalStateException("Missing full seam or westbound waypoint crossing");
-                if (arrivals != SERVICE.size() || !passedExchange || arrivedAt != -1)
+                if (arrivals != SERVICE.size() || (!ORBIT && !passedExchange) || arrivedAt != -1)
                     throw new IllegalStateException("Missing schedule events " + arrivals);
                 complete = true;
             }
-            if (time > 1800 || train.runtime.paused && !train.runtime.completed)
+            if (time > (ORBIT ? 5500 : 1800) || train.runtime.paused && !train.runtime.completed)
                 throw new IllegalStateException("Schedule stalled");
         });
+    }
+
+    private void orbitCamera(Minecraft client, CarriageContraptionEntity engine, double front) {
+        double phi = (front - 191.5) * Math.PI / 1024;
+        // A periodic chase path. Rise above both turnouts, then dip towards wheel height.
+        double junction = Math.pow(Math.max(0, Math.cos(2 * phi - 1.79)), 5);
+        double bearing = Math.toRadians(128 + 9 * Math.sin(phi * 3) + 6 * Math.cos(phi) + 14 * junction);
+        double range = 43.5 + 2.5 * Math.cos(4 * phi) + 2 * Math.sin(3 * phi);
+        double height = 8.5 + 3.5 * Math.sin(phi * 3) + 29 * junction;
+        double pitch = Math.toDegrees(Math.atan2(height - 2, range)) - 9 + 12 * junction;
+        Vec3 prior = tripod.position();
+        float oldYaw = tripod.getYRot(), oldPitch = tripod.getXRot();
+        frameTrain(client, front - 24.5 + range*Math.sin(bearing),
+                -range*Math.cos(bearing), height, (float)Math.toDegrees(bearing), (float)pitch);
+        if (subject == engine && prior.distanceToSqr(tripod.position()) < 36) {
+            tripod.xOld = tripod.xo = prior.x;
+            tripod.yOld = tripod.yo = prior.y;
+            tripod.zOld = tripod.zo = prior.z;
+            tripod.yRotO = tripod.yHeadRotO = oldYaw;
+            tripod.xRotO = oldPitch;
+        }
     }
 
     private void follow(Minecraft client, CarriageContraptionEntity engine, double centre) {
         frameTrain(client, centre + 13, 30, 7, 165, 6);
         tripod.xOld = tripod.xo = tripod.getX() + (engine.xo - engine.getX());
+    }
+
+    private final RingCircuitCapture movie = new RingCircuitCapture();
+
+    public void captureRenderedFrame(Minecraft client) {
+        if (!ORBIT || !Boolean.getBoolean("ringworld.loopRecord") || finished
+                || arrivals == 0 || subject == null || client.getCameraEntity() != tripod) return;
+        try {
+            movie.render(client.getMainRenderTarget(), subject.tickCount + client.getFrameTime());
+        } catch (java.io.IOException fault) {
+            failure = "Loop recorder: " + fault;
+        }
     }
 
     public void afterRender(Minecraft client) {
@@ -556,7 +629,7 @@ public final class RingCreate608TrainGameplayFixture {
                 picture, view, System.nanoTime(), partial, x, client.gameRenderer.getMainCamera().getPosition().x,
                 subject.xo, subject.getX(), subject.tickCount, System.identityHashCode(subject.getCarriageData()));
         boolean filming = Boolean.getBoolean("ringworld.trainFilm") && (view.equals("route0") || view.equals("route4"));
-        if (filming || picture % 12 == 0)
+        if (ORBIT ? picture % 80 == 0 : (filming || picture % 12 == 0))
             capture(client, view + "-" + String.format(java.util.Locale.ROOT, "%05d", picture));
         picture++;
     }
@@ -882,6 +955,12 @@ public final class RingCreate608TrainGameplayFixture {
 
     private boolean finish(Minecraft client, boolean passed, String detail) {
         finished = true;
+        try {
+            movie.close();
+        } catch (java.io.IOException fault) {
+            passed = false;
+            detail = "Unable to finalize loop " + fault;
+        }
         RingWorldMod.LOGGER.info("[create-train-gameplay] result={} {}", passed, detail);
         client.stop();
         return true;

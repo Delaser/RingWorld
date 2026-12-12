@@ -10,6 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Opt-in packaged diagnostic, exercised only in isolated profiles. */
 @Mixin(Minecraft.class)
 abstract class TrainCourseMixin {
+    @Inject(method = "runTick", at = @At("RETURN"))
+    private void ringworld$afterDisplay(boolean render, CallbackInfo ci) {
+        if (render) RingCreate608TrainGameplayFixture.instance().captureRenderedFrame((Minecraft)(Object)this);
+    }
+
     @Inject(method = "tick", at = @At("TAIL"))
     private void ringworld$course(CallbackInfo ci) {
         Minecraft client = (Minecraft)(Object)this;
