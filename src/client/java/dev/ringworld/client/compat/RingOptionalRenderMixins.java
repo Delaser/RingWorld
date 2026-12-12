@@ -12,7 +12,8 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".CreateTrainRenderMixin")) return FlywheelVersion.supportsTrains();
+        if (mixinClassName.endsWith(".TrainCourseMixin")) return FlywheelVersion.supportsTrains()
+                && Boolean.getBoolean("ringworld.createCompatTrainGameplay");
         if (mixinClassName.contains(".mixin.compat.Flywheel")) return FlywheelVersion.supported();
         var loader = getClass().getClassLoader();
         boolean sodium = loader.getResource("me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer.class") != null;
@@ -28,8 +29,6 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     }
     public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) { }
     public List<String> getMixins() { return null; }
-    public void preApply(String name, ClassNode node, String mixin, IMixinInfo info) {
-        if (mixin.endsWith(".CreateTrainRenderMixin")) TrainRenderBindings.apply(node);
-    }
+    public void preApply(String name, ClassNode node, String mixin, IMixinInfo info) { }
     public void postApply(String name, ClassNode node, String mixin, IMixinInfo info) { }
 }

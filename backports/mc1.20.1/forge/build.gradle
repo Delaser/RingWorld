@@ -64,6 +64,8 @@ processResources {
         filter { line -> line.replace('ringworld.client.refmap.json', 'ringworld.refmap.json') }
     }
 }
-jar { manifest.attributes('MixinConfigs': mixinConfigs.join(',')) }
+jar { manifest.attributes('MixinConfigs': (mixinConfigs + ['ringworld.create608.mixins.json']).join(',')) }
 
 apply from: rootProject.file('optional-visual.gradle')
+
+apply from: rootProject.file('create.gradle')

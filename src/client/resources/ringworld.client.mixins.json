@@ -5,7 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "plugin": "dev.ringworld.client.compat.RingOptionalRenderMixins",
   "client": [
-    "compat.CreateTrainRenderMixin",
+    "compat.TrainCourseMixin",
     "CompassAngleStateFixtureAccessor",
     "CompassAngleStateMixin",
     "CreateWorldScreenInvoker",
@@ -14,6 +14,7 @@
     "SpriteContentsAccessor",
     "PauseScreenMixin",
     "ConfirmScreenAccessor",
+    "ClientEntitySpawnChartMixin",
     "EntityRenderManagerMixin",
     "EntityRendererVisibilityMixin",
     "ExteriorEntityVisibilityMixin",

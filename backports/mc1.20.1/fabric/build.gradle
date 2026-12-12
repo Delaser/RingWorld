@@ -55,3 +55,16 @@ processResources {
 }
 
 apply from: rootProject.file('optional-visual.gradle')
+
+// The common signature jar inherits Forge's additional entity data interface.
+// Only javac needs it. Neither Forge nor Create is bundled or required at runtime.
+repositories {
+    maven {
+        url = 'https://maven.minecraftforge.net/'
+        content { includeModule 'net.minecraftforge', 'forge' }
+    }
+}
+dependencies {
+    compileOnly('net.minecraftforge:forge:1.20.1-47.4.28:universal@jar') { transitive = false }
+}
+apply from: rootProject.file('create.gradle')

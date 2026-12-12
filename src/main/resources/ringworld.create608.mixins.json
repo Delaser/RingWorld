@@ -1,0 +1,37 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "dev.ringworld.compat.create608.mixin",
+  "plugin": "dev.ringworld.compat.create608.TrainMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "ringworld.create608.refmap.json",
+  "mixins": [
+    "CarriageBogeyMixin",
+    "CarriageMixin",
+    "CurvedTrackSelectionPacketMixin",
+    "DimensionalCarriageEntityMixin",
+    "NavigationMixin",
+    "RailwaySavedDataMixin",
+    "TrackBlockEntityMixin",
+    "TrackEdgeMixin",
+    "TrackGraphHelperMixin",
+    "TrackGraphMixin",
+    "TrackGraphSyncMixin",
+    "TrackGraphSyncPacketMixin",
+    "TrackPlacementMixin",
+    "TrackPropagatorMixin",
+    "TrackTargetingBlockItemMixin",
+    "TrainMixin"
+  ],
+  "client": [
+    "CarriageCouplingRendererMixin",
+    "ClientRingStateTrackGraphMixin",
+    "TrackGraphPacketClientMixin",
+    "TrackGraphSyncPacketClientMixin",
+    "TrackTargetingBlockItemClientMixin",
+    "TrackTargetingClientMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

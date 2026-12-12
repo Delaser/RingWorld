@@ -1,0 +1,42 @@
+import java.security.MessageDigest
+
+// Compile both loaders against the same class signatures. Runtime Create and
+// its bundled libraries stay optional and are never copied into RingWorld.
+configurations { trainApi }
+dependencies {
+    if (providers.gradleProperty('ringCreateJar').isPresent()) {
+        trainApi files(providers.gradleProperty('ringCreateJar').get())
+    } else {
+        trainApi('maven.modrinth:create:8amzvn9x') { transitive = false }
+    }
+}
+def destination = layout.buildDirectory.dir('create608-api')
+def unpack = tasks.register('prepareTrainApi') {
+    inputs.files(configurations.trainApi)
+    outputs.dir(destination)
+    doLast {
+        def source = configurations.trainApi.singleFile
+        def hash = MessageDigest.getInstance('SHA-256').digest(source.bytes).encodeHex().toString()
+        if (hash != '6fbb910c367dbce8e4fc7e5bf64b6edd4de980906ed00af8e47e4af843c0d9b0')
+            throw new GradleException('Unexpected Create 6.0.8 API input')
+        def target = destination.get().asFile
+        target.mkdirs()
+        new java.util.zip.ZipFile(source).withCloseable { jar ->
+            ['Ponder-Forge-1.20.1-1.0.91.jar','Registrate-MC1.20-1.3.3.jar',
+             'mixinextras-forge-0.4.1.jar'].each { name ->
+                def entry = jar.entries().find { it.name.endsWith('/' + name) }
+                new File(target, name).bytes = jar.getInputStream(entry).bytes
+            }
+        }
+        new java.util.zip.ZipFile(new File(target,'mixinextras-forge-0.4.1.jar')).withCloseable { jar ->
+            new File(target,'extras.jar').bytes = jar.getInputStream(jar.getEntry('META-INF/jars/MixinExtras-0.4.1.jar')).bytes
+        }
+    }
+}
+def libraries = files(destination.map { dir -> dir.asFileTree.matching { include '*.jar' } }).builtBy(unpack)
+dependencies {
+    compileOnly files(configurations.trainApi)
+    compileOnly libraries
+    testCompileOnly files(configurations.trainApi)
+    testCompileOnly libraries
+}

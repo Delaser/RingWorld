@@ -1,0 +1,42 @@
+{
+  "mappings": {
+    "dev/ringworld/compat/create608/mixin/CarriageBogeyMixin": {
+      "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/world/phys/Vec3;m_82554_(Lnet/minecraft/world/phys/Vec3;)D",
+      "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;": "Lnet/minecraft/world/phys/Vec3;m_82549_(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"
+    },
+    "dev/ringworld/compat/create608/mixin/CarriageMixin": {
+      "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/world/phys/Vec3;m_82554_(Lnet/minecraft/world/phys/Vec3;)D"
+    },
+    "dev/ringworld/compat/create608/mixin/DimensionalCarriageEntityMixin": {
+      "Lcom/simibubi/create/content/trains/entity/CarriageContraptionEntity;setPos(Lnet/minecraft/world/phys/Vec3;)V": "Lcom/simibubi/create/content/trains/entity/CarriageContraptionEntity;m_146884_(Lnet/minecraft/world/phys/Vec3;)V"
+    },
+    "dev/ringworld/compat/create608/mixin/RailwaySavedDataMixin": {
+      "save(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;": "m_7176_(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackGraphHelperMixin": {
+      "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/world/phys/Vec3;m_82554_(Lnet/minecraft/world/phys/Vec3;)D"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackPlacementMixin": {
+      "Lnet/minecraft/nbt/NbtUtils;readBlockPos(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/nbt/NbtUtils;m_129239_(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/core/BlockPos;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackTargetingBlockItemMixin": {
+      "useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;": "m_6225_(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+      "Lnet/minecraft/core/BlockPos;closerThan(Lnet/minecraft/core/Vec3i;D)Z": "Lnet/minecraft/core/BlockPos;m_123314_(Lnet/minecraft/core/Vec3i;D)Z",
+      "Lnet/minecraft/core/BlockPos;subtract(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/core/BlockPos;m_121996_(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrainMixin": {
+      "Lnet/minecraft/world/phys/Vec3;distanceToSqr(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/world/phys/Vec3;m_82557_(Lnet/minecraft/world/phys/Vec3;)D"
+    },
+    "dev/ringworld/compat/create608/mixin/CarriageCouplingRendererMixin": {
+      "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;": "Lnet/minecraft/world/phys/Vec3;m_82549_(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackTargetingBlockItemClientMixin": {
+      "useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;": "m_6225_(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+      "Lnet/minecraft/core/BlockPos;closerThan(Lnet/minecraft/core/Vec3i;D)Z": "Lnet/minecraft/core/BlockPos;m_123314_(Lnet/minecraft/core/Vec3i;D)Z",
+      "Lnet/minecraft/core/BlockPos;subtract(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/core/BlockPos;m_121996_(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackTargetingClientMixin": {
+      "Lnet/minecraft/nbt/NbtUtils;readBlockPos(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/nbt/NbtUtils;m_129239_(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/core/BlockPos;"
+    }
+  }
+}

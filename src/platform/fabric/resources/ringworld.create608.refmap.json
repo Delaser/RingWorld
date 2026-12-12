@@ -1,0 +1,92 @@
+{
+  "mappings": {
+    "dev/ringworld/compat/create608/mixin/CarriageBogeyMixin": {
+      "Lcom/simibubi/create/content/trains/entity/TravellingPoint;getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;)Lnet/minecraft/world/phys/Vec3;": "Lcom/simibubi/create/content/trains/entity/TravellingPoint;getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;)Lnet/minecraft/class_243;",
+      "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/class_243;method_1022(Lnet/minecraft/class_243;)D",
+      "getAnchorPosition(Z)Lnet/minecraft/world/phys/Vec3;": "getAnchorPosition(Z)Lnet/minecraft/class_243;",
+      "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;": "Lnet/minecraft/class_243;method_1019(Lnet/minecraft/class_243;)Lnet/minecraft/class_243;"
+    },
+    "dev/ringworld/compat/create608/mixin/CarriageMixin": {
+      "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/class_243;method_1022(Lnet/minecraft/class_243;)D"
+    },
+    "dev/ringworld/compat/create608/mixin/CurvedTrackSelectionPacketMixin": {
+      "applySettings(Lnet/minecraft/server/level/ServerPlayer;Lcom/simibubi/create/content/trains/track/TrackBlockEntity;)V": "applySettings(Lnet/minecraft/class_3222;Lcom/simibubi/create/content/trains/track/TrackBlockEntity;)V",
+      "<init>(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;IZI)V": "<init>(Lnet/minecraft/class_2338;Lnet/minecraft/class_2338;IZI)V",
+      "Lcom/simibubi/create/content/trains/track/CurvedTrackSelectionPacket;pos:Lnet/minecraft/core/BlockPos;": "Lcom/simibubi/create/content/trains/track/CurvedTrackSelectionPacket;pos:Lnet/minecraft/class_2338;",
+      "Lcom/simibubi/create/content/trains/track/CurvedTrackSelectionPacket;targetPos:Lnet/minecraft/core/BlockPos;": "Lcom/simibubi/create/content/trains/track/CurvedTrackSelectionPacket;targetPos:Lnet/minecraft/class_2338;"
+    },
+    "dev/ringworld/compat/create608/mixin/DimensionalCarriageEntityMixin": {
+      "Lcom/simibubi/create/content/trains/entity/CarriageContraptionEntity;setPos(Lnet/minecraft/world/phys/Vec3;)V": "Lcom/simibubi/create/content/trains/entity/CarriageContraptionEntity;method_33574(Lnet/minecraft/class_243;)V"
+    },
+    "dev/ringworld/compat/create608/mixin/RailwaySavedDataMixin": {
+      "load(Lnet/minecraft/nbt/CompoundTag;)Lcom/simibubi/create/content/trains/RailwaySavedData;": "load(Lnet/minecraft/class_2487;)Lcom/simibubi/create/content/trains/RailwaySavedData;",
+      "save(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;": "method_75(Lnet/minecraft/class_2487;)Lnet/minecraft/class_2487;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackBlockEntityMixin": {
+      "read(Lnet/minecraft/nbt/CompoundTag;Z)V": "read(Lnet/minecraft/class_2487;Z)V",
+      "writeTurns(Lnet/minecraft/nbt/CompoundTag;Z)V": "writeTurns(Lnet/minecraft/class_2487;Z)V"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackEdgeMixin": {
+      "getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;D)Lnet/minecraft/world/phys/Vec3;": "getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;D)Lnet/minecraft/class_243;",
+      "write(Lcom/simibubi/create/content/trains/graph/DimensionPalette;)Lnet/minecraft/nbt/CompoundTag;": "write(Lcom/simibubi/create/content/trains/graph/DimensionPalette;)Lnet/minecraft/class_2487;",
+      "read(Lcom/simibubi/create/content/trains/graph/TrackNode;Lcom/simibubi/create/content/trains/graph/TrackNode;Lnet/minecraft/nbt/CompoundTag;Lcom/simibubi/create/content/trains/graph/TrackGraph;Lcom/simibubi/create/content/trains/graph/DimensionPalette;)Lcom/simibubi/create/content/trains/graph/TrackEdge;": "read(Lcom/simibubi/create/content/trains/graph/TrackNode;Lcom/simibubi/create/content/trains/graph/TrackNode;Lnet/minecraft/class_2487;Lcom/simibubi/create/content/trains/graph/TrackGraph;Lcom/simibubi/create/content/trains/graph/DimensionPalette;)Lcom/simibubi/create/content/trains/graph/TrackEdge;",
+      "getNormal(Lcom/simibubi/create/content/trains/graph/TrackGraph;D)Lnet/minecraft/world/phys/Vec3;": "getNormal(Lcom/simibubi/create/content/trains/graph/TrackGraph;D)Lnet/minecraft/class_243;",
+      "Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;getLocation()Lnet/minecraft/world/phys/Vec3;": "Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;getLocation()Lnet/minecraft/class_243;",
+      "Lcom/simibubi/create/content/trains/track/BezierConnection;getBounds()Lnet/minecraft/world/phys/AABB;": "Lcom/simibubi/create/content/trains/track/BezierConnection;getBounds()Lnet/minecraft/class_238;",
+      "Lcom/simibubi/create/content/trains/graph/TrackEdge;getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;D)Lnet/minecraft/world/phys/Vec3;": "Lcom/simibubi/create/content/trains/graph/TrackEdge;getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;D)Lnet/minecraft/class_243;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackGraphHelperMixin": {
+      "getBezierGraphLocationAt(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction$AxisDirection;Lcom/simibubi/create/content/trains/track/BezierTrackPointLocation;)Lcom/simibubi/create/content/trains/graph/TrackGraphLocation;": "getBezierGraphLocationAt(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2350$class_2352;Lcom/simibubi/create/content/trains/track/BezierTrackPointLocation;)Lcom/simibubi/create/content/trains/graph/TrackGraphLocation;",
+      "Lcom/simibubi/create/content/trains/track/BezierTrackPointLocation;curveTarget()Lnet/minecraft/core/BlockPos;": "Lcom/simibubi/create/content/trains/track/BezierTrackPointLocation;curveTarget()Lnet/minecraft/class_2338;",
+      "getGraphLocationAt(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction$AxisDirection;Lnet/minecraft/world/phys/Vec3;)Lcom/simibubi/create/content/trains/graph/TrackGraphLocation;": "getGraphLocationAt(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2350$class_2352;Lnet/minecraft/class_243;)Lcom/simibubi/create/content/trains/graph/TrackGraphLocation;",
+      "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/class_243;method_1022(Lnet/minecraft/class_243;)D"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackGraphMixin": {
+      "Lcom/simibubi/create/content/trains/graph/TrackNode;<init>(Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;ILnet/minecraft/world/phys/Vec3;)V": "Lcom/simibubi/create/content/trains/graph/TrackNode;<init>(Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;ILnet/minecraft/class_243;)V",
+      "loadNode(Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;ILnet/minecraft/world/phys/Vec3;)V": "loadNode(Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;ILnet/minecraft/class_243;)V",
+      "removeNode(Lnet/minecraft/world/level/LevelAccessor;Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;)Z": "removeNode(Lnet/minecraft/class_1936;Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;)Z",
+      "connectNodes(Lnet/minecraft/world/level/LevelAccessor;Lcom/simibubi/create/content/trains/graph/TrackNodeLocation$DiscoveredLocation;Lcom/simibubi/create/content/trains/graph/TrackNodeLocation$DiscoveredLocation;Lcom/simibubi/create/content/trains/track/BezierConnection;)V": "connectNodes(Lnet/minecraft/class_1936;Lcom/simibubi/create/content/trains/graph/TrackNodeLocation$DiscoveredLocation;Lcom/simibubi/create/content/trains/graph/TrackNodeLocation$DiscoveredLocation;Lcom/simibubi/create/content/trains/track/BezierConnection;)V",
+      "transfer(Lnet/minecraft/world/level/LevelAccessor;Lcom/simibubi/create/content/trains/graph/TrackNode;Lcom/simibubi/create/content/trains/graph/TrackGraph;)V": "transfer(Lnet/minecraft/class_1936;Lcom/simibubi/create/content/trains/graph/TrackNode;Lcom/simibubi/create/content/trains/graph/TrackGraph;)V"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackGraphSyncMixin": {
+      "flushAndCreateNew(Lcom/simibubi/create/content/trains/graph/TrackGraph;Lnet/minecraft/server/level/ServerPlayer;Lcom/simibubi/create/content/trains/graph/TrackGraphSyncPacket;)Lcom/simibubi/create/content/trains/graph/TrackGraphSyncPacket;": "flushAndCreateNew(Lcom/simibubi/create/content/trains/graph/TrackGraph;Lnet/minecraft/class_3222;Lcom/simibubi/create/content/trains/graph/TrackGraphSyncPacket;)Lcom/simibubi/create/content/trains/graph/TrackGraphSyncPacket;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackGraphSyncPacketMixin": {
+      "<init>(Lnet/minecraft/network/FriendlyByteBuf;)V": "<init>(Lnet/minecraft/class_2540;)V",
+      "write(Lnet/minecraft/network/FriendlyByteBuf;)V": "write(Lnet/minecraft/class_2540;)V"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackPlacementMixin": {
+      "Lnet/minecraft/nbt/NbtUtils;readBlockPos(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/class_2512;method_10691(Lnet/minecraft/class_2487;)Lnet/minecraft/class_2338;",
+      "Lnet/createmod/catnip/math/VecHelper;readNBT(Lnet/minecraft/nbt/ListTag;)Lnet/minecraft/world/phys/Vec3;": "Lnet/createmod/catnip/math/VecHelper;readNBT(Lnet/minecraft/class_2499;)Lnet/minecraft/class_243;",
+      "placeTracks(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/trains/track/TrackPlacement$PlacementInfo;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;Z)Lcom/simibubi/create/content/trains/track/TrackPlacement$PlacementInfo;": "placeTracks(Lnet/minecraft/class_1937;Lcom/simibubi/create/content/trains/track/TrackPlacement$PlacementInfo;Lnet/minecraft/class_2680;Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lnet/minecraft/class_2338;Z)Lcom/simibubi/create/content/trains/track/TrackPlacement$PlacementInfo;",
+      "Lcom/simibubi/create/content/trains/track/TrackPlacement$PlacementInfo;pos1:Lnet/minecraft/core/BlockPos;": "Lcom/simibubi/create/content/trains/track/TrackPlacement$PlacementInfo;pos1:Lnet/minecraft/class_2338;",
+      "Lcom/simibubi/create/content/trains/track/TrackPlacement$PlacementInfo;pos2:Lnet/minecraft/core/BlockPos;": "Lcom/simibubi/create/content/trains/track/TrackPlacement$PlacementInfo;pos2:Lnet/minecraft/class_2338;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackPropagatorMixin": {
+      "onRailAdded(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lcom/simibubi/create/content/trains/graph/TrackGraph;": "onRailAdded(Lnet/minecraft/class_1936;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;)Lcom/simibubi/create/content/trains/graph/TrackGraph;",
+      "onRailRemoved(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V": "onRailRemoved(Lnet/minecraft/class_1936;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;)V"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackTargetingBlockItemMixin": {
+      "useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;": "method_7884(Lnet/minecraft/class_1838;)Lnet/minecraft/class_1269;",
+      "Lnet/minecraft/core/BlockPos;closerThan(Lnet/minecraft/core/Vec3i;D)Z": "Lnet/minecraft/class_2338;method_19771(Lnet/minecraft/class_2382;D)Z",
+      "Lnet/minecraft/core/BlockPos;subtract(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/class_2338;method_10059(Lnet/minecraft/class_2382;)Lnet/minecraft/class_2338;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrainMixin": {
+      "tick(Lnet/minecraft/world/level/Level;)V": "tick(Lnet/minecraft/class_1937;)V",
+      "Lnet/minecraft/world/phys/Vec3;distanceToSqr(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/class_243;method_1025(Lnet/minecraft/class_243;)D"
+    },
+    "dev/ringworld/compat/create608/mixin/CarriageCouplingRendererMixin": {
+      "renderAll(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/phys/Vec3;)V": "renderAll(Lnet/minecraft/class_4587;Lnet/minecraft/class_4597;Lnet/minecraft/class_243;)V",
+      "Lcom/simibubi/create/content/trains/entity/CarriageCouplingRenderer;getPackedLightCoords(Lnet/minecraft/world/entity/Entity;F)I": "Lcom/simibubi/create/content/trains/entity/CarriageCouplingRenderer;getPackedLightCoords(Lnet/minecraft/class_1297;F)I",
+      "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;": "Lnet/minecraft/class_243;method_1019(Lnet/minecraft/class_243;)Lnet/minecraft/class_243;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackTargetingBlockItemClientMixin": {
+      "useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;": "method_7884(Lnet/minecraft/class_1838;)Lnet/minecraft/class_1269;",
+      "Lnet/minecraft/core/BlockPos;closerThan(Lnet/minecraft/core/Vec3i;D)Z": "Lnet/minecraft/class_2338;method_19771(Lnet/minecraft/class_2382;D)Z",
+      "Lnet/minecraft/core/BlockPos;subtract(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/class_2338;method_10059(Lnet/minecraft/class_2382;)Lnet/minecraft/class_2338;"
+    },
+    "dev/ringworld/compat/create608/mixin/TrackTargetingClientMixin": {
+      "Lnet/minecraft/nbt/NbtUtils;readBlockPos(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/class_2512;method_10691(Lnet/minecraft/class_2487;)Lnet/minecraft/class_2338;"
+    }
+  }
+}
