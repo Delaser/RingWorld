@@ -339,6 +339,12 @@ public final class NeoForgeRingWorldClient {
     }
 
     @SubscribeEvent
+    public static void onTrainFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
+        if (Boolean.getBoolean(RingCreate610TrainGameplayFixture.ENABLE_PROPERTY))
+            RingCreate610TrainGameplayFixture.instance().afterRender(Minecraft.getInstance());
+    }
+
+    @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
         dev.ringworld.client.RingAtlasPerformanceFeedback.tick(client);

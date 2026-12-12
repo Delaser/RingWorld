@@ -1,6 +1,12 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
 import com.simibubi.create.Create;
+import com.simibubi.create.content.trains.station.GlobalStation;
+import com.simibubi.create.content.trains.schedule.Schedule;
+import com.simibubi.create.content.trains.schedule.ScheduleEntry;
+import com.simibubi.create.content.trains.schedule.condition.ScheduledDelay;
+import com.simibubi.create.content.trains.schedule.destination.DestinationInstruction;
+import com.simibubi.create.content.processing.burner.BlazeBurnerBlock;
 import com.simibubi.create.content.contraptions.actors.trainControls.ControlsBlock;
 import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
 import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
@@ -15,6 +21,9 @@ import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.AtlasPregenerationClientState;
+import dev.ringworld.client.render.RingSurfaceTextureRenderer;
+import dev.ringworld.world.AtlasPregenerationState;
 import dev.ringworld.client.compat.Screenshot;
 import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
 import dev.ringworld.server.RingWorldServer;
@@ -111,7 +120,7 @@ public final class RingCreate610TrainGameplayFixture {
         if (startWorldIfEnabled(client)) return true;
         client.options.pauseOnLostFocus = false;
         if (client.screen instanceof PauseScreen) client.setScreen(null);
-        if (++ticks > 2_400) return finish(client, false,
+        if (++ticks > 14_400) return finish(client, false,
                 "timeout stage=" + stage + (pointFacts == null ? "" : " " + pointFacts));
         if (failure != null) return finish(client, false, failure);
         if (client.level == null || client.player == null
@@ -124,6 +133,7 @@ public final class RingCreate610TrainGameplayFixture {
                 case 2 -> proveVisible(client);
                 case 3 -> drive(client, true);
                 case 4 -> drive(client, false);
+                case 5 -> service(client);
                 default -> { return finish(client, false, "invalid stage=" + stage); }
             }
         } catch (Throwable caught) {
@@ -135,6 +145,19 @@ public final class RingCreate610TrainGameplayFixture {
 
     private void prepare(Minecraft client) {
         if (stageTicks < 30 || serverPending) return;
+        var atlas = ClientRingState.terrainAtlas();
+        var status = AtlasPregenerationClientState.status().orElse(null);
+        if (atlas == null || !atlas.isComplete() || status == null
+                || status.progress().state() != AtlasPregenerationState.COMPLETE
+                || !RingSurfaceTextureRenderer.captureReady()) {
+            if (stageTicks % 200 == 0)
+                RingWorldMod.LOGGER.info("[service] waiting for Atlas {}/{} state={}",
+                        atlas == null ? 0 : atlas.presentCount(), atlas == null ? 0 : atlas.cellCount(),
+                        status == null ? "-" : status.progress().state());
+            return;
+        }
+        RingWorldMod.LOGGER.info("[service] complete Atlas {}/{} state=COMPLETE captureReady=true",
+                atlas.presentCount(), atlas.cellCount());
         runServer(client, "prepare", level -> {
             RingGeometry geometry = RingWorldServer.geometryFor(level);
             level.setDayTime(6_000L);
@@ -193,7 +216,7 @@ public final class RingCreate610TrainGameplayFixture {
                 assembledEntities = entities;
                 if (train.carriages.stream().anyMatch(carriage -> !carriage.isOnTwoBogeys()))
                     throw new IllegalStateException("Every car needs two bogeys");
-                selectSeamwardControl(level, train, entity);
+                if (!TIMETABLE) selectSeamwardControl(level, train, entity);
                 ServerPlayer player = level.players().getFirst();
                 player.getInventory().setItem(0, ItemStack.EMPTY);
                 player.containerMenu.broadcastChanges();
@@ -266,6 +289,7 @@ public final class RingCreate610TrainGameplayFixture {
                     level.setBlockAndUpdate(front.relative(assemblyDirection, 7), bogey);
                     buildCarriageBody(level, front, assemblyDirection, car);
                 }
+                if (TIMETABLE) placeStops(level, player, geometry);
                 stationPlaced = true;
                 return;
             }
@@ -310,14 +334,206 @@ public final class RingCreate610TrainGameplayFixture {
     }
 
     private void proveVisible(Minecraft client) {
-        if (serverPending || clientEntities(client).size() != CARS) return;
+        if (serverPending || clientEntities(client).size() != CARS
+                || !RingSurfaceTextureRenderer.captureReady()) return;
         frameTrain(client, -28, 30, 7, 165, 6);
         if (++settled == 60) capture(client, "departure");
         if (settled >= 80) {
             settled = 0;
-            advance(3);
+            advance(TIMETABLE ? 5 : 3);
         }
     }
+
+    private static final boolean TIMETABLE = Boolean.getBoolean("ringworld.createCompatTimetable");
+    private record Stop(int x, String name) {
+        BlockPos track(RingGeometry ring) { return new BlockPos(ring.wrapBlockX(x), Y, Z); }
+        BlockPos platform(RingGeometry ring) { return track(ring).north(4).above(); }
+    }
+
+    private static final Stop EAST = new Stop(84, "East Terminal");
+    private static final Stop WEST = new Stop(-86, "West Terminal");
+    private static final Stop SEAM = new Stop(10, "Seam Exchange");
+    private static final List<Stop> STOPS = List.of(EAST, WEST, SEAM);
+    private static final List<Stop> SERVICE = List.of(EAST, WEST, SEAM, EAST, WEST);
+    private int arrivals;
+    private long arrivedAt = -1;
+    private long serviceStart;
+    private volatile int leg;
+    private volatile boolean complete;
+    private boolean passedExchange;
+    private double lastFront = -100;
+    private int picture;
+    private String view;
+    private CarriageContraptionEntity subject;
+
+    private static BlockEntity station(ServerLevel level, Stop stop) {
+        return level.getBlockEntity(stop.platform(RingWorldServer.geometryFor(level)));
+    }
+
+    private static GlobalStation platform(ServerLevel level, Stop stop) {
+        return (GlobalStation) invoke(station(level, stop), "getStation");
+    }
+
+    private static void placeStops(ServerLevel level, ServerPlayer player, RingGeometry ring) {
+        for (Stop stop : STOPS) {
+            BlockPos track = stop.track(ring);
+            BlockPos platform = stop.platform(ring);
+            for (int dx = -7; dx <= 7; dx++)
+                for (int dz = -6; dz <= -3; dz++) {
+                    BlockPos base = track.offset(dx, 0, dz);
+                    level.setBlockAndUpdate(base, (dz == -3 ? Blocks.YELLOW_TERRACOTTA
+                            : Blocks.SMOOTH_STONE).defaultBlockState());
+                    if (dz == -6 && Math.abs(dx) == 6) {
+                        for (int i = 1; i < 5; i++)
+                            level.setBlockAndUpdate(base.above(i), Blocks.DARK_OAK_FENCE.defaultBlockState());
+                        level.setBlockAndUpdate(base.above(5), Blocks.OCHRE_FROGLIGHT.defaultBlockState());
+                    }
+                }
+            ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(id("track_station")));
+            player.getInventory().setItem(0, stack);
+            player.setYRot(stop == WEST ? 90 : -90);
+            player.setYHeadRot(player.getYRot());
+            var item = (TrackTargetingBlockItem) stack.getItem();
+            if (!item.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit(track))).consumesAction()
+                    || !track.equals(stack.get(AllDataComponents.TRACK_TARGETING_ITEM_SELECTED_POS))
+                    || !item.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit(platform.below()))).consumesAction()
+                    || station(level, stop) == null)
+                throw new IllegalStateException("Could not place " + stop.name());
+        }
+    }
+
+    private void beginService(ServerLevel level) {
+        var yard = level.getBlockEntity(new BlockPos(
+                RingWorldServer.geometryFor(level).wrapBlockX(STATION_TRACK_DX), Y, Z + 3));
+        if ((boolean) invoke(yard, "isAssembling")) invoke(yard, "exitAssemblyMode");
+        invoke(yard, "updateName", new Class<?>[] {String.class}, "Engine Shed");
+        for (Stop stop : STOPS) {
+            var be = station(level, stop);
+            if (platform(level, stop) == null || !(boolean) invoke(be, "updateName", new Class<?>[] {String.class}, stop.name())
+                    || !stop.name().equals(platform(level, stop).name))
+                throw new IllegalStateException("Unresolved station " + stop);
+        }
+        Train train = assembledTrain;
+        if (!train.doubleEnded || !train.hasForwardConductor() || !train.hasBackwardConductor())
+            throw new IllegalStateException("Missing controls/conductor " + train.doubleEnded + "/"
+                    + train.hasForwardConductor() + "/" + train.hasBackwardConductor());
+        Schedule schedule = new Schedule();
+        schedule.cyclic = false;
+        for (Stop stop : SERVICE) {
+            var destination = new DestinationInstruction();
+            destination.getData().putString("Text", stop.name());
+            var wait = new ScheduledDelay();
+            wait.getData().putInt("Value", 2);
+            if (wait.totalWaitTicks() != 40 || !destination.getFilter().equals(stop.name()))
+                throw new IllegalStateException("Invalid timetable");
+            schedule.entries.add(new ScheduleEntry(destination, List.of(List.of(wait))));
+        }
+        train.runtime.setSchedule(schedule, false);
+        serviceStart = level.getGameTime();
+        RingWorldMod.LOGGER.info("[service] start {} train={} conductors=both", SERVICE, trainId);
+    }
+
+    private void service(Minecraft client) {
+        if (complete) {
+            client.setCameraEntity(client.player);
+            finish(client, true, "timetable completed with intermediate waypoint");
+            return;
+        }
+        var visible = clientEntities(client);
+        if (visible.size() != CARS) throw new IllegalStateException("Missing client carriage");
+        var engine = visible.getFirst();
+        if (client.player.getVehicle() != engine || Math.abs(client.player.getX() - engine.getX() + 7) > 1)
+            throw new IllegalStateException("Passenger detached");
+        for (int i = 1; i < CARS; i++)
+            if (Math.abs(engine.getX() - visible.get(i).getX() - SPACING * i) > 1.5)
+                throw new IllegalStateException("Client spacing changed");
+        double front = engine.getX();
+        double centre = front - (SPACING * (CARS - 1) + 7) * .5;
+        int section = leg;
+        if (section == 0 || section == 3) {
+            follow(client, engine, centre);
+        } else if (section == 1) {
+            frameTrain(client, 2, 16, 2.4, 173, 0);
+        } else if (section == 2) {
+            frameTrain(client, 0, -25, 10, -15, 15);
+        } else {
+            frameTrain(client, -46, -34, 10, 23, 12);
+        }
+        view = "route" + section;
+        subject = engine;
+        runServer(client, "schedule", level -> {
+            Train train = Create.RAILWAYS.trains.get(trainId);
+            if (train != assembledTrain || train.derailed || !assembledEntities.equals(ownedEntities(level, train))
+                    || level.players().getFirst().getVehicle() != assembledEntities.getFirst())
+                throw new IllegalStateException("Train, carriage or rider changed");
+            if (serviceStart == 0) beginService(level);
+            RingGeometry ring = RingWorldServer.geometryFor(level);
+            double x = ring.nearestImageX(assembledEntities.getFirst().getX(), 0);
+            for (int i = 1; i < CARS; i++)
+                if (Math.abs(x - ring.nearestImageX(assembledEntities.get(i).getX(), x) - SPACING * i) > 1.5)
+                    throw new IllegalStateException("Server spacing changed");
+            var current = train.getCurrentStation();
+            var target = train.navigation.destination;
+            long time = level.getGameTime() - serviceStart;
+            RingWorldMod.LOGGER.info("[service] t={} x={} v={} target={} station={} entry={} state={} remaining={}",
+                    time, x, train.speed, target == null ? "-" : target.name,
+                    current == null ? "-" : current.name, train.runtime.currentEntry, train.runtime.state,
+                    train.navigation.distanceToDestination);
+            if (arrivals == 0 && lastFront < SEAM.x() && x >= SEAM.x()) {
+                if (target != platform(level, EAST) || current != null || train.speed <= 0)
+                    throw new IllegalStateException("Unexpected stop at intermediate waypoint");
+                passedExchange = true;
+                RingWorldMod.LOGGER.info("[service] through {} speed={}", SEAM.name(), train.speed);
+            }
+            lastFront = x;
+            if (arrivedAt >= 0) {
+                Stop stop = SERVICE.get(arrivals - 1);
+                if (current != platform(level, stop) || Math.abs(train.speed) > .001
+                        || train.runtime.completed) {
+                    if (time - arrivedAt < 40) throw new IllegalStateException("Short stop at " + stop);
+                    RingWorldMod.LOGGER.info("[service] dwell {} ticks={}", stop.name(), time - arrivedAt);
+                    arrivedAt = -1;
+                    leg = arrivals;
+                }
+            }
+            if (arrivals < SERVICE.size() && arrivedAt < 0) {
+                var stop = SERVICE.get(arrivals);
+                var platform = platform(level, stop);
+                if (current == platform && Math.abs(train.speed) < .001 && platform.getPresentTrain() == train) {
+                    if (Math.abs((stop == WEST ? x - (CARS - 1) * SPACING - 7 : x) - stop.x()) > 3)
+                        throw new IllegalStateException("Incorrect station position " + x);
+                    RingWorldMod.LOGGER.info("[service] arrival {} t={} x={} stop={}", arrivals, time, x, stop.name());
+                    arrivedAt = time;
+                    arrivals++;
+                }
+            }
+            if (train.runtime.completed) {
+                if (arrivals != SERVICE.size() || !passedExchange || arrivedAt != -1)
+                    throw new IllegalStateException("Missing schedule events " + arrivals);
+                complete = true;
+            }
+            if (time > 1800 || train.runtime.paused && !train.runtime.completed)
+                throw new IllegalStateException("Schedule stalled");
+        });
+    }
+
+    private void follow(Minecraft client, CarriageContraptionEntity engine, double centre) {
+        frameTrain(client, centre + 13, 30, 7, 165, 6);
+        tripod.xOld = tripod.xo = tripod.getX() + (engine.xo - engine.getX());
+    }
+
+    public void afterRender(Minecraft client) {
+        if (view == null || finished || client.getCameraEntity() != tripod || subject == null) return;
+        float partial = client.getTimer().getGameTimeDeltaPartialTick(false);
+        double x = subject.getPosition(partial).x;
+        RingWorldMod.LOGGER.info("[rail-frame] id={} view={} ns={} partial={} x={} camera={} old={} now={} tick={} data={}",
+                picture, view, System.nanoTime(), partial, x, client.gameRenderer.getMainCamera().getPosition().x,
+                subject.xo, subject.getX(), subject.tickCount, System.identityHashCode(subject.getCarriageData()));
+        if (Boolean.getBoolean("ringworld.trainFilm") || picture % 12 == 0)
+            capture(client, view + "-" + String.format(java.util.Locale.ROOT, "%05d", picture));
+        picture++;
+    }
+
 
     private void drive(Minecraft client, boolean forward) {
         if (serverPending) return;
@@ -360,7 +576,7 @@ public final class RingCreate610TrainGameplayFixture {
                     throw new IllegalStateException("Client lost the moving train at car " + i);
             }
             double centre = engine.getX() - (SPACING * (CARS - 1) + 7) * .5;
-            if (forward) frameTrain(client, centre + 13, 30, 7, 165, 6);
+            if (forward) follow(client, engine, centre);
             else frameTrain(client, 2, 16, 2.4, 173, 0);
             capture(client, "pass-" + (forward ? "east-" : "west-")
                     + String.format(java.util.Locale.ROOT, "%04d", frame++));
@@ -470,7 +686,13 @@ public final class RingCreate610TrainGameplayFixture {
                 if (x == 6 && w == 0 && h == 1)
                     return BuiltInRegistries.BLOCK.get(id("controls")).defaultBlockState()
                             .setValue(ControlsBlock.FACING, axis);
-                if (x == 7 && w == 0 && h == 1)
+                if (TIMETABLE && x == 8 && w == 0 && h == 1)
+                    return BuiltInRegistries.BLOCK.get(id("controls")).defaultBlockState()
+                            .setValue(ControlsBlock.FACING, axis.getOpposite());
+                if (TIMETABLE && x == 7 && w == 0 && h == 1)
+                    return BuiltInRegistries.BLOCK.get(id("blaze_burner")).defaultBlockState()
+                            .setValue(BlazeBurnerBlock.HEAT_LEVEL, BlazeBurnerBlock.HeatLevel.SMOULDERING);
+                if (x == 7 && w == (TIMETABLE ? 1 : 0) && h == 1)
                     return BuiltInRegistries.BLOCK.get(id("red_seat")).defaultBlockState();
                 if (side == 0 && x > 5 && x < 9) return null;
                 if (h == 4) return Blocks.YELLOW_TERRACOTTA.defaultBlockState();
