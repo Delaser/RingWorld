@@ -8,11 +8,12 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.MixinService;
 
-/** Sodium replaces renderSectionLayer and performs its own dithered terrain handoff. */
+/** Sodium owns its section visibility and terrain handoff. */
 public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
-        if (!mixin.equals("dev.ringworld.client.mixin.LegacyTerrainHandoffBlendMixin")) return true;
+        if (!mixin.equals("dev.ringworld.client.mixin.LegacyTerrainHandoffBlendMixin")
+                && !mixin.equals("dev.ringworld.client.mixin.DetachedCameraVisibilityMixin")) return true;
         try {
             return MixinService.getService().getBytecodeProvider()
                     .getClassNode("net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer") == null;

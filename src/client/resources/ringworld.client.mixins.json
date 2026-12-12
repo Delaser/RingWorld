@@ -30,6 +30,7 @@
     "GuiMixin",
     "GuiGraphicsInvoker",
     "LegacyTerrainHandoffBlendMixin",
+    "DetachedCameraVisibilityMixin",
     "LevelRendererMixin",
     "ClientChunkMapMixin",
     "ClientConnectionMixin",

@@ -10,6 +10,38 @@ final class RingObjectTransformTest {
     private static final double EPSILON = 1.0e-9;
 
     @Test
+    void rigidAttachmentUsesOwnerFrameAcrossTheSeamWithoutScalingTheOffset() {
+        RingGeometry geometry = new RingGeometry(416, 2048);
+        Vec3 owner = new Vec3(4.5, 121, 72.5);
+        Vec3 socket = new Vec3(2044.25, 121.5, 72);
+        for (double cameraX : new double[]{-42, 0, 2040, 4096}) {
+            Vec3 camera = new Vec3(cameraX, 123, 106);
+            RingObjectTransform pose = RingObjectTransform.fromCameraRelative(
+                    geometry, camera, owner.x - cameraX, -2, -33.5);
+            Vec3 point = pose.rigidAttachment(geometry, owner, socket);
+            assertVecEquals(point, pose.rigidAttachment(geometry, owner, socket.add(-2048, 0, 0)));
+            assertEquals(new Vec3(-8.25, .5, -.5).length(),
+                    point.distanceTo(pose.cameraLocalPosition()), EPSILON);
+            assertVecEquals(pose.rigidBounds(new AABB(-8.25, .5, -.5, -8.25, .5, -.5)).getCenter(), point);
+        }
+    }
+
+    @Test
+    void oppositeEndsOfALinkFollowIndependentOwnerRotations() {
+        RingGeometry geometry = new RingGeometry(416, 2048);
+        Vec3 camera = new Vec3(0, 122, 72);
+        for (int sign : new int[]{-1, 1}) {
+            Vec3 owner = new Vec3(7 * sign, 122, 72);
+            RingObjectTransform pose = RingObjectTransform.fromCameraRelative(
+                    geometry, camera, owner.x, 0, 0);
+            Vec3 point = pose.rigidAttachment(geometry, owner, new Vec3(sign, 122, 72));
+            double angle = (float)(7 * 2 * Math.PI / 2048);
+            assertVecEquals(pose.cameraLocalPosition().add(
+                    -6 * sign * Math.cos(angle), -6 * Math.sin(angle), 0), point);
+        }
+    }
+
+    @Test
     void embedsAnchorAndTangentFrameFromTheSameIntrinsicPoint() {
         RingGeometry geometry = new RingGeometry(256, 2_048);
         Vec3 camera = new Vec3(12.25, 80.0, -3.5);

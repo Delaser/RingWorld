@@ -651,8 +651,13 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
                 "net/minecraft/client/renderer/MultiBufferSource", "getBuffer",
                 "(Lnet/minecraft/client/renderer/RenderType;)"
                         + "Lcom/mojang/blaze3d/vertex/VertexConsumer;", 1);
-        requireOrderedShape(owner, "coupling anchors before native visibility and stretch",
-                first, second, visibility, stretch);
+        requireInvocationCount(render, Opcodes.INVOKESTATIC, owner, "getPackedLightCoords",
+                "(Lnet/minecraft/world/entity/Entity;F)I", 2);
+        AbstractInsnNode head = requireSoleInvocation(render, Opcodes.INVOKEVIRTUAL,
+                "net/minecraft/world/phys/Vec3", "add",
+                "(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;");
+        requireOrderedShape(owner, "coupling anchors before native visibility, stretch and second head",
+                first, second, visibility, stretch, head);
     }
 
     private static void preflightTrackGraphAbi() {
