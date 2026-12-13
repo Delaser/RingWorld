@@ -371,6 +371,16 @@ public final class RingTerrainAtlas {
         return page.present[index & PAGE_MASK];
     }
 
+    /** One source cell per output texel. Keep the placeholder RGB for a missing cell. */
+    int surfaceTexel(int index, int fallback) {
+        Page page = pages[index >>> PAGE_SHIFT];
+        int offset = index & PAGE_MASK;
+        if (!page.present[offset]) return fallback & 0xFFFFFF;
+        int packed = page.blockLights[offset] & 255;
+        return ((packed & 15) * 17 << 24)
+                | RingWaterColor.tint(page.colors[offset], (packed >>> 4) / 15.0);
+    }
+
     /** Raw canonical texel access for the client-side GPU surface texture. */
     public int cellColor(int column, int row) {
         if (row < 0 || row >= rows) return -1;

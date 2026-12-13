@@ -22,12 +22,20 @@ final class RingAtlasPregenerationBatch<T> {
         slots = List.copyOf(entries);
     }
 
-    int inFlight() { return (int) slots.stream().filter(slot -> slot.request != null).count(); }
+    int inFlight() {
+        int count = 0;
+        for (var slot : slots) if (slot.request != null) count++;
+        return count;
+    }
+
     boolean hasWork() {
         // An empty batch may simply be waiting for player-queue backpressure
         // to clear. Only a consumed cursor with no retained selection is empty.
-        return cursor.nextIndex() < totalChunks
-                || slots.stream().anyMatch(slot -> slot.request != null || slot.selection.selected() != null);
+        if (cursor.nextIndex() < totalChunks) return true;
+        for (var slot : slots) {
+            if (slot.request != null || slot.selection.selected() != null) return true;
+        }
+        return false;
     }
 
     /** Next ready slot, fairly rotating; unfinished older loads never block ready ones. */

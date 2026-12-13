@@ -265,6 +265,29 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertIn("mix(ring_handoff_edge_color(FogColor.rgb), litTerrain, reveal)", proxy)
             self.assertIn("mix(terrain, FogColor.rgb, fog * FogColor.a), coverageAlpha", proxy)
 
+    def test_west_handoff_capture_uses_same_eye_and_direction_as_terrain(self):
+        path = "dev/ringworld/client"
+        capture = (ROOT / "src/client/java" / path / "RingProjectionCaptureClient.java").read_text()
+        fabric = (ROOT / "src/platform/fabricClient/java" / path / "RingWorldClient.java").read_text()
+        for driver in (capture, fabric):
+            self.assertIn("RingProjectionCaptureClient.westHandoff(client, atlas, targetDistance)", driver)
+            self.assertIn("setYRot(90.0F)", driver)
+            self.assertNotIn("getX() + targetDistance", driver)
+        self.assertIn("atlas.sample(eye.x - distance, eye.z)", capture)
+        self.assertIn("-distance, height - eye.y", capture)
+
+    def test_transition_shapes_share_coverage_limits(self):
+        include = ROOT / "src/client/resources/assets/ringworld/shaders/include"
+        material = (include / "material.glsl").read_text()
+        self.assertRegex(material, r"proxyReveal = smoothstep\(\s*RingWorldHandoff.x,\s*RingWorldHandoff.y,")
+        layers = (include / "surface_layers.glsl").read_text()
+        self.assertIn("float outerRamp = 0.25 * (end - start)", layers)
+        self.assertIn("smoothstep(end - outerRamp, end, distanceToEye)", layers)
+        for resources in (ROOT / "src/client/resources", VERSION_ROOT / "26.3/client/resources"):
+            proxy = (resources / "assets/ringworld/shaders/core/ring_surface.fsh").read_text()
+            self.assertLess(proxy.index("if (ColorModulator.z < 1.0)"), proxy.index("texture(Sampler1,"))
+            self.assertIn("mix(previous, sampled, max(ColorModulator.z, 0.0))", proxy)
+
     def test_medium_ground_is_continuous_across_the_layer_band(self):
         # Both shader ABIs must move the same lattice before projection. A hard
         # fragment switch between different ground heights exposed sky in 1.5.

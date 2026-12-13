@@ -150,8 +150,9 @@ public final class RingSurfaceLod {
             int y0 = Math.min(sourceHeight - 1, y * 2);
             int y1 = Math.min(sourceHeight - 1, y0 + 1);
             for (int x = 0; x < targetWidth; x++) {
-                int x0 = Math.floorMod(x * 2, sourceWidth);
-                int x1 = Math.floorMod(x0 + 1, sourceWidth);
+                // Odd sizes went through areaSample above. Only a singleton repeats.
+                int x0 = x * 2;
+                int x1 = sourceWidth == 1 ? 0 : x0 + 1;
                 int first = source[y0 * sourceWidth + x0], second = source[y0 * sourceWidth + x1];
                 int third = source[y1 * sourceWidth + x0], fourth = source[y1 * sourceWidth + x1];
                 target[y * targetWidth + x] = alphaWeighted

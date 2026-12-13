@@ -7,6 +7,71 @@ wall texture reuse target all supported 26.x versions on both loaders. The
 26.3-only checkpoints below describe where each technique was first tested,
 not a release-scope exception.
 
+## Atlas review on 14 December 2026
+
+Visual profile 9 keeps the coverage endpoints and depth mapping. Live
+terrain uses cubic coverage over the 90–102% interval, subject to the
+existing minimum span and half-circumference clamp. This lowers the peak
+slope of the coverage fraction from 1.875 to 1.5 per normalized interval.
+Water still seals with the original quintic curve before the first live
+pixels disappear. On Medium the floor and its canopy or deck share the
+same outer fade over the last quarter of the layer band. At 12 chunks
+with the default band this is about 72 blocks. The near ramp remains
+capped at 24 blocks.
+
+The proxy continues the environmental fog at the live edge. Where there
+is room, lighter fog recedes over up to 2.5 effective live ranges beyond
+the edge. Extra distance is bounded by the quarter arc and falls to zero
+in dense fog. The original range is preserved where it already exceeds
+the quarter arc. The distant ring can still look simpler than real
+leaves and cliffs. No depth pass, per-frame texture upload or Nether
+Atlas was added.
+
+All three rendering adapters call `RingSurfacePixels` on the existing
+worker. Surface light occupies the alpha byte as soon as the pixel is
+written. An aligned one-block source can provide the final texel directly.
+For a two-block Medium grid the height at each such centre is either an
+anchor or the exact mean of two or four neighbours. The first Z row
+clamps and the first X column wraps. Scaled, coarse and mixed footprints
+retain the general sampler. Once the texture morph finishes, the fragment
+shader only fetches the current Atlas. The flat placeholder mesh samples
+colours at its two rims and stores only those rows for edge closure.
+
+A local Java 25 comparison used the previous worker loop and the shared
+builder on the same deterministic 16,384 by 256 source. After three
+warm-up pairs, seven alternating pairs gave the following medians.
+
+| Base pixels | Previous | Revised | Allocated before / after |
+| --- | ---: | ---: | ---: |
+| Half filled | 421 ms | 239 ms | 144 / 32 MiB |
+| Medium | 755 ms | 271 ms | 240 / 32 MiB |
+| High | 434 ms | 239 ms | 240 / 32 MiB |
+
+All base pixels matched, including separate checks at Low, non-power-of-two
+output and a native two-block source. Allocation is per worker invocation,
+measured by the JVM. These figures exclude world generation, networking,
+downsampling the height grid, mesh construction, mip generation, GPU upload
+and frame time. Changing the shader curves deliberately changes the final
+displayed image.
+
+The projection harness now aims west using the projected difference
+between the eye and the surface sampled west of the player. Previous
+captures faced west while taking height from the east and using foot
+level. Compare fixed tangent views when reviewing older captures.
+
+The 26.4 packaged NeoForge mod and Fabric development client each
+completed twelve 12-chunk views across noon, dusk, night and rain on
+separate copies of a 16,384 by 256 world. On NeoForge at 16 chunks a
+73.14-block flight across X zero averaged 10.10 ms over 815 intervals
+with a 30.47 ms maximum under a 100 FPS cap. A separate north rim view
+had one 57.33 ms frame.
+
+The OpenGL forest probe found no uncovered pixels in its measured
+region over 4,524 draws at 2–32 chunks. It loaded both 26.4 JARs directly.
+The ten earlier combinations used updated classes and shader resources
+over previous builds. These focused checks leave full gameplay, renderer
+compatibility and release qualification open.
+
 ## Design goal
 
 The renderer must show one closed ring while Minecraft loads only an ordinary
@@ -838,7 +903,7 @@ Atlas format 10 stores exposed block light in the low nibble and water coverage
 in the high nibble of the existing byte. Source capture and live recapture use
 the surface fluid state. Display downsampling averages water coverage over its
 footprint while retaining the existing height/colour anchors. Bilinear sampling
-carries normalized coverage independently of light. All three texture workers
+carries normalized coverage independently of light. All three rendering adapters use the shared pixel builder to
 apply the accepted water tint before mip generation, and real-water fading
 uses the same target. There is no blue-colour or sea-level classifier, extra GPU
 texture, or per-frame material scan. Blue dry cells remain unchanged; shoreline

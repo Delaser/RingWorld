@@ -31,7 +31,9 @@ uniform sampler2D RingWorldSurface;
 vec4 ring_material_coverage(vec4 color, vec4 vertexColor, vec2 texCoord0,
         float ringIntrinsicDistance, float ringHandoffDistance, vec2 waterDistances) {
     if ((RingWorldLayout.x != 0) && ringIntrinsicDistance >= 0.0) {
-        float proxyReveal = ring_material_smootherstep(
+        // Cubic coverage lowers the peak rate of live pixel loss by 20%
+        // within the same interval. Keep the water seal on its own curve.
+        float proxyReveal = smoothstep(
             RingWorldHandoff.x,
             RingWorldHandoff.y,
             ringHandoffDistance

@@ -932,11 +932,9 @@ public final class RingWorldClient implements ClientModInitializer {
             // direction in which a large cylinder most quickly runs through
             // Minecraft's ordinary level far plane.
             double targetDistance = profile.effectiveViewDistanceBlocks();
-            double targetHeight = atlas.sample(
-                    client.player.getX() + targetDistance,
-                    client.player.getZ()).height();
-            float targetPitch = (float)geometry.pitchDegreesToIntrinsic(
-                    client.player.getY(), targetHeight, targetDistance, 0.0);
+            var target = RingProjectionCaptureClient.westHandoff(client, atlas, targetDistance);
+            double targetHeight = target.height();
+            float targetPitch = target.pitch();
             client.player.setXRot(targetPitch);
             client.player.setYRot(90.0F);
             if (!testRingVisibilityCaptureArmed) {

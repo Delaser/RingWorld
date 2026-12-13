@@ -1,0 +1,60 @@
+package dev.ringworld.world;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class RingSurfacePixelsTest {
+    private static RingTerrainAtlas terrain() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        for (int z = 0; z < a.rows(); z++) {
+            for (int x = 0; x < a.columns(); x++) {
+                int rgb = (x * 3137 + z * 1234) & 0xFFFFFF;
+                a.putCell(x, z, (x * 43 + z * 19) % 205 - 52, rgb, x & 15, rgb, z & 15, 0x1234);
+            }
+        }
+        return a;
+    }
+
+    @Test
+    void fullResolutionMatchesBilinearReferenceIncludingSeamAndRims() {
+        RingTerrainAtlas source = terrain();
+        for (RingTerrainAtlas grid : new RingTerrainAtlas[]{source, RingLodQuality.MEDIUM.displaySnapshot(source)}) {
+            int[] pixels = RingSurfacePixels.build(grid, source, 1024, 128, null);
+            for (int z : new int[]{0, 1, 2, 63, 64, 126, 127}) {
+                for (int x = 0; x < 1024; x++) {
+                    var color = source.sample(x + 0.5, z - 63.5);
+                    double u = x + 0.5, v = z - 63.5;
+                    int rgb = RingWaterColor.tint(color.color(), color.waterCoverage());
+                    int shaded = RingSurfaceLod.shadeSurfaceColor(rgb, grid.sample(u, v).height(),
+                            grid.sample(u - 1, v).height(), grid.sample(u + 1, v).height(),
+                            grid.sample(u, Math.max(-63.5, v - 1)).height(),
+                            grid.sample(u, Math.min(63.5, v + 1)).height(), 1, 1);
+                    assertEquals(((x & 15) * 17 << 24) | shaded, pixels[z * 1024 + x]);
+                }
+            }
+        }
+    }
+
+    @Test
+    void missingSamplesKeepPreviewAndNeverInheritOpaqueAlphaAsLight() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        var preview = new RingTerrainPreview(17, 1, 1, new int[]{0x124891}, new short[]{64});
+        a.putCell(0, 0, 64, 0x445566, 11, 0x445566, 15);
+        int[] pixels = RingSurfacePixels.build(a, a, 1024, 128, preview);
+        assertEquals(0xBB000000 | RingWaterColor.tint(0x445566, 1.0), pixels[0]);
+        assertEquals(0x124891, pixels[1]);
+        assertEquals(0x124891, pixels[1023]);
+    }
+
+    @Test
+    void scaledTextureKeepsFractionalLightAndSingleColumnMips() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        a.putCell(0, 0, 64, 0x888888, 0);
+        a.putCell(1, 0, 64, 0x888888, 15);
+        int[] pixels = RingSurfacePixels.build(a, a, 512, 128, null);
+        assertEquals(128, pixels[0] >>> 24);
+        assertEquals(0, pixels[1] >>> 24);
+        assertEquals(0x80808080, RingSurfaceLod.buildNextMipRgbLight(new int[]{0, -1}, 1, 2)[0]);
+    }
+}

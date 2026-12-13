@@ -59,9 +59,13 @@ void main() {
     if (replacement) surfaceUv.x -= 8.0;
     bool side = surfaceUv.x >= 2.0;
     if (side) surfaceUv.x -= 2.0;
-    vec4 previous = texture(Sampler1, surfaceUv);
-    vec4 current = texture(Sampler0, surfaceUv);
-    vec4 sampled = mix(previous, current, clamp(ColorModulator.z, 0.0, 1.0));
+    // Uniform across the draw, so implicit mip derivatives stay valid.
+    // Once settled both bindings are identical. Avoid the redundant read.
+    vec4 sampled = texture(Sampler0, surfaceUv);
+    if (ColorModulator.z < 1.0) {
+        vec4 previous = texture(Sampler1, surfaceUv);
+        sampled = mix(previous, sampled, max(ColorModulator.z, 0.0));
+    }
     if (side) sampled.rgb = vertexColor.rgb * 0.85;
     else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
     if (replacement) sampled = vec4(vertexColor.rgb, 0.0);

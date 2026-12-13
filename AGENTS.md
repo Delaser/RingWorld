@@ -1640,11 +1640,13 @@ version numbers.
   The client adds relief shading and a filtered mip chain, but the expanded GPU
   image remains a visual approximation rather than captured block geometry.
 - The active live/LOD handoff is a broad shader cross-fade: proxy opacity starts
-  at 68% of view distance and is effectively opaque by 98%. `terrain.fsh`
-  progressively dithers away outer live terrain from 78% through 102% so the
+  at 68% of view distance and is effectively opaque by 98%. Profile 9 uses
+  cubic coverage in `material.glsl` from 90% through 102% so the
   earlier sky-pass proxy is actually visible through opaque chunks. Terrain
   contrast is intentionally stronger than the older fog-band design. Keep both
-  shader curves, local rim exclusion, and transition tuning together.
+  shader curves, local rim exclusion, and transition tuning together. All
+  adapters share `RingSurfacePixels`. Preserve the exact Medium sample centres,
+  independent light byte and general fallback for scaled textures.
 - `RingRenderProfile` is the authoritative source for live dither, proxy
   alpha/detail distances, `C/2` clamping, and GPU texture/mesh budgets. Cloud
   fade still combines vanilla cloud range and circumference in its shader;

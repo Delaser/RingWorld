@@ -23,9 +23,8 @@ import dev.ringworld.world.RingSurfaceMeshRefreshPolicy;
 import dev.ringworld.world.RingSurfaceGenerationFog;
 import dev.ringworld.world.RingSurfaceMorph;
 import dev.ringworld.world.RingSurfaceRowUpdates;
-import dev.ringworld.world.RingSurfacePlaceholder;
+import dev.ringworld.world.RingSurfacePixels;
 import dev.ringworld.world.RingTerrainAtlas;
-import dev.ringworld.world.RingWaterColor;
 import dev.ringworld.world.RingAtlasFidelity;
 import dev.ringworld.world.RingTerrainPreview;
 import org.joml.Matrix4f;
@@ -340,7 +339,6 @@ public final class RingSurfaceTextureRenderer {
 
     private static TextureImages buildTexturePixels(RingTerrainAtlas atlas, RingTerrainAtlas source, long generation,
                                                      RingRenderProfile profile, RingTerrainPreview preview) {
-        RingGeometry geometry = atlas.geometry();
         // A partial atlas never needs the expanded final texture: its source
         // cells are the only trustworthy detail. Keeping the progressive
         // texture at source resolution bounds each coalesced rebuild; the
@@ -353,76 +351,7 @@ public final class RingSurfaceTextureRenderer {
                 ? profile.textureRows()
                 : Math.min(Math.max(atlas.rows(), preview == null ? 0 : preview.rows()),
                         profile.textureRows());
-        int[] pixels;
-        float[] heights;
-        int[] blockLights = new int[targetColumns * targetRows];
-        if (atlas.isComplete()) {
-            pixels = new int[targetColumns * targetRows];
-            heights = new float[pixels.length];
-        } else {
-            RingSurfacePlaceholder.Surface placeholder = RingSurfacePlaceholder.resolve(
-                    atlas, targetColumns, targetRows, preview);
-            pixels = placeholder.argb();
-            heights = placeholder.heights();
-        }
-        double spacingX = (double)geometry.circumferenceBlocks() / targetColumns;
-        double spacingZ = (double)geometry.widthBlocks() / targetRows;
-        if (atlas.isComplete()) {
-            for (int row = 0; row < targetRows; row++) {
-                double z = geometry.minWidthZ()
-                        + (row + 0.5) * spacingZ;
-                for (int column = 0; column < targetColumns; column++) {
-                    double x = (column + 0.5) * spacingX;
-                    RingTerrainAtlas.SurfaceSample sample = atlas.sample(x, z);
-                    int index = row * targetColumns + column;
-                    heights[index] = (float)sample.height();
-                    pixels[index] = RingWaterColor.tint(sample.color(), sample.waterCoverage());
-                    if (source != atlas) {
-                        // Medium retains captured material at its real world position on the coarser mesh.
-                        boolean sourceColor = atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
-                                || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);
-                        int texel = RingSurfaceLod.detailTexel(source, column, row, targetColumns, targetRows, pixels[index], sourceColor);
-                        pixels[index] = texel & 0xFFFFFF;
-                        blockLights[index] = texel >>> 24;
-                    } else {
-                        blockLights[index] = lightAlpha(sample.blockLight());
-                    }
-                }
-            }
-        } else {
-            for (int row = 0; row < targetRows; row++) {
-                double z = geometry.minWidthZ() + (row + 0.5) * spacingZ;
-                for (int column = 0; column < targetColumns; column++) {
-                    double x = (column + 0.5) * spacingX;
-                    RingTerrainAtlas.SurfaceSample sample = atlas.sample(x, z);
-                    int index = row * targetColumns + column;
-                    blockLights[index] = sample.present() ? lightAlpha(sample.blockLight()) : 0;
-                    if (sample.present()) pixels[index] = RingWaterColor.tint(
-                            pixels[index], sample.waterCoverage());
-                }
-            }
-        }
-        for (int row = 0; row < targetRows; row++) {
-            int lowerRow = Math.max(0, row - 1);
-            int upperRow = Math.min(targetRows - 1, row + 1);
-            for (int column = 0; column < targetColumns; column++) {
-                int leftColumn = Math.floorMod(column - 1, targetColumns);
-                int rightColumn = Math.floorMod(column + 1, targetColumns);
-                int index = row * targetColumns + column;
-                float centerHeight = heights[index];
-                int shaded = RingSurfaceLod.shadeSurfaceColor(
-                        pixels[index], centerHeight,
-                        presentHeightOr(heights, pixels, row * targetColumns + leftColumn, centerHeight),
-                        presentHeightOr(heights, pixels, row * targetColumns + rightColumn, centerHeight),
-                        presentHeightOr(heights, pixels, lowerRow * targetColumns + column, centerHeight),
-                        presentHeightOr(heights, pixels, upperRow * targetColumns + column, centerHeight),
-                        spacingX, spacingZ);
-                // The RGB channels remain ordinary daytime terrain. Alpha is
-                // a separate exposed block-light intensity consumed only by
-                // the nighttime shader; mesh opacity does not depend on it.
-                pixels[index] = blockLights[index] << 24 | shaded;
-            }
-        }
+        int[] pixels = RingSurfacePixels.build(atlas, source, targetColumns, targetRows, preview);
 
         int mipLevels = mipLevels(targetColumns, targetRows);
         NativeImage[] images = new NativeImage[mipLevels];
@@ -646,14 +575,6 @@ public final class RingSurfaceTextureRenderer {
             RingWorldMod.LOGGER.warn("RingWorld render stall candidate: {} took {} ms", operation,
                     String.format(java.util.Locale.ROOT, "%.2f", elapsed / 1_000_000.0));
         }
-    }
-
-    private static float presentHeightOr(float[] heights, int[] pixels, int index, float fallback) {
-        return Float.isFinite(heights[index]) ? heights[index] : fallback;
-    }
-
-    private static int lightAlpha(double blockLight) {
-        return Math.max(0, Math.min(255, (int)Math.round(blockLight * 255.0 / 15.0)));
     }
 
     private static int mipLevels(int width, int height) {

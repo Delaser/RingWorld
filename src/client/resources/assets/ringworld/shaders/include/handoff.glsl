@@ -45,7 +45,12 @@ float ring_handoff_environment(float distance, float fogStart, float fogEnd) {
     float edge = RingWorldHandoff.y;
     float nativeDistance = 1.02 * min(distance, edge);
     float fog = clamp((nativeDistance - fogStart) / max(0.0001, fogEnd - fogStart), 0.0, 1.0);
-    return fog * (1.0 - smoothstep(edge, 2.0 * edge, distance));
+    // A rapid return to clear air just past the live chunks paints a
+    // bright stripe over dark forests. Spread that release on long arcs.
+    // Preserve the original range for dense fog and short opposite arcs.
+    float room = clamp(0.25 * float(RingWorldLayout.y) - 2.0 * edge, 0.0, 1.5 * edge);
+    float releaseEnd = 2.0 * edge + room * (1.0 - smoothstep(0.45, 0.90, fog));
+    return fog * (1.0 - smoothstep(edge, releaseEnd, distance));
 }
 
 // A deferred pack has already shaded the opaque chunks when the Atlas is drawn.

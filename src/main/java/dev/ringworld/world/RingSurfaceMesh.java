@@ -168,7 +168,7 @@ public final class RingSurfaceMesh {
             this.upperU = new float[vertices];
             this.upperV = new float[vertices];
             this.upperSideColor = new int[vertices];
-            this.edgeColors = new int[vertices];
+            this.edgeColors = new int[2 * columns];
             java.util.Arrays.fill(upperSideColor, -1);
             this.steepHeightThreshold = Math.max(3.0, Math.max(
                     (double)geometry.circumferenceBlocks() / segments,
@@ -210,7 +210,10 @@ public final class RingSurfaceMesh {
                                     innerFaces.maximumZ() - atlas.sampleStep())
                             : surfaceMaximumZ;
                     double sampleZ = Math.max(sampleMinimumZ, Math.min(sampleMaximumZ, z));
-                    var sample = atlas.sample(canonicalX, sampleZ);
+                    boolean rim = band == 0 || band == bands;
+                    // The progressive mesh is flat. Only its two closures need a colour.
+                    var sample = detailed || rim ? atlas.sample(canonicalX, sampleZ)
+                            : RingTerrainAtlas.SurfaceSample.MISSING;
                     double surfaceHeight = detailed ? sample.height() : referenceHeight;
                     if (band == 0) minimumRimBottom[segment] = (float)(Math.min(referenceHeight, surfaceHeight) - 2.0);
                     if (band == bands) maximumRimBottom[segment] = (float)(Math.min(referenceHeight, surfaceHeight) - 2.0);
@@ -223,7 +226,8 @@ public final class RingSurfaceMesh {
                     textureV[index] = (float)((sampleZ - geometry.minWidthZ())
                             / geometry.widthBlocks());
                     heights[index] = (float)surfaceHeight;
-                    edgeColors[index] = sample.color();
+                    int edge = band == 0 ? segment : columns + segment;
+                    if (rim) edgeColors[edge] = sample.color();
                     if (layers != null && band > 0 && band < bands) {
                         int col = (int)Math.round(atlas.sampleCoordinate(geometry.wrapX(canonicalX)));
                         int row = (int)Math.round(atlas.sampleCoordinate(sampleZ - geometry.minWidthZ()));
@@ -249,7 +253,7 @@ public final class RingSurfaceMesh {
                                 upperU[index] = (col + (float)atlas.sampleCenterInCells()) / atlas.columns();
                                 upperV[index] = (row + (float)atlas.sampleCenterInCells()) / atlas.rows();
                                 int side = atlas.cellSideColor(col, row);
-                                edgeColors[index] = side;
+                                if (rim) edgeColors[edge] = side;
                                 upperSideColor[index] = side == atlas.cellColor(col, row) ? -1 : side;
                             }
                         }
@@ -392,7 +396,7 @@ public final class RingSurfaceMesh {
         private void emitTerrainEdge(VertexConsumer consumer, int segment, int band) {
             int a = index(segment, band), b = index(segment + 1, band);
             int color = heights[a] >= heights[b] ? a : b;
-            consumer.sideColor(edgeColors[color]);
+            consumer.sideColor(edgeColors[(band == 0 ? 0 : columns) + color % columns]);
             float u = upperU[color] + 2.0F, v = upperV[color];
             // Share the exact top lattice. The lower edge is hidden inside the
             // crest, including decay, so mountains cannot leave an open sky slit.
