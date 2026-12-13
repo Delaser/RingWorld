@@ -830,7 +830,12 @@ public final class RingCreate608TrainGameplayFixture {
 
     private final RingCircuitCapture movie = new RingCircuitCapture();
 
+    private final dev.ringworld.client.RingFrameTimes times = TORUS
+            ? new dev.ringworld.client.RingFrameTimes() : null;
+
     public void captureRenderedFrame(Minecraft client) {
+        if (times != null && view != null && !finished && client.getCameraEntity() == tripod && subject != null)
+            times.frame();
         if (!ORBIT || !Boolean.getBoolean("ringworld.loopRecord") || finished
                 || arrivals == 0 || subject == null || client.getCameraEntity() != tripod) return;
         try {
@@ -859,7 +864,7 @@ public final class RingCreate608TrainGameplayFixture {
         if (view == null || finished || client.getCameraEntity() != tripod || subject == null) return;
         float partial = client.getFrameTime();
         double x = NORTH_SOUTH ? subject.getPosition(partial).z : subject.getPosition(partial).x;
-        RingWorldMod.LOGGER.info("[rail-frame] id={} view={} ns={} partial={} x={} camera={} old={} now={} tick={} data={}",
+        if (!TORUS) RingWorldMod.LOGGER.info("[rail-frame] id={} view={} ns={} partial={} x={} camera={} old={} now={} tick={} data={}",
                 picture, view, System.nanoTime(), partial, x, NORTH_SOUTH ? client.gameRenderer.getMainCamera().getPosition().z : client.gameRenderer.getMainCamera().getPosition().x,
                 NORTH_SOUTH ? subject.zo : subject.xo, along(subject), subject.tickCount, System.identityHashCode(subject.getCarriageData()));
         boolean filming = Boolean.getBoolean("ringworld.trainFilm") && (view.equals("route0") || view.equals("route4"));
@@ -1191,6 +1196,7 @@ public final class RingCreate608TrainGameplayFixture {
     }
 
     private boolean finish(Minecraft client, boolean passed, String detail) {
+        if (times != null) times.report();
         finished = true;
         try {
             if (ORBIT) {

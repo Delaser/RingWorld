@@ -19,6 +19,6 @@ abstract class SodiumOcclusionMixin {
 
     @Inject(method = "shouldUseOcclusionCulling", at = @At("HEAD"), cancellable = true)
     private void ringworld$curvedVisibility(CallbackInfoReturnable<Boolean> cir) {
-        if (ClientRingState.geometry() != null) cir.setReturnValue(false);
+        if (ClientRingState.terrainGeometry() != null) cir.setReturnValue(false);
     }
 }

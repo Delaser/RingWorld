@@ -25,7 +25,7 @@ abstract class SodiumViewportMixin {
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ringworld$capture(@Coerce Object frustum, Vector3d position, CallbackInfo ci) {
-        var geometry = ClientRingState.geometry();
+        var geometry = ClientRingState.terrainGeometry();
         if (geometry != null && frustum instanceof SodiumSimpleFrustumAccessor accessor) {
             ringworld$view = RingRenderView.capture(geometry, new Vec3(position.x, position.y, position.z));
             ringworld$planes = accessor.ringworld$planes();

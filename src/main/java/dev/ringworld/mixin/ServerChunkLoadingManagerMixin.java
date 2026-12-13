@@ -5,11 +5,6 @@ import org.apache.commons.lang3.mutable.MutableObject;
 import org.spongepowered.asm.mixin.Unique;
 import java.util.IdentityHashMap;
 import java.util.Map;
-import com.mojang.datafixers.util.Either;
-import java.util.concurrent.CompletableFuture;
-import net.minecraft.server.TickTask;
-import net.minecraft.server.level.FullChunkStatus;
-import net.minecraft.world.level.chunk.LevelChunk;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkFilter;
 import dev.ringworld.world.RingChunkCoordinates;
@@ -169,54 +164,5 @@ abstract class ServerChunkLoadingManagerMixin {
         double dx = geometry.shortestCircumferenceDelta(player.getX(), chunkCenterX);
         double dz = geometry.deltaZ(player.getZ(), chunkCenterZ);
         cir.setReturnValue(dx * dx + dz * dz < 16_384.0);
-    }
-
-
-    @Unique private boolean ringworld$recheckingRange;
-
-    // On 1.20.1 the first FULL range can fail during the initial ticket update,
-    // leaving a loaded holder with no entity-section visibility indefinitely.
-    // Retry the native 3x3 or 5x5 range once after the update. Never promote a partial
-    // range, pin neighbours, or replace a failure on a retired holder.
-    @Inject(method = "prepareEntityTickingChunk", at = @At("RETURN"), cancellable = true)
-    private void ringworld$recheckRange(ChunkHolder holder,
-            CallbackInfoReturnable<CompletableFuture<Either<LevelChunk, ChunkHolder.ChunkLoadingFailure>>> cir) {
-        ringworld$retryPromotion(holder, cir, true);
-    }
-
-    @Inject(method = "prepareTickingChunk", at = @At("RETURN"), cancellable = true)
-    private void ringworld$recheckBlocks(ChunkHolder holder,
-            CallbackInfoReturnable<CompletableFuture<Either<LevelChunk, ChunkHolder.ChunkLoadingFailure>>> cir) {
-        ringworld$retryPromotion(holder, cir, false);
-    }
-
-    @Unique
-    private void ringworld$retryPromotion(ChunkHolder holder,
-            CallbackInfoReturnable<CompletableFuture<Either<LevelChunk, ChunkHolder.ChunkLoadingFailure>>> cir,
-            boolean entities) {
-        if (ringworld$recheckingRange || level.dimension() != Level.NETHER || !RingWorldServer.periodic(level)) return;
-        var ring = RingWorldServer.geometryFor(level);
-        var pos = holder.getPos();
-        int radius = entities ? 2 : 1;
-        if (pos.x >= radius && pos.x < ring.circumferenceChunks() - radius
-                && pos.z >= radius && pos.z < ring.widthBlocks() / 16 - radius) return;
-        ChunkMap map = (ChunkMap) (Object) this;
-        var server = level.getServer();
-        cir.setReturnValue(cir.getReturnValue().thenCompose(result -> {
-            if (result.left().isPresent()) return CompletableFuture.completedFuture(result);
-            return CompletableFuture.completedFuture(result).thenComposeAsync(failure -> {
-                if (!holder.getFullStatus().isOrAfter(entities ? FullChunkStatus.ENTITY_TICKING : FullChunkStatus.BLOCK_TICKING)
-                        || ((ChunkMapAccessor) map).ringworld$getUpdatingChunkIfPresent(pos.toLong()) != holder)
-                    return CompletableFuture.completedFuture(failure);
-                ringworld$recheckingRange = true;
-                try {
-                    if (Boolean.getBoolean("ringworld.torusTrain"))
-                        dev.ringworld.RingWorldMod.LOGGER.info("[torus-retry] {} radius={} {}", pos, radius, result);
-                    return entities ? map.prepareEntityTickingChunk(holder) : map.prepareTickingChunk(holder);
-                } finally {
-                    ringworld$recheckingRange = false;
-                }
-            }, task -> server.tell(new TickTask(server.getTickCount(), task)));
-        }));
     }
 }
