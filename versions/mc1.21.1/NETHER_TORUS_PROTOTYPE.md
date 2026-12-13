@@ -129,3 +129,53 @@ The widest run had no individual JVM safepoint over 35.49 ms throughout
 the process. The frame maxima cannot be attributed to a specific cause
 from those aggregate observations. The separate cold world setup included
 a server catch-up warning, outside the moving service timings.
+
+## Two-client diagonal rail crossings
+
+On 14 December 2026 two muted Windows game processes connected over
+loopback to an integrated server on NeoForge 21.1.239 with Create 6.0.10.
+The disposable Nether was 2048 by 3328 blocks.
+The mounted player's camera followed the train. A second player viewed
+the intersection from the opposite side.
+
+| Test | Diagonal | View distance | Test JAR SHA-256 |
+| --- | --- | --- | --- |
+| da08 | X = Z | 8 | `29c195fd4a3687985a0c6c6a71a3956181bda2bb1f34f60340aedd9d7490b6f6` |
+| da07 | X = −Z | 10 | `7f3c1e859a50b346a5d8f086281a2755635efb3a8c289887ffdd806cec56913a` |
+
+Each line uses a straight 45-degree track through the origin and real
+Create Bezier connections at both ends. For the negative slope, block Z
+is −X−1 so the block centers lie on X = −Z. Assemble the 647-block
+locomotive, tender and two coaches on the west straight at Y=148.
+Use the schedule East Terminal, West Terminal, Seam Exchange, East Terminal,
+West Terminal. Verify three through movements at Seam Exchange as well.
+
+Across eight passes, all 64 bogey events changed both coordinate signs
+on the same server tick per bogey, with no split-axis transition. Both
+clients retained the four carriage IDs at every crossing. With an eight-chunk
+view, the trackside client briefly stopped tracking the locomotive at the
+distant East Terminal during the da02 baseline. It regained it before returning. Check the first and last
+bogeys and the approach curves in addition to the midpoint screenshots.
+The saves each contained one train and 19 graph nodes, with no out-of-range
+node or persisted Nether chunk coordinates.
+
+The stock renderer displaced curved approach rails in the rider's view.
+The individual pieces were using cylindrical coordinates and the visual's
+parent applied a second bend. The per-instance path now projects the nearest
+image of each anchor with the active nearby or toroidal mapping. Its parent
+stays at identity through the general self-projected visual contract. The
+owner still handles replacement and deletion. This does not change train
+movement, the graph or the player's render distance.
+
+The initial correction alone (da04) still left the far curve floating. The
+first complete correction (da06) lost the observer view during the repeat
+when the player looked down and fell off the pad. Both final runs used a
+fixed trackside camera clear of the player model. The first fixed-camera
+trial (da05) was obscured by the observer model. These earlier runs are excluded from the count.
+
+The test archives used separate opt-in fixture code for connection,
+placement and capture. The distributable archives exclude those changes.
+The local diagonal-review folder retains the two client views, per-run
+JSON records, test-only diffs and archive comparison. This exercise covers
+local multiplayer on the listed loader. Internet latency, dedicated servers
+and routing through a diagonal turnout remain outside this check.

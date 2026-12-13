@@ -80,6 +80,28 @@ class RingCreate610KineticEmbeddingTransformStateTest {
         assertEquals(7, embedding.uploads);
     }
 
+    @Test
+    void selfProjectedInstancesKeepIdentityAndStillReleaseOnReplacement() {
+        var embedding = new RecordingEmbedding();
+        var owner = new RingCreate610KineticEmbeddingOwner();
+        Object key = new Object();
+        Class<?> visual = dev.engine_room.flywheel.api.visual.Visual.class;
+        var segments = (dev.engine_room.flywheel.api.visual.Visual) java.lang.reflect.Proxy.newProxyInstance(
+                visual.getClassLoader(), new Class<?>[]{visual, RingCreate610TrackVisualAccess.class},
+                (proxy, method, args) -> { throw new AssertionError(method); });
+        var ring = new RingGeometry(3328, 2048, true);
+        owner.register(key, segments, owner.createIdentityEmbedding(embedding));
+        owner.updateForTest(key, new BlockPos(-42, 148, 31), Vec3.ZERO, Vec3i.ZERO, ring);
+        owner.updateForTest(key, new BlockPos(-42, 148, 31), new Vec3(21, 161, 27), Vec3i.ZERO, ring);
+        assertEquals(1, embedding.uploads);
+        owner.register(key, null, owner.createIdentityEmbedding(embedding));
+        assertEquals(1, embedding.deletes);
+        owner.updateForTest(key, new BlockPos(-42, 148, 31), Vec3.ZERO, Vec3i.ZERO, ring);
+        assertEquals(3, embedding.uploads);
+        owner.releaseAll();
+        assertEquals(2, embedding.deletes);
+    }
+
     private static final class RecordingEmbedding implements VisualEmbedding {
         int uploads;
         int deletes;

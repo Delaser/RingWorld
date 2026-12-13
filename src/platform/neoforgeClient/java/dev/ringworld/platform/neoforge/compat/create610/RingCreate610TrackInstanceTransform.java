@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingObjectTransform;
 import net.minecraft.core.Vec3i;
@@ -12,7 +13,7 @@ public final class RingCreate610TrackInstanceTransform {
     private RingCreate610TrackInstanceTransform() { }
 
     /**
-     * Applies {@code T(curved) Rz(tangent) T(-flat) native} without discarding
+     * Applies {@code T(curved) R(tangent) T(-flat) native} without discarding
      * any native scale, rotation, or model-local translation.
      */
     public static boolean setCurved(
@@ -33,9 +34,12 @@ public final class RingCreate610TrackInstanceTransform {
         double anchorZ = (double) renderOrigin.getZ() + flatZ;
         if (!finite(anchorX) || !finite(anchorY) || !finite(anchorZ)) return false;
 
-        RingObjectTransform transform = RingObjectTransform.fromCameraRelative(
-                geometry, camera,
-                anchorX - camera.x, anchorY - camera.y, anchorZ - camera.z);
+        // The instance origin and the camera can be on different presentation charts.
+        // Project the nearest image, then undo the original local translation below.
+        double dx = geometry.shortestCircumferenceDelta(camera.x, anchorX);
+        double dz = geometry.deltaZ(camera.z, anchorZ);
+        RingObjectTransform transform = RingDistortionTuning.object(
+                geometry, camera, dx, anchorY - camera.y, dz);
         Vec3 curvedCameraLocal = transform.cameraLocalPosition();
         double curvedX = curvedCameraLocal.x + camera.x - renderOrigin.getX();
         double curvedY = curvedCameraLocal.y + camera.y - renderOrigin.getY();
@@ -47,8 +51,9 @@ public final class RingCreate610TrackInstanceTransform {
 
         output.identity()
                 .translate((float) curvedX, (float) curvedY, (float) curvedZ)
-                .rotateZ((float) angle)
-                .translate((float) -flatX, (float) -flatY, (float) -flatZ)
+                .rotateZ((float) angle);
+        if (geometry.toroidal()) output.rotateX(RingDistortionTuning.widthRotation(geometry, dz));
+        output.translate((float) -flatX, (float) -flatY, (float) -flatZ)
                 .mul(nativePose);
         return finite(output);
     }

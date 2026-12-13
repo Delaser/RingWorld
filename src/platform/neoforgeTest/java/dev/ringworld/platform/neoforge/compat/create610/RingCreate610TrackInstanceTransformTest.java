@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ringworld.client.RingDistortionTuning;
+import dev.ringworld.world.RingNearbyProjection;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingObjectTransform;
 import java.util.List;
@@ -28,8 +30,40 @@ final class RingCreate610TrackInstanceTransformTest {
                 .scale(1.25F, 0.8F, 1.1F);
         Vector4f local = new Vector4f(0.42F, 0.17F, -0.31F, 1F);
 
-        assertComposition(geometry, origin, new Vec3(2045.25, 117.5, -18.0), nativePose, local);
-        assertComposition(geometry, origin, new Vec3(-2.75, 117.5, -18.0), nativePose, local);
+        boolean previous = RingDistortionTuning.enabled();
+        try {
+            for (boolean corrected : new boolean[]{false, true}) {
+                RingDistortionTuning.select(corrected);
+                assertComposition(geometry, origin, new Vec3(2045.25, 117.5, -18.0), nativePose, local);
+                assertComposition(geometry, origin, new Vec3(-2.75, 117.5, -18.0), nativePose, local);
+            }
+        } finally {
+            RingDistortionTuning.select(previous);
+        }
+    }
+
+    @Test
+    void approachSegmentsStayOnTheToroidalDeckAcrossBothChartBoundaries() {
+        RingGeometry ring = new RingGeometry(3328, 2048, true);
+        Vec3i origin = new Vec3i(2032, 128, 3312);
+        for (int direction : new int[]{-1, 1}) {
+            Vec3 camera = new Vec3(7, 161, -42 * direction);
+            for (int side : new int[]{-1, 1}) {
+                double x = side * 42.5;
+                double z = side * direction * 32.5;
+                Matrix4f input = new Matrix4f().translate((float) (ring.wrapX(x) - origin.getX()),
+                        20, (float) (ring.wrapZ(z) - origin.getZ())).rotateY(0.45f);
+                Matrix4f out = new Matrix4f();
+                assertTrue(RingCreate610TrackInstanceTransform.setCurved(out, input, origin, camera, ring));
+                // Compare in world coordinates with the same segment authored on the camera's chart.
+                Vec3 lift = RingDistortionTuning.object(ring, camera,
+                        x - camera.x, 148 - camera.y, z - camera.z).cameraLocalPosition();
+                assertEquals(x, out.m30() + origin.getX(), 0.001);
+                assertEquals(camera.y + lift.y, out.m31() + origin.getY(), 0.001);
+                assertEquals(z, out.m32() + origin.getZ(), 0.001);
+                assertEquals(1, out.determinant(), 0.0001);
+            }
+        }
     }
 
     @Test
@@ -218,8 +252,11 @@ final class RingCreate610TrackInstanceTransformTest {
         double anchorX = origin.getX() + nativePose.m30();
         double anchorY = origin.getY() + nativePose.m31();
         double anchorZ = origin.getZ() + nativePose.m32();
-        RingObjectTransform transform = RingObjectTransform.fromCameraRelative(
-                geometry, camera, anchorX - camera.x, anchorY - camera.y, anchorZ - camera.z);
+        RingObjectTransform transform = RingDistortionTuning.enabled()
+                ? RingNearbyProjection.create(geometry, camera.y, 320, RingDistortionTuning.chunks())
+                    .object(camera, anchorX - camera.x, anchorY - camera.y, anchorZ - camera.z)
+                : RingObjectTransform.fromCameraRelative(
+                    geometry, camera, anchorX - camera.x, anchorY - camera.y, anchorZ - camera.z);
         double tangent = transform.tangentAngleRadians();
         double dx = nativeWorld.x - nativePose.m30();
         double dy = nativeWorld.y - nativePose.m31();

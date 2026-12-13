@@ -18,6 +18,9 @@ import org.joml.Matrix4f;
 
 /** Per-storage owner of root embeddings for registered world block visuals. */
 public final class RingCreate610KineticEmbeddingOwner {
+    /** A visual which projects its own instance poses must keep its parent in native space. */
+    public interface ProjectsInstances { }
+
     private final RingCreate610OwnedStateTable<Object, State> states =
             new RingCreate610OwnedStateTable<>(State::deleteEmbedding);
     private FrameInputs lastFrame;
@@ -128,6 +131,9 @@ public final class RingCreate610KineticEmbeddingOwner {
     private void apply(
             State state, BlockPos anchor, Vec3 camera,
             Vec3i renderOrigin, RingGeometry geometry) {
+        // Retain native ownership and deletion, but never project the same geometry twice.
+        // Each new visual starts with its own identity embedding, including on recreation.
+        if (state.visual instanceof ProjectsInstances) return;
         if (state.revision == frameRevision && Objects.equals(state.anchor, anchor)) return;
         updateEmbedding(state, anchor, camera, renderOrigin, geometry);
         state.revision = frameRevision;
