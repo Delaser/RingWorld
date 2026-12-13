@@ -7,6 +7,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingTorusTest {
+    @Test void topologyFromAuthoritativeWorldSettings() {
+        for (var base : new RingGeometry[]{new RingGeometry(128, 2048), new RingGeometry(256, 16384),
+                new RingGeometry(512, 32768), new RingGeometry(416, 2048)}) {
+            var nether = base.netherTorus();
+            assertTrue(nether.toroidal());
+            assertEquals(base.circumferenceBlocks(), nether.circumferenceBlocks());
+            assertEquals(8 * base.widthBlocks(), nether.widthBlocks());
+            assertThrows(IllegalStateException.class, nether::netherTorus);
+        }
+    }
+
     @Test void rotateEveryPresetAndPreserveEightfoldLongitude() {
         for (var ring : new RingGeometry[]{new RingGeometry(1024, 2048, true),
                 new RingGeometry(2048, 16384, true), new RingGeometry(4096, 32768, true)}) {
@@ -62,6 +73,19 @@ class RingTorusTest {
         assertEquals(4, topology.entityQueryBoxes(query).size());
         assertTrue(topology.entityQueryBoxes(query).stream().anyMatch(target::intersects));
         assertTrue(topology.projectBoxNear(target, 0, 0).intersects(query));
+    }
+
+    @Test void fortressExitBelowPendingLavaAndWrappedAliases() {
+        var ring = new RingGeometry(1024, 2048, true);
+        var floor = new BlockPos(1040, 57, 75);
+        var east = net.minecraft.core.Direction.EAST;
+        var flow = new BlockPos(1054, 74, 71);
+        assertTrue(RingTorusPortals.couldFlood(ring, floor, east, flow));
+        assertTrue(RingTorusPortals.couldFlood(ring, floor, east, flow.offset(-2048, 0, 1024)));
+        assertFalse(RingTorusPortals.couldFlood(ring, floor, east, flow.atY(56)));
+        assertFalse(RingTorusPortals.couldFlood(ring, floor, east, flow.offset(30, 0, 0)));
+        assertTrue(RingTorusPortals.couldFlood(ring, BlockPos.ZERO, net.minecraft.core.Direction.SOUTH,
+                new BlockPos(0, 1, 19)));
     }
 
     @Test void widthIsPeriodicOnlyInNether() {

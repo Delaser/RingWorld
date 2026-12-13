@@ -26,6 +26,7 @@ import java.nio.file.Path;
 /** Client copy of the immutable settings received during login. */
 public final class ClientRingState {
     private static volatile RingGeometry geometry;
+    @Nullable private static volatile RingGeometry netherGeometry;
     private static volatile int wallHeightBlocks;
     private static volatile int surfaceReferenceY;
     private static volatile int terrainNoiseMapping;
@@ -123,6 +124,7 @@ public final class ClientRingState {
                            RingWorldGenerationSettings newGenerationSettings,
                            long newGeneratorSeed, int newSettingsFormatVersion,
                            long newLayoutFingerprint) {
+        netherGeometry = null;
         geometry = newGeometry;
         wallHeightBlocks = newWallHeightBlocks;
         surfaceReferenceY = newSurfaceReferenceY;
@@ -168,11 +170,17 @@ public final class ClientRingState {
         return x == position.getX() ? position : new BlockPos(x, position.getY(), position.getZ());
     }
 
+    public static void setNetherTopology(dev.ringworld.net.RingNetherTopologyPayload payload) {
+        RingGeometry source = geometry;
+        if (source == null || payload.fingerprint() != layoutFingerprint) return;
+        netherGeometry = payload.enabled() ? source.netherTorus() : null;
+    }
+
     @Nullable
     public static RingGeometry terrainGeometry() {
         var client = Minecraft.getInstance();
         if (client.level != null && client.level.dimension() == Level.NETHER)
-            return dev.ringworld.server.RingNether.geometry(client.getSingleplayerServer());
+            return netherGeometry;
         return geometry();
     }
 
@@ -364,7 +372,7 @@ public final class ClientRingState {
 
     /** Raw teardown assertion; unlike {@link #geometry()}, this does not depend on the active level. */
     public static boolean sessionCleared() {
-        return geometry == null
+        return geometry == null && netherGeometry == null
                 && wallHeightBlocks == 0
                 && surfaceReferenceY == 0
                 && terrainNoiseMapping == 0
@@ -458,6 +466,7 @@ public final class ClientRingState {
 
     public static void clear() {
         saveTerrainAtlasIfDue(true);
+        netherGeometry = null;
         geometry = null;
         wallHeightBlocks = 0;
         surfaceReferenceY = 0;

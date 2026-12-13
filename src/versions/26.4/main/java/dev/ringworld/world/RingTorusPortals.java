@@ -29,6 +29,21 @@ public final class RingTorusPortals extends SavedData {
         if (!exit.equals(links.put(Long.toString(entry.asLong()), exit.immutable()))) setDirty();
     }
 
+    // A Nether fall can flow horizontally again after descending each ledge.
+    // The fortress regression reached the landing from 14 blocks away.
+    public static final int FLOW_MARGIN = 18;
+
+    public static boolean couldFlood(RingGeometry ring, BlockPos origin,
+            net.minecraft.core.Direction along, BlockPos flow) {
+        if (flow.getY() < origin.getY()) return false;
+        double dx = ring.shortestCircumferenceDelta(origin.getX(), flow.getX());
+        double dz = ring.deltaZ(origin.getZ(), flow.getZ());
+        double first = dx * dx + dz * dz;
+        dx -= along.getStepX();
+        dz -= along.getStepZ();
+        return Math.min(first, dx * dx + dz * dz) <= FLOW_MARGIN * FLOW_MARGIN;
+    }
+
     public static BlockPos target(RingGeometry ring, BlockPos source, boolean toNether) {
         int c = ring.circumferenceBlocks(), w = ring.widthBlocks();
         // Preserve 8:1 on all three presets. Custom worlds close at the

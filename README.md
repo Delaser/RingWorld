@@ -46,6 +46,11 @@ Gravity and ordinary Minecraft movement stay familiar. The Nether and End
 also remain normal dimensions. Nether portals return to a safe matching point
 on the finite Overworld ring, including after very long Nether journeys.
 
+**Experimental branch.** The [26.4 Nether prototype](docs/NETHER_TORUS_PROTOTYPE.md)
+wraps a new RingWorld Nether in both directions. Use a disposable save and
+the same prototype on the server and each client. Existing unmarked worlds
+keep the ordinary Nether.
+
 ## The important bits
 
 - **A real gameplay loop.** The first and last blocks of the circumference

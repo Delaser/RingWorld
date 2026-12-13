@@ -13,6 +13,11 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks, boolean tor
         this(widthBlocks, circumferenceBlocks, false);
     }
 
+    public RingGeometry netherTorus() {
+        if (toroidal) throw new IllegalStateException("Expected Overworld geometry");
+        return new RingGeometry(Math.multiplyExact(widthBlocks, 8), circumferenceBlocks, true);
+    }
+
     public int wrapBlockZ(int z) { return toroidal ? Math.floorMod(z, widthBlocks) : z; }
     public int wrapChunkZ(int z) { return toroidal ? Math.floorMod(z, widthBlocks / 16) : z; }
     public double wrapZ(double z) {

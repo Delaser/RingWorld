@@ -750,8 +750,10 @@ updating all documentation and tests.
    block interaction, or simulation.
 8. **World dimensions are immutable after first Overworld load.** Bootstrap
    config creates `RingWorldSettings`; saved settings win thereafter.
-9. **Only the Overworld is curved and periodic.** Every mixin needs an explicit
-   Overworld guard unless its state is already Overworld-scoped.
+9. **Scope curvature and wrapping to the active dimension.** Keep explicit
+   Overworld guards. The only exception is the marked 26.4 experimental
+   Nether described in [the torus notes](docs/NETHER_TORUS_PROTOTYPE.md).
+   Never apply its periods to unmarked saves, the End or the Overworld Atlas.
 10. **Normal render distance is intentional.** The discarded forced
     100-chunk experiment caused unacceptable CPU/GPU cost. Do not restore it
     as the distant-visibility solution.

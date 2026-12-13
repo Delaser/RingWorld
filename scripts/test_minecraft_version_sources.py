@@ -57,7 +57,8 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         port = json.loads((selected / "ringworld.mixins.json").read_text())
         self.assertEqual(port["plugin"], common["plugin"])
         self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {
-            "NoiseChunkHeightAccessor", "SurfaceExtensionsMixin", "AxisFlightServerMixin", "NetherPortalMixin"})
+            "NoiseChunkHeightAccessor", "SurfaceExtensionsMixin", "AxisFlightServerMixin",
+            "NetherPortalMixin", "TorusPlayerTransferMixin", "TorusPortalSiteMixin"})
         client = json.loads((selected / "ringworld.client.mixins.json").read_text())
         self.assertIn("LocatorWaypointImageMixin", client["client"])
         for mixin in ("AxisFlightCameraMixin", "AxisFlightPlayerMixin", "AxisFlightMouseMixin"):

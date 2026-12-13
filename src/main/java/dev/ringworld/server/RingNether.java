@@ -12,19 +12,22 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelResource;
 
-/** New integrated saves only. Never reinterpret an existing Nether's chunks. */
+/** New saves only. Never reinterpret an existing Nether's chunks. */
 public final class RingNether {
     private RingNether() {}
     private record Session(MinecraftServer server, RingGeometry geometry) {}
     private static volatile Session active;
+
+    public static boolean supported() {
+        return RingNether.class.getResource("/ringworld-nether-prototype.txt") != null;
+    }
 
     static Path marker(MinecraftServer server) {
         return server.getWorldPath(LevelResource.ROOT).resolve("ringworld-torus-v1");
     }
 
     public static void onNewWorld(ServerLevel world) {
-        if (world.dimension() != Level.OVERWORLD || !world.getServer().isSingleplayer()
-                || RingNether.class.getResource("/ringworld-nether-prototype.txt") == null) return;
+        if (world.dimension() != Level.OVERWORLD || !supported()) return;
         try {
             Path chunks = ((RingWorldStorageAccess)world.getServer()).ringworld$getDimensionPath(Level.NETHER)
                     .resolve("region");
@@ -41,10 +44,10 @@ public final class RingNether {
 
     public static RingGeometry attach(ServerLevel world) {
         var server = world.getServer();
-        if (world.dimension() != Level.NETHER || !server.isSingleplayer()
+        if (world.dimension() != Level.NETHER || !supported()
                 || !Files.isRegularFile(marker(server))) return null;
         var source = RingWorldServer.geometryFor(server.overworld());
-        var ring = new RingGeometry(Math.multiplyExact(source.widthBlocks(), 8), source.circumferenceBlocks(), true);
+        var ring = source.netherTorus();
         if (!(world.getChunkSource().getGenerator() instanceof RingNetherGenerator generator))
             throw new IllegalStateException("This experimental Nether requires the 26.4 torus generator");
         generator.ringworld$wrapNether(world.getChunkSource().randomState(), ring, world.getSeed());
