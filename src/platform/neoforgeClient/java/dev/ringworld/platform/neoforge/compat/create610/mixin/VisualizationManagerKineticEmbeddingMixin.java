@@ -40,13 +40,13 @@ abstract class VisualizationManagerKineticEmbeddingMixin {
         Minecraft client = Minecraft.getInstance();
         if (!(level instanceof Level clientLevel)
                 || level != client.level || !clientLevel.isClientSide
-                || clientLevel.dimension() != Level.OVERWORLD) {
+                || !dev.ringworld.server.RingNether.periodic(clientLevel.dimension())) {
             return;
         }
         ((RingCreate610KineticEmbeddingAccess) (Object) blockEntities.getStorage())
                 .ringworld$updateKineticEmbeddings(
                         context, renderOrigin(),
                         RingCreate610ClientDiagnostics.kineticEmbeddingGeometry(
-                                ClientRingState.geometry()));
+                                ClientRingState.terrainGeometry()));
     }
 }

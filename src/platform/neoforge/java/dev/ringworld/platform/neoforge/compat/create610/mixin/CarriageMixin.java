@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -20,11 +21,13 @@ abstract class CarriageMixin {
     private double ringworld$wheelbase(Vec3 lead, Vec3 tail, Operation<Double> original,
                                        @Local Carriage.DimensionalCarriageEntity owner) {
         Carriage carriage = (Carriage) (Object) this;
-        if (owner == carriage.getDimensionalIfPresent(Level.OVERWORLD)
+        boolean nether = RingNether.forGraph() != null && owner != null
+                && owner == carriage.getDimensionalIfPresent(Level.NETHER);
+        if ((nether || owner == carriage.getDimensionalIfPresent(Level.OVERWORLD))
                 && carriage.train != null
                 && carriage.train.graph instanceof RingCreate610TrackGraphAccess graph
                 && graph.ringworld$trackReady()) {
-            return RingCreate610CarriageCoordinates.distance(lead, tail, graph.ringworld$trackSchemaOrNull());
+            return RingCreate610CarriageCoordinates.distance(lead, tail, graph.ringworld$trackSchemaOrNull(), nether);
         }
         return original.call(lead, tail);
     }

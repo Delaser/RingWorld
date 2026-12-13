@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -37,7 +38,7 @@ public abstract class TrackTargetingBlockItemMixin {
         RingCreate610TrackTargetingRelationship relationship =
                 ringworld$serverRelationship(context);
         return original.call(relationship == null ? receiver
-                : relationship.projectedReceiver(receiver, reference.getX(),
+                : relationship.projectedReceiver(receiver, reference.getX(), reference.getZ(),
                         ringworld$serverGeometry(context)), reference, distance);
     }
 
@@ -53,7 +54,7 @@ public abstract class TrackTargetingBlockItemMixin {
         RingCreate610TrackTargetingRelationship relationship =
                 ringworld$serverRelationship(context);
         BlockPos projected = relationship == null ? receiver
-                : relationship.projectedReceiver(receiver, reference.getX(),
+                : relationship.projectedReceiver(receiver, reference.getX(), reference.getZ(),
                         ringworld$serverGeometry(context));
         return original.call(projected, reference);
     }
@@ -68,7 +69,7 @@ public abstract class TrackTargetingBlockItemMixin {
     private static RingGeometry ringworld$serverGeometry(UseOnContext context) {
         Level level = context.getLevel();
         if (level.isClientSide || !(level instanceof ServerLevel serverLevel)
-                || serverLevel.dimension() != Level.OVERWORLD) return null;
+                || !RingNether.periodic(serverLevel.dimension())) return null;
         RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
         if (geometry == null)
             throw new IllegalStateException(

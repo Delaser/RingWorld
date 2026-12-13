@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -32,7 +33,7 @@ abstract class RedstoneLinkNetworkMixin {
                                             Operation<Boolean> original,
                                             @Local(argsOnly = true) LevelAccessor world) {
         if (source == target) return original.call(source, target);
-        RingGeometry geometry = world instanceof ServerLevel level && level.dimension() == Level.OVERWORLD
+        RingGeometry geometry = world instanceof ServerLevel level && RingNether.periodic(level.dimension())
                 ? RingWorldServer.geometryFor(level) : null;
         RingGeometry previous = ringworld$linkGeometry.get();
         // Keep ordinary short links out of the scope setter on busy networks.

@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -77,8 +78,8 @@ public abstract class TrackGraphMixin implements RingCreate610TrackGraphAccess {
             for (TrackEdge edge : ringworld$uniqueEdges()) {
                 RingCreate610TrackEdgeAccess access = (RingCreate610TrackEdgeAccess) edge;
                 if (access.ringworld$trackSchemaOrNull() == null) {
-                    boolean overworld = edge.node1.getLocation().dimension == Level.OVERWORLD
-                            && edge.node2.getLocation().dimension == Level.OVERWORLD;
+                    boolean overworld = edge.node1.getLocation().dimension == edge.node2.getLocation().dimension
+                && RingNether.periodic(edge.node1.getLocation().dimension);
                     if (overworld) throw new IllegalStateException(
                             "existing Overworld Create edge lacks directed winding");
                     access.ringworld$initializeTrackEdge(schema, 0, ready);
@@ -251,8 +252,8 @@ public abstract class TrackGraphMixin implements RingCreate610TrackGraphAccess {
         RingCreate610TrackRuntime.requireCanonical(to.getLocation(), ringworld$trackSchema);
         RingCreate610TrackEdgeAccess access = (RingCreate610TrackEdgeAccess) edge;
         if (access.ringworld$trackSchemaOrNull() == null) {
-            boolean overworld = from.getLocation().dimension == Level.OVERWORLD
-                    && to.getLocation().dimension == Level.OVERWORLD;
+            boolean overworld = from.getLocation().dimension == to.getLocation().dimension
+                && RingNether.periodic(from.getLocation().dimension);
             if (overworld) throw new IllegalStateException(
                     "Create Overworld edge reached graph insertion without directed winding");
             access.ringworld$initializeTrackEdge(ringworld$trackSchema, 0, ringworld$trackReady);

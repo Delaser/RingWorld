@@ -37,8 +37,8 @@ abstract class TrackRendererMixin {
         Minecraft client = Minecraft.getInstance();
         Level level = ((BlockEntity) owner).getLevel();
         if (level == null || level != client.level || !level.isClientSide
-                || level.dimension() != Level.OVERWORLD
-                || ClientRingState.geometry() == null
+                || !dev.ringworld.server.RingNether.periodic(level.dimension())
+                || ClientRingState.terrainGeometry() == null
                 || VisualizationManager.supportsVisualization(level)) {
             return incoming;
         }

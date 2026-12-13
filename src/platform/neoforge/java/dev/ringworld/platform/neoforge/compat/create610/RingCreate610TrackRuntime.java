@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
+import dev.ringworld.server.RingNether;
 import com.simibubi.create.content.trains.graph.TrackEdge;
 import com.simibubi.create.content.trains.graph.TrackGraph;
 import com.simibubi.create.content.trains.graph.TrackNode;
@@ -55,10 +56,11 @@ public final class RingCreate610TrackRuntime {
     }
 
     public static RingGeometry geometryFor(Level level) {
-        if (level == null || level.dimension() != Level.OVERWORLD) return null;
+        if (level == null || !RingNether.periodic(level.dimension())) return null;
         if (level instanceof ServerLevel serverLevel)
-            return RingWorldServer.geometryFor(serverLevel.getServer().overworld());
+            return RingWorldServer.geometryFor(serverLevel);
         if (!level.isClientSide()) return null;
+        if (level.dimension() == Level.NETHER) return RingNether.forGraph();
         return ClientRingState.geometry();
     }
 
@@ -94,12 +96,14 @@ public final class RingCreate610TrackRuntime {
 
     public static TrackNodeLocation canonicalLocation(
             TrackNodeLocation location, RingTrackCompatibilitySchema schema) {
-        if (location == null || location.dimension != Level.OVERWORLD) return location;
+        if (location == null || !RingNether.periodic(location.dimension)) return location;
         RingTrackCoordinates.NodeKey canonicalKey = RingTrackCoordinates.canonical(
                 nodeKey(location), schema.circumferenceHalfBlocks());
-        if (canonicalKey.xHalf() == location.getX()) return location;
+        int zHalf = location.dimension == Level.NETHER
+                ? Math.floorMod(location.getZ(), 2 * RingNether.forGraph().widthBlocks()) : location.getZ();
+        if (canonicalKey.xHalf() == location.getX() && zHalf == location.getZ()) return location;
         TrackNodeLocation canonical = new TrackNodeLocation(
-                canonicalKey.xHalf() / 2.0, location.getY() / 2.0, location.getZ() / 2.0)
+                canonicalKey.xHalf() / 2.0, location.getY() / 2.0, zHalf / 2.0)
                 .in(location.dimension);
         canonical.yOffsetPixels = location.yOffsetPixels;
         return canonical;
@@ -107,7 +111,10 @@ public final class RingCreate610TrackRuntime {
 
     public static void requireCanonical(
             TrackNodeLocation location, RingTrackCompatibilitySchema schema) {
-        if (location.dimension != Level.OVERWORLD) return;
+        if (!RingNether.periodic(location.dimension)) return;
+        if (location.dimension == Level.NETHER
+                && (location.getZ() < 0 || location.getZ() >= 2 * RingNether.forGraph().widthBlocks()))
+            throw new IllegalStateException("non-canonical Nether track Z2=" + location.getZ());
         int x = location.getX();
         if (x < 0 || x >= schema.circumferenceHalfBlocks()) {
             throw new IllegalStateException(
@@ -187,7 +194,7 @@ public final class RingCreate610TrackRuntime {
     public static int winding(
             TrackNodeLocation rawFrom, TrackNodeLocation rawTo,
             RingTrackCompatibilitySchema schema) {
-        if (rawFrom.dimension != Level.OVERWORLD || rawTo.dimension != Level.OVERWORLD) return 0;
+        if (!RingNether.periodic(rawFrom.dimension) || !RingNether.periodic(rawTo.dimension)) return 0;
         if (!Objects.equals(rawFrom.dimension, rawTo.dimension)) return 0;
         var from = nodeKey(rawFrom);
         var to = nodeKey(rawTo);
@@ -203,7 +210,12 @@ public final class RingCreate610TrackRuntime {
 
     public static Vec3 periodicEnd(TrackEdge edge, RingTrackCompatibilitySchema schema, int winding) {
         Vec3 nativeEnd = edge.node2.getLocation().getLocation();
-        return nativeEnd.add((double) winding * schema.circumferenceBlocks(), 0.0, 0.0);
+        double z = nativeEnd.z;
+        if (edge.node1.getLocation().dimension == Level.NETHER && RingNether.forGraph() != null) {
+            double start = edge.node1.getLocation().getLocation().z;
+            z = RingNether.forGraph().nearestImageZ(z, start);
+        }
+        return new Vec3(nativeEnd.x + (double) winding * schema.circumferenceBlocks(), nativeEnd.y, z);
     }
 
     public static double nearestPeriodicX(

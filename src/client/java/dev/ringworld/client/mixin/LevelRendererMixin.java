@@ -74,7 +74,7 @@ abstract class LevelRendererMixin implements RingDrawableSectionView, RingDrawab
             PoseStack poseStack, VertexConsumer vertices, VoxelShape shape,
             double x, double y, double z,
             float red, float green, float blue, float alpha) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) {
             renderShape(poseStack, vertices, shape, x, y, z, red, green, blue, alpha);
             return;
@@ -94,7 +94,7 @@ abstract class LevelRendererMixin implements RingDrawableSectionView, RingDrawab
 
     private static void applyCurvedPose(
             PoseStack poseStack, Vec3 camera, double x, double y, double z, boolean matchTerrainScale) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) {
             poseStack.translate(x, y, z);
             return;

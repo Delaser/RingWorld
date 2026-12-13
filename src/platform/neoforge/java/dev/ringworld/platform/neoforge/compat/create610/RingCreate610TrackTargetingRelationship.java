@@ -42,16 +42,21 @@ public record RingCreate610TrackTargetingRelationship(
      */
     public RingCreate610TrackTargetingRelationship presentationImage(
             double referenceChartX, RingGeometry geometry) {
+        return presentationImage(referenceChartX, selectedOwner.getZ(), geometry);
+    }
+
+    public RingCreate610TrackTargetingRelationship presentationImage(
+            double referenceChartX, double referenceChartZ, RingGeometry geometry) {
         if (geometry == null)
             throw new IllegalArgumentException("Create track target geometry is missing");
         requireCanonical(selectedOwner, geometry, "selected owner");
         if (bezierTarget != null)
             requireCanonical(bezierTarget, geometry, "Bezier target");
         BlockPos selectedImage = RingBlockCoordinates.nearestImageBlockPos(
-                selectedOwner, referenceChartX, geometry);
+                selectedOwner, referenceChartX, referenceChartZ, geometry);
         BlockPos bezierImage = bezierTarget == null ? null
                 : RingBlockCoordinates.nearestImageBlockPos(
-                        bezierTarget, selectedImage.getX(), geometry);
+                        bezierTarget, selectedImage.getX(), selectedImage.getZ(), geometry);
         if (selectedImage == selectedOwner && bezierImage == bezierTarget) return this;
         return new RingCreate610TrackTargetingRelationship(selectedImage, bezierImage);
     }
@@ -78,14 +83,19 @@ public record RingCreate610TrackTargetingRelationship(
             RingGeometry geometry) {
         RingCreate610TrackTargetingRelationship canonical =
                 canonicalOwnership(presentationOwner, rawBezierTarget, geometry);
-        return canonical.presentationImage(presentationOwner.getX(), geometry).bezierTarget;
+        return canonical.presentationImage(presentationOwner.getX(), presentationOwner.getZ(), geometry).bezierTarget;
     }
 
     /** Returns the matching projected receiver without changing native call order. */
     public BlockPos projectedReceiver(BlockPos nativeReceiver,
             double referenceChartX, RingGeometry geometry) {
+        return projectedReceiver(nativeReceiver, referenceChartX, nativeReceiver.getZ(), geometry);
+    }
+
+    public BlockPos projectedReceiver(BlockPos nativeReceiver,
+            double referenceChartX, double referenceChartZ, RingGeometry geometry) {
         RingCreate610TrackTargetingRelationship image =
-                presentationImage(referenceChartX, geometry);
+                presentationImage(referenceChartX, referenceChartZ, geometry);
         if (nativeReceiver.equals(selectedOwner)) return image.selectedOwner;
         if (bezierTarget != null && nativeReceiver.equals(bezierTarget))
             return image.bezierTarget;

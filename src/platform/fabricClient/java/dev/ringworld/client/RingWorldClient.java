@@ -183,6 +183,7 @@ public final class RingWorldClient implements ClientModInitializer {
                             payload.terrainNoiseMapping(), payload.wallStyle(), payload.skyProfile(),
                             payload.generationSettings(), payload.seed(),
                             payload.formatVersion(), fingerprint);
+                    ClientRingState.configureNether(payload.torus());
                     RingClientPayloadTransport.send(RingSettingsHandshake.acknowledgementFor(payload));
                 });
         ClientPlayNetworking.registerGlobalReceiver(dev.ringworld.net.RingBuildingSettingsPayload.ID,

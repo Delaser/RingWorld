@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
+import dev.ringworld.server.RingNether;
 import dev.ringworld.world.RingTrackCompatibilitySchema;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.world.phys.Vec3;
@@ -10,24 +11,42 @@ public final class RingCreate610CarriageCoordinates {
 
     public static Vec3 nearestImage(
             Vec3 value, Vec3 reference, RingTrackCompatibilitySchema schema) {
+        return nearestImage(value, reference, schema, false);
+    }
+
+    public static Vec3 nearestImage(
+            Vec3 value, Vec3 reference, RingTrackCompatibilitySchema schema, boolean nether) {
         requireFinite(value, "value");
         requireFinite(reference, "reference");
         double x = RingCreate610TrackRuntime.nearestPeriodicX(value.x, reference.x, schema);
-        return x == value.x ? value : new Vec3(x, value.y, value.z);
+        double z = nether && RingNether.forGraph() != null
+                ? RingNether.forGraph().nearestImageZ(value.z, reference.z) : value.z;
+        return x == value.x && z == value.z ? value : new Vec3(x, value.y, z);
     }
 
     public static double distance(
             Vec3 first, Vec3 second, RingTrackCompatibilitySchema schema) {
-        return Math.sqrt(distanceSquared(first, second, schema));
+        return distance(first, second, schema, false);
+    }
+
+    public static double distance(
+            Vec3 first, Vec3 second, RingTrackCompatibilitySchema schema, boolean nether) {
+        return Math.sqrt(distanceSquared(first, second, schema, nether));
     }
 
     public static double distanceSquared(
             Vec3 first, Vec3 second, RingTrackCompatibilitySchema schema) {
+        return distanceSquared(first, second, schema, false);
+    }
+
+    public static double distanceSquared(
+            Vec3 first, Vec3 second, RingTrackCompatibilitySchema schema, boolean nether) {
         requireFinite(first, "reference");
         requireFinite(second, "value");
         double dx = RingCreate610TrackRuntime.nearestPeriodicX(second.x, first.x, schema) - first.x;
         double dy = second.y - first.y;
-        double dz = second.z - first.z;
+        double dz = nether && RingNether.forGraph() != null
+                ? RingNether.forGraph().deltaZ(first.z, second.z) : second.z - first.z;
         return dx * dx + dy * dy + dz * dz;
     }
 
@@ -38,8 +57,8 @@ public final class RingCreate610CarriageCoordinates {
         requireFinite(second, "second coupling anchor");
         requireFinite(camera, "coupling camera");
         if (geometry == null) throw new IllegalStateException("missing Create coupling geometry");
-        Vec3 firstImage = image(first, camera.x, geometry);
-        Vec3 secondImage = image(second, firstImage.x, geometry);
+        Vec3 firstImage = image(first, camera, geometry);
+        Vec3 secondImage = image(second, firstImage, geometry);
         return new CouplingAnchors(firstImage, secondImage);
     }
 
@@ -49,17 +68,23 @@ public final class RingCreate610CarriageCoordinates {
         requireFinite(anchor, "coupling anchor");
         requireFinite(camera, "coupling camera");
         if (geometry == null) throw new IllegalStateException("missing Create coupling geometry");
-        return image(anchor, camera.x, geometry);
+        return image(anchor, camera, geometry);
     }
 
     /** Returns a canonical ownership midpoint while keeping the relationship local. */
     public static Vec3 canonicalMidpoint(
             Vec3 first, Vec3 second, RingTrackCompatibilitySchema schema) {
+        return canonicalMidpoint(first, second, schema, false);
+    }
+
+    public static Vec3 canonicalMidpoint(
+            Vec3 first, Vec3 second, RingTrackCompatibilitySchema schema, boolean nether) {
         requireFinite(first, "first");
-        Vec3 image = nearestImage(second, first, schema);
+        Vec3 image = nearestImage(second, first, schema, nether);
         double midpointX = canonicalX((first.x + image.x) * 0.5, schema);
         double midpointY = (first.y + image.y) * 0.5;
         double midpointZ = (first.z + image.z) * 0.5;
+        if (nether && RingNether.forGraph() != null) midpointZ = RingNether.forGraph().wrapZ(midpointZ);
         Vec3 midpoint = new Vec3(midpointX, midpointY, midpointZ);
         requireFinite(midpoint, "midpoint");
         return midpoint;
@@ -75,11 +100,12 @@ public final class RingCreate610CarriageCoordinates {
         return canonical;
     }
 
-    private static Vec3 image(Vec3 value, double referenceX, RingGeometry geometry) {
-        double x = geometry.nearestImageX(value.x, referenceX);
+    private static Vec3 image(Vec3 value, Vec3 reference, RingGeometry geometry) {
+        double x = geometry.nearestImageX(value.x, reference.x);
         if (!Double.isFinite(x))
             throw new IllegalStateException("non-finite Create coupling image");
-        return x == value.x ? value : new Vec3(x, value.y, value.z);
+        double z = geometry.nearestImageZ(value.z, reference.z);
+        return x == value.x && z == value.z ? value : new Vec3(x, value.y, z);
     }
 
     private static void requireFinite(Vec3 value, String label) {

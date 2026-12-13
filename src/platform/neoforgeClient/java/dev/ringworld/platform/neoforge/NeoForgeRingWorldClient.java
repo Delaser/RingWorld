@@ -262,6 +262,7 @@ public final class NeoForgeRingWorldClient {
                 payload.wallHeight(), payload.surfaceReferenceY(),
                 payload.terrainNoiseMapping(), payload.wallStyle(), payload.skyProfile(),
                 payload.generationSettings(), payload.seed(), payload.formatVersion(), fingerprint);
+        ClientRingState.configureNether(payload.torus());
         RingClientPayloadTransport.send(RingSettingsHandshake.acknowledgementFor(payload));
     }
 

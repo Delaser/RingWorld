@@ -27,7 +27,7 @@ public final class RingChunkCoordinates {
         int canonicalPlayerX = Math.floorMod(playerChunkX, circumference);
         int directX = Math.abs(canonicalEntityX - canonicalPlayerX);
         int periodicX = Math.min(directX, circumference - directX);
-        long deltaZ = Math.abs((long) entityChunkZ - playerChunkZ);
+        long deltaZ = Math.abs((long) geometry.nearestChunkZ(entityChunkZ, playerChunkZ) - playerChunkZ);
         return periodicX <= simulationDistance && deltaZ <= simulationDistance;
     }
 

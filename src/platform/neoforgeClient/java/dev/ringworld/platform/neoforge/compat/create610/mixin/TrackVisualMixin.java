@@ -90,7 +90,7 @@ abstract class TrackVisualMixin implements SimpleDynamicVisual, RingCreate610Tra
             return;
         }
         var geometry = RingCreate610ClientDiagnostics.trackVisualGeometry(
-                ClientRingState.geometry());
+                ClientRingState.terrainGeometry());
         Vec3i renderOrigin = new Vec3i(
                 pos.getX() - visualPos.getX(),
                 pos.getY() - visualPos.getY(),

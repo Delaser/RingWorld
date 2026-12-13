@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -25,14 +26,14 @@ public abstract class TrainMixin {
             require = 1, expect = 1, allow = 1)
     private double ringworld$periodicCarriageSpacing(
             Vec3 currentLeadingAnchor, Vec3 previousTrailingAnchor,
-            Operation<Double> original, @Local(argsOnly = true) Level level) {
-        if (level == null || level.dimension() != Level.OVERWORLD
+            Operation<Double> original, @Local(name = "d") net.minecraft.resources.ResourceKey<Level> dimension) {
+        if (dimension == null || !RingNether.periodic(dimension)
                 || !(graph instanceof RingCreate610TrackGraphAccess access)
                 || !access.ringworld$trackReady()) {
             return original.call(currentLeadingAnchor, previousTrailingAnchor);
         }
         return RingCreate610CarriageCoordinates.distanceSquared(
                 currentLeadingAnchor, previousTrailingAnchor,
-                access.ringworld$trackSchemaOrNull());
+                access.ringworld$trackSchemaOrNull(), dimension == Level.NETHER);
     }
 }

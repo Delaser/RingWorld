@@ -109,7 +109,7 @@ public final class NeoForgeRingWorldNetworking {
         HANDSHAKES.begin(player.getUUID(), player.level().getServer().getTickCount());
         PacketDistributor.sendToPlayer(player,
                 RingSettingsHandshake.payloadFor(RingWorldSettings.get(overworld),
-                        RingSkySettings.get(overworld).profile()));
+                        RingSkySettings.get(overworld).profile()).withNether(overworld));
     }
 
     public static void clear(ServerPlayer player) {

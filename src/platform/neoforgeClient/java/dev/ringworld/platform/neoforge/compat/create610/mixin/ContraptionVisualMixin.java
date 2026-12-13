@@ -71,10 +71,10 @@ abstract class ContraptionVisualMixin implements RingCreate610ContraptionStructu
     private void ringworld$curveEmbeddingTranslation(
             PoseStack matrices, double x, double y, double z,
             @Local(name = "origin") Vec3i origin) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.level == null
-                || client.level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+                || !dev.ringworld.server.RingNether.periodic(client.level.dimension())) {
             matrices.translate(x, y, z);
             return;
         }

@@ -21,6 +21,7 @@
     "RailwaySavedDataMixin",
     "RedstoneLinkNetworkMixin",
     "TrackGraphSyncPacketMixin",
+    "GlueBoundsMixin",
     "TrackTargetingBlockItemMixin",
     "CurvedTrackSelectionPacketMixin",
     "CarriageMixin",

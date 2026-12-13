@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
@@ -28,7 +29,7 @@ abstract class BeltInventoryMixin {
         write.call(item, position);
         if ((int) previous == (int) position || previous < 0 || position < 0) return;
         BlockEntity owner = (BlockEntity) (Object) belt;
-        if (!(owner.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
+        if (!(owner.getLevel() instanceof ServerLevel level) || !RingNether.periodic(level.dimension())) return;
         var state = owner.getBlockState();
         if (!state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) return;
         int direction = state.getValue(BlockStateProperties.HORIZONTAL_FACING).getStepX();

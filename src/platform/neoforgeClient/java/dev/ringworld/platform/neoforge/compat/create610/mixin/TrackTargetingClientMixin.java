@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.simibubi.create.AllDataComponents;
@@ -31,16 +32,16 @@ public abstract class TrackTargetingClientMixin {
             Operation<Object> original) {
         Object value = original.call(stack, component);
         Minecraft client = Minecraft.getInstance();
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.level == null || client.player == null
-                || client.level.dimension() != Level.OVERWORLD) return value;
+                || !RingNether.periodic(client.level.dimension())) return value;
 
         if (component == AllDataComponents.TRACK_TARGETING_ITEM_SELECTED_POS
                 && value instanceof BlockPos selected) {
             BezierTrackPointLocation bezier =
                     stack.get(AllDataComponents.TRACK_TARGETING_ITEM_BEZIER);
             BlockPos presentation = ringworld$image(
-                    selected, bezier, client.player.getX(), geometry).selectedOwner();
+                    selected, bezier, client.player.getX(), client.player.getZ(), geometry).selectedOwner();
             RingCreate610TrackTargetingDiagnostics.recordPreview(selected, presentation);
             return presentation;
         }
@@ -52,7 +53,7 @@ public abstract class TrackTargetingClientMixin {
                 throw new IllegalStateException(
                         "qualified Create targeting preview has a Bezier without an owner");
             BlockPos image = ringworld$image(
-                    selected, bezier, client.player.getX(), geometry).bezierTarget();
+                    selected, bezier, client.player.getX(), client.player.getZ(), geometry).bezierTarget();
             return new BezierTrackPointLocation(image, bezier.segment());
         }
         return value;
@@ -60,7 +61,7 @@ public abstract class TrackTargetingClientMixin {
 
     private static RingCreate610TrackTargetingRelationship ringworld$image(
             BlockPos selected, BezierTrackPointLocation bezier,
-            double referenceX, RingGeometry geometry) {
+            double referenceX, double referenceZ, RingGeometry geometry) {
         RingCreate610TrackTargetingRelationship.requireCanonical(
                 selected, geometry, "selected preview ItemStack owner");
         BlockPos curveTarget = bezier == null ? null : bezier.curveTarget();
@@ -68,6 +69,6 @@ public abstract class TrackTargetingClientMixin {
             RingCreate610TrackTargetingRelationship.requireCanonical(
                     curveTarget, geometry, "preview Bezier ItemStack target");
         return new RingCreate610TrackTargetingRelationship(selected, curveTarget)
-                .presentationImage(referenceX, geometry);
+                .presentationImage(referenceX, referenceZ, geometry);
     }
 }

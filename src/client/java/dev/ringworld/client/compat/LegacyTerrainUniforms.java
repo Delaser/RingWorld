@@ -29,9 +29,17 @@ public final class LegacyTerrainUniforms {
         }
         if (layout < 0) return;
         var client = Minecraft.getInstance();
-        var geometry = enabled ? ClientRingState.geometry(client.level) : null;
+        var geometry = enabled ? ClientRingState.terrainGeometry() : null;
         if (geometry == null) {
             GL20.glUniform4i(layout, 0, 0, 0, 0);
+            return;
+        }
+        if (geometry.toroidal()) {
+            var eye = client.gameRenderer.getMainCamera().getPosition();
+            GL20.glUniform4i(layout, 2, geometry.circumferenceBlocks(), geometry.widthBlocks(), 0);
+            GL20.glUniform4f(vertical, 0, 0, (float)eye.z, 0);
+            GL20.glUniform1f(cameraY, (float)eye.y);
+            GL20.glUniform1f(drawn, 0);
             return;
         }
         GL20.glUniform4i(layout, 1, geometry.circumferenceBlocks(), geometry.widthBlocks(), ClientRingState.wallHeightBlocks());

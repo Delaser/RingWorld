@@ -30,7 +30,7 @@ abstract class ChunkRenderingDataPreparerMixin {
             argsOnly = true,
             ordinal = 0)
     private boolean ringworld$disableFlatSectionOcclusion(boolean useOcclusionCulling) {
-        return ClientRingState.geometry() == null && useOcclusionCulling;
+        return ClientRingState.terrainGeometry() == null && useOcclusionCulling;
     }
 
     @ModifyVariable(
@@ -51,7 +51,7 @@ abstract class ChunkRenderingDataPreparerMixin {
     }
 
     private static Frustum ringworld$wrap(Frustum frustum) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.gameRenderer == null
                 || !client.gameRenderer.getMainCamera().isInitialized()) return frustum;

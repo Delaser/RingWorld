@@ -131,13 +131,13 @@ abstract class LevelChunkMixin {
 
     private BlockPos canonical(BlockPos position) {
         if (!(level instanceof ServerLevel serverLevel)
-                || serverLevel.dimension() != Level.OVERWORLD) {
+                || !RingWorldServer.periodic(serverLevel)) {
             return position;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
         int canonicalX = geometry.wrapBlockX(position.getX());
-        return canonicalX == position.getX()
+        return canonicalX == position.getX() && geometry.wrapBlockZ(position.getZ()) == position.getZ()
                 ? position
-                : new BlockPos(canonicalX, position.getY(), position.getZ());
+                : new BlockPos(canonicalX, position.getY(), geometry.wrapBlockZ(position.getZ()));
     }
 }

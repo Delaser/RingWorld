@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.simibubi.create.content.trains.entity.Navigation;
@@ -32,7 +33,7 @@ public abstract class NavigationMixin {
             @Local(name = "newNodePosition") Vec3 newNodePosition,
             @Local(name = "destinationNode") TrackNodeLocation destinationNode) {
         if (graph == null || newNodePosition == null || destinationNode == null
-                || destinationNode.dimension != Level.OVERWORLD) return original;
+                || !RingNether.periodic(destinationNode.dimension)) return original;
         RingCreate610TrackGraphAccess access = (RingCreate610TrackGraphAccess) graph;
         if (!access.ringworld$trackReady()) return original;
         double destinationX = destinationNode.getLocation().x;

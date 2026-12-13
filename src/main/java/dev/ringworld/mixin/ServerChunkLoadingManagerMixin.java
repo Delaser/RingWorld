@@ -41,7 +41,7 @@ abstract class ServerChunkLoadingManagerMixin {
     private void ringworld$auditCanonicalHolderCreation(long packedPos, int ticketLevel,
                                                         @Nullable ChunkHolder holder, int previousLevel,
                                                         CallbackInfoReturnable<ChunkHolder> cir) {
-        if (level.dimension() != Level.OVERWORLD || !RingWorldConfig.load().testMode()) return;
+        if (!RingWorldServer.periodic(level) || !RingWorldConfig.load().testMode()) return;
         ChunkPos pos = new ChunkPos(packedPos);
         int circumferenceChunks = RingWorldServer.geometryFor(level).circumferenceChunks();
         if (pos.x < 0 || pos.x >= circumferenceChunks) {
@@ -51,10 +51,10 @@ abstract class ServerChunkLoadingManagerMixin {
 
     @ModifyVariable(method = "acquireGeneration", at = @At("HEAD"), argsOnly = true)
     private long ringworld$canonicalGenerationAcquire(long packedPos) {
-        if (level.dimension() != Level.OVERWORLD) return packedPos;
+        if (!RingWorldServer.periodic(level)) return packedPos;
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(level);
-        return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), pos.z);
+        return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
     @Redirect(
@@ -62,12 +62,12 @@ abstract class ServerChunkLoadingManagerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkMap;getUpdatingChunkIfPresent(J)Lnet/minecraft/server/level/ChunkHolder;"))
     private ChunkHolder ringworld$getPeriodicRegionHolder(ChunkMap manager, long packedPos) {
         ChunkMapAccessor accessor = (ChunkMapAccessor) manager;
-        if (level.dimension() != Level.OVERWORLD) {
+        if (!RingWorldServer.periodic(level)) {
             return accessor.ringworld$getUpdatingChunkIfPresent(packedPos);
         }
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(level);
-        long canonical = ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), pos.z);
+        long canonical = ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
         return accessor.ringworld$getUpdatingChunkIfPresent(canonical);
     }
 
@@ -76,9 +76,8 @@ abstract class ServerChunkLoadingManagerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkGenerationTask;create(Lnet/minecraft/server/level/GeneratingChunkMap;Lnet/minecraft/world/level/chunk/status/ChunkStatus;Lnet/minecraft/world/level/ChunkPos;)Lnet/minecraft/server/level/ChunkGenerationTask;"))
     private ChunkGenerationTask ringworld$createPeriodicLoader(GeneratingChunkMap manager,
                                                        ChunkStatus status, ChunkPos pos) {
-        if (level.dimension() != Level.OVERWORLD) return ChunkGenerationTask.create(manager, status, pos);
-        int circumferenceChunks = RingWorldServer.geometryFor(level).circumferenceChunks();
-        return RingRegionContext.run(circumferenceChunks, () -> ChunkGenerationTask.create(manager, status, pos));
+        if (!RingWorldServer.periodic(level)) return ChunkGenerationTask.create(manager, status, pos);
+        return RingRegionContext.run(RingWorldServer.geometryFor(level), () -> ChunkGenerationTask.create(manager, status, pos));
     }
 
     /** Keep the player's loading/watch center in the finite canonical graph. */
@@ -87,11 +86,11 @@ abstract class ServerChunkLoadingManagerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/core/SectionPos;of(Lnet/minecraft/world/level/entity/EntityAccess;)Lnet/minecraft/core/SectionPos;"))
     private net.minecraft.core.SectionPos ringworld$canonicalWatchedSection(EntityAccess entity) {
         net.minecraft.core.SectionPos actual = net.minecraft.core.SectionPos.of(entity);
-        if (level.dimension() != Level.OVERWORLD) return actual;
+        if (!RingWorldServer.periodic(level)) return actual;
         RingGeometry geometry = RingWorldServer.geometryFor(level);
         return net.minecraft.core.SectionPos.of(
                 RingChunkCoordinates.wrapChunkX(actual.x(), geometry),
-                actual.y(), actual.z());
+                actual.y(), geometry.wrapChunkZ(actual.z()));
     }
 
     @Redirect(
@@ -99,7 +98,7 @@ abstract class ServerChunkLoadingManagerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkTrackingView;of(Lnet/minecraft/world/level/ChunkPos;I)Lnet/minecraft/server/level/ChunkTrackingView;"))
     private ChunkTrackingView ringworld$periodicWatchFilter(ChunkPos center, int viewDistance,
                                                        ServerPlayer player) {
-        if (level.dimension() != Level.OVERWORLD) return ChunkTrackingView.of(center, viewDistance);
+        if (!RingWorldServer.periodic(level)) return ChunkTrackingView.of(center, viewDistance);
         RingGeometry geometry = RingWorldServer.geometryFor(level);
         // The client maps this canonical centre into whichever nearby visual
         // chart it currently occupies, so a 99 -> 0 server fold remains a
@@ -114,7 +113,7 @@ abstract class ServerChunkLoadingManagerMixin {
             method = "applyChunkTrackingView(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/level/ChunkTrackingView;)V",
             at = @At("HEAD"))
     private void ringworld$sendPeriodicWatchCenter(ServerPlayer player, ChunkTrackingView next, CallbackInfo ci) {
-        if (level.dimension() != Level.OVERWORLD || !(next instanceof RingChunkFilter ring)) return;
+        if (!RingWorldServer.periodic(level) || !(next instanceof RingChunkFilter ring)) return;
         ChunkTrackingView previous = player.getChunkTrackingView();
         if (!(previous instanceof RingChunkFilter old) || old.logicalCenterX() != ring.logicalCenterX()
                 || old.center().z != ring.center().z) {
@@ -129,7 +128,7 @@ abstract class ServerChunkLoadingManagerMixin {
     private void ringworld$diffPeriodicWatchFilter(ChunkTrackingView oldFilter, ChunkTrackingView newFilter,
                                                    Consumer<ChunkPos> newlyIncluded,
                                                    Consumer<ChunkPos> justRemoved) {
-        if (level.dimension() == Level.OVERWORLD
+        if (RingWorldServer.periodic(level)
                 && (oldFilter instanceof RingChunkFilter || newFilter instanceof RingChunkFilter)) {
             RingChunkFilter.forEachChanged(oldFilter, newFilter, newlyIncluded, justRemoved);
         } else {
@@ -140,7 +139,7 @@ abstract class ServerChunkLoadingManagerMixin {
     @Inject(method = "isChunkTracked", at = @At("HEAD"), cancellable = true)
     private void ringworld$isTrackedPeriodically(ServerPlayer player, int chunkX, int chunkZ,
                                                   CallbackInfoReturnable<Boolean> cir) {
-        if (level.dimension() != Level.OVERWORLD) return;
+        if (!RingWorldServer.periodic(level)) return;
         RingGeometry geometry = RingWorldServer.geometryFor(level);
         int canonicalX = RingChunkCoordinates.wrapChunkX(chunkX, geometry);
         long canonicalChunk = ChunkPos.asLong(canonicalX, chunkZ);
@@ -151,7 +150,7 @@ abstract class ServerChunkLoadingManagerMixin {
     @Inject(method = "getPlayersCloseForSpawning", at = @At("HEAD"), cancellable = true)
     private void ringworld$periodicChunkWatchers(ChunkPos pos,
                                                  CallbackInfoReturnable<List<ServerPlayer>> cir) {
-        if (level.dimension() != Level.OVERWORLD) return;
+        if (!RingWorldServer.periodic(level)) return;
         RingGeometry geometry = RingWorldServer.geometryFor(level);
         List<ServerPlayer> result = new ArrayList<>();
         int canonicalX = RingChunkCoordinates.wrapChunkX(pos.x, geometry);
@@ -165,7 +164,7 @@ abstract class ServerChunkLoadingManagerMixin {
             at = @At("HEAD"), cancellable = true)
     private void ringworld$periodicUpdateWatchers(ChunkPos pos, boolean onlyOnWatchDistanceEdge,
                                                   CallbackInfoReturnable<List<ServerPlayer>> cir) {
-        if (level.dimension() != Level.OVERWORLD) return;
+        if (!RingWorldServer.periodic(level)) return;
         RingGeometry geometry = RingWorldServer.geometryFor(level);
         List<ServerPlayer> result = new ArrayList<>();
         int canonicalX = RingChunkCoordinates.wrapChunkX(pos.x, geometry);
@@ -179,7 +178,7 @@ abstract class ServerChunkLoadingManagerMixin {
     @Inject(method = "playerIsCloseEnoughForSpawning", at = @At("HEAD"), cancellable = true)
     private void ringworld$periodicTickDistance(ServerPlayer player, ChunkPos pos,
                                                  CallbackInfoReturnable<Boolean> cir) {
-        if (level.dimension() != Level.OVERWORLD) return;
+        if (!RingWorldServer.periodic(level)) return;
         if (player.isSpectator()) {
             cir.setReturnValue(false);
             return;
@@ -188,7 +187,7 @@ abstract class ServerChunkLoadingManagerMixin {
         double chunkCenterX = net.minecraft.core.SectionPos.sectionToBlockCoord(pos.x, 8);
         double chunkCenterZ = net.minecraft.core.SectionPos.sectionToBlockCoord(pos.z, 8);
         double dx = geometry.shortestCircumferenceDelta(player.getX(), chunkCenterX);
-        double dz = chunkCenterZ - player.getZ();
+        double dz = geometry.deltaZ(player.getZ(), chunkCenterZ);
         cir.setReturnValue(dx * dx + dz * dz < 16_384.0);
     }
 

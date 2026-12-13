@@ -22,7 +22,7 @@ abstract class EntityDistanceMixin {
         if (geometry == null) return;
         double dx = geometry.shortestCircumferenceDelta(x, self.getX());
         double dy = self.getY() - y;
-        double dz = self.getZ() - z;
+        double dz = geometry.deltaZ(z, self.getZ());
         cir.setReturnValue(dx * dx + dy * dy + dz * dz);
     }
 
@@ -38,12 +38,12 @@ abstract class EntityDistanceMixin {
         if (geometry == null) return;
         double dx = geometry.shortestCircumferenceDelta(other.getX(), self.getX());
         double dy = self.getY() - other.getY();
-        double dz = self.getZ() - other.getZ();
+        double dz = geometry.deltaZ(other.getZ(), self.getZ());
         cir.setReturnValue(Mth.sqrt((float) (dx * dx + dy * dy + dz * dz)));
     }
 
     private static RingGeometry geometry(Entity entity) {
-        return entity.level() instanceof ServerLevel world && world.dimension() == Level.OVERWORLD
+        return entity.level() instanceof ServerLevel world && RingWorldServer.periodic(world)
                 ? RingWorldServer.geometryFor(world) : null;
     }
 }

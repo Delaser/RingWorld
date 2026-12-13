@@ -40,8 +40,8 @@ abstract class ContraptionEntityRendererMixin {
         Minecraft client = Minecraft.getInstance();
         ClientLevel level = client.level;
         if (level == null || entity.level() != level || !level.isClientSide
-                || level.dimension() != Level.OVERWORLD
-                || ClientRingState.geometry() == null) {
+                || !dev.ringworld.server.RingNether.periodic(level.dimension())
+                || ClientRingState.terrainGeometry() == null) {
             return buffers.getBuffer(sourceLayer);
         }
         RenderType mappedLayer = entitySpaceLayer(sourceLayer);

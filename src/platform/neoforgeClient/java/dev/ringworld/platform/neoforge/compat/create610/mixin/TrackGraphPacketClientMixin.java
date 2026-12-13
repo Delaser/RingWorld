@@ -43,7 +43,7 @@ public abstract class TrackGraphPacketClientMixin {
         TrackGraph existing = CreateClient.RAILWAYS.trackNetworks.get(nativePacket.graphId);
         packet.ringworld$validatePacketAgainstExistingGraph(existing);
         RingTrackCompatibilitySchema schema = packet.ringworld$packetTrackSchema();
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         boolean ready = geometry != null;
         if (RingCreate610TrackClientLifecycle.diagnosticsEnabled()) {
             RingCreate610TrackClientLifecycle.recordPacket(

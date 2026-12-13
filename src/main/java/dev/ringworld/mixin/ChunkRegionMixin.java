@@ -71,26 +71,53 @@ abstract class ChunkRegionMixin {
         if (geometry == null) return region.getChunk(canonicalPos);
         double referenceX = center.getPos().getMiddleBlockX();
         int aliasX = (int) Math.floor(geometry.nearestImageX(canonicalPos.getX(), referenceX));
-        return region.getChunk(new BlockPos(aliasX, canonicalPos.getY(), canonicalPos.getZ()));
+        return region.getChunk(new BlockPos(aliasX, canonicalPos.getY(),
+                (int) Math.floor(geometry.nearestImageZ(canonicalPos.getZ(), center.getPos().getMiddleBlockZ()))));
     }
 
     @ModifyVariable(method = "addFreshEntity", at = @At("HEAD"), argsOnly = true)
     private Entity ringworld$canonicalGeneratedEntity(Entity entity) {
         RingGeometry geometry = geometry();
         if (geometry != null) {
-            entity.setPos(geometry.wrapX(entity.getX()), entity.getY(), entity.getZ());
+            entity.setPos(geometry.wrapX(entity.getX()), entity.getY(), geometry.wrapZ(entity.getZ()));
         }
         return entity;
+    }
+
+    @ModifyVariable(method = "ensureCanWrite", at = @At("HEAD"), argsOnly = true)
+    private BlockPos ringworld$localWriteCheck(BlockPos pos) {
+        RingGeometry ring = geometry();
+        if (ring == null || !ring.toroidal()) return pos;
+        int x = (int) ring.nearestImageX(pos.getX(), center.getPos().getMiddleBlockX());
+        int z = (int) ring.nearestImageZ(pos.getZ(), center.getPos().getMiddleBlockZ());
+        return x == pos.getX() && z == pos.getZ() ? pos : new BlockPos(x, pos.getY(), z);
+    }
+
+    // WorldGenRegion validates the dependency radius before consulting StaticCache2D.
+    // Present a local image there, while retaining canonical structure reference keys.
+    @ModifyVariable(method = {"getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;", "hasChunk"},
+            at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private int ringworld$localChunkX(int x) {
+        RingGeometry ring = geometry();
+        return ring == null || !ring.toroidal() ? x
+                : dev.ringworld.world.RingChunkCoordinates.nearestImageChunkX(x, center.getPos().x, ring);
+    }
+
+    @ModifyVariable(method = {"getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;", "hasChunk"},
+            at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$localChunkZ(int z) {
+        RingGeometry ring = geometry();
+        return ring == null || !ring.toroidal() ? z : ring.nearestChunkZ(z, center.getPos().z);
     }
 
     private BlockPos canonical(BlockPos pos) {
         RingGeometry geometry = geometry();
         if (geometry == null) return pos;
         int x = geometry.wrapBlockX(pos.getX());
-        return x == pos.getX() ? pos : new BlockPos(x, pos.getY(), pos.getZ());
+        return dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, geometry);
     }
 
     private RingGeometry geometry() {
-        return level.dimension() == Level.OVERWORLD ? RingWorldServer.geometryFor(level) : null;
+        return RingWorldServer.periodic(level) ? RingWorldServer.geometryFor(level) : null;
     }
 }

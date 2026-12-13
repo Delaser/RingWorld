@@ -113,7 +113,7 @@ abstract class CarriageContraptionVisualMixin {
     private void ringworld$updateCouplingAnchors(
             DynamicVisual.Context context, CallbackInfo ci) {
         CarriageContraptionEntity entity = ringworld$carriageEntity;
-        if (!ringworld$ownsCurrentOverworld(entity) || ClientRingState.geometry() == null) return;
+        if (!ringworld$ownsCurrentOverworld(entity) || ClientRingState.terrainGeometry() == null) return;
         var carriage = entity.getCarriage();
         if (carriage == null) return;
 
@@ -176,7 +176,7 @@ abstract class CarriageContraptionVisualMixin {
             ringworld$bogeyEmbedding.identity();
             return;
         }
-        var geometry = ClientRingState.geometry();
+        var geometry = ClientRingState.terrainGeometry();
         if (geometry == null) {
             ringworld$bogeyEmbedding.identity();
             return;
@@ -197,7 +197,7 @@ abstract class CarriageContraptionVisualMixin {
     @Unique
     private void ringworld$updateStructureLight(float partialTick) {
         CarriageContraptionEntity entity = ringworld$carriageEntity;
-        if (!ringworld$ownsCurrentOverworld(entity) || ClientRingState.geometry() == null) return;
+        if (!ringworld$ownsCurrentOverworld(entity) || ClientRingState.terrainGeometry() == null) return;
         TransformedInstance structure =
                 ((RingCreate610ContraptionStructureAccess) this).ringworld$structureInstance();
         if (structure == null) return;
@@ -210,6 +210,6 @@ abstract class CarriageContraptionVisualMixin {
         Minecraft client = Minecraft.getInstance();
         return entity != null && client.level != null && entity.level() == client.level
                 && client.level.isClientSide
-                && client.level.dimension() == Level.OVERWORLD;
+                && dev.ringworld.server.RingNether.periodic(client.level.dimension());
     }
 }

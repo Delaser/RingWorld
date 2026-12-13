@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
@@ -34,7 +35,7 @@ abstract class CarriageCouplingRendererMixin {
     private static Object ringworld$firstAnchorNearCamera(
             Object original, @Local(argsOnly = true) Vec3 camera) {
         if (!(original instanceof Vec3 anchor) || !ringworld$activeOverworld()) return original;
-        var geometry = ClientRingState.geometry();
+        var geometry = ClientRingState.terrainGeometry();
         return RingCreate610CarriageCoordinates.couplingAnchorNearCamera(
                 anchor, camera, geometry);
     }
@@ -46,7 +47,7 @@ abstract class CarriageCouplingRendererMixin {
     private static Object ringworld$secondAnchorNearCamera(
             Object original, @Local(argsOnly = true) Vec3 camera) {
         if (!(original instanceof Vec3 anchor) || !ringworld$activeOverworld()) return original;
-        var geometry = ClientRingState.geometry();
+        var geometry = ClientRingState.terrainGeometry();
         return RingCreate610CarriageCoordinates.couplingAnchorNearCamera(
                 anchor, camera, geometry);
     }
@@ -66,7 +67,7 @@ abstract class CarriageCouplingRendererMixin {
             @Local(name = "anchor") LocalRef<Vec3> start,
             @Local(name = "anchor2") LocalRef<Vec3> end) {
         if (!ringworld$activeOverworld()) return;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         start.set(ringworld$endpoint(geometry, camera, first.getPosition(partialTicks), start.get()));
         end.set(ringworld$endpoint(geometry, camera, second.getPosition(partialTicks), end.get()));
     }
@@ -90,7 +91,7 @@ abstract class CarriageCouplingRendererMixin {
     private static boolean ringworld$activeOverworld() {
         Minecraft client = Minecraft.getInstance();
         return client.level != null && client.level.isClientSide
-                && client.level.dimension() == Level.OVERWORLD
-                && ClientRingState.geometry() != null;
+                && RingNether.periodic(client.level.dimension())
+                && ClientRingState.terrainGeometry() != null;
     }
 }

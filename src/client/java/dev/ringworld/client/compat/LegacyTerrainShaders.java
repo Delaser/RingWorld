@@ -18,7 +18,7 @@ public final class LegacyTerrainShaders {
             """ + include("projection") + """
             vec3 ringworldProjectLocal(vec3 local) {
                 if (RingWorldLayout.x == 0) return local;
-                vec3 eye = vec3(0.0, RingWorldCameraY, 0.0);
+                vec3 eye = vec3(0.0, RingWorldCameraY, RingWorldLayout.x == 2 ? RingWorldVertical.z : 0.0);
                 return ring_project_position(local + eye, eye);
             }
             """;
@@ -45,7 +45,7 @@ public final class LegacyTerrainShaders {
         if (main < 0 || end < main || !source.contains("fragColor = _linearFog")) return source;
         return source.substring(0, main) + "in vec2 ringworldDistance;\nuniform ivec4 RingWorldLayout;\n"
                 + include("handoff") + source.substring(main, end) + """
-                    if (RingWorldLayout.x != 0 && RingWorldLegacyProxyDrawn > 0.5) {
+                    if (RingWorldLayout.x == 1 && RingWorldLegacyProxyDrawn > 0.5) {
                         float fade = ringLiveCoverageFade(ringworldDistance.y);
                         // Sodium owns pass blending. Dither coverage without changing material state.
                         float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

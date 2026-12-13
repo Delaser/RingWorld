@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
+import dev.ringworld.server.RingNether;
 import dev.ringworld.world.RingTrackCompatibilityFields;
 import dev.ringworld.world.RingTrackCompatibilitySchema;
 import dev.ringworld.world.RingTrackCurveNbt;
@@ -146,7 +147,10 @@ public final class RingCreate610TrackSchemaNbt {
                         + " has malformed Y offset");
             int yOffset = location.getInt("YO");
             String dimension = dimensions.get(dimensionIndex);
-            if (OVERWORLD.equals(dimension)
+            if ("minecraft:the_nether".equals(dimension) && RingNether.forGraph() != null
+                    && (position[2] < 0 || position[2] >= 2 * RingNether.forGraph().widthBlocks()))
+                throw conflict("graph " + graphIndex + " has noncanonical Nether owner Z2=" + position[2]);
+            if (RingNether.periodicId(dimension)
                     && (position[0] < 0 || position[0] >= schema.circumferenceHalfBlocks()))
                 throw conflict("graph " + graphIndex + " has noncanonical Overworld owner X2="
                         + position[0]);
@@ -179,8 +183,8 @@ public final class RingCreate610TrackSchemaNbt {
                     throw conflict("graph " + graphIndex + " directed winding is not reversible");
                 OwnerKey fromOwner = owners.get(from);
                 OwnerKey toOwner = owners.get(to);
-                if ((!OVERWORLD.equals(fromOwner.dimension())
-                                || !OVERWORLD.equals(toOwner.dimension()))
+                if ((!RingNether.periodicId(fromOwner.dimension())
+                                || !RingNether.periodicId(toOwner.dimension()))
                         && winding != 0)
                     throw conflict("graph " + graphIndex
                             + " non-Overworld directed edge has winding " + winding);
@@ -196,8 +200,8 @@ public final class RingCreate610TrackSchemaNbt {
                     validateCurveShape(edge, graphIndex);
                     try {
                         curve = true;
-                        if (OVERWORLD.equals(fromOwner.dimension())
-                                && OVERWORLD.equals(toOwner.dimension())) {
+                        if (RingNether.periodicId(fromOwner.dimension())
+                                && RingNether.periodicId(toOwner.dimension())) {
                             RingTrackCurveNormalization.Normalized normalized =
                                     RingTrackCurveNormalization.normalize(
                                             curveModel(edge), fromOwner.xHalf() / 2.0,

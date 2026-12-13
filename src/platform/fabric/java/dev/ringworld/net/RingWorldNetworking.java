@@ -121,7 +121,7 @@ public final class RingWorldNetworking {
         RingWorldSettings settings = RingWorldSettings.get(overworld);
         HANDSHAKES.begin(player.getUUID(), player.level().getServer().getTickCount());
         ServerPlayNetworking.send(player, RingSettingsHandshake.payloadFor(
-                settings, RingSkySettings.get(overworld).profile()));
+                settings, RingSkySettings.get(overworld).profile()).withNether(overworld));
     }
 
     private static void validateAcknowledgement(RingSettingsAckPayload payload,
