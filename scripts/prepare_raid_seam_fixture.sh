@@ -52,6 +52,8 @@ import re
 import sys
 
 repository = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(repository / "scripts"))
+from qualification_host import is_path_link
 requested = Path(sys.argv[2])
 if ".." in requested.parts:
     raise SystemExit("qualification cell root must not contain path traversal")
@@ -93,7 +95,7 @@ for managed in managed_paths:
     current = repository
     for component in managed.relative_to(repository).parts:
         current = current / component
-        if current.is_symlink():
+        if is_path_link(current):
             raise SystemExit(
                 "qualification fixture path contains a symlink: " + str(current)
             )

@@ -46,7 +46,7 @@ from minecraft_qualification_executor import (
     write_terminal_report,
 )
 from minecraft_qualification_model import CommandRecord, PhaseName, QualificationPaths, Verdict, is_within, socket_port_probe
-from qualification_host import is_windows, neoforge_windows_argv
+from qualification_host import is_path_link, is_windows, neoforge_windows_argv, traverses_link
 
 
 MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024
@@ -190,16 +190,8 @@ def _assert_no_symlink_components(path: Path, ancestor: Path, label: str) -> Non
     """Refuse a writable runtime path routed through an existing symlink."""
     if not is_within(path, ancestor):
         raise ExternalRuntimeExecutionError(f"{label} escapes its qualification ancestor")
-    current = ancestor
-    try:
-        relative = path.resolve(strict=False).relative_to(ancestor.resolve(strict=False))
-    except ValueError as error:
-        raise ExternalRuntimeExecutionError(f"{label} escapes its qualification ancestor") from error
-    for part in relative.parts:
-        current = current / part
-        if current.exists() or current.is_symlink():
-            if current.is_symlink():
-                raise ExternalRuntimeExecutionError(f"{label} may not traverse symlink {current}")
+    if traverses_link(path, ancestor):
+        raise ExternalRuntimeExecutionError(f"{label} may not traverse symlink {path}")
 
 
 def _planned_server_port(plan: ExternalRuntimeSmokePlan) -> int:
@@ -258,7 +250,7 @@ def _worker_download_cache(paths: QualificationPaths) -> Path | None:
         return None
     root = Path(configured)
     qualification_root = paths.repository_root / "dist" / "qualification"
-    if not root.is_absolute() or root.is_symlink() or any(
+    if not root.is_absolute() or is_path_link(root) or any(
             is_within(root, forbidden) for forbidden in (paths.repository_root, Path.home(), qualification_root)):
         raise ExternalRuntimeExecutionError("worker download cache must be an absolute non-symlink directory outside checkout, home, and qualification")
     try:
@@ -270,7 +262,7 @@ def _worker_download_cache(paths: QualificationPaths) -> Path | None:
     current = Path(root.anchor)
     for part in root.parts[1:]:
         current /= part
-        if current.is_symlink():
+        if is_path_link(current):
             raise ExternalRuntimeExecutionError("worker download cache may not traverse symlinks")
     return root
 
@@ -291,7 +283,7 @@ def _seeded_download(download: RuntimeDownload, paths: QualificationPaths) -> Pa
         return None
     algorithm, digest = _cache_key(download)
     entry = root / algorithm / digest
-    if (root / algorithm).is_symlink() or entry.is_symlink():
+    if is_path_link(root / algorithm) or entry.is_symlink():
         raise ExternalRuntimeExecutionError("worker download cache entry may not traverse symlinks")
     if not entry.exists() and not entry.is_symlink():
         return None

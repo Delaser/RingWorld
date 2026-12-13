@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 import uuid
@@ -15,10 +16,24 @@ SCRIPT = ROOT / "scripts" / "prepare_raid_seam_fixture.sh"
 QUALIFICATION_ROOT = ROOT / "dist" / "qualification"
 
 
+if __package__:
+    from .qualification_test_paths import directory_link
+else:
+    from qualification_test_paths import directory_link
+
+
 class PrepareRaidSeamFixtureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.text = SCRIPT.read_text(encoding="utf-8")
+
+    def validator(self, cell):
+        if sys.platform != "win32":
+            return [str(SCRIPT), "--qualification-cell-root", str(cell), "fabric"]
+        # The host cannot run the Unix launcher. Execute its exact Python
+        # preflight without running any fixture deletion or startup code.
+        body = self.text.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        return [sys.executable, "-c", body, str(ROOT), str(cell)]
 
     def test_historic_paths_remain_the_default(self) -> None:
         self.assertIn('fabric) root="run-raid-seam" ;;', self.text)
@@ -36,7 +51,7 @@ class PrepareRaidSeamFixtureTest(unittest.TestCase):
     def test_every_managed_qualification_component_rejects_symlinks(self) -> None:
         self.assertIn("managed_paths = [", self.text)
         self.assertIn('for client in ("client-a", "client-b")', self.text)
-        self.assertIn("if current.is_symlink():", self.text)
+        self.assertIn("if is_path_link(current):", self.text)
         self.assertIn("qualification fixture path contains a symlink", self.text)
 
     def test_validation_precedes_fixture_deletion(self) -> None:
@@ -50,10 +65,10 @@ class PrepareRaidSeamFixtureTest(unittest.TestCase):
         link = QUALIFICATION_ROOT / f"fixture-link-test-{uuid.uuid4().hex}"
         with tempfile.TemporaryDirectory() as temporary:
             external = Path(temporary)
-            link.symlink_to(external, target_is_directory=True)
+            directory_link(link, external)
             try:
                 completed = subprocess.run(
-                    [str(SCRIPT), "--qualification-cell-root", str(link / "cell"), "fabric"],
+                    self.validator(link / "cell"),
                     cwd=ROOT,
                     text=True,
                     capture_output=True,
@@ -63,7 +78,10 @@ class PrepareRaidSeamFixtureTest(unittest.TestCase):
                 self.assertIn("contains a symlink", completed.stderr)
                 self.assertEqual([], list(external.iterdir()))
             finally:
-                link.unlink()
+                if link.is_symlink():
+                    link.unlink()
+                else:
+                    link.rmdir()
 
     def test_symlinked_managed_descendant_is_rejected_before_delete(self) -> None:
         QUALIFICATION_ROOT.mkdir(parents=True, exist_ok=True)
@@ -73,10 +91,10 @@ class PrepareRaidSeamFixtureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             external = Path(temporary)
             server = fixture / "server"
-            server.symlink_to(external, target_is_directory=True)
+            directory_link(server, external)
             try:
                 completed = subprocess.run(
-                    [str(SCRIPT), "--qualification-cell-root", str(cell), "fabric"],
+                    self.validator(cell),
                     cwd=ROOT,
                     text=True,
                     capture_output=True,
@@ -86,7 +104,10 @@ class PrepareRaidSeamFixtureTest(unittest.TestCase):
                 self.assertIn("contains a symlink", completed.stderr)
                 self.assertEqual([], list(external.iterdir()))
             finally:
-                server.unlink()
+                if server.is_symlink():
+                    server.unlink()
+                else:
+                    server.rmdir()
                 fixture.rmdir()
                 (cell / "run").rmdir()
                 cell.rmdir()

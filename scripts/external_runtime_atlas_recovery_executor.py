@@ -138,7 +138,10 @@ def _unimplemented_stage_runner(
 def _read_regular(path: Path, root: Path, label: str) -> bytes:
     if not is_within(path, root):
         raise AtlasRecoveryExecutionError(f"{label} must be a regular contained file")
-    _assert_no_symlink_components(path, root, label)
+    try:
+        _assert_no_symlink_components(path, root, label)
+    except ExternalRuntimeExecutionError as error:
+        raise AtlasRecoveryExecutionError(str(error)) from error
     descriptor = -1
     try:
         descriptor = os.open(

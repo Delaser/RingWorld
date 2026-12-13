@@ -20,6 +20,8 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+from qualification_test_paths import directory_link
+
 from run_minecraft_nightly_matrix import (  # noqa: E402
     FIXTURES, GRADLE_FIXTURES, GRADLE_DOWNLOAD_FAILURE_REASON, NightlyMatrixError, _child_argv,
     _classified_infrastructure_reason, _cleanup_disposable_child_state, _cooldown,
@@ -30,6 +32,22 @@ from run_minecraft_nightly_matrix import (  # noqa: E402
 
 
 class MinecraftNightlyMatrixTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows directory junctions")
+    def test_cleanup_rejects_junction_and_preserves_target(self) -> None:
+        import _winapi
+        from run_minecraft_nightly_matrix import _delete_disposable_tree
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scratch, external = root / "scratch", root / "external"
+            scratch.mkdir()
+            external.mkdir()
+            marker = external / "keep.txt"
+            marker.write_text("outside")
+            _winapi.CreateJunction(str(external), str(scratch / "link"))
+            with self.assertRaisesRegex(NightlyMatrixError, "junction"):
+                _delete_disposable_tree(scratch)
+            self.assertEqual("outside", marker.read_text())
+
     @unittest.skipUnless(os.name == "nt", "Windows extended paths")
     def test_cleanup_removes_long_paths_and_preserves_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -272,7 +290,7 @@ class MinecraftNightlyMatrixTest(unittest.TestCase):
                             / "26.2-fabric/run/nightly/02-worldgen-seam-structures"
                             / "production/runtime/world")
             source_world.parent.mkdir(parents=True)
-            source_world.symlink_to(outside, target_is_directory=True)
+            directory_link(source_world, outside)
 
             with self.assertRaisesRegex(NightlyMatrixError, "missing or is a symlink"):
                 _cleanup_disposable_child_state(
@@ -289,7 +307,7 @@ class MinecraftNightlyMatrixTest(unittest.TestCase):
             production = (root / "dist/qualification/ringworld/26.2/fabric" / run_id
                           / "26.2-fabric/run/nightly/02-worldgen-seam-structures/production")
             production.mkdir(parents=True)
-            (production / "runtime").symlink_to(outside, target_is_directory=True)
+            directory_link(production / "runtime", outside)
 
             with self.assertRaisesRegex(NightlyMatrixError, "missing or is a symlink"):
                 _cleanup_disposable_child_state(

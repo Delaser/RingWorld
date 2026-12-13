@@ -26,6 +26,7 @@ from typing import BinaryIO
 
 from external_runtime_executor import FATAL_SERVER_MARKERS
 from minecraft_qualification_executor import _BoundedRedactingLog, _terminate_process_group, sanitized_environment
+from qualification_host import is_path_link, traverses_link
 from minecraft_qualification_model import is_within, socket_port_probe
 
 
@@ -113,16 +114,10 @@ def _read_lines(source: BinaryIO, destination: "queue.Queue[bytes | None]") -> N
 
 
 def _regular_directory(path: Path, root: Path, label: str) -> None:
-    if not path.is_absolute() or not is_within(path, root) or path.is_symlink() or not path.is_dir():
+    if not path.is_absolute() or not is_within(path, root) or is_path_link(path) or not path.is_dir():
         raise ExternalRuntimeWorldgenStageError(f"{label} is not a contained regular directory")
-    relative = path.resolve(strict=False).relative_to(root.resolve(strict=False))
-    current = root
-    if root.is_symlink() or not root.is_dir():
-        raise ExternalRuntimeWorldgenStageError("worldgen containment root is unsafe")
-    for part in relative.parts:
-        current /= part
-        if current.is_symlink() or not current.is_dir():
-            raise ExternalRuntimeWorldgenStageError(f"{label} traverses an unsafe directory")
+    if not root.is_dir() or traverses_link(path, root):
+        raise ExternalRuntimeWorldgenStageError(f"{label} traverses an unsafe directory")
 
 
 def _validate(plan: ExternalRuntimeWorldgenStagePlan, cell_root: Path, logs_directory: Path) -> None:

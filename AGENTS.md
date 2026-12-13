@@ -261,7 +261,8 @@ remain required, with one clean pushed source and unchanged frozen candidates.
 
 Sanitized child environments must retain Windows `USERPROFILE`, `HOMEDRIVE` and
 `HOMEPATH` so nested Python runners can resolve their home and validate caches.
-Keep the secret allowlist filtering intact. Disposable cleanup uses native
+Keep the secret allowlist filtering intact. Treat Windows directory junctions as redirects. Check path components before
+resolving them, even for targets inside the same world. Disposable cleanup uses native
 extended paths on Windows without changing recorded evidence paths. Preserve
 containment, symlink rejection and the retained worldgen source; do not turn
 cleanup errors into PASS. The initial native full run found these two harness

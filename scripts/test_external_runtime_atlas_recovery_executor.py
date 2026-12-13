@@ -21,6 +21,8 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+from qualification_test_paths import directory_link
+
 from external_runtime_atlas_recovery_executor import (  # noqa: E402
     AtlasRecoveryExecutionError,
     AtlasRecoveryStageResult,
@@ -370,13 +372,22 @@ class ExternalRuntimeAtlasRecoveryExecutorTest(unittest.TestCase):
                 )
             self.assertEqual([], downloads)
 
+    def test_regular_reader_rejects_redirect_within_the_same_world(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "data").mkdir()
+            (root / "data/settings.dat").write_bytes(b"other file")
+            directory_link(root / "dimensions", root / "data")
+            with self.assertRaises(AtlasRecoveryExecutionError):
+                _read_regular(root / "dimensions/settings.dat", root, "settings")
+
     def test_regular_reader_rejects_intermediate_symlink(self) -> None:
         with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
             root = Path(directory)
             external = Path(outside) / "data"
             external.mkdir()
             (external / "settings.dat").write_bytes(b"not allowed")
-            (root / "dimensions").symlink_to(external, target_is_directory=True)
+            directory_link(root / "dimensions", external)
             with self.assertRaises(AtlasRecoveryExecutionError):
                 _read_regular(root / "dimensions/settings.dat", root, "settings")
 
