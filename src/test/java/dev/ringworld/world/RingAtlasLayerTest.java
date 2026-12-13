@@ -1,6 +1,7 @@
 package dev.ringworld.world;
 
 import java.nio.file.Path;
+import net.minecraft.world.level.material.MapColor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -102,6 +103,16 @@ class RingAtlasLayerTest {
             });
             assertEquals(java.util.Set.of(true, false), ends);
             assertEquals(java.util.Set.of(0f, 1f), seam);
+        }
+    }
+
+    @Test void concealedGroundOnlyCorrectsRawVegetationSwatches() {
+        assertEquals(RingSurfaceLod.applyTextureLuminance(MapColor.GRASS.col, 147.0 / 255),
+                RingSurfaceMesh.floorMapColor(MapColor.GRASS.col));
+        assertEquals(RingSurfaceLod.applyTextureLuminance(MapColor.PLANT.col, 144.0 / 255),
+                RingSurfaceMesh.floorMapColor(MapColor.PLANT.col));
+        for (var material : new MapColor[]{MapColor.STONE, MapColor.SAND, MapColor.WATER, MapColor.WOOD}) {
+            assertEquals(material.col, RingSurfaceMesh.floorMapColor(material.col));
         }
     }
 

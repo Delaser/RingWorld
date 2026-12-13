@@ -61,11 +61,18 @@ void main() {
     if (replacement) surfaceUv.x -= 8.0;
     bool side = surfaceUv.x >= 2.0;
     if (side) surfaceUv.x -= 2.0;
-    // Uniform across the draw, so implicit mip derivatives stay valid.
-    // Once settled both bindings are identical. Avoid the redundant read.
-    vec4 sampled = texture(Sampler0, surfaceUv);
+    // Preserve the live water sampler's coordinates and the original mip
+    // footprint. A crossfade may span two different texture resolutions.
+    vec2 dx = dFdx(surfaceUv);
+    vec2 dy = dFdy(surfaceUv);
+    vec2 footprint = abs(dx) + abs(dy);
+    vec2 currentUv = water ? surfaceUv
+            : ring_surface_filter(surfaceUv, vec2(textureSize(Sampler0, 0)), footprint);
+    vec4 sampled = textureGrad(Sampler0, currentUv, dx, dy);
     if (ColorModulator.z < 1.0) {
-        vec4 previous = texture(Sampler1, surfaceUv);
+        vec2 previousUv = water ? surfaceUv
+                : ring_surface_filter(surfaceUv, vec2(textureSize(Sampler1, 0)), footprint);
+        vec4 previous = textureGrad(Sampler1, previousUv, dx, dy);
         sampled = mix(previous, sampled, max(ColorModulator.z, 0.0));
     }
     if (replacement) {

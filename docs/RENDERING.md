@@ -198,6 +198,23 @@ interpolated as it is for live terrain. The 26.4 NeoForge control
 save completed flights across X zero at four and 32 chunks. Neither
 motion sample contained an interval over 50 ms.
 
+## Close terrain and canopy floors
+
+Visual profile 12 applies the same grass and plant texture brightness to
+map-colour samples under foliage as the exposed surface sampler does.
+Manufactured decks and fully sampled floors keep their authored colour.
+This removes bright green triangles visible through the edges of trees
+when the real terrain hands off at short render distances.
+
+On land, the magnification filter keeps the middle of a visible block
+sharper and blends its edges over roughly a screen pixel. Each side of
+a texture crossfade uses its own dimensions. Mip selection uses the
+original gradients and subpixel texels retain the original coordinate.
+Water keeps its unfiltered coordinates to match the live sampler.
+The four-chunk control crossed X zero on 26.4 NeoForge. Both packaged
+26.4 shaders retained coverage through the measured forest patch at all
+integer render distances from 2 to 32.
+
 ## Design goal
 
 The renderer must show one closed ring while Minecraft loads only an ordinary

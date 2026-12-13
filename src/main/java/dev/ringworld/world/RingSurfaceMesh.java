@@ -2,6 +2,7 @@ package dev.ringworld.world;
 
 import java.util.BitSet;
 import java.util.Objects;
+import net.minecraft.world.level.material.MapColor;
 
 /**
  * Shared-vertex lattice for the atlas-backed complete-ring surface.
@@ -482,7 +483,7 @@ public final class RingSurfaceMesh {
             // the lower sand/water back into that face. Gentle slopes retain UVs.
             int side = color < 0 ? -1 : upperSideColor[color];
             if (side < 0 && layers != null && layers.spans[point] != 0) {
-                side = layers.spans[point] < 0 ? layers.rgb[point] : layers.other(point);
+                side = layers.spans[point] < 0 ? layers.rgb[point] : floorMapColor(layers.other(point));
             }
             consumer.sideColor(side);
             consumer.vertex(positionsX[point], positionsY[point], positionsZ[point / columns],
@@ -515,7 +516,7 @@ public final class RingSurfaceMesh {
             }
             int thickness(int i) { return ((spans[i] >>> 5) & 15) + 1; }
             int other(int i) {
-                return net.minecraft.world.level.material.MapColor.byId((spans[i] >>> 9) & 63).col;
+                return MapColor.byId((spans[i] >>> 9) & 63).col;
             }
             int floor(int i) {
                 return top(i) - thickness(i) - (spans[i] & 31);
@@ -585,6 +586,16 @@ public final class RingSurfaceMesh {
         private int index(int segment, int band) {
             return Math.addExact(Math.multiplyExact(band, columns), segment);
         }
+    }
+
+    // A concealed floor stores a palette colour rather than a sampled
+    // surface. Grass and plants are untinted map swatches here. Apply the
+    // same texture luminance as exposed vegetation. Deck colours and an
+    // already sampled floor bypass this correction.
+    static int floorMapColor(int rgb) {
+        if (rgb == MapColor.GRASS.col) return RingSurfaceLod.applyTextureLuminance(rgb, 147.0 / 255.0);
+        if (rgb == MapColor.PLANT.col) return RingSurfaceLod.applyTextureLuminance(rgb, 144.0 / 255.0);
+        return rgb;
     }
 
     /** Physical coordinates are shared; steep faces may select independent upper-sample UVs. */
