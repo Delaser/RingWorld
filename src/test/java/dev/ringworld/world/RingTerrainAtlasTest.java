@@ -518,4 +518,30 @@ class RingTerrainAtlasTest {
         assertEquals(0, storage.atlas().presentCount());
         assertFalse(Files.exists(current));
     }
+
+    @Test
+    void integratedJoinRequiresExactContentAndSeparatesBothWriters() {
+        var g = GEOMETRY;
+        var live = new RingTerrainAtlas(g, 615, 2);
+        assertTrue(live.snapshotIfMatching(g, 615, 0, 2, live.contentFingerprint()).isEmpty());
+        for (int z = 0; z < live.rows(); z++) for (int x = 0; x < live.columns(); x++) {
+            live.putCell(x, z, 63, 0x112233, 12, 0x234567, 5);
+        }
+        long initial = live.advanceRevision();
+        long fingerprint = live.contentFingerprint();
+        assertTrue(live.snapshotIfMatching(g, 616, initial, 2, fingerprint).isEmpty());
+        assertTrue(live.snapshotIfMatching(new RingGeometry(128, 1024), 615, initial, 2, fingerprint).isEmpty());
+        assertTrue(live.snapshotIfMatching(g, 615, initial, 1, fingerprint).isEmpty());
+        assertTrue(live.snapshotIfMatching(g, 615, initial - 1, 2, fingerprint).isEmpty());
+        var client = live.snapshotIfMatching(g, 615, initial, 2, fingerprint).orElseThrow();
+        live.putCell(0, 0, 64, 0x331122);
+        assertTrue(live.snapshotIfMatching(g, 615, initial, 2, fingerprint).isEmpty());
+        assertEquals(63, client.cellHeight(0, 0));
+        assertEquals(fingerprint, client.contentFingerprint());
+        assertEquals(initial, client.revision());
+        client.invalidateCell(1, 0);
+        assertTrue(live.hasCell(1, 0));
+        assertTrue(live.isComplete());
+        assertFalse(client.isComplete());
+    }
 }

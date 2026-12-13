@@ -227,6 +227,14 @@ public final class RingTerrainAtlas {
         return copy;
     }
 
+    /** Owner-thread local join. Only a complete, exact cache hit can replace a tile download. */
+    public Optional<RingTerrainAtlas> snapshotIfMatching(RingGeometry expected, long hash,
+            long expectedRevision, int step, long fingerprint) {
+        if (!isComplete() || worldHash != hash || !geometry.equals(expected) || sampleStep != step
+                || revision != expectedRevision || contentFingerprint != fingerprint) return Optional.empty();
+        return Optional.of(snapshot());
+    }
+
     /**
      * Compare two immutable worker inputs. Shared pages cannot have
      * changed. Detached pages may include unchanged cells, including edits that

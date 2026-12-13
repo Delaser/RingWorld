@@ -115,6 +115,26 @@ matched across 180 cases. A warmed wall build fell from about 1.74 s to
 use a separate eight MiB budget per frame. None of these worker timings
 measure frame rate.
 
+## Integrated Atlas cache
+
+A local connection to a single-player server can satisfy the existing
+Atlas cache check with an independent copy of the complete server Atlas.
+The server thread takes a copy-on-write snapshot only on an exact match
+for geometry, world hash, sample step, revision and content fingerprint.
+A miss, incomplete world, failed request or one-second timeout falls back
+to the existing asynchronous disk check and tile stream. A session change
+invalidates a pending result. The ordinary subscription and its server-side
+validation remain mandatory, including after a local hit. The wire protocol,
+remote clients and eight-tile budget stay unchanged.
+
+On the same disposable 16,384 by 256 world with an outdated local disk cache,
+a 26.4 NeoForge flight reached a complete detailed mesh about two seconds
+after the Atlas-ready log instead of 104 seconds. Later edits still arrived,
+committed new revisions and refreshed four of the fifteen mesh pages. These
+are single-run log intervals at one-second resolution. Rendering and actual
+world generation still take time. For a diagnostic run with the original
+cache lookup use `-Dringworld.disableLocalAtlasSnapshot=true`.
+
 ## Design goal
 
 The renderer must show one closed ring while Minecraft loads only an ordinary
