@@ -1,5 +1,7 @@
 package dev.ringworld.world;
 
+import java.util.function.IntUnaryOperator;
+
 /** Pure deterministic sampling for periodic rim materials and top-edge decay. */
 public final class RingWallPattern {
     private static final long MATERIAL_SALT = 0x52494D5F4D41544CL;
@@ -203,6 +205,25 @@ public final class RingWallPattern {
 
     private static int panelRoll(RingWallStyle style, int canonicalX, int y, int depth,
                                  long worldSeed, int fine) {
+        return panelRoll(style, canonicalX, y, depth, worldSeed, fine, panel(style, canonicalX, depth, worldSeed));
+    }
+
+    /** Reuse the horizontal panel layout when a texture samples a full column. */
+    public static IntUnaryOperator materialColumn(RingWallStyle style, int x, int depth,
+                                                     int circumference, long seed) {
+        requireCircumference(circumference);
+        int canonicalX = Math.floorMod(x, circumference);
+        if (style.pattern() != RingWallStyle.Pattern.PANELS && style.pattern() != RingWallStyle.Pattern.ENGINEERED) {
+            return y -> materialRoll(style, canonicalX, y, depth, circumference, seed);
+        }
+        Panel layout = panel(style, canonicalX, depth, seed);
+        return y -> panelRoll(style, canonicalX, y, depth, seed,
+                materialNoise(seed, MATERIAL_FINE_SALT, canonicalX, y, depth, style.palette().id()), layout);
+    }
+
+    private record Panel(int index, int position, int width, int courseHeight, int yOffset) { }
+
+    private static Panel panel(RingWallStyle style, int canonicalX, int depth, long worldSeed) {
         int region = Math.floorDiv(canonicalX, 67);
         int panelWidth = 11 + materialNoise(worldSeed, MATERIAL_COARSE_SALT,
                 region, depth, 3, style.palette().id()) % 13;
@@ -214,6 +235,16 @@ public final class RingWallPattern {
                 panel, depth, 5, style.palette().id()) % 11;
         int yOffset = materialNoise(worldSeed, MATERIAL_SALT,
                 panel, depth, 6, style.palette().id()) % courseHeight;
+        return new Panel(panel, panelX, panelWidth, courseHeight, yOffset);
+    }
+
+    private static int panelRoll(RingWallStyle style, int canonicalX, int y, int depth,
+                                 long worldSeed, int fine, Panel layout) {
+        int panel = layout.index();
+        int panelX = layout.position();
+        int panelWidth = layout.width();
+        int courseHeight = layout.courseHeight();
+        int yOffset = layout.yOffset();
         boolean rib = panelX == 0 || (panelX == panelWidth - 1
                 && materialNoise(worldSeed, MATERIAL_FINE_SALT,
                 panel, Math.floorDiv(y, 5), depth, style.palette().id()) < 74)

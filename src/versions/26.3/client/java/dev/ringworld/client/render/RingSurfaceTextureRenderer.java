@@ -23,7 +23,7 @@ import dev.ringworld.world.RingSurfaceMeshRefreshPolicy;
 import dev.ringworld.world.RingSurfaceGenerationFog;
 import dev.ringworld.world.RingSurfaceMorph;
 import dev.ringworld.world.RingSurfaceRowUpdates;
-import dev.ringworld.world.RingSurfacePixels;
+import dev.ringworld.world.RingSurfaceWork;
 import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.world.RingAtlasFidelity;
 import dev.ringworld.world.RingTerrainPreview;
@@ -55,8 +55,7 @@ public final class RingSurfaceTextureRenderer {
     private static GpuTexture previousSurfaceTexture;
     private static GpuTextureView previousSurfaceTextureView;
     // Each texture carries the hashes of its own last upload. A morph can skip any number of revisions.
-    private static long[][] surfaceRowHashes, previousRowHashes;
-    private static int previousColumns;
+    private static RingSurfaceRowUpdates.Level[] surfaceHashes, previousHashes;
     private static float surfaceCompletion;
     private static float previousSurfaceCompletion;
     private static long textureMorphStartedNanos;
@@ -72,6 +71,8 @@ public final class RingSurfaceTextureRenderer {
     private static CompletableFuture<TextureBuild> pendingTextureBuild;
     private static StagedUpload stagedUpload;
     private static volatile long textureBuildGeneration;
+    // The render thread only replaces this reference. Its contents belong to the serial worker.
+    private static RingSurfaceWork surfaceWork;
     // Serial even across clear/reload: abandoned jobs cannot multiply peak native allocations.
     private static final java.util.concurrent.ExecutorService BUILD_WORKER =
             java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
@@ -283,8 +284,10 @@ public final class RingSurfaceTextureRenderer {
                 RingWallShaderStyle.paletteColors(ClientRingState.wallStyle(), world),
                 wallTextureView == null ? null : wallTextureKey);
         RingTerrainPreview preview = ClientRingState.terrainPreview();
+        if (surfaceWork == null) surfaceWork = new RingSurfaceWork();
+        RingSurfaceWork work = surfaceWork;
         pendingTextureBuild = CompletableFuture.supplyAsync(
-                () -> buildTexture(buildSnapshot, generation, profile, quality, meshInputs, preview), BUILD_WORKER);
+                () -> buildTexture(buildSnapshot, generation, profile, quality, meshInputs, preview, work), BUILD_WORKER);
         return null;
     }
 
@@ -292,18 +295,31 @@ public final class RingSurfaceTextureRenderer {
     private static TextureBuild buildTexture(RingSurfaceBuildSnapshot sourceSnapshot,
                                              long generation, RingRenderProfile profile,
                                              RingLodQuality quality,
-                                             MeshInputs inputs, RingTerrainPreview preview) {
+                                             MeshInputs inputs, RingTerrainPreview preview, RingSurfaceWork work) {
         if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
-        RingSurfaceBuildSnapshot displaySnapshot = quality == null
-                || !sourceSnapshot.atlas().isComplete()
-                || quality.sampleStep() <= sourceSnapshot.atlas().sampleStep() ? sourceSnapshot
-                : new RingSurfaceBuildSnapshot(quality.displaySnapshot(sourceSnapshot.atlas()),
-                        sourceSnapshot.renderRevision());
+        long started = System.nanoTime();
+        RingTerrainAtlas source = sourceSnapshot.atlas();
+        // A partial atlas never needs the expanded final texture: its source
+        // cells are the only trustworthy detail. Keeping the progressive
+        // texture at source resolution bounds each coalesced rebuild; the
+        // normal expanded texture is allocated once at completion.
+        int targetColumns = source.isComplete()
+                ? profile.textureColumns()
+                : Math.min(Math.max(source.columns(), preview == null ? 0 : preview.columns()),
+                        profile.textureColumns());
+        int targetRows = source.isComplete()
+                ? profile.textureRows()
+                : Math.min(Math.max(source.rows(), preview == null ? 0 : preview.rows()),
+                        profile.textureRows());
+        var frame = work.prepare(source, quality, targetColumns, targetRows, preview);
+        if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
+        RingSurfaceBuildSnapshot displaySnapshot = new RingSurfaceBuildSnapshot(frame.display(), sourceSnapshot.renderRevision());
         RingSurfaceBuildSnapshot preparedSnapshot = displaySnapshot.resolveDetailedHeightFingerprint(
                 inputs.wallHeightBlocks() > 0 ? inputs.savedStyle().thicknessBlocks() : 0);
         RingTerrainAtlas atlas = preparedSnapshot.atlas();
         long meshStarted = System.nanoTime();
         RingSurfaceGpu.PackedMesh packed = null;
+        RingSurfacePageKey[] pageKeys = null;
         NativeImage[] wallImages = null;
         RingWallTexture.ContentKey nextWallTextureKey = null;
         try {
@@ -313,6 +329,7 @@ public final class RingSurfaceTextureRenderer {
                         inputs.referenceY(), inputs.wallTopY(), inputs.wallHeightBlocks(),
                         inputs.savedStyle(), inputs.seed(), profile, quality == RingLodQuality.MEDIUM);
                 packed = RingSurfaceGpu.packMesh(mesh, inputs.vertexColor());
+                pageKeys = RingSurfacePageKey.compute(packed.data().vertexBuffer(), packed.vertexCount(), packed.uniqueCounts());
                 int wallColumns = Math.min(16384, profile.textureColumns());
                 nextWallTextureKey = RingWallTexture.contentKey(atlas, inputs.savedStyle(), inputs.seed(),
                         inputs.bottomY(), inputs.wallTopY(), wallColumns, inputs.palette());
@@ -322,13 +339,15 @@ public final class RingSurfaceTextureRenderer {
                             () -> generation != textureBuildGeneration);
                 }
             }
-            if (Boolean.getBoolean("ringworld.profileSurfaceBuilds") && packed != null) {
-                RingWorldMod.LOGGER.info("RingWorld surface worker: mesh construction/packing took {} ms ({} vertices)",
-                        (System.nanoTime() - meshStarted) / 1_000_000.0, packed.vertexCount());
+            if (Boolean.getBoolean("ringworld.profileSurfaceBuilds")) {
+                RingWorldMod.LOGGER.info("RingWorld surface worker: prepared {}/{} texels and fingerprint in {} ms, "
+                                + "mesh and walls took {} ms ({} new vertices)",
+                        frame.updatedTexels(), frame.pixels().length, (meshStarted - started) / 1_000_000.0,
+                        (System.nanoTime() - meshStarted) / 1_000_000.0, packed == null ? 0 : packed.vertexCount());
             }
             if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
             return new TextureBuild(preparedSnapshot,
-                    buildTexturePixels(atlas, sourceSnapshot.atlas(), generation, profile, preview), packed,
+                    buildTexturePixels(frame.pixels(), targetColumns, targetRows, generation), packed, pageKeys,
                     wallImages, nextWallTextureKey);
         } catch (RuntimeException | Error exception) {
             if (packed != null) packed.close();
@@ -337,41 +356,23 @@ public final class RingSurfaceTextureRenderer {
         }
     }
 
-    private static TextureImages buildTexturePixels(RingTerrainAtlas atlas, RingTerrainAtlas source, long generation,
-                                                     RingRenderProfile profile, RingTerrainPreview preview) {
-        // A partial atlas never needs the expanded final texture: its source
-        // cells are the only trustworthy detail. Keeping the progressive
-        // texture at source resolution bounds each coalesced rebuild; the
-        // normal expanded texture is allocated once at completion.
-        int targetColumns = atlas.isComplete()
-                ? profile.textureColumns()
-                : Math.min(Math.max(atlas.columns(), preview == null ? 0 : preview.columns()),
-                        profile.textureColumns());
-        int targetRows = atlas.isComplete()
-                ? profile.textureRows()
-                : Math.min(Math.max(atlas.rows(), preview == null ? 0 : preview.rows()),
-                        profile.textureRows());
-        int[] pixels = RingSurfacePixels.build(atlas, source, targetColumns, targetRows, preview);
-
+    private static TextureImages buildTexturePixels(int[] pixels, int targetColumns, int targetRows, long generation) {
         int mipLevels = mipLevels(targetColumns, targetRows);
         NativeImage[] images = new NativeImage[mipLevels];
-        long[][] rowHashes = new long[mipLevels][];
+        var hashes = new RingSurfaceRowUpdates.Level[mipLevels];
         int[] levelPixels = pixels;
         int levelWidth = targetColumns;
         int levelHeight = targetRows;
         try {
             for (int level = 0; level < mipLevels; level++) {
+                if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
                 NativeImage image = new NativeImage(levelWidth, levelHeight, false);
                 images[level] = image;
-                rowHashes[level] = new long[levelHeight];
+                hashes[level] = RingSurfaceRowUpdates.hash(levelPixels, levelWidth, levelHeight);
                 for (int y = 0; y < levelHeight; y++) {
-                    long hash = 0xCBF29CE484222325L;
                     for (int x = 0; x < levelWidth; x++) {
-                        int pixel = levelPixels[y * levelWidth + x];
-                        image.setPixel(x, y, pixel);
-                        hash = (hash ^ pixel) * 0x100000001B3L;
+                        image.setPixel(x, y, levelPixels[y * levelWidth + x]);
                     }
-                    rowHashes[level][y] = hash;
                 }
                 if (level + 1 < mipLevels) {
                     levelPixels = RingSurfaceLod.buildNextMipRgbLight(
@@ -380,7 +381,7 @@ public final class RingSurfaceTextureRenderer {
                     levelHeight = Math.max(1, levelHeight >> 1);
                 }
             }
-            return new TextureImages(generation, targetColumns, targetRows, images, rowHashes);
+            return new TextureImages(generation, targetColumns, targetRows, images, hashes);
         } catch (RuntimeException | Error exception) {
             for (NativeImage image : images) {
                 if (image != null) image.close();
@@ -404,7 +405,7 @@ public final class RingSurfaceTextureRenderer {
     }
 
     private record TextureImages(long generation, int columns, int rows,
-                                 NativeImage[] levels, long[][] rowHashes) implements AutoCloseable {
+                                 NativeImage[] levels, RingSurfaceRowUpdates.Level[] hashes) implements AutoCloseable {
         @Override
         public void close() {
             for (NativeImage image : levels) {
@@ -415,7 +416,7 @@ public final class RingSurfaceTextureRenderer {
 
     /** Native texture images plus their immutable source content. */
     private record TextureBuild(RingSurfaceBuildSnapshot snapshot,
-                                TextureImages images, RingSurfaceGpu.PackedMesh mesh,
+                                TextureImages images, RingSurfaceGpu.PackedMesh mesh, RingSurfacePageKey[] pageKeys,
                                 NativeImage[] wallImages,
                                 RingWallTexture.ContentKey wallTextureKey) implements AutoCloseable {
         @Override
@@ -432,7 +433,7 @@ public final class RingSurfaceTextureRenderer {
         RingSurfaceBuffers mesh;
         GpuTexture surface;
         GpuTextureView surfaceView;
-        RingSurfaceRowUpdates.Cursor rows;
+        RingSurfaceRowUpdates.Cursor rows, wallRows, pendingCopy;
         long transferred;
         String transferMode = "full";
         GpuTexture wall;
@@ -443,66 +444,79 @@ public final class RingSurfaceTextureRenderer {
         }
 
         boolean prepareNext() {
+            boolean uploadedPage = false;
             if (build.mesh() != null) {
                 var packed = build.mesh();
-                if (mesh == null) mesh = new RingSurfaceBuffers(packed.vertexCount());
+                if (mesh == null) mesh = new RingSurfaceBuffers(build.pageKeys());
                 long started = System.nanoTime();
-                if (mesh.uploadNext(packed.data().vertexBuffer(), packed.vertexCount(), packed.uniqueCounts())) {
+                uploadedPage = mesh.uploadNext(packed.data().vertexBuffer(), vertexBuffer);
+                if (uploadedPage) {
                     flagRenderStall("mesh GPU page upload", started);
-                    return true;
+                    if (System.nanoTime() - started >= 1_000_000L) return true;
                 }
             }
-            if (build.wallImages() != null && wall == null) {
+            // One wall batch may share a frame with a cheap mesh page. Keep
+            // the displayed mesh, wall and terrain untouched until all are ready.
+            if (build.wallImages() != null && wallView == null) {
                 long started = System.nanoTime();
                 NativeImage[] images = build.wallImages();
-                wall = RingSurfaceGpu.createSurfaceTexture(images[0].getWidth(), images[0].getHeight(), images.length);
-                RingSurfaceGpu.uploadSurfaceTexture(wall, images);
-                wallView = RenderSystem.getDevice().createTextureView(wall);
+                if (wall == null) {
+                    int width = images[0].getWidth(), height = images[0].getHeight();
+                    wall = RingSurfaceGpu.createSurfaceTexture(width, height, images.length);
+                    wallRows = new RingSurfaceRowUpdates.Cursor(width, height, images.length);
+                } else {
+                    RingSurfaceGpu.uploadRows(wall, images, wallRows, RingSurfaceRowUpdates.WALL_UPLOAD_BUDGET);
+                    if (wallRows.done()) wallView = RenderSystem.getDevice().createTextureView(wall);
+                }
                 flagRenderStall("wall texture GPU upload", started);
                 return true;
             }
+            if (uploadedPage) return true;
             var images = build.images();
             if (surface == null) {
                 // Keep both sides of the displayed cross-fade immutable until it finishes.
                 if (updateTextureMorph(System.nanoTime()) < 1.0F) return true;
-                boolean reused = previousSurfaceTexture != null && previousColumns == images.columns()
-                        && previousRowHashes.length == images.levels().length && previousRowHashes[0].length == images.rows();
-                long[][] resident = null;
-                if (reused) {
-                    transferMode = "rows";
-                    resident = previousRowHashes;
+                boolean complete = surfaceTexture != null && surfaceCompletion == 1F
+                        && build.snapshot().atlas().isComplete() && bufferedWorldHash == build.snapshot().atlas().worldHash();
+                if (complete && RingSurfaceRowUpdates.unchanged(surfaceHashes, images.hashes())) {
+                    transferMode = "unchanged";
+                    return false;
+                }
+                if (previousSurfaceTexture != null && RingSurfaceRowUpdates.compatible(previousHashes, images.hashes())) {
+                    transferMode = "patches";
+                    rows = new RingSurfaceRowUpdates.Cursor(previousHashes, images.hashes());
                     surface = previousSurfaceTexture;
                     surfaceView = previousSurfaceTextureView;
                     previousSurfaceTexture = null;
                     previousSurfaceTextureView = null;
-                    previousRowHashes = null;
+                    previousHashes = null;
                 } else {
                     destroyPreviousSurfaceTexture();
-                    int patchTexels = surfaceTexture != null && surfaceCompletion == 1F
-                            && build.snapshot().atlas().isComplete() && bufferedWorldHash == build.snapshot().atlas().worldHash()
-                            ? RingSurfaceRowUpdates.smallPatchTexels(surfaceRowHashes, textureColumns,
-                                    images.rowHashes(), images.columns()) : -1;
-                    if (patchTexels == 0) {
-                        transferMode = "unchanged";
-                        return false;
-                    }
                     surface = RingSurfaceGpu.createSurfaceTexture(images.columns(), images.rows(), images.levels().length);
-                    if (patchTexels > 0) {
-                        long started = System.nanoTime();
-                        if (RingSurfaceGpu.copySurfaceTexture(surfaceTexture, surface, images.levels().length)) {
-                            transferMode = "copied+rows";
-                            resident = surfaceRowHashes;
-                        }
-                        flagRenderStall("Atlas texture GPU copy", started);
-                    }
+                    var patch = complete ? new RingSurfaceRowUpdates.Cursor(surfaceHashes, images.hashes()) : null;
+                    if (patch != null && patch.smallPatchTexels() > 0) pendingCopy = patch;
+                    else rows = new RingSurfaceRowUpdates.Cursor(null, images.hashes());
                     surfaceView = RenderSystem.getDevice().createTextureView(surface);
                 }
-                rows = new RingSurfaceRowUpdates.Cursor(resident, images.rowHashes(), images.columns());
+                return true;
+            }
+            // Some drivers commit a new allocation on the first write.
+            // Avoid issuing the full GPU copy in the same frame as allocation.
+            if (pendingCopy != null) {
+                long started = System.nanoTime();
+                if (RingSurfaceGpu.copySurfaceTexture(surfaceTexture, surface, images.levels().length)) {
+                    transferMode = "copied+patches";
+                    rows = pendingCopy;
+                } else {
+                    rows = new RingSurfaceRowUpdates.Cursor(null, images.hashes());
+                }
+                pendingCopy = null;
+                flagRenderStall("Atlas texture GPU copy", started);
                 return true;
             }
             if (!rows.done()) {
                 long started = System.nanoTime();
-                transferred += RingSurfaceGpu.uploadRows(surface, images.levels(), rows);
+                transferred += RingSurfaceGpu.uploadRows(surface, images.levels(), rows, RingSurfaceRowUpdates.UPLOAD_BUDGET);
                 flagRenderStall("Atlas texture GPU upload", started);
                 return true;
             }
@@ -516,27 +530,31 @@ public final class RingSurfaceTextureRenderer {
             if (surface != null) {
                 previousSurfaceTexture = surfaceTexture;
                 previousSurfaceTextureView = surfaceTextureView;
-                previousRowHashes = surfaceRowHashes;
-                previousColumns = textureColumns;
+                previousHashes = surfaceHashes;
                 previousSurfaceCompletion = surfaceCompletion;
                 surfaceTexture = surface;
                 surfaceTextureView = surfaceView;
                 surface = null;
                 surfaceView = null;
-                surfaceRowHashes = build.images().rowHashes();
+                surfaceHashes = build.images().hashes();
                 textureColumns = build.images().columns();
                 textureRows = build.images().rows();
                 surfaceCompletion = (float)build.snapshot().atlas().completion();
                 textureMorphStartedNanos = previousSurfaceTexture == null ? 0L : System.nanoTime();
             }
             if (mesh != null) {
-                if (vertexBuffer != null) vertexBuffer.close();
+                int reused = mesh.finish(vertexBuffer);
+                RingSurfaceBuffers retired = vertexBuffer;
                 vertexBuffer = mesh;
                 mesh = null;
                 vertexCount = build.mesh().vertexCount();
                 layerOffsets = build.mesh().layerOffsets();
                 bufferedMeshDetailed = build.snapshot().atlas().isComplete();
                 bufferedMeshHeightFingerprint = build.snapshot().heightFingerprint();
+                if (retired != null) retired.close();
+                if (Boolean.getBoolean("ringworld.profileSurfaceBuilds")) {
+                    RingWorldMod.LOGGER.info("RingWorld mesh reused {}/{} GPU pages", reused, vertexBuffer.pages.length);
+                }
             }
             if (wall != null) {
                 if (wallTextureView != null) wallTextureView.close();
@@ -612,6 +630,7 @@ public final class RingSurfaceTextureRenderer {
         DhAtlasSupport.clear();
         teleportCoverage.clear();
         textureBuildGeneration++;
+        surfaceWork = null;
         CompletableFuture<TextureBuild> abandonedBuild = pendingTextureBuild;
         if (abandonedBuild != null) abandonedBuild.thenAccept(TextureBuild::close);
         pendingTextureBuild = null;
@@ -639,7 +658,7 @@ public final class RingSurfaceTextureRenderer {
                 && surfaceTexture == null && surfaceTextureView == null
                 && previousSurfaceTexture == null && previousSurfaceTextureView == null
                 && bufferedGeometry == null && bufferedWorldHash == 0L
-                && pendingTextureBuild == null && stagedUpload == null;
+                && pendingTextureBuild == null && stagedUpload == null && surfaceWork == null;
     }
 
     private static void destroySurfaceTexture() {
@@ -653,7 +672,7 @@ public final class RingSurfaceTextureRenderer {
         surfaceTextureView = null;
         if (surfaceTexture != null) surfaceTexture.close();
         surfaceTexture = null;
-        surfaceRowHashes = null;
+        surfaceHashes = null;
         surfaceCompletion = 0.0F;
         previousSurfaceCompletion = 0.0F;
         textureMorphStartedNanos = 0L;
@@ -664,6 +683,6 @@ public final class RingSurfaceTextureRenderer {
         previousSurfaceTextureView = null;
         if (previousSurfaceTexture != null) previousSurfaceTexture.close();
         previousSurfaceTexture = null;
-        previousRowHashes = null;
+        previousHashes = null;
     }
 }

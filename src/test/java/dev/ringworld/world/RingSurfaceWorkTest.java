@@ -1,0 +1,119 @@
+package dev.ringworld.world;
+
+import java.util.Random;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RingSurfaceWorkTest {
+    private static RingTerrainAtlas terrain(long hash) {
+        var g = new RingGeometry(128, 1040);
+        var a = new RingTerrainAtlas(g, hash, 1);
+        for (int z = 0; z < a.rows(); z++) for (int x = 0; x < a.columns(); x++) {
+            a.putCell(x, z, 63 + ((x + 3 * z) % 17), 0x452377 + x * 61, z & 15, 0x334455, x & 15);
+        }
+        return a;
+    }
+
+    private static RingSurfaceWork.Prepared compare(RingSurfaceWork work, RingTerrainAtlas a, RingLodQuality quality) {
+        var actual = work.prepare(a.snapshot(), quality, a.columns(), a.rows(), null);
+        var display = quality.displaySnapshot(a);
+        var reference = quality == RingLodQuality.HIGH ? a : display;
+        assertEquals(reference.surfaceHeightFingerprint(), actual.display().surfaceHeightFingerprint());
+        assertEquals(reference.contentFingerprint(), actual.display().contentFingerprint());
+        assertArrayEquals(RingSurfacePixels.build(reference, a, a.columns(), a.rows(), null), actual.pixels());
+        return actual;
+    }
+
+    @Test
+    void refreshMatchesFullRebuildAcrossPageBoundariesAndBothRims() {
+        var work = new RingSurfaceWork();
+        var a = terrain(7);
+        var random = new Random(490);
+        int size = a.columns() * a.rows();
+        for (var quality : new RingLodQuality[]{RingLodQuality.MEDIUM, RingLodQuality.HIGH}) {
+            var first = compare(work, a, quality);
+            assertEquals(size, first.updatedTexels());
+            int[] original = first.pixels().clone();
+            for (int z : new int[]{0, 1, 126, 127}) {
+                for (int x : new int[]{0, 1, 1023, 1024, 1038, 1039}) {
+                    a.putCell(x, z, -32 + random.nextInt(240), random.nextInt(1 << 24),
+                            11, 0x117763, 11, 0x8263);
+                }
+            }
+            var rim = compare(work, a, quality);
+            assertTrue(rim.updatedTexels() > 0 && rim.updatedTexels() < size / 10);
+            assertArrayEquals(original, first.pixels());
+            var unchanged = compare(work, a, quality);
+            assertEquals(0, unchanged.updatedTexels());
+            assertSame(rim.pixels(), unchanged.pixels());
+            // Intermediate edits can skip an arbitrary number of display revisions.
+            for (int i = 0; i < 80; i++) {
+                int x = random.nextInt(a.columns()), z = random.nextInt(a.rows());
+                a.putCell(x, z, random.nextInt(150), random.nextInt(1 << 24),
+                        random.nextInt(16), 0x721334, random.nextInt(16));
+            }
+            assertTrue(compare(work, a, quality).updatedTexels() < size / 10);
+        }
+    }
+
+    @Test
+    void fullFallbackAfterChangesOfIdentityResolutionOrCompleteness() {
+        var work = new RingSurfaceWork();
+        var a = terrain(7);
+        int w = a.columns(), h = a.rows();
+        var quality = RingLodQuality.MEDIUM;
+        compare(work, a, quality);
+        a = terrain(8);
+        assertEquals(w * h, compare(work, a, quality).updatedTexels());
+        for (int z = 0; z < 12; z++) for (int x = 0; x < w; x++) a.putCell(x, z, 48, 0x121212);
+        assertEquals(w * h, compare(work, a, quality).updatedTexels());
+        var scaled = work.prepare(a.snapshot(), quality, w / 2, h / 2, null);
+        assertEquals(w * h / 4, scaled.updatedTexels());
+        assertArrayEquals(RingSurfacePixels.build(quality.displaySnapshot(a), a, w / 2, h / 2, null), scaled.pixels());
+        assertEquals(w * h, compare(work, a, quality).updatedTexels());
+        var partial = new RingTerrainAtlas(a.geometry(), a.worldHash(), 1);
+        partial.putCell(19, 3, 65, 0x111212);
+        var progress = work.prepare(partial.snapshot(), quality, w, h, null);
+        assertEquals(w * h, progress.updatedTexels());
+        assertArrayEquals(RingSurfacePixels.build(partial, partial, w, h, null), progress.pixels());
+        assertEquals(w * h, compare(work, a, quality).updatedTexels());
+    }
+
+    @Test
+    void partialStreamTracksPresenceAndPreviewAtRimsAndWrap() {
+        var g = new RingGeometry(128, 1040);
+        var seed = new RingTerrainPreview(77, 2, 2, new int[]{0x123456, 0x654321, 0x462508, 0x001254},
+                new short[]{23, 64, 95, 119});
+        var next = new RingTerrainPreview(77, 1, 1, new int[]{0x723545}, new short[]{-6});
+        for (var quality : new RingLodQuality[]{RingLodQuality.HIGH, RingLodQuality.MEDIUM}) {
+            var a = new RingTerrainAtlas(g, 77, 1);
+            var work = new RingSurfaceWork();
+            int w = a.columns(), h = a.rows();
+            for (var preview : new RingTerrainPreview[]{null, seed, next}) {
+                var start = work.prepare(a.snapshot(), quality, w, h, preview);
+                assertEquals(w * h, start.updatedTexels());
+                int[] before = start.pixels().clone();
+                for (int z : new int[]{0, 1, 126, 127}) {
+                    for (int x : new int[]{0, 1, 1023, 1024, 1038, 1039}) {
+                        a.putCell(x, z, 102, 0x888841, 14, 0x777777, 7);
+                    }
+                }
+                var arriving = work.prepare(a.snapshot(), quality, w, h, preview);
+                assertTrue(arriving.updatedTexels() > 0 && arriving.updatedTexels() < 200);
+                assertArrayEquals(RingSurfacePixels.build(a, a, w, h, preview), arriving.pixels());
+                assertArrayEquals(before, start.pixels());
+                assertEquals(0, work.prepare(a.snapshot(), quality, w, h, preview).updatedTexels());
+                // Invalidation leaves the old bytes behind, so presence alone must trigger shading.
+                a.invalidateCell(0, 0);
+                a.invalidateCell(w - 1, h - 1);
+                var holes = work.prepare(a.snapshot(), quality, w, h, preview);
+                assertEquals(12, holes.updatedTexels());
+                assertArrayEquals(RingSurfacePixels.build(a, a, w, h, preview), holes.pixels());
+            }
+            assertThrows(IllegalArgumentException.class,
+                    () -> work.prepare(new RingTerrainAtlas(g, 76, 1), quality, w, h, next));
+            assertEquals(w * h, compare(work, terrain(77), quality).updatedTexels());
+        }
+    }
+}

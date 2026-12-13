@@ -126,24 +126,18 @@ public final class RingSurfaceGpu {
         return true;
     }
 
-    public static int uploadRows(GpuTexture target, NativeImage[] levels, dev.ringworld.world.RingSurfaceRowUpdates.Cursor cursor) {
+    public static int uploadRows(GpuTexture target, NativeImage[] levels,
+                                 dev.ringworld.world.RingSurfaceRowUpdates.Cursor cursor, int budget) {
         var encoder = RenderSystem.getDevice().createCommandEncoder();
-        int texels = cursor.transferNext(dev.ringworld.world.RingSurfaceRowUpdates.UPLOAD_BUDGET, (mip, row, count) -> {
+        int texels = cursor.transferPatches(budget, (mip, x, y, width, height) -> {
             NativeImage image = levels[mip];
-            int width = image.getWidth();
-            int stride = width * Integer.BYTES;
-            var bytes = image.getPixelBytes().slice(row * stride, count * stride);
-            encoder.writeToTexture(target, bytes, mip, 0, 0, row, width, count);
+            var bytes = cursor.pixels(image.getPixelBytes(), image.getWidth() * Integer.BYTES, x, y, width, height);
+            encoder.writeToTexture(target, bytes, mip, 0, x, y, width, height);
         });
         encoder.submit();
         return texels;
     }
 
-    public static void uploadSurfaceTexture(GpuTexture texture, NativeImage[] levels) {
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-        for (int level = 0; level < levels.length; level++) encoder.writeToTexture(texture, levels[level], level, 0, 0, 0);
-        encoder.submit();
-    }
     public static boolean useDeferredAtlas(Minecraft client, RenderTarget target) {
         return target == dev.ringworld.client.RingMinecraftClientAccess.mainRenderTarget(client)
                 && target.getColorTexture() instanceof GlTexture

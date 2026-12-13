@@ -103,6 +103,9 @@ public final class RingSurfaceLod {
         if (!(sampleSpacingX > 0.0) || !(sampleSpacingZ > 0.0)) {
             throw new IllegalArgumentException("surface sample spacing must be positive");
         }
+        // Flat patches of water and empty preview tiles have unit brightness.
+        if (centerHeight == leftHeight && centerHeight == rightHeight
+                && centerHeight == lowerHeight && centerHeight == upperHeight) return rgb & 0xFFFFFF;
         double gradientX = (rightHeight - leftHeight) / (2.0 * sampleSpacingX);
         double gradientZ = (upperHeight - lowerHeight) / (2.0 * sampleSpacingZ);
         double normalY = 1.0 / Math.sqrt(1.0 + gradientX * gradientX + gradientZ * gradientZ);
@@ -127,6 +130,24 @@ public final class RingSurfaceLod {
      */
     public static int[] buildNextMipRgbLight(int[] source, int sourceWidth, int sourceHeight) {
         return buildNextMip(source, sourceWidth, sourceHeight, false);
+    }
+
+    /** Filter two opaque rows directly into a mip scanline, retaining the odd-width footprint. */
+    public static void downsampleOpaquePair(int[] pair, int[] target, int offset) {
+        int width = pair.length / 2;
+        int next = Math.max(1, width >> 1);
+        if (width < 1 || pair.length != width * 2 || offset < 0 || offset > target.length - next) {
+            throw new IllegalArgumentException("invalid mip scanline");
+        }
+        if ((width & 1) != 0) {
+            for (int x = 0; x < next; x++) {
+                target[offset + x] = areaSample(pair, width, 2, next, 1, x, 0, false);
+            }
+        } else {
+            for (int x = 0; x < width; x += 2) {
+                target[offset++] = averageChannels(pair[x], pair[x + 1], pair[x + width], pair[x + width + 1]);
+            }
+        }
     }
 
     private static int[] buildNextMip(int[] source, int sourceWidth, int sourceHeight, boolean alphaWeighted) {

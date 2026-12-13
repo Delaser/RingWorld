@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Optional;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -224,6 +225,32 @@ public final class RingTerrainAtlas {
         copy.presentCount = presentCount;
         copy.revision = revision;
         return copy;
+    }
+
+    /**
+     * Compare two immutable worker inputs. Shared pages cannot have
+     * changed. Detached pages may include unchanged cells, including edits that
+     * were reverted between builds. A null result requests a full rebuild.
+     */
+    BitSet changesSince(RingTerrainAtlas before, int limit) {
+        if (before == null || worldHash != before.worldHash || sampleStep != before.sampleStep
+                || !geometry.equals(before.geometry) || isComplete() != before.isComplete()) return null;
+        var changed = new BitSet();
+        for (int p = 0; p < pages.length; p++) {
+            Page current = pages[p], previous = before.pages[p];
+            if (current == previous) continue;
+            int first = p << PAGE_SHIFT;
+            int length = Math.min(PAGE_SIZE, cellCount - first);
+            for (int i = 0; i < length; i++) {
+                if (current.present[i] != previous.present[i] || current.heights[i] != previous.heights[i]
+                        || current.colors[i] != previous.colors[i]
+                        || current.sideColors[i] != previous.sideColors[i] || current.blockLights[i] != previous.blockLights[i]) {
+                    if (--limit < 0) return null;
+                    changed.set(first + i);
+                }
+            }
+        }
+        return changed;
     }
 
     /** Owner-thread checkpoint slice; destination is exclusively owned until copying finishes. */

@@ -72,6 +72,49 @@ The ten earlier combinations used updated classes and shader resources
 over previous builds. These focused checks leave full gameplay, renderer
 compatibility and release qualification open.
 
+## Incremental Atlas work and uploads
+
+The serial surface worker retains at most one prepared image for aligned
+one-block sources up to 4,194,304 cells, also limited by the JVM heap.
+Only detached copy-on-write pages need a cell comparison. Include changes
+in presence, height, both packed materials, water coverage and block light.
+Recompute a one-cell shading margin for High and partial images and a
+three-cell margin around edits to a complete Medium source. Wrap X and
+clamp Z. Switching previews, completeness, quality, layout or world falls
+back to the full sampler, as do large changes and scaled textures.
+
+For a 16,384 by 256 source the retained pixels cost 16 MiB and the
+coarse Medium grid about 12 MiB, plus shared pages retained until the
+next build. The worker keeps no native images across jobs. A local
+Java 25 replay measured a two-cell Medium seam edit at 3.55 ms against
+334.73 ms for full preparation and a flight update at 56.91 ms against
+334.56 ms. These are medians of seven warmed pairs for the display grid
+and shaded pixels. Pixel arrays and display fingerprints matched.
+
+A 26.4 NeoForge cold join on a disposable world streamed 16,384 tiles.
+For 100 progressive builds between the initial image and completion, the
+median preparation time went from 233.61 to 6.39 ms on the same host.
+The median updated area was 46,116 of 4,194,304 texels. The stream still
+took about 102 seconds. These timings exclude mip packing and GPU transfer.
+
+GPU updates compare each mip against the actual reusable texture, even
+when revisions skipped the displayed image. Merge changes from 64 by 8
+texel blocks into bounded rectangles and fall back to rows on dense levels.
+A flight replay transferred 317,504 texels instead of 5,592,384 for whole
+dirty rows. The render thread schedules allocation, an optional device copy
+and bounded patches separately. Both sides of an active fade stay intact.
+Only publish complete resources. Unchanged packed mesh pages transfer
+ownership at publication after matching shape and a 128-bit content hash.
+
+The mesh builder samples the height and layer grid in one pass. A comparison
+with the preceding builder matched 20,923,920 vertices over 240 cases.
+Wall generation streams paired rim rows through the mip chain and shares
+repeating panel calculations. In a separate local check all mip hashes
+matched across 180 cases. A warmed wall build fell from about 1.74 s to
+0.23 s and from 91 to 4 MiB of JVM allocations. GPU uploads of the wall
+use a separate eight MiB budget per frame. None of these worker timings
+measure frame rate.
+
 ## Design goal
 
 The renderer must show one closed ring while Minecraft loads only an ordinary

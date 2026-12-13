@@ -6,24 +6,37 @@ import java.nio.ByteBuffer;
 final class RingSurfaceBuffers implements AutoCloseable {
     static final int PAGE_VERTICES = RingSurfacePageIndices.PAGE_VERTICES;
     final RingSurfaceGpu.MeshPage[] pages;
-    private int uploaded;
+    private final RingSurfacePageKey[] keys;
+    private int nextPage;
 
-    RingSurfaceBuffers(int vertices) {
-        pages = new RingSurfaceGpu.MeshPage[Math.ceilDiv(vertices, PAGE_VERTICES)];
+    RingSurfaceBuffers(RingSurfacePageKey[] keys) {
+        this.keys = keys;
+        pages = new RingSurfaceGpu.MeshPage[keys.length];
     }
 
-    boolean uploadNext(ByteBuffer source, int vertices, int[] uniqueCounts) {
-        if (uploaded == vertices) return false;
-        int stride = source.remaining() / vertices;
-        int count = Math.min(PAGE_VERTICES, vertices - uploaded);
-        ByteBuffer data = source.slice(source.position() + uploaded * stride, count * stride);
-        int page = uploaded / PAGE_VERTICES;
-        int unique = uniqueCounts[page];
-        pages[page] = unique == 0 ? RingSurfaceGpu.uploadPage(data, null)
-                : RingSurfaceGpu.uploadPage(data.slice(0, unique * stride),
-                        data.slice(unique * stride, count * Short.BYTES));
-        uploaded += count;
-        return true;
+    /** Leave identical pages in the displayed mesh until the entire build can publish. */
+    boolean uploadNext(ByteBuffer source, RingSurfaceBuffers displayed) {
+        while (nextPage < pages.length) {
+            var key = keys[nextPage];
+            if (displayed != null && nextPage < displayed.keys.length && key.equals(displayed.keys[nextPage])) {
+                nextPage++;
+                continue;
+            }
+            int stride = key.stride();
+            int origin = source.position() + nextPage * PAGE_VERTICES * stride;
+            int vertices = key.unique() == 0 ? key.count() : key.unique();
+            int length = vertices * stride;
+            pages[nextPage] = RingSurfaceGpu.uploadPage(source.slice(origin, length),
+                    key.unique() == 0 ? null : source.slice(origin + length, key.count() * Short.BYTES));
+            nextPage++;
+            return true;
+        }
+        return false;
+    }
+
+    int finish(RingSurfaceBuffers displayed) {
+        if (nextPage != pages.length) throw new IllegalStateException("surface upload still in progress");
+        return RingSurfacePageKey.takeUnchanged(pages, displayed == null ? null : displayed.pages);
     }
 
     @Override public void close() {

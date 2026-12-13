@@ -161,9 +161,9 @@ public final class RingSurfaceMesh {
             int vertices = Math.multiplyExact(columns, rows);
             this.positionsX = new float[vertices];
             this.positionsY = new float[vertices];
-            this.positionsZ = new float[vertices];
-            this.textureU = new float[vertices];
-            this.textureV = new float[vertices];
+            this.positionsZ = new float[rows];
+            this.textureU = new float[columns];
+            this.textureV = new float[rows];
             this.heights = new float[vertices];
             this.upperU = new float[vertices];
             this.upperV = new float[vertices];
@@ -178,92 +178,97 @@ public final class RingSurfaceMesh {
             cosine = new double[columns];
             layers = detailed && mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
                     ? new Layers(vertices) : null;
+            double[] sampleX = new double[columns];
             for (int segment = 0; segment <= segments; segment++) {
                 double canonicalX = (double)segment * geometry.circumferenceBlocks() / segments;
-                // The final U remains one at the periodic seam, but its
-                // physical position must be bit-identical to X=0. sin(2*pi)
-                // is only approximately zero and used to leave a microscopic
-                // open edge after float conversion.
+                // Close the X seam exactly. U still runs all the way to one.
                 double angle = segment == segments ? 0.0
                         : Math.PI * 2.0 * canonicalX / geometry.circumferenceBlocks();
                 sine[segment] = Math.sin(angle);
                 cosine[segment] = Math.cos(angle);
-                float u = (float)(canonicalX / geometry.circumferenceBlocks());
-                for (int band = 0; band <= bands; band++) {
-                    double surfaceMinimumZ = bridgeRims
-                            ? innerFaces.minimumZ() - RIM_SURFACE_OVERLAP_BLOCKS
-                            : geometry.minWidthZ();
-                    double surfaceMaximumZ = bridgeRims
-                            ? innerFaces.maximumZ() + RIM_SURFACE_OVERLAP_BLOCKS
-                            : geometry.maxWidthZ();
-                    double z = surfaceMinimumZ
-                            + (double)band * (surfaceMaximumZ - surfaceMinimumZ) / bands;
-                    // Sample at least one Atlas cell inside the playable band.
-                    // This prevents the first terrain vertex/texel from
-                    // bilinearly inheriting the adjacent wall-top sample.
-                    double sampleMinimumZ = bridgeRims
-                            ? Math.min(innerFaces.maximumZ(),
-                                    innerFaces.minimumZ() + atlas.sampleStep())
-                            : surfaceMinimumZ;
-                    double sampleMaximumZ = bridgeRims
-                            ? Math.max(innerFaces.minimumZ(),
-                                    innerFaces.maximumZ() - atlas.sampleStep())
-                            : surfaceMaximumZ;
-                    double sampleZ = Math.max(sampleMinimumZ, Math.min(sampleMaximumZ, z));
-                    boolean rim = band == 0 || band == bands;
-                    // The progressive mesh is flat. Only its two closures need a colour.
-                    var sample = detailed || rim ? atlas.sample(canonicalX, sampleZ)
-                            : RingTerrainAtlas.SurfaceSample.MISSING;
-                    double surfaceHeight = detailed ? sample.height() : referenceHeight;
-                    if (band == 0) minimumRimBottom[segment] = (float)(Math.min(referenceHeight, surfaceHeight) - 2.0);
-                    if (band == bands) maximumRimBottom[segment] = (float)(Math.min(referenceHeight, surfaceHeight) - 2.0);
-                    double radius = geometry.physicalRadiusAt(surfaceHeight);
-                    int index = index(segment, band);
-                    positionsX[index] = (float)(radius * sine[segment]);
-                    positionsY[index] = (float)(-radius * cosine[segment]);
-                    positionsZ[index] = (float)z;
-                    textureU[index] = u;
-                    textureV[index] = (float)((sampleZ - geometry.minWidthZ())
-                            / geometry.widthBlocks());
-                    heights[index] = (float)surfaceHeight;
-                    int edge = band == 0 ? segment : columns + segment;
-                    if (rim) edgeColors[edge] = sample.color();
-                    if (layers != null && band > 0 && band < bands) {
-                        int col = (int)Math.round(atlas.sampleCoordinate(geometry.wrapX(canonicalX)));
-                        int row = (int)Math.round(atlas.sampleCoordinate(sampleZ - geometry.minWidthZ()));
-                        int span = atlas.cellLayer(col, row);
-                        if (span != 0) layers.set(index, span, atlas.cellHeight(col, row), atlas.cellColor(col, row));
-                    }
-                    upperU[index] = u;
-                    upperV[index] = textureV[index];
-                    if (detailed) {
-                        double ax = atlas.sampleCoordinate(geometry.wrapX(canonicalX));
-                        double az = atlas.sampleCoordinate(sampleZ - geometry.minWidthZ());
-                        int x0 = (int)Math.floor(ax), z0 = (int)Math.floor(az);
-                        int highest = Integer.MIN_VALUE;
-                        for (int dz = 0; dz < 2; dz++) for (int dx = 0; dx < 2; dx++) {
-                            double weight = (dx == 0 ? 1.0 - (ax - x0) : ax - x0)
-                                    * (dz == 0 ? 1.0 - (az - z0) : az - z0);
-                            int col = Math.floorMod(x0 + dx, atlas.columns());
-                            int row = Math.max(0, Math.min(atlas.rows() - 1, z0 + dz));
-                            if (weight <= 0.0001 || !atlas.hasCell(col, row)) continue;
-                            int height = atlas.cellHeight(col, row);
-                            if (height > highest) {
-                                highest = height;
-                                upperU[index] = (col + (float)atlas.sampleCenterInCells()) / atlas.columns();
-                                upperV[index] = (row + (float)atlas.sampleCenterInCells()) / atlas.rows();
-                                int side = atlas.cellSideColor(col, row);
-                                if (rim) edgeColors[edge] = side;
-                                upperSideColor[index] = side == atlas.cellColor(col, row) ? -1 : side;
-                            }
+                textureU[segment] = (float)(canonicalX / geometry.circumferenceBlocks());
+                sampleX[segment] = atlas.sampleCoordinate(geometry.wrapX(canonicalX));
+            }
+            double minZ = bridgeRims ? innerFaces.minimumZ() - RIM_SURFACE_OVERLAP_BLOCKS : geometry.minWidthZ();
+            double maxZ = bridgeRims ? innerFaces.maximumZ() + RIM_SURFACE_OVERLAP_BLOCKS : geometry.maxWidthZ();
+            // The one-cell inset keeps the bilinear footprint clear of the vertical rim.
+            double sampleMin = bridgeRims
+                    ? Math.min(innerFaces.maximumZ(), innerFaces.minimumZ() + atlas.sampleStep()) : minZ;
+            double sampleMax = bridgeRims
+                    ? Math.max(innerFaces.minimumZ(), innerFaces.maximumZ() - atlas.sampleStep()) : maxZ;
+            for (int band = 0; band <= bands; band++) {
+                double z = minZ + (double)band * (maxZ - minZ) / bands;
+                double sampleZ = Math.max(sampleMin, Math.min(sampleMax, z));
+                double az = atlas.sampleCoordinate(sampleZ - geometry.minWidthZ());
+                float v = (float)((sampleZ - geometry.minWidthZ()) / geometry.widthBlocks());
+                positionsZ[band] = (float)z;
+                textureV[band] = v;
+                boolean rim = band == 0 || band == bands;
+                for (int segment = 0; segment <= segments; segment++) {
+                    int i = index(segment, band);
+                    int edge = !rim ? -1 : band == 0 ? segment : columns + segment;
+                    double ax = sampleX[segment];
+                    upperU[i] = textureU[segment];
+                    upperV[i] = v;
+                    double y = detailed ? sampleHeight(atlas, i, edge, ax, az) : referenceHeight;
+                    if (rim) {
+                        if (!detailed || edgeColors[edge] == -1) {
+                            double x = (double)segment * geometry.circumferenceBlocks() / segments;
+                            edgeColors[edge] = atlas.sample(x, sampleZ).color();
                         }
+                        float[] bottom = band == 0 ? minimumRimBottom : maximumRimBottom;
+                        bottom[segment] = (float)(Math.min(referenceHeight, y) - 2.0);
+                    } else if (layers != null) {
+                        int col = (int)Math.round(ax), row = (int)Math.round(az);
+                        int span = atlas.cellLayer(col, row);
+                        if (span != 0) layers.set(i, span, atlas.cellHeight(col, row), atlas.cellColor(col, row));
                     }
+                    double radius = geometry.physicalRadiusAt(y);
+                    positionsX[i] = (float)(radius * sine[segment]);
+                    positionsY[i] = (float)(-radius * cosine[segment]);
+                    heights[i] = (float)y;
                 }
             }
             if (layers != null) layers.classify();
             if (detailed) {
                 classifyFootprints(atlas, mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep());
             }
+        }
+
+        // Height and the steep-face owner use the same four Atlas cells. Preserve
+        // the sampler's accumulation order and skip tiny weights only for ownership.
+        private double sampleHeight(RingTerrainAtlas atlas, int i, int edge, double ax, double az) {
+            int x0 = (int)Math.floor(ax), z0 = (int)Math.floor(az);
+            double fx = ax - x0, fz = az - z0;
+            double total = 0.0, sum = 0.0;
+            int highest = Integer.MIN_VALUE, highCol = -1, highRow = -1;
+            for (int dz = 0; dz < 2; dz++) {
+                int row = Math.max(0, Math.min(atlas.rows() - 1, z0 + dz));
+                double wz = dz == 0 ? 1.0 - fz : fz;
+                for (int dx = 0; dx < 2; dx++) {
+                    double weight = (dx == 0 ? 1.0 - fx : fx) * wz;
+                    int col = Math.floorMod(x0 + dx, atlas.columns());
+                    if (weight <= 0.0 || (!atlas.isComplete() && !atlas.hasCell(col, row))) continue;
+                    int height = atlas.cellHeight(col, row);
+                    sum += height * weight;
+                    total += weight;
+                    if (weight > 0.0001 && height > highest) {
+                        highest = height;
+                        highCol = col;
+                        highRow = row;
+                    }
+                }
+            }
+            if (highCol >= 0) {
+                upperU[i] = (highCol + (float)atlas.sampleCenterInCells()) / atlas.columns();
+                upperV[i] = (highRow + (float)atlas.sampleCenterInCells()) / atlas.rows();
+                int side = atlas.cellSideColor(highCol, highRow);
+                if (edge >= 0) edgeColors[edge] = side;
+                upperSideColor[i] = side == atlas.cellColor(highCol, highRow) ? -1 : side;
+            } else if (edge >= 0) {
+                edgeColors[edge] = -1;
+            }
+            return total > 0.0 ? sum / total : RingGeometry.SURFACE_Y;
         }
 
         private void classifyFootprints(RingTerrainAtlas atlas, boolean mediumDetail) {
@@ -278,8 +283,8 @@ public final class RingSurfaceMesh {
                     float max = Math.max(Math.max(heights[a], heights[b]), Math.max(heights[c], heights[d]));
                     boolean flat = max == min;
                     if (!flat && !(mediumDetail && max - min >= steepHeightThreshold)) continue;
-                    int first = Math.max(0, (int)Math.floor(textureV[a] * atlas.rows() - atlas.sampleCenterInCells()));
-                    int last = Math.min(atlas.rows() - 1, (int)Math.ceil(textureV[d] * atlas.rows() - atlas.sampleCenterInCells()));
+                    int first = Math.max(0, (int)Math.floor(textureV[band] * atlas.rows() - atlas.sampleCenterInCells()));
+                    int last = Math.min(atlas.rows() - 1, (int)Math.ceil(textureV[band + 1] * atlas.rows() - atlas.sampleCenterInCells()));
                     int quad = band + segment * bands;
                     if (flat) {
                         if (waterFootprint(atlas, left, right, first, last)) waterQuads.set(quad);
@@ -402,7 +407,7 @@ public final class RingSurfaceMesh {
             // crest, including decay, so mountains cannot leave an open sky slit.
             float y0 = Math.min(heights[a], lowestCrest(segment) - 2.0F);
             float y1 = Math.min(heights[b], lowestCrest(segment + 1) - 2.0F);
-            float z = positionsZ[a];
+            float z = positionsZ[band];
             consumer.vertex(positionsX[a], positionsY[a], z, u, v);
             consumer.vertex(positionsX[b], positionsY[b], z, u, v);
             emitBridgeVertex(consumer, segment + 1, y1, z, u, v);
@@ -435,8 +440,8 @@ public final class RingSurfaceMesh {
             int point = switch (vertex) { case 0, 3 -> a; case 1 -> b; case 2, 4 -> c; default -> d; };
             boolean dry = dryQuads.get(segment * bands + band);
             int color = vertex < 3 ? triangleColorIndex(a, b, c, dry) : triangleColorIndex(a, c, d, dry);
-            return new Vertex(positionsX[point], positionsY[point], positionsZ[point],
-                    taggedU(surfaceTag(segment, band), color < 0 ? textureU[point] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
+            return new Vertex(positionsX[point], positionsY[point], positionsZ[point / columns],
+                    taggedU(surfaceTag(segment, band), color < 0 ? textureU[point % columns] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
                     surfaceV(point, color));
         }
 
@@ -447,7 +452,7 @@ public final class RingSurfaceMesh {
         // Every incident triangle carries the same floor, even when a steep
         // face uses a different texture coordinate from its neighbour.
         private float surfaceV(int point, int color) {
-            float v = color < 0 ? textureV[point] : upperV[color];
+            float v = color < 0 ? textureV[point / columns] : upperV[color];
             if (layers == null || layers.spans[point] == 0) return v;
             return RingLayerBand.groundV(layers.floor(point), v);
         }
@@ -480,8 +485,8 @@ public final class RingSurfaceMesh {
                 side = layers.spans[point] < 0 ? layers.rgb[point] : layers.other(point);
             }
             consumer.sideColor(side);
-            consumer.vertex(positionsX[point], positionsY[point], positionsZ[point],
-                    taggedU(tag, color < 0 ? textureU[point] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
+            consumer.vertex(positionsX[point], positionsY[point], positionsZ[point / columns],
+                    taggedU(tag, color < 0 ? textureU[point % columns] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
                     surfaceV(point, color));
         }
 
@@ -550,7 +555,7 @@ public final class RingSurfaceMesh {
                 int source = capSource(i);
                 float y = top(source) - (face == 2 ? thickness(source) : 0);
                 out.sideColor(spans[source] < 0 ? other(source) : rgb[source]);
-                emitBridgeVertex(out, i % columns, y, positionsZ[i], RingLayerBand.CAP, 0.5f);
+                emitBridgeVertex(out, i % columns, y, positionsZ[i / columns], RingLayerBand.CAP, 0.5f);
             }
             void quad(VertexConsumer out, int a, int b, int c, int d, int f, int g) {
                 point(out, a, f); point(out, b, f); point(out, c, g);

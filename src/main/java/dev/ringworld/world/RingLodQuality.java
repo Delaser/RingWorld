@@ -1,5 +1,7 @@
 package dev.ringworld.world;
 
+import java.util.BitSet;
+
 /** Local display choices. These IDs are not saved generation settings or network values. */
 public enum RingLodQuality {
     LOW("low", 8, 4096, 1024, 8),
@@ -29,15 +31,30 @@ public enum RingLodQuality {
         if (!source.isComplete() || sampleStep <= source.sampleStep()) return source.snapshot();
         var result = new RingTerrainAtlas(source.geometry(), source.worldHash(), sampleStep);
         for (int row = 0; row < result.rows(); row++) {
-            int sourceRow = Math.min(source.rows() - 1, (row * sampleStep + sampleStep / 2) / source.sampleStep());
-            for (int col = 0; col < result.columns(); col++) {
-                int sourceCol = Math.min(source.columns() - 1, (col * sampleStep + sampleStep / 2) / source.sampleStep());
-                result.putCell(col, row, source.cellHeight(sourceCol, sourceRow),
-                        source.cellColor(sourceCol, sourceRow), source.cellBlockLight(sourceCol, sourceRow),
-                        source.cellSideColor(sourceCol, sourceRow), waterCoverage(source, col, row), source.cellLayer(sourceCol, sourceRow));
-            }
+            for (int col = 0; col < result.columns(); col++) copySample(source, result, col, row);
         }
         return result;
+    }
+
+    /** Re-sample the whole coarse footprint even for a change away from its height anchor. */
+    RingTerrainAtlas refresh(RingTerrainAtlas source, RingTerrainAtlas previous, BitSet changes) {
+        if (changes.isEmpty()) return previous;
+        var result = previous.snapshot();
+        int scale = sampleStep / source.sampleStep();
+        for (int i = changes.nextSetBit(0); i >= 0; i = changes.nextSetBit(i + 1)) {
+            int col = (i % source.columns()) / scale;
+            int row = (i / source.columns()) / scale;
+            copySample(source, result, col, row);
+        }
+        return result;
+    }
+
+    private void copySample(RingTerrainAtlas source, RingTerrainAtlas result, int col, int row) {
+        int sourceRow = Math.min(source.rows() - 1, (row * sampleStep + sampleStep / 2) / source.sampleStep());
+        int sourceCol = Math.min(source.columns() - 1, (col * sampleStep + sampleStep / 2) / source.sampleStep());
+        result.putCell(col, row, source.cellHeight(sourceCol, sourceRow),
+                source.cellColor(sourceCol, sourceRow), source.cellBlockLight(sourceCol, sourceRow),
+                source.cellSideColor(sourceCol, sourceRow), waterCoverage(source, col, row), source.cellLayer(sourceCol, sourceRow));
     }
 
     private int waterCoverage(RingTerrainAtlas source, int column, int row) {

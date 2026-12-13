@@ -117,22 +117,14 @@ public final class RingSurfaceGpu {
         return true;
     }
 
-    public static int uploadRows(GpuTexture target, NativeImage[] levels, dev.ringworld.world.RingSurfaceRowUpdates.Cursor cursor) {
+    public static int uploadRows(GpuTexture target, NativeImage[] levels,
+                                 dev.ringworld.world.RingSurfaceRowUpdates.Cursor cursor, int budget) {
         var encoder = RenderSystem.getDevice().createCommandEncoder();
-        int texels = cursor.transferNext(dev.ringworld.world.RingSurfaceRowUpdates.UPLOAD_BUDGET, (mip, row, count) -> {
+        int texels = cursor.transferPatches(budget, (mip, x, y, width, height) -> {
             NativeImage image = levels[mip];
-            int width = image.getWidth();
-            encoder.writeToTexture(target, image, mip, 0, 0, row, width, count, 0, row);
+            encoder.writeToTexture(target, image, mip, 0, x, y, width, height, x, y);
         });
         return texels;
-    }
-
-    public static void uploadSurfaceTexture(GpuTexture texture, NativeImage[] levels) {
-        for (int level = 0; level < levels.length; level++) {
-            int width = levels[level].getWidth(), height = levels[level].getHeight();
-            RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, levels[level], level, 0, 0, 0,
-                    width, height, 0, 0);
-        }
     }
 
     public static boolean useDeferredAtlas(Minecraft client, RenderTarget target) {
