@@ -125,3 +125,45 @@ were inspected directly in both dimensions.
 
 The Z junction used NeoForge 47.1.106, Create 6.0.8 and Embeddium 0.3.31.
 The X junction used Fabric 0.17.2 and Create 6.0.8.1 build 1744.
+
+## Two-client diagonal rail crossings
+
+On 14 December 2026 two muted Windows game processes connected over
+loopback to an integrated server on Forge 47.4.28 with Create 6.0.8.
+The disposable Nether was 2048 by 1024 blocks.
+The mounted player's camera followed the train. A second player viewed
+the intersection from the opposite side.
+
+| Test | Diagonal | View distance | Test JAR SHA-256 |
+| --- | --- | --- | --- |
+| db01 | X = Z | 8 | `18680fb8a9b5991d3b33315678067a3a931600b8469df85ac990084bcb1de3a2` |
+| db02 | X = −Z | 10 | `8dd8e33c24d74c36f0169e7e835830b4d4055183ac33ae988d28504984a41233` |
+
+Each line uses a straight 45-degree track through the origin and real
+Create Bezier connections at both ends. For the negative slope, block Z
+is −X−1 so the block centers lie on X = −Z. Assemble the 647-block
+locomotive, tender and two coaches on the west straight at Y=148.
+Use the schedule East Terminal, West Terminal, Seam Exchange, East Terminal,
+West Terminal. Verify three through movements at Seam Exchange as well.
+
+Across eight passes, all 64 bogey events changed both coordinate signs
+on the same server tick per bogey, with no split-axis transition. Both
+clients retained the four carriage IDs at every crossing. With an eight-chunk
+view, the trackside client briefly stopped tracking the locomotive at the
+distant East Terminal during db01. It regained it before returning. Check the first and last
+bogeys and the approach curves in addition to the midpoint screenshots.
+The saves each contained one train and 19 graph nodes, with no out-of-range
+node or persisted Nether chunk coordinates.
+
+The native accelerated rail was already aligned on this client. No
+runtime changes were needed. The first client pair saved the world and
+finished its route. The test launcher closed the observer at the disconnect
+screen after the host exited. The mirrored test includes a fixture-only
+disconnect callback and both processes exited normally.
+
+The test archives used separate opt-in fixture code for connection,
+placement and capture. The distributable archives exclude those changes.
+The local diagonal-review folder retains the two client views, per-run
+JSON records, test-only diffs and archive comparison. This exercise covers
+local multiplayer on the listed loader. Internet latency, dedicated servers
+and routing through a diagonal turnout remain outside this check.
