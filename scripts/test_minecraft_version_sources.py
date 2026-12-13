@@ -307,6 +307,10 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertGreater(threshold, 3.0)  # steep side + maximum U
             self.assertLess(threshold, 7.99999)
             self.assertIn("replacement ? ring_layer_weight(handoffDistance) : 1.0", fragment)
+            self.assertIn("texCoord0 = vec2(8.0 + u, clamp(v, 0.0, 1.0))", vertex)
+            self.assertIn("vertexColor.a = underside ? -1.0 : deck ? 0.0 : 1.0", vertex)
+            self.assertIn("dot(sampled.rgb, luma)", fragment)
+            self.assertIn("vec4(vertexColor.rgb * shade, 0.0)", fragment)
 
     def test_underfoot_fallback_at_every_standard_render_distance(self):
         include = ROOT / "src/client/resources/assets/ringworld/shaders/include/handoff.glsl"

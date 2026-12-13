@@ -554,8 +554,11 @@ public final class RingSurfaceMesh {
             void point(VertexConsumer out, int i, int face) {
                 int source = capSource(i);
                 float y = top(source) - (face == 2 ? thickness(source) : 0);
-                out.sideColor(spans[source] < 0 ? other(source) : rgb[source]);
-                emitBridgeVertex(out, i % columns, y, positionsZ[i / columns], RingLayerBand.CAP, 0.5f);
+                boolean deck = spans[source] < 0;
+                out.sideColor(deck ? other(source) : rgb[source]);
+                int column = i % columns;
+                emitBridgeVertex(out, column, y, positionsZ[i / columns], RingLayerBand.CAP,
+                        RingLayerBand.capV(textureU[column], deck, face == 2));
             }
             void quad(VertexConsumer out, int a, int b, int c, int d, int f, int g) {
                 point(out, a, f); point(out, b, f); point(out, c, g);

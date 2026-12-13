@@ -50,7 +50,17 @@ void main() {
     vec3 projected = Position;
     texCoord0 = UV0;
     vertexColor = vec4(Color.rgb, 0.0);
-    if (abs(UV0.y) >= 4.0) {
+    if (UV0.x > 7.5) {
+        // RingLayerBand.capV carries unwrapped U. At X zero the last
+        // triangle ends at one and its neighbour begins at zero. Recover
+        // the width coordinate before the fragment tests for a wall strip.
+        bool underside = UV0.y > 1.5;
+        bool deck = UV0.y < 0.0;
+        float u = UV0.y + (underside ? -2.0 : deck ? 2.0 : 0.0);
+        float v = (Position.z - RingWorldRender.x) / float(RingWorldLayout.z);
+        texCoord0 = vec2(8.0 + u, clamp(v, 0.0, 1.0));
+        vertexColor.a = underside ? -1.0 : deck ? 0.0 : 1.0;
+    } else if (abs(UV0.y) >= 4.0) {
         float offset = 2.0 * floor(UV0.y * 0.5);
         texCoord0.y -= offset;
         float floorY = offset * 0.5 - sign(offset) * 2.0;

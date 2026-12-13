@@ -135,6 +135,29 @@ are single-run log intervals at one-second resolution. Rendering and actual
 world generation still take time. For a diagnostic run with the original
 cache lookup use `-Dringworld.disableLocalAtlasSnapshot=true`.
 
+## Exposed roof shading
+
+Visual profile 10 reuses the already filtered surface sample for local relief
+on the upper shell in the Medium transition. A cap carries the unwrapped X
+texture coordinate in its spare V component. Its material tag stays fixed
+at U = 8. The vertex shader recovers Z from its original world position
+and decodes the face type before interpolation. The last triangle ends
+at U = 1 so the periodic join has no long texture derivative.
+
+Upper faces whose colour is stored in the Atlas take bounded luminance
+variation from it. The material hue comes from the existing vertex. A deck
+above a stored floor keeps its own map colour. Undersides receive 72% of
+the original brightness. The cap never imports block light from another
+level. Floor heights, coverage, wall markers, culling and draw counts are
+unchanged.
+
+A matched 16-chunk NeoForge noon flight across X zero showed extra variation
+in the distant treetops and no seam in the inspected views. A 48 by 31
+canopy patch had a mean absolute horizontal brightness difference of 3.42
+instead of 1.57 on an eight-bit scale. This is a local detail measurement.
+Existing saved cells without canopy metadata still use the ordinary terrain
+until their samples are refreshed. No cache invalidation is required.
+
 ## Design goal
 
 The renderer must show one closed ring while Minecraft loads only an ordinary

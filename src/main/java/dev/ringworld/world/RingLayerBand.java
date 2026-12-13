@@ -4,6 +4,13 @@ package dev.ringworld.world;
 public final class RingLayerBand {
     static final float CAP = 8f;
 
+    // Cap U is the existing material tag. Carry the true U in V so the
+    // vertex shader can differentiate roofs, raised decks and undersides
+    // without an extra attribute. Decode only on cap vertices.
+    static float capV(float u, boolean deck, boolean underside) {
+        return u + (underside ? 2f : deck ? -2f : 0f);
+    }
+
     // Ordinary terrain V is in [0,1] and wall markers range from -2 to 3.
     // Carry the integral floor in disjoint two-unit intervals, retaining V
     // (including V=1) for the far texture. Decode before interpolation.

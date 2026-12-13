@@ -67,9 +67,17 @@ void main() {
         vec4 previous = texture(Sampler1, surfaceUv);
         sampled = mix(previous, sampled, max(ColorModulator.z, 0.0));
     }
-    if (side) sampled.rgb = vertexColor.rgb * 0.85;
+    if (replacement) {
+        // Reuse the filtered surface for relief on exposed roofs. Bound the
+        // brightness change so shores cannot paint a tree blue or a deck
+        // sandy. A deck stores the floor in this texture and owns its RGB.
+        const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+        float relief = (0.04 + dot(sampled.rgb, luma)) / (0.04 + dot(vertexColor.rgb, luma));
+        float shade = mix(1.0, clamp(relief, 0.62, 1.08), max(0.0, vertexColor.a));
+        shade *= 1.0 - 0.28 * max(0.0, -vertexColor.a);
+        sampled = vec4(vertexColor.rgb * shade, 0.0);
+    } else if (side) sampled.rgb = vertexColor.rgb * 0.85;
     else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
-    if (replacement) sampled = vec4(vertexColor.rgb, 0.0);
     bool rimBridge = texCoord0.y < 0.0 || texCoord0.y > 1.0;
     if (rimBridge) {
         float worldY = RingWorldVertical.w - intrinsicHeight;

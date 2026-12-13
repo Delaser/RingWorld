@@ -69,6 +69,42 @@ class RingAtlasLayerTest {
         assertEquals(mesh.vertexCount(), offsets[mesh.segments()]);
     }
 
+    @Test void capTextureCoordinatesStayContinuousAcrossWrapWithoutUsingFloorTags() {
+        for (boolean deck : new boolean[]{true, false}) {
+            var atlas = new RingTerrainAtlas(geometry, 92, 2);
+            for (int z = 0; z < atlas.rows(); z++) for (int x = 0; x < atlas.columns(); x++) {
+                boolean cap = z > 18 && z < 30 && (x < 6 || x > atlas.columns() - 6);
+                atlas.putCell(x, z, deck ? 70 : 81, 0x345634, 0, 0x456745, 0,
+                        cap ? (deck ? 0x820a : 0x020a) : 0);
+            }
+            var profile = RingLodQuality.MEDIUM.profile(geometry, 192);
+            var mesh = RingSurfaceMesh.build(geometry, atlas, true, 64, 80, 16, RingWallStyle.DEFAULT, 0L, profile, true);
+            var seam = new java.util.HashSet<Float>();
+            var ends = new java.util.HashSet<Boolean>();
+            float[] triangle = new float[3];
+            int[] n = {0};
+            mesh.emitTriangles((x, y, z, u, v) -> {
+                if (u != RingLayerBand.CAP) return;
+                assertTrue(Math.abs(v) < 4f);
+                boolean underside = v > 1.5f;
+                ends.add(underside);
+                if (!underside) assertEquals(deck, v < 0);
+                float uv = v + (underside ? -2f : v < 0 ? 2f : 0f);
+                assertTrue(uv >= 0f && uv <= 1f);
+                if (x == 0f) seam.add(uv);
+                int i = n[0]++ % 3;
+                triangle[i] = uv;
+                if (i == 2) {
+                    for (int j = 0; j < 3; j++) {
+                        assertTrue(Math.abs(uv - triangle[j]) <= 1f / mesh.segments() + 1e-6f);
+                    }
+                }
+            });
+            assertEquals(java.util.Set.of(true, false), ends);
+            assertEquals(java.util.Set.of(0f, 1f), seam);
+        }
+    }
+
     private static int decodeFloor(float v) {
         return (int)Math.floor(v * 0.5) - (v < 0 ? -2 : 2);
     }
