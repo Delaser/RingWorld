@@ -544,4 +544,67 @@ class RingTerrainAtlasTest {
         assertTrue(live.isComplete());
         assertFalse(client.isComplete());
     }
+
+    @Test
+    void malformedTilesDoNotPublishPartialEdits() throws Exception {
+        var g = new RingGeometry(144, 1040);
+        var source = new RingTerrainAtlas(g, HASH, 8);
+        var target = new RingTerrainAtlas(g, HASH, 8);
+        for (int z = 0; z < source.rows(); z++) for (int x = 0; x < source.columns(); x++) {
+            source.putCell(x, z, 90 + z, 0x223344, 6, 0x001124, 9, 0x820a);
+        }
+        for (int tx : new int[]{0, source.tileColumns() - 1}) for (int tz : new int[]{0, source.tileRows() - 1}) {
+            int x = tx * RingTerrainAtlas.TILE_SIZE, z = tz * RingTerrainAtlas.TILE_SIZE;
+            target.putCell(x, z, -7, 0x5a5a5a, 15, 0x019822, 3, 0x0123);
+            byte[] data = source.encodeTile(tx, tz);
+            byte[] original = target.encodeTile(tx, tz);
+            long previous = target.contentFingerprint();
+            int present = target.presentCount();
+            byte[] malformed = data.clone();
+            malformed[0]++;
+            for (byte[] bad : new byte[][]{malformed, new byte[0], new byte[1],
+                    java.util.Arrays.copyOf(data, data.length - 1),
+                    java.util.Arrays.copyOf(data, data.length + 1)}) {
+                assertThrows(java.io.IOException.class, () -> target.applyTile(tx, tz, bad));
+                assertArrayEquals(original, target.encodeTile(tx, tz));
+                assertEquals(present, target.presentCount());
+                assertEquals(previous, target.contentFingerprint());
+            }
+            assertTrue(target.applyTile(tx, tz, data));
+            assertArrayEquals(data, target.encodeTile(tx, tz));
+            assertFalse(target.applyTile(tx, tz, data));
+        }
+    }
+
+    @Test
+    void networkAndDiskKeepTheirFixedWidthBigEndianRecords(@TempDir Path temp) throws Exception {
+        var g = new RingGeometry(144, 1040);
+        var atlas = new RingTerrainAtlas(g, HASH, 8);
+        atlas.putCell(0, 0, -23, 0x010203, 5, 0x040506, 13, 0x820a);
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var legacy = new DataOutputStream(bytes)) {
+            legacy.writeBoolean(true);
+            legacy.writeShort(-23);
+            legacy.writeInt(0x82010203);
+            legacy.writeByte(0xd5);
+            legacy.writeInt(0x0a040506);
+        }
+        var tile = atlas.encodeTile(0, 0);
+        assertEquals(2 + 16 * 16 * 12, tile.length);
+        assertArrayEquals(bytes.toByteArray(), java.util.Arrays.copyOfRange(tile, 2, 14));
+        assertEquals(2 + 2 * 2 * 12, atlas.encodeTile(atlas.tileColumns() - 1, atlas.tileRows() - 1).length);
+        // The last page is short. Exercise missing pages between both populated ends.
+        atlas.putCell(atlas.columns() - 1, atlas.rows() - 1, 150, 0x123987);
+        Path file = temp.resolve("sparse.gz");
+        atlas.save(file);
+        try (var stream = new java.util.zip.GZIPInputStream(Files.newInputStream(file))) {
+            stream.skipNBytes(44);
+            assertArrayEquals(bytes.toByteArray(), stream.readNBytes(12));
+        }
+        var restored = RingTerrainAtlas.load(file, g, HASH);
+        assertEquals(atlas.contentFingerprint(), restored.contentFingerprint());
+        assertEquals(2, restored.presentCount());
+        assertEquals(atlas.populatedTiles(), restored.populatedTiles());
+        assertEquals(150, restored.cellHeight(restored.columns() - 1, restored.rows() - 1));
+    }
 }

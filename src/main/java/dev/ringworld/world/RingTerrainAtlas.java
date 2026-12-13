@@ -2,11 +2,10 @@ package dev.ringworld.world;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,7 +34,8 @@ public final class RingTerrainAtlas {
     /** Short height, top and side colours, packed light/water byte, and presence accounting per cell. */
     public static final int ESTIMATED_BYTES_PER_CELL = 12;
     private static final int MAGIC = 0x52574154; // RWAT
-    private static final int MAX_TILE_BYTES = TILE_SIZE * TILE_SIZE * ESTIMATED_BYTES_PER_CELL;
+    // Both the v4 tile and format-11 disk record are fixed-width, big-endian.
+    private static final int RECORD_BYTES = 1 + Short.BYTES + Integer.BYTES + 1 + Integer.BYTES;
 
     private final RingGeometry geometry;
     private final long worldHash;
@@ -364,13 +364,17 @@ public final class RingTerrainAtlas {
         if (blockLight < 0 || blockLight > 15) {
             throw new IllegalArgumentException("atlas block light must be between 0 and 15");
         }
-        int index = index(column, row);
-        Page page = pages[index >>> PAGE_SHIFT];
         short clampedHeight = (short)Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, surfaceY));
         // The existing RGB fields have a spare byte each in both the cache and the network tile.
         int rgb = (mapColor & 0xffffff) | (layer >>> 8) << 24;
         int side = (sideColor & 0xffffff) | layer << 24;
         byte light = (byte)(blockLight | waterCoverage << 4);
+        return putEncoded(column, row, clampedHeight, rgb, light, side);
+    }
+
+    private boolean putEncoded(int column, int row, short clampedHeight, int rgb, byte light, int side) {
+        int index = index(column, row);
+        Page page = pages[index >>> PAGE_SHIFT];
         boolean changed = !page.present[index & PAGE_MASK] || page.heights[index & PAGE_MASK] != clampedHeight
                 || page.colors[index & PAGE_MASK] != rgb || page.blockLights[index & PAGE_MASK] != light
                 || page.sideColors[index & PAGE_MASK] != side;
@@ -530,33 +534,29 @@ public final class RingTerrainAtlas {
                 blockLight / weightTotal, weightTotal, waterCoverage / weightTotal);
     }
 
+    private void encodeCell(ByteBuffer output, int index) {
+        Page page = pages[index >>> PAGE_SHIFT];
+        int i = index & PAGE_MASK;
+        output.put((byte)(page.present[i] ? 1 : 0));
+        output.putShort(page.heights[i]);
+        output.putInt(page.colors[i]);
+        output.put(page.blockLights[i]);
+        output.putInt(page.sideColors[i]);
+    }
+
     public byte[] encodeTile(int tileX, int tileZ) {
         checkTile(tileX, tileZ);
-        try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAX_TILE_BYTES + 2);
-            try (DataOutputStream output = new DataOutputStream(bytes)) {
-                int firstX = tileX * TILE_SIZE;
-                int firstZ = tileZ * TILE_SIZE;
-                int tileWidth = Math.min(TILE_SIZE, columns - firstX);
-                int tileHeight = Math.min(TILE_SIZE, rows - firstZ);
-                output.writeByte(tileWidth);
-                output.writeByte(tileHeight);
-                for (int z = 0; z < tileHeight; z++) {
-                    for (int x = 0; x < tileWidth; x++) {
-                        int index = index(firstX + x, firstZ + z);
-                        Page page = pages[index >>> PAGE_SHIFT];
-                        output.writeBoolean(page.present[index & PAGE_MASK]);
-                        output.writeShort(page.heights[index & PAGE_MASK]);
-                        output.writeInt(page.colors[index & PAGE_MASK]);
-                        output.writeByte(page.blockLights[index & PAGE_MASK]);
-                        output.writeInt(page.sideColors[index & PAGE_MASK]);
-                    }
-                }
-            }
-            return bytes.toByteArray();
-        } catch (IOException impossible) {
-            throw new IllegalStateException("memory-backed atlas tile encoding failed", impossible);
+        int firstX = tileX * TILE_SIZE;
+        int firstZ = tileZ * TILE_SIZE;
+        int width = Math.min(TILE_SIZE, columns - firstX);
+        int height = Math.min(TILE_SIZE, rows - firstZ);
+        var output = ByteBuffer.allocate(2 + width * height * RECORD_BYTES);
+        output.put((byte)width).put((byte)height);
+        for (int z = 0; z < height; z++) {
+            int start = index(firstX, firstZ + z);
+            for (int x = 0; x < width; x++) encodeCell(output, start + x);
         }
+        return output.array();
     }
 
     /**
@@ -566,32 +566,29 @@ public final class RingTerrainAtlas {
      */
     public boolean applyTile(int tileX, int tileZ, byte[] data) throws IOException {
         checkTile(tileX, tileZ);
-        if (data.length > MAX_TILE_BYTES + 2) throw new IOException("oversized terrain atlas tile");
+        int firstX = tileX * TILE_SIZE;
+        int firstZ = tileZ * TILE_SIZE;
+        int width = Math.min(TILE_SIZE, columns - firstX);
+        int height = Math.min(TILE_SIZE, rows - firstZ);
+        // Reject a short or trailing record before publishing any part of
+        // the tile. The fixed layout makes this check exact, including rims.
+        if (data.length != 2 + width * height * RECORD_BYTES) {
+            throw new IOException("terrain atlas tile length does not match metadata");
+        }
+        var input = ByteBuffer.wrap(data);
+        if (input.get() != width || input.get() != height) {
+            throw new IOException("terrain atlas tile dimensions do not match metadata");
+        }
         boolean changed = false;
-        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(data))) {
-            int firstX = tileX * TILE_SIZE;
-            int firstZ = tileZ * TILE_SIZE;
-            int expectedWidth = Math.min(TILE_SIZE, columns - firstX);
-            int expectedHeight = Math.min(TILE_SIZE, rows - firstZ);
-            int tileWidth = input.readUnsignedByte();
-            int tileHeight = input.readUnsignedByte();
-            if (tileWidth != expectedWidth || tileHeight != expectedHeight) {
-                throw new IOException("terrain atlas tile dimensions do not match metadata");
-            }
-            for (int z = 0; z < tileHeight; z++) {
-                for (int x = 0; x < tileWidth; x++) {
-                    boolean incomingPresent = input.readBoolean();
-                    int height = input.readShort();
-                    int color = input.readInt();
-                    int blockLight = input.readUnsignedByte();
-                    int sideColor = input.readInt();
-                    if (incomingPresent) {
-                        changed |= putCell(firstX + x, firstZ + z, height, color,
-                                blockLight & 15, sideColor, blockLight >>> 4, layer(color, sideColor));
-                    }
+        for (int z = 0; z < height; z++) {
+            for (int x = 0; x < width; x++) {
+                if (input.get() == 0) {
+                    input.position(input.position() + RECORD_BYTES - 1);
+                    continue;
                 }
+                changed |= putEncoded(firstX + x, firstZ + z, input.getShort(),
+                        input.getInt(), input.get(), input.getInt());
             }
-            if (input.available() != 0) throw new IOException("trailing terrain atlas tile data");
         }
         return changed;
     }
@@ -600,7 +597,7 @@ public final class RingTerrainAtlas {
         Files.createDirectories(path.getParent());
         Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
         try (DataOutputStream output = new DataOutputStream(new BufferedOutputStream(
-                new GZIPOutputStream(new BufferedOutputStream(Files.newOutputStream(temporary)))))) {
+                new GZIPOutputStream(Files.newOutputStream(temporary), 32 * 1024)))) {
             output.writeInt(MAGIC);
             output.writeInt(FORMAT_VERSION);
             output.writeLong(worldHash);
@@ -610,13 +607,12 @@ public final class RingTerrainAtlas {
             output.writeInt(columns);
             output.writeInt(rows);
             output.writeLong(revision);
-            for (int index = 0; index < cellCount; index++) {
-                Page page = pages[index >>> PAGE_SHIFT];
-                output.writeBoolean(page.present[index & PAGE_MASK]);
-                output.writeShort(page.heights[index & PAGE_MASK]);
-                output.writeInt(page.colors[index & PAGE_MASK]);
-                output.writeByte(page.blockLights[index & PAGE_MASK]);
-                output.writeInt(page.sideColors[index & PAGE_MASK]);
+            var block = ByteBuffer.allocate(PAGE_SIZE * RECORD_BYTES);
+            for (int start = 0; start < cellCount; start += PAGE_SIZE) {
+                block.clear();
+                int end = Math.min(start + PAGE_SIZE, cellCount);
+                for (int i = start; i < end; i++) encodeCell(block, i);
+                output.write(block.array(), 0, block.position());
             }
         }
         try {
@@ -648,7 +644,7 @@ public final class RingTerrainAtlas {
     private static Optional<RingTerrainAtlas> readCache(Path path, RingGeometry geometry,
                                                         long expectedHash, long expectedRevision) throws IOException {
         try (var file = Files.newInputStream(path);
-             DataInputStream input = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file, 8192)))) {
+             DataInputStream input = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file, 32 * 1024)))) {
             if (input.readInt() != MAGIC) throw new IOException("not a RingWorld terrain atlas");
             if (input.readInt() != FORMAT_VERSION) throw new IOException("unsupported terrain atlas version");
             long hash = input.readLong();
@@ -666,19 +662,28 @@ public final class RingTerrainAtlas {
             if (expectedRevision >= 0 && revision != expectedRevision) return Optional.empty();
             RingTerrainAtlas atlas = new RingTerrainAtlas(geometry, hash, sampleStep);
             atlas.revision = revision;
-            for (int index = 0; index < atlas.cellCount; index++) {
-                if (!input.readBoolean()) {
-                    input.skipNBytes(11); // Absent samples still occupy a fixed record in existing saves.
-                    continue;
+            var block = ByteBuffer.allocate(PAGE_SIZE * RECORD_BYTES);
+            for (int start = 0; start < atlas.cellCount; start += PAGE_SIZE) {
+                int count = Math.min(PAGE_SIZE, atlas.cellCount - start);
+                block.clear().limit(count * RECORD_BYTES);
+                input.readFully(block.array(), 0, block.limit());
+                Page page = null;
+                for (int i = 0; i < count; i++) {
+                    if (block.get() == 0) {
+                        block.position(block.position() + RECORD_BYTES - 1);
+                        continue;
+                    }
+                    // Entirely missing pages still share the immutable empty page.
+                    if (page == null) page = atlas.writablePage(start);
+                    page.present[i] = true;
+                    page.heights[i] = block.getShort();
+                    page.colors[i] = block.getInt();
+                    page.blockLights[i] = block.get();
+                    page.sideColors[i] = block.getInt();
+                    int index = start + i;
+                    atlas.contentFingerprint ^= sampleFingerprint(index, page, i);
+                    atlas.changePresence(index % atlas.columns, index / atlas.columns, 1);
                 }
-                Page page = atlas.writablePage(index);
-                page.present[index & PAGE_MASK] = true;
-                page.heights[index & PAGE_MASK] = input.readShort();
-                page.colors[index & PAGE_MASK] = input.readInt();
-                page.blockLights[index & PAGE_MASK] = input.readByte();
-                page.sideColors[index & PAGE_MASK] = input.readInt();
-                atlas.contentFingerprint ^= sampleFingerprint(index, page, index & PAGE_MASK);
-                atlas.changePresence(index % atlas.columns, index / atlas.columns, 1);
             }
             if (input.read() != -1) throw new IOException("trailing terrain atlas data");
             return Optional.of(atlas);
