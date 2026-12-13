@@ -57,4 +57,40 @@ class RingSurfacePixelsTest {
         assertEquals(0, pixels[1] >>> 24);
         assertEquals(0x80808080, RingSurfaceLod.buildNextMipRgbLight(new int[]{0, -1}, 1, 2)[0]);
     }
+
+    @Test
+    void pairedColumnsMatchGeneralSamplerAtRimsAndWrap() {
+        var source = terrain();
+        var display = RingLodQuality.MEDIUM.displaySnapshot(source);
+        int[] pixels = RingSurfacePixels.build(display, source, 512, 128, null);
+        for (int z : new int[]{0, 1, 2, 63, 64, 126, 127}) {
+            for (int x = 0; x < 512; x++) {
+                double u = x * 2 + 1, v = z - 63.5;
+                int texel = RingSurfaceLod.detailTexel(source, x, z, 512, 128, 0, true);
+                int shaded = RingSurfaceLod.shadeSurfaceColor(texel & 0xFFFFFF,
+                        display.sample(u, v).height(),
+                        display.sample(u - 2, v).height(), display.sample(u + 2, v).height(),
+                        display.sample(u, Math.max(-63.5, v - 1)).height(),
+                        display.sample(u, Math.min(63.5, v + 1)).height(), 2, 1);
+                assertEquals((texel & 0xFF000000) | shaded, pixels[z * 512 + x]);
+            }
+        }
+    }
+
+    @Test
+    void missingEitherHalfOfAPairPreservesItsFootprintAndSeedColour() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        var preview = new RingTerrainPreview(17, 1, 1, new int[]{0x124891}, new short[]{64});
+        for (int i = 0; i < 256; i++) {
+            if ((i & 1) != 0) a.putCell(2 * i, 0, 64, 0x847777, i & 15, 0, i >> 4);
+            if ((i & 2) != 0) a.putCell(2 * i + 1, 0, 64, 0x654321, i >> 4, 0, i & 15);
+        }
+        var pixels = RingSurfacePixels.build(a, a, 512, 128, preview);
+        for (int i = 0; i < 256; i++) {
+            var sample = a.sample(i * 2 + 1, -63.5);
+            int alpha = (int)Math.round(sample.blockLight() * 255.0 / 15.0);
+            int rgb = (i & 2) == 0 ? 0x124891 : 0x654321;
+            assertEquals(alpha << 24 | RingWaterColor.tint(rgb, sample.waterCoverage()), pixels[i]);
+        }
+    }
 }

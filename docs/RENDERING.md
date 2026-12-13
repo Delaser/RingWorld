@@ -81,7 +81,7 @@ in presence, height, both packed materials, water coverage and block light.
 Recompute a one-cell shading margin for High and partial images and a
 three-cell margin around edits to a complete Medium source. Wrap X and
 clamp Z. Switching previews, completeness, quality, layout or world falls
-back to the full sampler, as do large changes and scaled textures.
+back to the full sampler, as do large changes and unsupported scales.
 
 For a 16,384 by 256 source the retained pixels cost 16 MiB and the
 coarse Medium grid about 12 MiB, plus shared pages retained until the
@@ -114,6 +114,29 @@ matched across 180 cases. A warmed wall build fell from about 1.74 s to
 0.23 s and from 91 to 4 MiB of JVM allocations. GPU uploads of the wall
 use a separate eight MiB budget per frame. None of these worker timings
 measure frame rate.
+
+## Large rings at Medium
+
+For a 32,768 by 512 source drawn at 16,384 by 512 texels each pixel
+covers two X columns. At the pair centre the display grid contributes
+one quarter of the preceding height and three quarters of the current
+height. Interpolate between rows as usual. Average the two tinted source
+colours per channel, and round light halfway between its mean and peak.
+Partial textures keep the placeholder's selected right sample for height
+and material. Only present cells contribute water or light.
+
+Allow incremental updates for this layout on heaps of at least four GiB.
+The retained image is 32 MiB and the Medium grid is about 48 MiB plus
+copy-on-write source pages. Smaller heaps still get the direct sampler.
+Other scaled layouts keep the general path.
+
+A synthetic Java 25 comparison used the full 16,777,216-cell preset.
+All 8,388,608 pixels matched the general sampler for both a partial seed
+preview and the complete surface. Five measured pairs after two warm-ups
+gave 1,018 to 864 ms for partial base pixels and 1,856 to 743 ms for
+complete base pixels. Refreshing a 16 by 16 edit across the seam took
+8.42 ms for the partial input and 6.43 ms for the complete input. These
+are CPU measurements without mip generation, GPU uploads or game frames.
 
 ## Integrated Atlas cache
 

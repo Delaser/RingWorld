@@ -116,4 +116,30 @@ class RingSurfaceWorkTest {
             assertEquals(w * h, compare(work, terrain(77), quality).updatedTexels());
         }
     }
+
+    @Test
+    void pairedStreamAndCompleteEditsMatchFreshFramesAfterTextureLimitChanges() {
+        var a = terrain(77);
+        int w = a.columns() / 2, h = a.rows();
+        var quality = RingLodQuality.MEDIUM;
+        var seed = new RingTerrainPreview(77, 2, 2, new int[]{0x896432, 0x452167, 0x005500, 0x665588},
+                new short[]{83, 91, 62, 54});
+        var work = new RingSurfaceWork();
+        for (boolean partial : new boolean[]{false, true}) {
+            if (partial) a.invalidateCell(7, 33);
+            assertEquals(2 * w * h, work.prepare(a.snapshot(), quality, w * 2, h, seed).updatedTexels());
+            assertEquals(w * h, work.prepare(a.snapshot(), quality, w, h, seed).updatedTexels());
+            for (int i = 0; i < 4; i++) {
+                for (int z : new int[]{0, 1, 126, 127}) for (int x : new int[]{0, 1, 1023, 1024, 1038, 1039}) {
+                    if (partial && (i + x) % 2 == 0) a.invalidateCell(x, z);
+                    else a.putCell(x, z, -32 + i, 0x889911, z & 15, 0x124444, i);
+                }
+                var updated = work.prepare(a.snapshot(), quality, w, h, seed);
+                assertTrue(updated.updatedTexels() > 0 && updated.updatedTexels() < w * h / 8);
+                var grid = partial ? a : quality.displaySnapshot(a);
+                assertEquals(grid.contentFingerprint(), updated.display().contentFingerprint());
+                assertArrayEquals(RingSurfacePixels.build(grid, a, w, h, seed), updated.pixels());
+            }
+        }
+    }
 }

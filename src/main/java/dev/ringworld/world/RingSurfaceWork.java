@@ -2,13 +2,16 @@ package dev.ringworld.world;
 
 /**
  * Owned by the serial texture worker for one render generation. The client
- * hands it immutable source snapshots. Local updates require a one-block,
- * one-texel layout. Other layouts keep the general sampler.
+ * hands it immutable source snapshots. Local updates require one-block
+ * sources and either one or two blocks per texel along X. Other layouts
+ * keep the general sampler.
  */
 public final class RingSurfaceWork {
     // At most 16 MiB of pixels and 12 MiB of Medium data on the default ring.
-    // The source is shared copy-on-write. Bound retention on small heaps too.
-    private static final long MAX_CELLS = Math.min(4_194_304L, Runtime.getRuntime().maxMemory() / 512);
+    // Large uses 32 MiB of pixels plus 48 MiB for its Medium display grid.
+    // Only retain that size on heaps of at least 4 GiB. The source pages
+    // are copy-on-write and shared with the client Atlas until an edit.
+    private static final long MAX_CELLS = Math.min(8_388_608L, Runtime.getRuntime().maxMemory() / 512);
     private RingTerrainAtlas previousSource;
     private Prepared previous;
     private RingLodQuality previousQuality;
@@ -20,22 +23,24 @@ public final class RingSurfaceWork {
     public Prepared prepare(RingTerrainAtlas source, RingLodQuality quality, int width, int height,
                             RingTerrainPreview preview) {
         int cells = Math.multiplyExact(width, height);
+        boolean pairs = quality == RingLodQuality.MEDIUM && source.columns() == 2L * width;
         boolean eligible = cells <= MAX_CELLS && source.sampleStep() == 1
-                && source.columns() == width && source.rows() == height
+                && (pairs || source.columns() == width) && source.rows() == height
                 && (quality == RingLodQuality.HIGH || quality == RingLodQuality.MEDIUM);
         // Incomplete textures sample the source directly, even on Medium. A
         // new seed preview replaces every missing cell. Completion switches to
         // the detailed sampler and must likewise invalidate the entire frame.
         boolean medium = source.isComplete() && quality == RingLodQuality.MEDIUM;
         RingTerrainPreview fallback = source.isComplete() ? null : preview;
-        if (eligible && previous != null && previousQuality == quality && previousPreview == fallback) {
+        if (eligible && previous != null && previous.pixels().length == cells
+                && previousQuality == quality && previousPreview == fallback) {
             var changed = source.changesSince(previousSource, cells / 16);
             if (changed != null) {
-                var affected = RingSurfacePixels.affected(changed, width, height, medium);
+                var affected = RingSurfacePixels.affected(changed, width, height, medium, pairs);
                 int count = affected.cardinality();
                 if (count < cells / 6) {
                     var display = medium ? quality.refresh(source, previous.display(), changed) : source;
-                    var pixels = RingSurfacePixels.refresh(display, source, previous.pixels(), affected, fallback);
+                    var pixels = RingSurfacePixels.refresh(display, source, previous.pixels(), affected, fallback, pairs);
                     previousSource = source.snapshot();
                     previous = new Prepared(display, pixels, count);
                     return previous;
