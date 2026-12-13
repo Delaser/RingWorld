@@ -41,9 +41,14 @@ float ring_handoff_water_backing(float distance) {
 
 // Carry the last live blocks' environmental fog onto the first Atlas faces.
 // Cap at the native range, then hand it back to the ring's long-distance haze.
-float ring_handoff_environment(float distance, float fogStart, float fogEnd) {
+float ring_handoff_environment(float distance, float spherical, float fogStart, float fogEnd) {
     float edge = RingWorldHandoff.y;
-    float nativeDistance = 1.02 * min(distance, edge);
+    // At an oblique angle the longer spherical distance can exceed the
+    // horizontal or vertical coverage limit. Keep the live value through
+    // the overlap, then retire only the extra angular contribution.
+    float capped = min(distance, edge);
+    float extra = max(0.0, spherical - distance) * capped / max(distance, 0.0001);
+    float nativeDistance = 1.02 * (capped + extra * (1.0 - smoothstep(edge, 2.0 * edge, distance)));
     float fog = clamp((nativeDistance - fogStart) / max(0.0001, fogEnd - fogStart), 0.0, 1.0);
     // A rapid return to clear air just past the live chunks paints a
     // bright stripe over dark forests. Spread that release on long arcs.

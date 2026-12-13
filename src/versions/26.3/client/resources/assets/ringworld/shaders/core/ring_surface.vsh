@@ -16,6 +16,7 @@ layout(location = 0) out vec2 texCoord0;
 layout(location = 1) out vec4 vertexColor;
 layout(location = 2) out float intrinsicDistance;
 layout(location = 6) out float handoffDistance;
+layout(location = 8) out float surfaceFogDistance;
 layout(location = 3) out float intrinsicHeight;
 layout(location = 4) out float intrinsicWidth;
 layout(location = 7) out vec2 chartOffset;
@@ -119,5 +120,10 @@ void main() {
     float cameraY = TextureMat[3].y;
     float worldY = RingWorldVertical.w - intrinsicHeight;
     handoffDistance = ring_handoff_distance(intrinsicDistance, worldY - cameraY);
+    // Match the live terrain's spherical environmental fog at the join.
+    // The chunk coverage metric above deliberately remains cylindrical.
+    float straight = length(vec2(intrinsicDistance, worldY - cameraY));
+    float curved = length((ModelViewMat * vec4(projected, 1.0)).xyz);
+    surfaceFogDistance = max(straight, curved);
     intrinsicWidth = Position.z;
 }

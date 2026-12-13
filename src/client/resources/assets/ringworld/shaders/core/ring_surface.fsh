@@ -16,6 +16,7 @@ in vec2 texCoord0;
 in vec4 vertexColor;
 in float intrinsicDistance;
 in float handoffDistance;
+in float surfaceFogDistance;
 in float intrinsicHeight;
 in float intrinsicWidth;
 in vec2 chartOffset;
@@ -194,6 +195,7 @@ void main() {
     // flavour nearby unknown cells, then each published revision cross-fades
     // into the next instead of exposing a hard tile update.
     vec3 terrain = mix(ring_handoff_edge_color(FogColor.rgb), litTerrain, reveal);
-    float fog = ring_handoff_environment(handoffDistance, FogEnvironmentalStart, FogEnvironmentalEnd);
+    float fog = ring_handoff_environment(handoffDistance, surfaceFogDistance,
+            FogEnvironmentalStart, FogEnvironmentalEnd);
     fragColor = vec4(mix(terrain, FogColor.rgb, fog * FogColor.a), coverageAlpha);
 }

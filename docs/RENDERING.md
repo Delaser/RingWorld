@@ -181,6 +181,23 @@ instead of 1.57 on an eight-bit scale. This is a local detail measurement.
 Existing saved cells without canopy metadata still use the ordinary terrain
 until their samples are refreshed. No cache invalidation is required.
 
+## Atmospheric continuity on steep views
+
+Visual profile 11 retains the horizontal material distance and cylindrical
+coverage limit. The live terrain takes environmental fog from the longer
+of two spherical distances, measured between the eye and the surface in
+ordinary block coordinates and after projection. Use the same distances
+on the Atlas through the live overlap, including the 1.02 terrain scale.
+Previously a point 64 blocks away and 64 below the camera used 64 blocks
+before scaling where the live mesh used at least 90.5.
+
+Cap the distance at the existing edge and ease the extra angular component
+out by twice that edge. The far haze, wall coverage, water matching and
+depth mapping are unchanged. The new distance is computed per vertex and
+interpolated as it is for live terrain. The 26.4 NeoForge control
+save completed flights across X zero at four and 32 chunks. Neither
+motion sample contained an interval over 50 ms.
+
 ## Design goal
 
 The renderer must show one closed ring while Minecraft loads only an ordinary
