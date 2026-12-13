@@ -37,7 +37,9 @@ void main() {
     ringIntrinsicDistance = -1.0;
     ringHandoffDistance = -1.0;
     ringWaterUv = vec2(0.0);
-    if (RingWorldLayout.x != 0) {
+    if (RingWorldLayout.x == 2) {
+        pos = ring_project_position(RingWorldCamera.xyz + vanillaPos, RingWorldCamera.xyz);
+    } else if (RingWorldLayout.x != 0) {
         vec3 cameraCanonical = RingWorldCamera.xyz;
         vec3 vertexCanonical = cameraCanonical + vanillaPos;
         ringWaterUv = vec2(vertexCanonical.x / float(RingWorldLayout.y),
@@ -48,7 +50,7 @@ void main() {
     }
 
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
-    vertexDistance = RingWorldLayout.x == 0
+    vertexDistance = RingWorldLayout.x != 1
         ? fog_distance(ModelViewMat, vanillaPos, FogShape)
         : RING_FOG_DISTANCE_SCALE * max(
             fog_distance(ModelViewMat, pos, FogShape), fog_distance(ModelViewMat, vanillaPos, FogShape));

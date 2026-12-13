@@ -1,5 +1,6 @@
 package dev.ringworld.compat.create608.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -43,8 +44,8 @@ public abstract class TrackTargetingClientMixin {
 
     private static BlockPos ringworld$image(BlockPos point, double reference) {
         var level = Minecraft.getInstance().level;
-        var ring = ClientRingState.geometry();
-        if (level == null || level.dimension() != Level.OVERWORLD || ring == null) return point;
+        var ring = ClientRingState.terrainGeometry();
+        if (level == null || !RingNether.periodic(level.dimension()) || ring == null) return point;
         return new BlockPos((int)ring.nearestImageX(point.getX(), reference), point.getY(), point.getZ());
     }
 }

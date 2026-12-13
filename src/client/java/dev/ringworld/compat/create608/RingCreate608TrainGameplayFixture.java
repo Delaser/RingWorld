@@ -61,8 +61,25 @@ public final class RingCreate608TrainGameplayFixture {
     private static final boolean MEDIUM = RingCreate608Circuit.MEDIUM;
     private static final int LENGTH = RingCreate608Circuit.LENGTH;
     private static final int LAP_COUNT = MEDIUM ? 3 : 1;
-    private static final int Y = ORBIT ? 66 : 120;
-    private static final int Z = ORBIT ? -12 : 0;
+    private static final boolean TORUS = Boolean.getBoolean("ringworld.torusTrain");
+    private static final boolean NORTH_SOUTH = TORUS && Boolean.getBoolean("ringworld.torusZ");
+    private static final int OFFSET = Integer.getInteger("ringworld.torusLane", 48);
+
+    private static double along(net.minecraft.world.entity.Entity e) {
+        return NORTH_SOUTH ? e.getZ() : e.getX();
+    }
+
+    private static double chart(RingGeometry ring, double coordinate, double reference) {
+        return NORTH_SOUTH ? ring.nearestImageZ(coordinate, reference) : ring.nearestImageX(coordinate, reference);
+    }
+
+    private static BlockPos route(RingGeometry ring, int s, int side) {
+        return NORTH_SOUTH ? new BlockPos(ring.wrapBlockX(Z - side), Y, ring.wrapBlockZ(s))
+                : new BlockPos(ring.wrapBlockX(s), Y, ring.wrapBlockZ(Z + side));
+    }
+
+    private static final int Y = TORUS ? 148 : ORBIT ? 66 : 120;
+    private static final int Z = TORUS ? OFFSET : ORBIT ? -12 : 0;
     private static final int STATION_TRACK_DX = -16;
     private static final int CARS = 4;
     private static final int SPACING = 14;
@@ -84,6 +101,7 @@ public final class RingCreate608TrainGameplayFixture {
     private long constructedAt;
     private int ticks;
     private boolean assembled;
+    private long railPlacedAt;
     private boolean stationPlaced;
     private String pointFacts;
 
@@ -103,14 +121,46 @@ public final class RingCreate608TrainGameplayFixture {
         if (++ticks > (MEDIUM ? 150000 : ORBIT ? 7600 : 4800)) return finish(client, false,
                 "timeout stage=" + stage + (pointFacts == null ? "" : " " + pointFacts));
         if (failure != null) return finish(client, false, failure);
+        if (TORUS && ticks % 200 == 0)
+            RingWorldMod.LOGGER.info("[torus-progress] stage={} pending={} ticks={}", stage, serverPending, ticks);
         if (client.level == null || client.player == null
                 || client.getSingleplayerServer() == null
-                || ClientRingState.geometry() == null) return true;
+                || ClientRingState.terrainGeometry() == null) return true;
         if (Boolean.getBoolean("ringworld.reviewWorks")) return FactoryCrossingReview.tick(client);
         try {
             switch (stage) {
                 case 0 -> prepare(client);
-                case 1 -> assemble(client);
+                case 1 -> {
+                    if (TORUS && Boolean.getBoolean("ringworld.torusStructures")) {
+                        if (!serverPending && failure == null && client.screen == null && client.getOverlay() == null) {
+                            int shot = settled / 65;
+                            if (settled == 0) {
+                                var ring = ClientRingState.terrainGeometry();
+                                int x = (int) ring.nearestImageX(0, client.player.getX());
+                                int z = (int) ring.nearestImageZ(0, client.player.getZ());
+                                int present = 0;
+                                int[] bone = new int[4];
+                                for (var p : BlockPos.betweenClosed(x - 5, 216, z - 5, x + 5, 229, z + 5)) {
+                                    if (!client.level.getBlockState(p).is(Blocks.BONE_BLOCK)) continue;
+                                    int quadrant = (p.getX() >= x ? 2 : 0) + (p.getZ() >= z ? 1 : 0);
+                                    present |= 1 << quadrant;
+                                    bone[quadrant]++;
+                                }
+                                if (stageTicks % 40 == 0 || present == 15)
+                                    RingWorldMod.LOGGER.info("[torus-structure] client origin={},{} bones={}",
+                                            x, z, java.util.Arrays.toString(bone));
+                                if (present != 15) {
+                                    if (stageTicks > 1000)
+                                        throw new IllegalStateException("Missing client quadrants " + present);
+                                    break;
+                                }
+                            }
+                            if (shot == 4) return finish(client, true, "structure placement complete");
+                            frameTrain(client, 13, -35.5, shot * 26 + 5, 135, 23);
+                            if (++settled % 65 == 0) capture(client, "structure-" + shot);
+                        }
+                    } else assemble(client);
+                }
                 case 2 -> proveVisible(client);
                 case 3 -> drive(client, true);
                 case 4 -> drive(client, false);
@@ -151,6 +201,12 @@ public final class RingCreate608TrainGameplayFixture {
 
     private void prepare(Minecraft client) {
         if (stageTicks < 30 || serverPending) return;
+        if (TORUS) {
+            if (!ClientRingState.terrainGeometry().toroidal()
+                    || client.options.getSoundSourceVolume(net.minecraft.sounds.SoundSource.MASTER) != 0.0F
+                    || !client.getSingleplayerServer().getWorldData().getLevelName().equals("Disposable Torus Railway"))
+                throw new IllegalStateException("Expected muted disposable Nether railway");
+        } else {
         var atlas = ClientRingState.terrainAtlas();
         var status = AtlasPregenerationClientState.status().orElse(null);
         if (atlas == null || !atlas.isComplete() || status == null
@@ -182,12 +238,19 @@ public final class RingCreate608TrainGameplayFixture {
             client.level.getChunkSource().updateViewRadius(client.options.getEffectiveRenderDistance()
                     + dev.ringworld.world.RingFilmWindow.MARGIN);
         }
+        }
         runServer(client, "prepare", level -> {
             RingGeometry geometry = RingWorldServer.geometryFor(level);
+            if (TORUS && Boolean.getBoolean("ringworld.torusStructures")) {
+                dev.ringworld.server.RingTorusPlacementReview.verify(level);
+                for (var player : level.players()) player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.NIGHT_VISION, 2400, 0, false, false));
+                return;
+            }
             level.setDayTime(6_000L);
             level.setWeatherParameters(0, 0, false, false);
             BlockState track = BuiltInRegistries.BLOCK.get(id("track"))
-                    .defaultBlockState().setValue(TrackBlock.SHAPE, TrackShape.XO);
+                    .defaultBlockState().setValue(TrackBlock.SHAPE, NORTH_SOUTH ? TrackShape.ZO : TrackShape.XO);
             if (ORBIT) {
                 if (geometry.circumferenceBlocks() != LENGTH || geometry.widthBlocks() != (MEDIUM ? 256 : 128)
                         || !TIMETABLE || !level.getServer().getWorldData().getLevelName().contains(MEDIUM ? "Disposable Medium Circuit" : "Optional Visual Smoke"))
@@ -202,24 +265,32 @@ public final class RingCreate608TrainGameplayFixture {
                 constructedAt = level.getGameTime();
                 RingWorldMod.LOGGER.info("[orbit] completed railway construction");
             } else for (int dx = -120; dx <= 120; dx++) {
-                BlockPos pos = new BlockPos(geometry.wrapBlockX(dx), Y, Z);
+                BlockPos pos = route(geometry, dx, 0);
                 level.setChunkForced(new ChunkPos(pos).x, new ChunkPos(pos).z, true);
                 for (int dz = -2; dz <= 2; dz++) {
-                    BlockPos deck = pos.offset(0, -1, dz);
+                    BlockPos deck = route(geometry, dx, dz).below();
                     level.setBlockAndUpdate(deck, (dx == 0 ? Blocks.GOLD_BLOCK
                             : Math.abs(dz) == 2 ? Blocks.POLISHED_ANDESITE : Blocks.STONE_BRICKS).defaultBlockState());
                     int span = Math.abs(Math.floorMod(dx + 8, 16) - 8);
-                    int depth = span <= 1 ? 78 : Math.max(1, 6 - span);
+                    int depth = TORUS ? 2 : span <= 1 ? 78 : Math.max(1, 6 - span);
                     for (int dy = 1; dy <= depth; dy++)
                         level.setBlock(deck.below(dy),
                                 (dx == 0 ? Blocks.YELLOW_CONCRETE : Blocks.DEEPSLATE_BRICKS).defaultBlockState(), 2);
                 }
                 level.setBlockAndUpdate(pos, track);
             }
-            BlockPos stationPos = new BlockPos(
-                    geometry.wrapBlockX(STATION_TRACK_DX), Y, Z + 3);
-            BlockPos trackPos = new BlockPos(
-                    geometry.wrapBlockX(STATION_TRACK_DX), Y, Z);
+            if (TORUS && OFFSET == 0) {
+                for (int across = -32; across <= 32; across++) {
+                    BlockPos cross = route(geometry, 0, across);
+                    level.setBlockAndUpdate(cross.below(), Blocks.GOLD_BLOCK.defaultBlockState());
+                    level.setBlockAndUpdate(cross, track.setValue(TrackBlock.SHAPE,
+                            across == 0 ? TrackShape.CR_O : NORTH_SOUTH ? TrackShape.XO : TrackShape.ZO));
+                }
+                RingWorldMod.LOGGER.info("[torus-cross] CR_O placed at {} axis={}",
+                        route(geometry, 0, 0), NORTH_SOUTH ? "Z" : "X");
+            }
+            BlockPos stationPos = route(geometry, STATION_TRACK_DX, 3);
+            BlockPos trackPos = route(geometry, STATION_TRACK_DX, 0);
             level.setBlockAndUpdate(stationPos.below(), Blocks.WHITE_CONCRETE.defaultBlockState());
             level.setBlockAndUpdate(stationPos, Blocks.AIR.defaultBlockState());
             ServerPlayer player = level.players().get(0);
@@ -228,6 +299,7 @@ public final class RingCreate608TrainGameplayFixture {
             player.getInventory().setItem(0,
                     new ItemStack(BuiltInRegistries.ITEM.get(id("track_station"))));
             player.containerMenu.broadcastChanges();
+            railPlacedAt = level.getGameTime();
             player.teleportTo(trackPos.getX() + .5, Y + 2.0, trackPos.getZ() + 1.5);
         });
         advance(1);
@@ -237,6 +309,18 @@ public final class RingCreate608TrainGameplayFixture {
         if (serverPending || stageTicks < 60) return;
         if (assembled) { advance(2); return; }
         runServer(client, "assemble", level -> {
+            if (TORUS && stageTicks > 500 && !assembled)
+                throw new IllegalStateException("Assembly timeout " + stationPlaced);
+            if (TORUS && !stationPlaced) {
+                long elapsed = level.getGameTime() - railPlacedAt;
+                BlockPos owner = route(RingWorldServer.geometryFor(level), STATION_TRACK_DX, 0);
+                if (OFFSET == 0 && level.getBlockState(new BlockPos(0, Y, 0)).getValue(TrackBlock.SHAPE) != TrackShape.CR_O)
+                    throw new IllegalStateException("Missing orthogonal crossing");
+                if (elapsed < 30 || Create.RAILWAYS.trackNetworks.isEmpty()) {
+                    if (elapsed > 180) throw new IllegalStateException("No rail graph at " + owner);
+                    return;
+                }
+            }
             if (ORBIT && !stationPlaced) {
                 long age = level.getGameTime() - constructedAt;
                 int nodes = Create.RAILWAYS.trackNetworks.values().stream().mapToInt(g -> g.getNodes().size()).sum();
@@ -290,10 +374,8 @@ public final class RingCreate608TrainGameplayFixture {
                 return;
             }
             RingGeometry geometry = RingWorldServer.geometryFor(level);
-            BlockPos trackOwner = new BlockPos(
-                    geometry.wrapBlockX(STATION_TRACK_DX), Y, Z);
-            BlockPos stationOwner = new BlockPos(
-                    geometry.wrapBlockX(STATION_TRACK_DX), Y, Z + 3);
+            BlockPos trackOwner = route(geometry, STATION_TRACK_DX, 0);
+            BlockPos stationOwner = route(geometry, STATION_TRACK_DX, 3);
             if (!stationPlaced) {
                 ServerPlayer player = level.players().get(0);
                 ItemStack stack = player.getMainHandItem();
@@ -303,8 +385,9 @@ public final class RingCreate608TrainGameplayFixture {
                 ITrackBlock nativeTrack = (ITrackBlock) trackState.getBlock();
                 Vec3 nativeAxis = nativeTrack.getTrackAxes(
                         level, trackOwner, trackState).get(0).normalize();
-                double seamImage = geometry.nearestImageX(0, trackOwner.getX());
-                Vec3 towardSeam = nativeAxis.x * (seamImage - trackOwner.getX()) >= 0
+                double longitudinal = NORTH_SOUTH ? trackOwner.getZ() : trackOwner.getX();
+                double seamImage = chart(geometry, 0, longitudinal);
+                Vec3 towardSeam = (NORTH_SOUTH ? nativeAxis.z : nativeAxis.x) * (seamImage - longitudinal) >= 0
                         ? nativeAxis : nativeAxis.scale(-1);
                 float yaw = (float) Math.toDegrees(
                         Math.atan2(-towardSeam.x, towardSeam.z));
@@ -342,6 +425,9 @@ public final class RingCreate608TrainGameplayFixture {
                     throw new IllegalStateException("carriage search anchor mismatch: native="
                             + nativeSearchAnchor + " bogey=" + bogeyPos);
                 BlockState bogey = BuiltInRegistries.BLOCK.get(id("small_bogey")).defaultBlockState();
+                if (NORTH_SOUTH) bogey = bogey.setValue(
+                        net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS,
+                        Direction.Axis.Z);
                 for (int car = 0; car < CARS; car++) {
                     BlockPos front = bogeyPos.relative(assemblyDirection, SPACING * car);
                     level.setBlockAndUpdate(front, bogey);
@@ -384,7 +470,7 @@ public final class RingCreate608TrainGameplayFixture {
     private int windowMisses;
 
     private boolean bufferResident(Minecraft client) {
-        var geometry = ClientRingState.geometry();
+        var geometry = ClientRingState.terrainGeometry();
         int center = client.player.chunkPosition().x;
         int guard = client.options.getEffectiveRenderDistance() + 4;
         for (int x = center - guard; x <= center + guard; x++) {
@@ -398,7 +484,7 @@ public final class RingCreate608TrainGameplayFixture {
 
     private boolean readyAroundCamera(Minecraft client) {
         return client.levelRenderer instanceof dev.ringworld.client.render.RingDrawableSectionView view
-                && view.ringworld$hasCompiledSectionsInsideProxyHole(ClientRingState.geometry(),
+                && view.ringworld$hasCompiledSectionsInsideProxyHole(ClientRingState.terrainGeometry(),
                 client.gameRenderer.getMainCamera().getPosition(), client.options.getEffectiveRenderDistance(),
                 (client.options.getEffectiveRenderDistance() - 3) * 16.0);
     }
@@ -409,8 +495,9 @@ public final class RingCreate608TrainGameplayFixture {
             tripod = new ArmorStand(client.level, 0, 0, 0);
             tripod.setInvisible(true);
         }
-        double localX = ClientRingState.geometry().nearestImageX(x, client.player.getX());
-        tripod.moveTo(localX, Y + height, Z + .5 + z, yaw, pitch);
+        double s = chart(ClientRingState.terrainGeometry(), x, along(client.player));
+        if (NORTH_SOUTH) yaw += 90;
+        tripod.moveTo(NORTH_SOUTH ? Z + .5 - z : s, Y + height, NORTH_SOUTH ? s : Z + .5 + z, yaw, pitch);
         tripod.setYHeadRot(yaw);
         tripod.yHeadRotO = yaw;
         tripod.setOldPosAndRot();
@@ -420,7 +507,7 @@ public final class RingCreate608TrainGameplayFixture {
 
     private void proveVisible(Minecraft client) {
         if (serverPending || clientEntities(client).size() != CARS
-                || !RingSurfaceTextureRenderer.captureReady()) return;
+                || (!TORUS && !RingSurfaceTextureRenderer.captureReady())) return;
         frameTrain(client, -28, 30, 7, 165, 6);
         if (ORBIT && settled == 0) {
             // Demand consecutive ready turns of the game clock, not a fixed delay.
@@ -455,8 +542,8 @@ public final class RingCreate608TrainGameplayFixture {
 
     private static final boolean TIMETABLE = Boolean.getBoolean("ringworld.createCompatTimetable");
     private record Stop(int x, String name) {
-        BlockPos track(RingGeometry ring) { return new BlockPos(ring.wrapBlockX(x), Y, MEDIUM ? (int)RingCreate608Circuit.shoreZ(x) : Z); }
-        BlockPos platform(RingGeometry ring) { return track(ring).north(ORBIT && this == RIDGE ? -4 : 4).above(); }
+        BlockPos track(RingGeometry ring) { if (TORUS) return route(ring, x, 0); return new BlockPos(ring.wrapBlockX(x), Y, MEDIUM ? (int)RingCreate608Circuit.shoreZ(x) : Z); }
+        BlockPos platform(RingGeometry ring) { return TORUS ? route(ring, x, -4).above() : track(ring).north(ORBIT && this == RIDGE ? -4 : 4).above(); }
     }
 
     private static final Stop EAST = new Stop(84, "East Terminal");
@@ -496,7 +583,7 @@ public final class RingCreate608TrainGameplayFixture {
             var bogey = (i % 2 == 0) ? pair.getFirst() : pair.getSecond();
             var anchor = bogey.getAnchorPosition();
             if (anchor == null) throw new IllegalStateException("Missing bogey " + i);
-            double x = ring.nearestImageX(anchor.x, 0);
+            double x = chart(ring, NORTH_SOUTH ? anchor.z : anchor.x, 0);
             double before = previousBogeyX[i];
             if (!Double.isFinite(x) || (!ORBIT && Math.abs(x) > 125))
                 throw new IllegalStateException("Bogey left the course " + i + " x=" + x);
@@ -506,7 +593,7 @@ public final class RingCreate608TrainGameplayFixture {
                 if (x >= 0) eastCrossings |= 1 << i;
                 else westCrossings |= 1 << i;
                 RingWorldMod.LOGGER.info("[course] seam t={} bogey={} direction={} from={} to={}",
-                        time, i, x >= 0 ? "east" : "west", before, x);
+                        time, i, NORTH_SOUTH ? (x >= 0 ? "south" : "north") : (x >= 0 ? "east" : "west"), before, x);
             }
             previousBogeyX[i] = x;
         }
@@ -533,7 +620,7 @@ public final class RingCreate608TrainGameplayFixture {
             if (ORBIT) RingCreate608Circuit.platform(level, track, STOPS.indexOf(stop));
             else for (int dx = -7; dx <= 7; dx++)
                 for (int dz = -6; dz <= -3; dz++) {
-                    BlockPos base = track.offset(dx, 0, dz);
+                    BlockPos base = TORUS ? route(ring, stop.x() + dx, dz) : track.offset(dx, 0, dz);
                     level.setBlockAndUpdate(base, (dz == -3 ? Blocks.YELLOW_TERRACOTTA
                             : Blocks.SMOOTH_STONE).defaultBlockState());
                     if (dz == -6 && Math.abs(dx) == 6) {
@@ -544,7 +631,7 @@ public final class RingCreate608TrainGameplayFixture {
                 }
             ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(id("track_station")));
             player.getInventory().setItem(0, stack);
-            player.setYRot(stop == WEST ? 90 : -90);
+            player.setYRot((stop == WEST ? 90 : -90) + (NORTH_SOUTH ? 90 : 0));
             player.setYHeadRot(player.getYRot());
             var item = (TrackTargetingBlockItem) stack.getItem();
             if (!item.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit(track))).consumesAction()
@@ -556,8 +643,7 @@ public final class RingCreate608TrainGameplayFixture {
     }
 
     private void beginService(ServerLevel level) {
-        var yard = level.getBlockEntity(new BlockPos(
-                RingWorldServer.geometryFor(level).wrapBlockX(STATION_TRACK_DX), Y, Z + 3));
+        var yard = level.getBlockEntity(route(RingWorldServer.geometryFor(level), STATION_TRACK_DX, 3));
         if ((boolean) invoke(yard, "isAssembling")) invoke(yard, "exitAssemblyMode");
         invoke(yard, "updateName", new Class<?>[] {String.class}, "Engine Shed");
         for (Stop stop : STOPS) {
@@ -600,14 +686,14 @@ public final class RingCreate608TrainGameplayFixture {
         if (visible.size() != CARS) throw new IllegalStateException("Missing client carriage");
         var engine = visible.get(0);
         if (client.player.getVehicle() != engine || (ORBIT
-                ? Math.abs(Math.hypot(client.player.getX() - engine.getX(), client.player.getZ() - engine.getZ()) - 7) > 1
-                : Math.abs(client.player.getX() - engine.getX() + 7) > 1))
+                ? Math.abs(Math.hypot(along(client.player) - along(engine), client.player.getZ() - engine.getZ()) - 7) > 1
+                : Math.abs(along(client.player) - along(engine) + 7) > 1))
             throw new IllegalStateException("Passenger detached " + client.player.getVehicle() + " rider " + client.player.position() + " train " + engine.position());
         for (int i = 1; i < CARS; i++)
-            if (Math.abs(Math.hypot(engine.getX() - visible.get(i).getX(),
-                    visible.get(i).getZ() - engine.getZ()) - SPACING * i) > 1.5)
+            if (Math.abs(Math.hypot(along(engine) - along(visible.get(i)),
+                    NORTH_SOUTH ? visible.get(i).getX() - engine.getX() : visible.get(i).getZ() - engine.getZ()) - SPACING * i) > 1.5)
                 throw new IllegalStateException("Client spacing changed " + visible.stream().map(e -> e.position()).toList());
-        double front = engine.getX();
+        double front = along(engine);
         double centre = front - (SPACING * (CARS - 1) + 7) * .5;
         int section = leg;
         if (ORBIT) {
@@ -631,12 +717,12 @@ public final class RingCreate608TrainGameplayFixture {
                 throw new IllegalStateException("Train, carriage or rider changed");
             if (serviceStart == 0) beginService(level);
             RingGeometry ring = RingWorldServer.geometryFor(level);
-            double x = ring.nearestImageX(assembledEntities.get(0).getX(), ORBIT ? lastFront : 0);
+            double x = chart(ring, along(assembledEntities.get(0)), ORBIT ? lastFront : 0);
             if (ORBIT && (train.speed < -.001 || level.getDayTime()!=6000 || level.isRaining()))
                 throw new IllegalStateException("Unexpected reversal or daylight change");
             for (int i = 1; i < CARS; i++)
-                if (Math.abs(Math.hypot(x - ring.nearestImageX(assembledEntities.get(i).getX(), x),
-                        assembledEntities.get(i).getZ() - assembledEntities.get(0).getZ()) - SPACING * i) > 1.5)
+                if (Math.abs(Math.hypot(x - chart(ring, along(assembledEntities.get(i)), x),
+                        NORTH_SOUTH ? assembledEntities.get(i).getX() - assembledEntities.get(0).getX() : assembledEntities.get(i).getZ() - assembledEntities.get(0).getZ()) - SPACING * i) > 1.5)
                     throw new IllegalStateException("Server spacing changed");
             var current = train.getCurrentStation();
             var target = train.navigation.destination;
@@ -738,7 +824,8 @@ public final class RingCreate608TrainGameplayFixture {
 
     private void follow(Minecraft client, CarriageContraptionEntity engine, double centre) {
         frameTrain(client, centre + 13, 30, 7, 165, 6);
-        tripod.xOld = tripod.xo = tripod.getX() + (engine.xo - engine.getX());
+        if (NORTH_SOUTH) tripod.zOld = tripod.zo = tripod.getZ() + engine.zo - engine.getZ();
+        else tripod.xOld = tripod.xo = tripod.getX() + (engine.xo - engine.getX());
     }
 
     private final RingCircuitCapture movie = new RingCircuitCapture();
@@ -771,12 +858,12 @@ public final class RingCreate608TrainGameplayFixture {
     public void afterRender(Minecraft client) {
         if (view == null || finished || client.getCameraEntity() != tripod || subject == null) return;
         float partial = client.getFrameTime();
-        double x = subject.getPosition(partial).x;
+        double x = NORTH_SOUTH ? subject.getPosition(partial).z : subject.getPosition(partial).x;
         RingWorldMod.LOGGER.info("[rail-frame] id={} view={} ns={} partial={} x={} camera={} old={} now={} tick={} data={}",
-                picture, view, System.nanoTime(), partial, x, client.gameRenderer.getMainCamera().getPosition().x,
-                subject.xo, subject.getX(), subject.tickCount, System.identityHashCode(subject.getCarriageData()));
+                picture, view, System.nanoTime(), partial, x, NORTH_SOUTH ? client.gameRenderer.getMainCamera().getPosition().z : client.gameRenderer.getMainCamera().getPosition().x,
+                NORTH_SOUTH ? subject.zo : subject.xo, along(subject), subject.tickCount, System.identityHashCode(subject.getCarriageData()));
         boolean filming = Boolean.getBoolean("ringworld.trainFilm") && (view.equals("route0") || view.equals("route4"));
-        if (ORBIT ? picture % (MEDIUM ? 1800 : 320) == 0 : (filming || picture % 12 == 0))
+        if (TORUS ? picture % 80 == 0 : (ORBIT ? picture % (MEDIUM ? 1800 : 320) == 0 : (filming || picture % 12 == 0)))
             capture(client, view + "-" + String.format(java.util.Locale.ROOT, "%05d", picture));
         picture++;
     }
@@ -784,7 +871,7 @@ public final class RingCreate608TrainGameplayFixture {
 
     private void drive(Minecraft client, boolean forward) {
         if (serverPending) return;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Motion observed = motion;
         if (observed != null) {
             List<Double> xs = observed.carriageXs();
@@ -913,7 +1000,8 @@ public final class RingCreate608TrainGameplayFixture {
         // One glue volume per car. Both trucks belong to the same chassis.
         BlockPos corner = bogey.relative(axis, -2).relative(side, -2);
         BlockPos opposite = floor.relative(axis, 9).relative(side, 2).above(6);
-        if (!level.addFreshEntity(new SuperGlueEntity(level, SuperGlueEntity.span(corner, opposite))))
+        SuperGlueEntity connection = new SuperGlueEntity(level, SuperGlueEntity.span(corner, opposite));
+        if (!level.addFreshEntity(connection))
             throw new IllegalStateException("Could not glue car " + car);
     }
 
@@ -1075,7 +1163,7 @@ public final class RingCreate608TrainGameplayFixture {
         serverPending = true;
         server.execute(() -> {
             try {
-                ServerLevel level = server.overworld();
+                ServerLevel level = TORUS ? server.getLevel(net.minecraft.world.level.Level.NETHER) : server.overworld();
                 if (finished || level.players().isEmpty()) return;
                 operation.accept(level);
             } catch (Throwable caught) {

@@ -17,15 +17,16 @@ abstract class ClientEntitySpawnChartMixin {
     private void ringworld$chartBeforeRegistration(int id, Entity entity, CallbackInfo ci) {
         Minecraft client = Minecraft.getInstance();
         if (client.level != (Object) this || client.player == null
-                || client.level.dimension() != Level.OVERWORLD || entity.level() != client.level) return;
-        var geometry = ClientRingState.geometry();
+                || entity.level() != client.level) return;
+        var geometry = ClientRingState.terrainGeometry();
         if (geometry == null) return;
         double x = geometry.nearestImageX(entity.getX(), client.player.getX());
-        if (x == entity.getX()) return;
+        double z = geometry.nearestImageZ(entity.getZ(), client.player.getZ());
+        if (x == entity.getX() && z == entity.getZ()) return;
 
         // Register in a ticking section and decode subsequent relative moves in the same chart.
-        entity.setPos(x, entity.getY(), entity.getZ());
+        entity.setPos(x, entity.getY(), z);
         entity.setOldPosAndRot();
-        entity.syncPacketPositionCodec(x, entity.getY(), entity.getZ());
+        entity.syncPacketPositionCodec(x, entity.getY(), z);
     }
 }

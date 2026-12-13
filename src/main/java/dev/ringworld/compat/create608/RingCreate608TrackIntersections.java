@@ -17,10 +17,7 @@ public final class RingCreate608TrackIntersections {
 
     public static Vec3 firstEnd(TrackEdge edge, TrackNode second) {
         RingCreate608TrackEdgeAccess access = requireReady(edge);
-        return second.getLocation().getLocation().add(
-                (double) access.ringworld$xWindingLaps()
-                        * access.ringworld$trackSchemaOrNull().circumferenceBlocks(),
-                0.0, 0.0);
+        return RingCreate608TrackRuntime.periodicEnd(edge, access.ringworld$trackSchemaOrNull(), access.ringworld$xWindingLaps());
     }
 
     public static Vec3 otherStart(
@@ -28,7 +25,7 @@ public final class RingCreate608TrackIntersections {
             TrackEdge otherEdge, TrackNode otherStart, TrackNode otherEnd) {
         return otherStart.getLocation().getLocation().add(
                 shift(firstEdge, firstStart, firstEnd, otherEdge, otherStart, otherEnd),
-                0.0, 0.0);
+                0.0, shiftZ(firstEdge, otherEdge));
     }
 
     public static Vec3 otherEnd(
@@ -41,7 +38,7 @@ public final class RingCreate608TrackIntersections {
         return new Vec3(localX + shift(
                 firstEdge, firstStart, firstEnd, otherEdge, otherStart, otherEnd),
                 otherEnd.getLocation().getLocation().y,
-                otherEnd.getLocation().getLocation().z);
+                firstEnd(otherEdge, otherEnd).z + shiftZ(firstEdge, otherEdge));
     }
 
     public static AABB shiftOtherBounds(
@@ -50,7 +47,7 @@ public final class RingCreate608TrackIntersections {
             TrackEdge otherEdge, TrackNode otherStart, TrackNode otherEnd) {
         return bounds.move(shift(
                 firstEdge, firstStart, firstEnd, otherEdge, otherStart, otherEnd),
-                0.0, 0.0);
+                0.0, shiftZ(firstEdge, otherEdge));
     }
 
     public static Vec3 shiftOtherSample(
@@ -59,7 +56,17 @@ public final class RingCreate608TrackIntersections {
             TrackEdge otherEdge, TrackNode otherStart, TrackNode otherEnd) {
         return sample.add(shift(
                 firstEdge, firstStart, firstEnd, otherEdge, otherStart, otherEnd),
-                0.0, 0.0);
+                0.0, shiftZ(firstEdge, otherEdge));
+    }
+
+    private static double shiftZ(TrackEdge first, TrackEdge other) {
+        if (first.node1.getLocation().dimension != net.minecraft.world.level.Level.NETHER
+                || other.node1.getLocation().dimension != first.node1.getLocation().dimension) return 0;
+        var ring = dev.ringworld.server.RingNether.forGraph();
+        if (ring == null) return 0;
+        double a = (first.node1.getLocation().getLocation().z + firstEnd(first, first.node2).z) * 0.5;
+        double b = (other.node1.getLocation().getLocation().z + firstEnd(other, other.node2).z) * 0.5;
+        return ring.nearestImageZ(b, a) - b;
     }
 
     private static double shift(

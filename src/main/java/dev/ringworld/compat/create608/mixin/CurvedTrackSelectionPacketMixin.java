@@ -1,5 +1,6 @@
 package dev.ringworld.compat.create608.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.simibubi.create.content.trains.track.CurvedTrackSelectionPacket;
 import com.simibubi.create.content.trains.track.TrackBlockEntity;
@@ -86,7 +87,7 @@ public abstract class CurvedTrackSelectionPacketMixin {
     private static RingGeometry ringworld$geometry(
             ServerPlayer player, TrackBlockEntity blockEntity) {
         if (!(player.level() instanceof ServerLevel serverLevel)
-                || serverLevel.dimension() != Level.OVERWORLD) return null;
+                || !RingNether.periodic(serverLevel.dimension())) return null;
         BlockEntity owner = blockEntity == null ? null
                 : (BlockEntity) (Object) blockEntity;
         if (owner == null || owner.getLevel() != serverLevel)

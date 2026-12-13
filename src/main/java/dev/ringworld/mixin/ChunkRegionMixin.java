@@ -71,14 +71,15 @@ abstract class ChunkRegionMixin {
         if (geometry == null) return region.getChunk(canonicalPos);
         double referenceX = center.getPos().getMiddleBlockX();
         int aliasX = (int) Math.floor(geometry.nearestImageX(canonicalPos.getX(), referenceX));
-        return region.getChunk(new BlockPos(aliasX, canonicalPos.getY(), canonicalPos.getZ()));
+        return region.getChunk(new BlockPos(aliasX, canonicalPos.getY(),
+                (int) Math.floor(geometry.nearestImageZ(canonicalPos.getZ(), center.getPos().getMiddleBlockZ()))));
     }
 
     @ModifyVariable(method = "addFreshEntity", at = @At("HEAD"), argsOnly = true)
     private Entity ringworld$canonicalGeneratedEntity(Entity entity) {
         RingGeometry geometry = geometry();
         if (geometry != null) {
-            entity.setPos(geometry.wrapX(entity.getX()), entity.getY(), entity.getZ());
+            entity.setPos(geometry.wrapX(entity.getX()), entity.getY(), geometry.wrapZ(entity.getZ()));
         }
         return entity;
     }
@@ -87,10 +88,10 @@ abstract class ChunkRegionMixin {
         RingGeometry geometry = geometry();
         if (geometry == null) return pos;
         int x = geometry.wrapBlockX(pos.getX());
-        return x == pos.getX() ? pos : new BlockPos(x, pos.getY(), pos.getZ());
+        return dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, geometry);
     }
 
     private RingGeometry geometry() {
-        return level.dimension() == Level.OVERWORLD ? RingWorldServer.geometryFor(level) : null;
+        return RingWorldServer.periodic(level) ? RingWorldServer.geometryFor(level) : null;
     }
 }

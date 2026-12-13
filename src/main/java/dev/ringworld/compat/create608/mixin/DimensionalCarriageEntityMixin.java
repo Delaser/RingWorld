@@ -1,5 +1,6 @@
 package dev.ringworld.compat.create608.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.simibubi.create.content.trains.entity.Carriage;
 import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
@@ -30,13 +31,13 @@ public abstract class DimensionalCarriageEntityMixin {
             @Local(ordinal = 0) Vec3 first,
             @Local(argsOnly = true) CarriageContraptionEntity entity) {
         if (first == null || second == null
-                || entity == null || entity.level().dimension() != Level.OVERWORLD
+                || entity == null || !RingNether.periodic(entity.level().dimension())
                 || this$0 == null || this$0.train == null) return second;
         TrackGraph graph = this$0.train.graph;
         if (!(graph instanceof RingCreate608TrackGraphAccess access)
                 || !access.ringworld$trackReady()) return second;
         return RingCreate608CarriageCoordinates.nearestImage(
-                second, first, access.ringworld$trackSchemaOrNull());
+                second, first, access.ringworld$trackSchemaOrNull(), entity.level().dimension() == Level.NETHER);
     }
 
     // Create updates the entity directly from its graph on every client tick.
@@ -48,11 +49,11 @@ public abstract class DimensionalCarriageEntityMixin {
             index = 0, require = 1, expect = 1, allow = 1)
     private Vec3 ringworld$placeInCurrentChart(Vec3 position,
             @Local(argsOnly = true) CarriageContraptionEntity entity) {
-        if (!entity.level().isClientSide || entity.level().dimension() != Level.OVERWORLD
+        if (!entity.level().isClientSide || !RingNether.periodic(entity.level().dimension())
                 || this$0.train == null
                 || !(this$0.train.graph instanceof RingCreate608TrackGraphAccess graph)
                 || !graph.ringworld$trackReady()) return position;
         return RingCreate608CarriageCoordinates.nearestImage(
-                position, entity.position(), graph.ringworld$trackSchemaOrNull());
+                position, entity.position(), graph.ringworld$trackSchemaOrNull(), entity.level().dimension() == Level.NETHER);
     }
 }

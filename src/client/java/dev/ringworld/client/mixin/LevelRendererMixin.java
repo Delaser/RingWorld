@@ -53,7 +53,7 @@ abstract class LevelRendererMixin {
             PoseStack poseStack, VertexConsumer vertices, VoxelShape shape,
             double x, double y, double z,
             float red, float green, float blue, float alpha) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) {
             renderShape(poseStack, vertices, shape, x, y, z, red, green, blue, alpha);
             return;

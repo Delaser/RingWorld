@@ -44,6 +44,14 @@ abstract class GlobalSettingsMixin implements RingSectionShader {
         RingGeometry geometry = ClientRingState.geometry();
         Minecraft client = Minecraft.getInstance();
 
+        RingGeometry terrain = ClientRingState.terrainGeometry();
+        if (terrain != null && terrain.toroidal() && shader.CHUNK_OFFSET != null) {
+            Vec3 eye = client.gameRenderer.getMainCamera().getPosition();
+            set(shader, "RingWorldLayout", ringworld$applyingSection ? 2 : 0,
+                    terrain.circumferenceBlocks(), terrain.widthBlocks(), 0);
+            set(shader, "RingWorldCamera", (float)eye.x, (float)eye.y, (float)eye.z, 0.0F);
+            return;
+        }
         int active = geometry == null ? 0 : 1;
         int circumference = geometry == null ? 0 : geometry.circumferenceBlocks();
         int ringWidth = geometry == null ? 0 : geometry.widthBlocks();

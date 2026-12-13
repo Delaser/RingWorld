@@ -64,7 +64,7 @@ abstract class EntityTrackingSectionMixin<T extends EntityAccess> {
         for (T entity : storage) {
             if (entity instanceof Entity minecraftEntity
                     && minecraftEntity.level() instanceof ServerLevel world
-                    && world.dimension() == Level.OVERWORLD) {
+                    && RingWorldServer.periodic(world)) {
                 return new RingTopology(RingWorldServer.geometryFor(world));
             }
             break;

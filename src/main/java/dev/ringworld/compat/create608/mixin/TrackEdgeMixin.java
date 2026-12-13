@@ -1,5 +1,6 @@
 package dev.ringworld.compat.create608.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -82,8 +83,8 @@ public abstract class TrackEdgeMixin implements RingCreate608TrackEdgeAccess {
         }
         RingCreate608TrackRuntime.requireCanonical(edge.node1.getLocation(), schema);
         RingCreate608TrackRuntime.requireCanonical(edge.node2.getLocation(), schema);
-        boolean periodic = edge.node1.getLocation().dimension == Level.OVERWORLD
-                && edge.node2.getLocation().dimension == Level.OVERWORLD;
+        boolean periodic = edge.node1.getLocation().dimension == edge.node2.getLocation().dimension
+                && RingNether.periodic(edge.node1.getLocation().dimension);
         if (!periodic && winding != 0)
             throw new IllegalStateException("non-Overworld Create edge has nonzero RingWorld winding");
         ringworld$trackSchema = schema;

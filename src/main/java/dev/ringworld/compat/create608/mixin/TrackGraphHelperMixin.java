@@ -1,5 +1,6 @@
 package dev.ringworld.compat.create608.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.simibubi.create.content.trains.graph.TrackGraphHelper;
@@ -31,7 +32,7 @@ public abstract class TrackGraphHelperMixin {
             BlockPos original,
             @Local(argsOnly = true) Level level,
             @Local(argsOnly = true) BlockPos pos) {
-        if (level == null || level.dimension() != Level.OVERWORLD) return original;
+        if (level == null || !RingNether.periodic(level.dimension())) return original;
 
         if (level instanceof ServerLevel) {
             RingGeometry geometry = RingCreate608TrackRuntime.geometryFor(level);

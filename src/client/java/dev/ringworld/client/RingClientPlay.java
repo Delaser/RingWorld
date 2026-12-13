@@ -68,6 +68,7 @@ public final class RingClientPlay {
                             payload.terrainNoiseMapping(), payload.wallStyle(), payload.skyProfile(),
                             payload.generationSettings(), payload.seed(),
                             payload.formatVersion(), fingerprint);
+                    ClientRingState.configureNether(payload.torus());
                     RingClientPayloadTransport.send(RingSettingsHandshake.acknowledgementFor(payload));
                 });
         receivers.register(dev.ringworld.net.RingBuildingSettingsPayload.ID,

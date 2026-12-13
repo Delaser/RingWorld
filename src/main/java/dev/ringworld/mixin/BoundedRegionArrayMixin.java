@@ -31,12 +31,13 @@ abstract class BoundedRegionArrayMixin {
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ringworld$setLocalBounds(CallbackInfo ci) {
-        if (level.dimension() != Level.OVERWORLD) return;
+        if (!RingWorldServer.periodic(level)) return;
         ringworld$regionGeometry = RingWorldServer.geometryFor(level);
         int radius = size / 2;
         int x = center.getPos().x;
-        if (firstPos.x != x - radius) firstPos = new ChunkPos(x - radius, firstPos.z);
-        if (lastPos.x != x + radius) lastPos = new ChunkPos(x + radius, lastPos.z);
+        int z = center.getPos().z;
+        firstPos = new ChunkPos(x - radius, z - radius);
+        lastPos = new ChunkPos(x + radius, z + radius);
     }
 
     @ModifyVariable(method = {"getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;", "hasChunk"},
@@ -46,10 +47,17 @@ abstract class BoundedRegionArrayMixin {
                 x, center.getPos().x, ringworld$regionGeometry);
     }
 
+    @ModifyVariable(method = {"getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;", "hasChunk"},
+            at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$localChunkZ(int z) {
+        return ringworld$regionGeometry == null ? z : ringworld$regionGeometry.nearestChunkZ(z, center.getPos().z);
+    }
+
     @ModifyVariable(method = "ensureCanWrite", at = @At("HEAD"), argsOnly = true)
     private BlockPos ringworld$localWriteCheck(BlockPos pos) {
         if (ringworld$regionGeometry == null) return pos;
         int x = (int) Math.floor(ringworld$regionGeometry.nearestImageX(pos.getX(), center.getPos().getMiddleBlockX()));
-        return x == pos.getX() ? pos : new BlockPos(x, pos.getY(), pos.getZ());
+        int z = (int) Math.floor(ringworld$regionGeometry.nearestImageZ(pos.getZ(), center.getPos().getMiddleBlockZ()));
+        return x == pos.getX() && z == pos.getZ() ? pos : new BlockPos(x, pos.getY(), z);
     }
 }

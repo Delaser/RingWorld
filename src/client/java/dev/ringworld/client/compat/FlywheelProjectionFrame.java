@@ -25,7 +25,7 @@ public final class FlywheelProjectionFrame {
     public static void begin(RenderContext context) {
         Minecraft client = Minecraft.getInstance();
         geometry = context.level() == client.level && context.renderer() == client.levelRenderer
-                && context.camera() == client.gameRenderer.getMainCamera() ? ClientRingState.geometry(client.level) : null;
+                && context.camera() == client.gameRenderer.getMainCamera() ? ClientRingState.terrainGeometry() : null;
         eye = geometry == null ? Vec3.ZERO : context.camera().getPosition();
         partialTick = context.partialTick();
         correction = geometry == null ? null : RingDistortionTuning.projection(geometry, eye);
@@ -50,7 +50,7 @@ public final class FlywheelProjectionFrame {
             GL20.glUniform4i(layout, 0, 0, 0, 0);
             return;
         }
-        GL20.glUniform4i(layout, 1, geometry.circumferenceBlocks(), geometry.widthBlocks(), 0);
+        GL20.glUniform4i(layout, geometry.toroidal() ? 2 : 1, geometry.circumferenceBlocks(), geometry.widthBlocks(), 0);
         GL20.glUniform4f(vertical, (float)geometry.surfaceReferenceY(), 0, 0, 0);
         GL20.glUniform4f(distortion, RingDistortionTuning.enabled() ? 1f : 0f,
                 (float)correction.coreBlocks(), (float)correction.blendEnd(), (float)correction.referenceRadius());

@@ -29,7 +29,7 @@ abstract class ChunkRenderingDataPreparerMixin {
     @Redirect(method = "setupRender", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/Minecraft;smartCull:Z"))
     private boolean ringworld$useFlatSectionOcclusion(Minecraft client) {
-        return ClientRingState.geometry() == null && client.smartCull;
+        return ClientRingState.terrainGeometry() == null && client.smartCull;
     }
 
     // ViewArea follows the player but the traversal invalidation follows the eye.
@@ -39,7 +39,7 @@ abstract class ChunkRenderingDataPreparerMixin {
             shift = At.Shift.AFTER), require = 1, allow = 1)
     private void ringworld$refreshDetachedView(Camera camera, Frustum frustum,
                                                 boolean captured, boolean spectator, CallbackInfo ci) {
-        if (ClientRingState.geometry() != null && camera.getEntity() != Minecraft.getInstance().player) {
+        if (ClientRingState.terrainGeometry() != null && camera.getEntity() != Minecraft.getInstance().player) {
             ((LevelRenderer)(Object)this).needsUpdate();
         }
     }
@@ -50,7 +50,7 @@ abstract class ChunkRenderingDataPreparerMixin {
     }
 
     private static Frustum ringworld$wrap(Frustum frustum) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.gameRenderer == null
                 || !client.gameRenderer.getMainCamera().isInitialized()) return frustum;

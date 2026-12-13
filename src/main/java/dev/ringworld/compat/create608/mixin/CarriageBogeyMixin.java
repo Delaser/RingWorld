@@ -1,5 +1,6 @@
 package dev.ringworld.compat.create608.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -37,7 +38,7 @@ public abstract class CarriageBogeyMixin {
     private Vec3 ringworld$trailingContactNearLead(Vec3 trailing, @Local Vec3 leading) {
         RingTrackCompatibilitySchema schema = ringworld$schema();
         return schema == null ? trailing
-                : RingCreate608CarriageCoordinates.nearestImage(trailing, leading, schema);
+                : RingCreate608CarriageCoordinates.nearestImage(trailing, leading, schema, getDimension() == Level.NETHER);
     }
 
     @WrapOperation(method = "getStress()D", at = @At(value = "INVOKE",
@@ -48,7 +49,7 @@ public abstract class CarriageBogeyMixin {
             Vec3 first, Vec3 second, Operation<Double> original) {
         RingTrackCompatibilitySchema schema = ringworld$schema();
         if (schema == null) return original.call(first, second);
-        return RingCreate608CarriageCoordinates.distance(first, second, schema);
+        return RingCreate608CarriageCoordinates.distance(first, second, schema, getDimension() == Level.NETHER);
     }
 
     @WrapOperation(method = "getAnchorPosition(Z)Lnet/minecraft/world/phys/Vec3;",
@@ -60,12 +61,12 @@ public abstract class CarriageBogeyMixin {
         RingTrackCompatibilitySchema schema = ringworld$schema();
         if (schema == null) return original.call(first, second);
         // Native scales this sum by 0.5 immediately after the audited call.
-        return RingCreate608CarriageCoordinates.canonicalMidpoint(first, second, schema)
+        return RingCreate608CarriageCoordinates.canonicalMidpoint(first, second, schema, getDimension() == Level.NETHER)
                 .scale(2.0);
     }
 
     private RingTrackCompatibilitySchema ringworld$schema() {
-        if (getDimension() != Level.OVERWORLD || carriage == null || carriage.train == null)
+        if (!RingNether.periodic(getDimension()) || carriage == null || carriage.train == null)
             return null;
         TrackGraph graph = carriage.train.graph;
         if (!(graph instanceof RingCreate608TrackGraphAccess access)

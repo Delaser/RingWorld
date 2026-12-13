@@ -6,9 +6,31 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Pure coordinate mathematics shared by client, server, and compatibility
  * integrations. Canonical X is the periodic circumference; canonical Z is
- * the finite width. Canonical Y points towards the ring centre (local up).
+ * the finite width in the Overworld and a second period in the experimental Nether. Canonical Y points towards the ring centre (local up).
  */
-public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
+public record RingGeometry(int widthBlocks, int circumferenceBlocks, boolean toroidal) {
+    public RingGeometry(int widthBlocks, int circumferenceBlocks) {
+        this(widthBlocks, circumferenceBlocks, false);
+    }
+
+    public RingGeometry netherTorus() {
+        if (toroidal) throw new IllegalStateException("Expected Overworld geometry");
+        return new RingGeometry(Math.multiplyExact(widthBlocks, 8), circumferenceBlocks, true);
+    }
+
+    public int wrapBlockZ(int z) { return toroidal ? Math.floorMod(z, widthBlocks) : z; }
+    public int wrapChunkZ(int z) { return toroidal ? Math.floorMod(z, widthBlocks / 16) : z; }
+    public double wrapZ(double z) {
+        return toroidal ? z - widthBlocks * Math.floor(z / widthBlocks) : z;
+    }
+    public double nearestImageZ(double z, double reference) {
+        return toroidal ? z + widthBlocks * Math.round((reference - z) / widthBlocks) : z;
+    }
+    public int nearestChunkZ(int z, int reference) {
+        return toroidal ? (int)(nearestImageZ(z * 16.0, reference * 16.0) / 16) : z;
+    }
+    public double deltaZ(double from, double to) { return nearestImageZ(to, from) - from; }
+
     public static final double SURFACE_Y = 64.0;
     public RingGeometry {
         if (widthBlocks < RingWorldSettings.MIN_WIDTH || widthBlocks % 16 != 0) {
@@ -107,7 +129,7 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
 
     /** Centres the finite band on vanilla's usual world-spawn region at Z=0. */
     public int minWidthZ() {
-        return -widthBlocks / 2;
+        return toroidal ? 0 : -widthBlocks / 2;
     }
 
     public int maxWidthZ() {
@@ -243,7 +265,7 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
                                        double maxX, double maxY, double maxZ) {
         return Math.abs(shortestCircumferenceDelta(sourceX, targetX)) <= maxX
                 && Math.abs(sourceY - targetY) <= maxY
-                && Math.abs(sourceZ - targetZ) <= maxZ;
+                && Math.abs(deltaZ(sourceZ, targetZ)) <= maxZ;
     }
 
     /** Angular width of the opposite band surface from the supplied width coordinate. */

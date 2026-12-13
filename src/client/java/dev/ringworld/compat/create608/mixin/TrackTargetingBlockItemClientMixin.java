@@ -1,5 +1,6 @@
 package dev.ringworld.compat.create608.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -39,7 +40,7 @@ public abstract class TrackTargetingBlockItemClientMixin {
         RingCreate608TrackTargetingRelationship relationship =
                 ringworld$canonicalClientStackRelationship(context.getItemInHand(), geometry);
         return original.call(relationship.projectedReceiver(
-                receiver, reference.getX(), geometry), reference, distance);
+                receiver, reference.getX(), reference.getZ(), geometry), reference, distance);
     }
 
     @WrapOperation(
@@ -56,15 +57,15 @@ public abstract class TrackTargetingBlockItemClientMixin {
         RingCreate608TrackTargetingRelationship relationship =
                 ringworld$canonicalClientStackRelationship(context.getItemInHand(), geometry);
         return original.call(relationship.projectedReceiver(
-                receiver, reference.getX(), geometry), reference);
+                receiver, reference.getX(), reference.getZ(), geometry), reference);
     }
 
     private static RingGeometry ringworld$clientGeometry(UseOnContext context) {
         Level level = context.getLevel();
         Minecraft client = Minecraft.getInstance();
         if (!level.isClientSide || level != client.level
-                || level.dimension() != Level.OVERWORLD) return null;
-        return ClientRingState.geometry();
+                || !RingNether.periodic(level.dimension())) return null;
+        return ClientRingState.terrainGeometry();
     }
 
     private static RingCreate608TrackTargetingRelationship ringworld$canonicalClientStackRelationship(

@@ -27,7 +27,7 @@ abstract class EntityRendererVisibilityMixin<T extends Entity> {
         // Vanilla has already applied distance, noCulling and its fallback for invalid boxes.
         if (frustum.isVisible(box)) return true;
         Minecraft client = Minecraft.getInstance();
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || entity.level() != client.level || !Double.isFinite(box.getSize())) return false;
 
         // Match LevelRenderer.renderEntity and the first EntityRenderDispatcher translation,

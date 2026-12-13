@@ -26,6 +26,20 @@ import java.nio.file.Path;
 /** Client copy of the immutable settings received during login. */
 public final class ClientRingState {
     private static volatile RingGeometry geometry;
+    private static volatile RingGeometry nether;
+
+    public static void configureNether(boolean enabled) {
+        nether = enabled && geometry != null ? geometry.netherTorus() : null;
+        dev.ringworld.server.RingNether.setClientGeometry(nether);
+    }
+
+    @Nullable public static RingGeometry netherGeometry() { return nether; }
+
+    /** Terrain and packet mapping only. The Atlas and sky always use geometry(). */
+    @Nullable public static RingGeometry terrainGeometry() {
+        ClientLevel world = Minecraft.getInstance().level;
+        return world != null && world.dimension() == Level.NETHER ? nether : geometry(world);
+    }
     private static volatile int wallHeightBlocks;
     private static volatile int surfaceReferenceY;
     private static volatile int terrainNoiseMapping;
@@ -469,6 +483,7 @@ public final class ClientRingState {
     }
 
     public static void clear() {
+        configureNether(false);
         saveTerrainAtlasIfDue(true);
         CACHE_WRITER.discardReusableSnapshots();
         geometry = null;

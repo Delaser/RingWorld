@@ -9,7 +9,8 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 public final class ForgeDecoderTestBootstrap implements BeforeAllCallback {
     @Override
     public void beforeAll(ExtensionContext context) {
-        if (context.getRequiredTestClass() != RingAtlasSectionDecoderTest.class) return;
+        if (context.getRequiredTestClass() != RingAtlasSectionDecoderTest.class
+                && !context.getRequiredTestClass().getName().equals("dev.ringworld.world.RingTorusTest")) return;
 
         // ModLauncher normally supplies the no-argument constructors that EventBus uses on first lookup.
         // On a plain JVM the public event instances initialize those same lists before Bootstrap starts FML networking.

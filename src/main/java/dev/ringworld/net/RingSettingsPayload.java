@@ -15,9 +15,24 @@ public record RingSettingsPayload(int width, int circumference, long seed, int w
                                   int surfaceReferenceY, int terrainNoiseMapping,
                                   RingWallStyle wallStyle, RingSkyProfile skyProfile,
                                   RingWorldGenerationSettings generationSettings,
-                                  int formatVersion, long fingerprint)
+                                  int formatVersion, long fingerprint, boolean torus)
         implements RingPayload {
     /** Source-compatible constructor for tests and pre-format-5 default layouts. */
+    public RingSettingsPayload(int width, int circumference, long seed, int wallHeight,
+                               int surfaceReferenceY, int terrainNoiseMapping,
+                               RingWallStyle wallStyle, RingSkyProfile skyProfile,
+                               RingWorldGenerationSettings generationSettings,
+                               int formatVersion, long fingerprint) {
+        this(width, circumference, seed, wallHeight, surfaceReferenceY, terrainNoiseMapping,
+                wallStyle, skyProfile, generationSettings, formatVersion, fingerprint, false);
+    }
+
+    public RingSettingsPayload withNether(net.minecraft.server.level.ServerLevel world) {
+        return new RingSettingsPayload(width, circumference, seed, wallHeight, surfaceReferenceY,
+                terrainNoiseMapping, wallStyle, skyProfile, generationSettings, formatVersion,
+                fingerprint, dev.ringworld.server.RingNether.geometry(world.getServer()) != null);
+    }
+
     public RingSettingsPayload(int width, int circumference, long seed, int wallHeight,
                                int surfaceReferenceY, int terrainNoiseMapping,
                                RingWallStyle wallStyle, RingSkyProfile skyProfile,
@@ -61,6 +76,7 @@ public record RingSettingsPayload(int width, int circumference, long seed, int w
         buffer.writeVarInt(generation.formatVersion());
         buffer.writeVarInt(this.formatVersion());
         buffer.writeLong(this.fingerprint());
+        if (this.torus()) buffer.writeBoolean(true);
     }
 
     private static RingSettingsPayload decode(FriendlyByteBuf buffer) {
@@ -83,7 +99,7 @@ public record RingSettingsPayload(int width, int circumference, long seed, int w
                 new RingWorldGenerationSettings(RingAtlasFidelity.fromId(buffer.readVarInt()),
                         RingWorldLayout.fromId(buffer.readVarInt()), buffer.readBoolean(),
                         buffer.readBoolean(), buffer.readVarInt()),
-                buffer.readVarInt(), buffer.readLong());
+                buffer.readVarInt(), buffer.readLong(), buffer.isReadable() && buffer.readBoolean());
     }
 
     public RingSettingsPayload {

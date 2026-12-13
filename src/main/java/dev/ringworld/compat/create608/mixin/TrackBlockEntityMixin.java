@@ -1,5 +1,6 @@
 package dev.ringworld.compat.create608.mixin;
 
+import dev.ringworld.server.RingNether;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.simibubi.create.content.trains.track.BezierConnection;
@@ -150,7 +151,7 @@ public abstract class TrackBlockEntityMixin implements RingCreate608TrackBlockEn
         BlockEntity owner = (BlockEntity) (Object) this;
         Level level = owner.getLevel();
         if (owner.isRemoved() || level == null || !level.isClientSide()
-                || level.dimension() != Level.OVERWORLD
+                || !RingNether.periodic(level.dimension())
                 || !RingCreate608ClientLevelIdentity.owns(level)) {
             ringworld$discardTrackConnectionState();
             return;
@@ -201,11 +202,11 @@ public abstract class TrackBlockEntityMixin implements RingCreate608TrackBlockEn
             if (loading != null) return loading;
             Level level = owner.getLevel();
             return level instanceof ServerLevel serverLevel
-                    && level.dimension() == Level.OVERWORLD
+                    && RingNether.periodic(level.dimension())
                     ? RingWorldServer.geometryFor(serverLevel.getServer().overworld()) : null;
         }
         Level level = owner.getLevel();
-        if (level == null || !level.isClientSide() || level.dimension() != Level.OVERWORLD
+        if (level == null || !level.isClientSide() || !RingNether.periodic(level.dimension())
                 || !RingCreate608ClientLevelIdentity.owns(level)) return null;
         return RingCreate608ClientLevelIdentity.geometry();
     }
@@ -213,7 +214,7 @@ public abstract class TrackBlockEntityMixin implements RingCreate608TrackBlockEn
     @Unique
     private static RingGeometry ringworld$geometryForAttachedOwner(BlockEntity owner) {
         Level level = owner.getLevel();
-        if (level == null || level.dimension() != Level.OVERWORLD) return null;
+        if (level == null || !RingNether.periodic(level.dimension())) return null;
         if (level instanceof ServerLevel serverLevel)
             return RingWorldServer.geometryFor(serverLevel.getServer().overworld());
         if (!level.isClientSide() || !RingCreate608ClientLevelIdentity.owns(level)) return null;

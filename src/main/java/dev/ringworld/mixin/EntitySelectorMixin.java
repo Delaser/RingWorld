@@ -18,9 +18,9 @@ abstract class EntitySelectorMixin {
             target = "Lnet/minecraft/world/phys/AABB;intersects(Lnet/minecraft/world/phys/AABB;)Z"))
     private static boolean ringworld$selectorIntersects(AABB query, AABB bounds, AABB selector, Entity entity) {
         if (query.intersects(bounds)) return true;
-        if (!(entity.level() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD) return false;
+        if (!(entity.level() instanceof ServerLevel world) || !RingWorldServer.periodic(world)) return false;
         var geometry = RingWorldServer.geometryFor(world);
         return RingTopology.needsEntityImages(query, geometry)
-                && query.intersects(new RingTopology(geometry).projectBoxNear(bounds, query.getCenter().x));
+                && query.intersects(new RingTopology(geometry).projectBoxNear(bounds, query.getCenter().x, query.getCenter().z));
     }
 }

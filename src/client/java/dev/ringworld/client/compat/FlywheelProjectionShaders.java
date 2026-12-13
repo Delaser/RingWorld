@@ -11,7 +11,7 @@ public final class FlywheelProjectionShaders {
     private static final String CULL = "bool isVisible = _flw_testSphere(center, radius);";
     private static final String POSITION = LegacyTerrainShaders.GEOMETRY + """
             vec3 ringworldFlywheelPosition(vec3 position) {
-                vec3 eye = vec3(0.0, flw_cameraPos.y + float(flw_renderOrigin.y), 0.0);
+                vec3 eye = vec3(0.0, flw_cameraPos.y + float(flw_renderOrigin.y), RingWorldLayout.x == 2 ? flw_cameraPos.z + float(flw_renderOrigin.z) : 0.0);
                 return flw_cameraPos + ring_project_position(eye + (position - flw_cameraPos), eye);
             }
             """;
@@ -22,6 +22,10 @@ public final class FlywheelProjectionShaders {
                 float angle = RingWorldDistortion.x > 0.5
                         ? ring_trial_angle(delta.x, pivot.y + float(flw_renderOrigin.y))
                         : 6.28318530718 * delta.x / float(RingWorldLayout.y);
+                if (RingWorldLayout.x == 2) {
+                    float k = ring_torus_curvature(flw_cameraPos.z + float(flw_renderOrigin.z)).x;
+                    angle = atan(k * sign(delta.x) * max(0.0, abs(delta.x) - 6.0));
+                }
                 vec3 offset = position - pivot;
                 float c = cos(angle), s = sin(angle);
                 return ringworldFlywheelPosition(pivot)
@@ -48,6 +52,11 @@ public final class FlywheelProjectionShaders {
             }
             void ringworldProjectSphere(inout vec3 center, inout float radius) {
                 if (RingWorldLayout.x == 0) return;
+                if (RingWorldLayout.x == 2) {
+                    center = ringworldFlywheelPosition(center);
+                    radius *= 2.0;
+                    return;
+                }
                 float dx = center.x - flw_cameraPos.x;
                 float y = center.y + float(flw_renderOrigin.y);
                 float theta = ringworldUnwrappedAngle(dx, y);

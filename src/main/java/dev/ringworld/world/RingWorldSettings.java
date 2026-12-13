@@ -201,6 +201,7 @@ public final class RingWorldSettings extends SavedData {
                 config.wallHeightBlocks(), (int)RingGeometry.SURFACE_Y,
                 RingTerrainNoiseMapping.CURRENT, config.wallStyle(),
                 config.generationSettings(), FORMAT_VERSION);
+        dev.ringworld.server.RingNether.onNewWorld(world);
         created.setDirty();
         manager.set(STORAGE_KEY, created);
         RingSkySettings.createForNewWorld(manager, config.skyProfile());

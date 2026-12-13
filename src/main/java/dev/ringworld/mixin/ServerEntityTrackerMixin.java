@@ -22,11 +22,11 @@ abstract class ServerEntityTrackerMixin {
     private Vec3 ringworld$periodicTrackingDelta(Vec3 playerPosition, Vec3 entityPosition,
                                                   ServerPlayer player) {
         ServerLevel world = player.serverLevel();
-        if (world.dimension() != Level.OVERWORLD) return playerPosition.subtract(entityPosition);
+        if (!RingWorldServer.periodic(world)) return playerPosition.subtract(entityPosition);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         return new Vec3(geometry.shortestCircumferenceDelta(entityPosition.x, playerPosition.x),
                 playerPosition.y - entityPosition.y,
-                playerPosition.z - entityPosition.z);
+                geometry.deltaZ(entityPosition.z, playerPosition.z));
     }
 
 }

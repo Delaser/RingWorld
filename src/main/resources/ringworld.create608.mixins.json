@@ -25,6 +25,7 @@
     "TrackGraphSyncPacketMixin",
     "TrackPlacementMixin",
     "TrackPropagatorMixin",
+    "GlueBoundsMixin",
     "TrackTargetingBlockItemMixin",
     "TrainMixin"
   ],

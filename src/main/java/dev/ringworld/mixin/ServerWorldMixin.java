@@ -39,8 +39,10 @@ abstract class ServerWorldMixin {
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ringworld$attachTickSchedulerGeometry(CallbackInfo ci) {
         ServerLevel world = (ServerLevel) (Object) this;
-        if (world.dimension() != Level.OVERWORLD) return;
-        RingGeometry geometry = RingWorldServer.attachTickSchedulerGeometry(world);
+        RingGeometry geometry = world.dimension() == Level.OVERWORLD
+                ? RingWorldServer.attachTickSchedulerGeometry(world)
+                : dev.ringworld.server.RingNether.attach(world);
+        if (geometry == null) return;
         ((RingEntityManagerAccess) entityManager).ringworld$setGeometry(geometry);
         ((RingTickSchedulerAccess) blockTicks).ringworld$setGeometry(geometry);
         ((RingTickSchedulerAccess) fluidTicks).ringworld$setGeometry(geometry);
@@ -49,10 +51,10 @@ abstract class ServerWorldMixin {
     @ModifyVariable(method = "areEntitiesLoaded", at = @At("HEAD"), argsOnly = true)
     private long ringworld$canonicalLoadedChunkKey(long packedPos) {
         ServerLevel world = (ServerLevel) (Object) this;
-        if (world.dimension() != Level.OVERWORLD) return packedPos;
+        if (!RingWorldServer.periodic(world)) return packedPos;
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
-        return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), pos.z);
+        return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
     /**
@@ -69,12 +71,12 @@ abstract class ServerWorldMixin {
                     remap = true, target = "Lnet/minecraft/server/level/DistanceManager;inEntityTickingRange(J)Z"))
     private boolean ringworld$periodicEntityTickEligibility(DistanceManager manager, long packedPos) {
         ServerLevel world = (ServerLevel) (Object) this;
-        if (world.dimension() != Level.OVERWORLD) return manager.inEntityTickingRange(packedPos);
+        if (!RingWorldServer.periodic(world)) return manager.inEntityTickingRange(packedPos);
 
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         int canonicalX = RingChunkCoordinates.wrapChunkX(pos.x, geometry);
-        long canonicalPos = ChunkPos.asLong(canonicalX, pos.z);
+        long canonicalPos = ChunkPos.asLong(canonicalX, geometry.wrapChunkZ(pos.z));
         if (manager.inEntityTickingRange(canonicalPos)) return true;
 
         int simulationDistance = world.getServer().getPlayerList().getSimulationDistance();
@@ -95,18 +97,18 @@ abstract class ServerWorldMixin {
             at = @At("HEAD"), argsOnly = true)
     private ChunkPos ringworld$canonicalTickQuery(ChunkPos pos) {
         ServerLevel world = (ServerLevel) (Object) this;
-        if (world.dimension() != Level.OVERWORLD) return pos;
+        if (!RingWorldServer.periodic(world)) return pos;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
-        return new ChunkPos(RingChunkCoordinates.wrapChunkX(pos.x, geometry), pos.z);
+        return new ChunkPos(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
     @ModifyVariable(method = "isPositionEntityTicking", at = @At("HEAD"), argsOnly = true)
     private BlockPos ringworld$canonicalEntityTickQuery(BlockPos pos) {
         ServerLevel world = (ServerLevel) (Object) this;
-        if (world.dimension() != Level.OVERWORLD) return pos;
+        if (!RingWorldServer.periodic(world)) return pos;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         int x = geometry.wrapBlockX(pos.getX());
-        return x == pos.getX() ? pos : new BlockPos(x, pos.getY(), pos.getZ());
+        return dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, geometry);
     }
 
     /**
@@ -144,11 +146,11 @@ abstract class ServerWorldMixin {
                     target = "Lnet/minecraft/core/BlockPos;closerToCenterThan(Lnet/minecraft/core/Position;D)Z"))
     private boolean ringworld$periodicPacketDistance(BlockPos playerPos, Position eventPos, double range) {
         ServerLevel world = (ServerLevel) (Object) this;
-        if (world.dimension() != Level.OVERWORLD) return playerPos.closerToCenterThan(eventPos, range);
+        if (!RingWorldServer.periodic(world)) return playerPos.closerToCenterThan(eventPos, range);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         double dx = geometry.shortestCircumferenceDelta(playerPos.getX(), eventPos.x());
         double dy = playerPos.getY() - eventPos.y();
-        double dz = playerPos.getZ() - eventPos.z();
+        double dz = geometry.deltaZ(eventPos.z(), playerPos.getZ());
         return dx * dx + dy * dy + dz * dz < range * range;
     }
 }
