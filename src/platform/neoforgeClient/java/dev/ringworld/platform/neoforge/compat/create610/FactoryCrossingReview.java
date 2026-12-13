@@ -33,6 +33,9 @@ final class FactoryCrossingReview {
     private volatile UUID piston, gantry;
     private volatile boolean reverseRequest, motion, logistics;
     private boolean outbound;
+    private static final boolean FLOW = Boolean.getBoolean("ringworld.reviewFlow");
+    private final long[] initialVolume = new long[4];
+    private final long[] volume = new long[4];
     private volatile int frame;
     private int pause, ticks;
     private boolean finished;
@@ -54,6 +57,9 @@ final class FactoryCrossingReview {
             if (failure != null) throw new IllegalStateException(failure);
             var server = client.getSingleplayerServer();
             if (server == null || ticks < 50) return true;
+            if (Boolean.getBoolean("ringworld.reviewViaduct")) return viaduct(client);
+            if (FLOW && !ready && (ClientRingState.terrainAtlas() == null
+                    || !ClientRingState.terrainAtlas().isComplete())) return true;
             if (frame < 9 && !pending && age <= 540) {
                 pending = true;
                 server.execute(() -> {
@@ -108,6 +114,7 @@ final class FactoryCrossingReview {
                     throw new IllegalStateException("incomplete motion at frame " + frame);
                 }
             } else if (frame < 9) {
+                if (FLOW && age < 285) return true;
                 view(client, frame == 7 ? 0 : 32, 148, 5);
                 if (++pause >= 30) {
                     int localX = (int) ClientRingState.geometry().nearestImageX(frame == 7 ? 0 : 32,client.player.getX());
@@ -130,6 +137,32 @@ final class FactoryCrossingReview {
         } catch (Throwable problem) {
             failure = problem.toString();
             stop(client);
+        }
+        return true;
+    }
+
+    /** Observe a copied rail world without placing blocks or moving the consist. */
+    private boolean viaduct(Minecraft client) {
+        var atlas = ClientRingState.terrainAtlas();
+        if (atlas == null || !atlas.isComplete()) return true;
+        if (frame == 4) {
+            if (++pause < 15) return true;
+            finished = true;
+            client.setCameraEntity(client.player);
+            RingWorldMod.LOGGER.info("[works] result=true complete Atlas, four viaduct views");
+            client.stop();
+            return true;
+        }
+        boolean wide = ClientRingState.geometry().widthBlocks() == 416;
+        double x = switch (frame) { case 1 -> -40; case 2 -> 40; default -> 0; };
+        double z = wide ? -17 : -51;
+        view(client, x, wide ? 149 : 138, z);
+        camera.moveTo(camera.getX(), camera.getY(), z, frame == 3 ? 22 : 0, wide ? 3 : 20);
+        camera.setOldPosAndRot();
+        if (++pause >= (frame == 0 ? 120 : 40)) {
+            RingWorldMod.LOGGER.info("[works] viaduct={} camera={} complete=true", frame, camera.position());
+            capture(client);
+            pause = 0;
         }
         return true;
     }
@@ -240,17 +273,31 @@ final class FactoryCrossingReview {
         var source = pos(center - 5*sign, y, 24);
         for (Direction side : Direction.values()) if (side != direction)
             level.setBlockAndUpdate(source.relative(side), Blocks.GLASS.defaultBlockState());
+        if (FLOW) {
+            // A three-source trough renews the middle intake under vanilla water rules.
+            for (Direction side : new Direction[]{Direction.NORTH, Direction.SOUTH}) {
+                BlockPos end = source.relative(side);
+                for (Direction face : Direction.values()) if (face != side.getOpposite())
+                    level.setBlockAndUpdate(end.relative(face), Blocks.GLASS.defaultBlockState());
+                level.setBlockAndUpdate(end, Blocks.WATER.defaultBlockState());
+            }
+        }
         level.setBlockAndUpdate(source, Blocks.WATER.defaultBlockState());
         level.setBlockAndUpdate(pos(center + 4*sign, y, 24), create("fluid_tank"));
+        // setBlockAndUpdate bypasses placement. Supply every face explicitly,
+        // including the last pipe which receives no subsequent neighbour update.
+        BlockState straight = create("fluid_pipe");
+        for (Direction side : Direction.values())
+            straight = prop(straight, side.getName(), Boolean.toString(side.getAxis() == Direction.Axis.X));
         for (int x = -4; x <= 3; x++) {
             BlockState pipe = x == -2 ? prop(create("mechanical_pump"), "facing", direction.getName())
-                    : prop(prop(create("fluid_pipe"), "east", "true"), "west", "true");
+                    : straight;
             level.setBlockAndUpdate(pos(center + x*sign, y, 24), pipe);
         }
         level.setBlockAndUpdate(pos(pump, y+1, 24), prop(create("cogwheel"), "axis", "x"));
     }
 
-    private static boolean inspect(ServerLevel level, int center, int sign) throws Exception {
+    private boolean inspect(ServerLevel level, int center, int sign) throws Exception {
         int y = sign == 1 ? 139 : 157;
         var first = (IMultiBlockEntityContainer)level.getBlockEntity(pos(center-1, y, 24));
         var last = (IMultiBlockEntityContainer)level.getBlockEntity(pos(center, y, 24));
@@ -260,6 +307,17 @@ final class FactoryCrossingReview {
         Object dest = level.getBlockEntity(pos(center+4*sign, pipeY, 24));
         Object inventory = dest.getClass().getMethod("getTankInventory").invoke(dest);
         long amount = ((Number)inventory.getClass().getMethod("getFluidAmount").invoke(inventory)).longValue();
+        int route = (center == 0 ? 0 : 2) + (sign == 1 ? 0 : 1);
+        if (FLOW) {
+            BlockPos outlet = pos(center + 3*sign, pipeY, 24);
+            for (Direction side : Direction.values()) {
+                if (side.getAxis() != Direction.Axis.X && !level.getFluidState(outlet.relative(side)).isEmpty()) {
+                    throw new IllegalStateException("Unexpected discharge beside " + outlet + " on " + side);
+                }
+            }
+        }
+        volume[route] = amount;
+        if (age == 165) initialVolume[route] = amount;
         Object pump = level.getBlockEntity(pos(center-2*sign, pipeY, 24));
         var expected = pos(center-1, y, 24);
         RingWorldMod.LOGGER.info("[works] route={} sign={} vault={} {} height={} input={} output={} pumpRPM={} fluid={}",
@@ -273,7 +331,8 @@ final class FactoryCrossingReview {
         RingWorldMod.LOGGER.info("[works] joined={} center={} sign={} width={}", joined, center, sign, first.getWidth());
         return joined && first.getHeight() == 2 && expected.equals(first.getController()) && expected.equals(last.getController())
                 && input.isEmpty() && hopper.getItem(0).is(sign == 1 ? Items.EMERALD : Items.DIAMOND)
-                && hopper.getItem(0).getCount() == 3 && amount > 0;
+                && hopper.getItem(0).getCount() == 3 && amount > 0
+                && (!FLOW || (initialVolume[route] > 0 && amount > initialVolume[route]));
     }
 
     private static void resynchronize(ServerLevel level, Entity piston) throws Exception {
@@ -341,6 +400,11 @@ final class FactoryCrossingReview {
         if (age == 165 || age == 285 || age == 480 || (frame == 8 && !logistics && age % 10 == 0)) {
             boolean ok = true;
             for (int x : new int[]{0,32}) for (int sign : new int[]{1,-1}) ok &= inspect(level,x,sign);
+            if (FLOW) {
+                RingWorldMod.LOGGER.info("[works] flow age={} initial={} current={}", age,
+                        java.util.Arrays.toString(initialVolume), java.util.Arrays.toString(volume));
+                ok &= age >= 285 && volume[0] == volume[2] && volume[1] == volume[3];
+            }
             logistics = ok;
         }
     }

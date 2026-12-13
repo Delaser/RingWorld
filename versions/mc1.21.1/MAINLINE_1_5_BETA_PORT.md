@@ -1055,3 +1055,29 @@ under `dist/qualification/train-dec12-` followed by the run label.
   with no causal attribution. Diagnostic SHA-256
   `4cf17a7a1d299a336fcec395aa0e8c0fdce15e7545b6932354889a8bda2a3b86`.
   The preceding 06 attempt stopped before launch on a staging path error.
+
+## Viaduct relief and sustained transfers, 14 December 2026
+
+Windows integrated, isolated muted clients. Focused Gradle cases passed with zero skips, Fabric 118, NeoForge 211. Source changes are shared across loaders. The renderer does not check for Create.
+
+### Medium Atlas
+
+The completed 2048 x 416, render distance 8, rail Z 72 world reproduced sharp triangles under the deck. The colour diagnostic identified Atlas fragments. A one-vertex test missed interpolated shoulders, and its correction faded away while the live bridge was still in view. Probe opposite banks within four lattice intervals, wrap only X, and use the higher bank. Across unequal banks require an adjoining near-level ridge and a steep descent on both sides. Retain the correction through the horizontal handoff, then restore the distant silhouette. Tall narrow natural formations can also match. Native blocks, collision, saves and wire data are unchanged.
+
+The first pass (spike03) still stretched adjacent roofs at different heights into a green sheet. The replacement-face probe separated that case from unlayered ridges. Where a corner would join roofs separated vertically by at least 12 clear blocks, give the tile its own roof, underside and closed edges. The corresponding change in complete mesh vertices was 923,520 to 924,900. This is a geometry count, not a timing benchmark.
+
+- Before spike02 with the camera fixture, SHA-256 a42953bdb5ffa912e8fc25cbbda5f013ec01938c8e2a0422f6129a1ab2a0df33
+- After spike04, SHA-256 bfe3f9355b856a2b4221ad45a6f44a2256366b4daa542f65bbd24e0b84a3e3ef
+- The final pump build differs from the after archive only in FactoryCrossingReview.class. Production classes and shaders are byte-identical.
+
+Review works-0 through works-3 in dist/qualification/train-dec12-<run>/game/screenshots. Use -Dringworld.createCompatClient=true -Dringworld.createCompatClientMode=off -Dringworld.reviewWorks=true -Dringworld.reviewViaduct=true only in an independent copy of the test rail world. The cameras wait for complete client data. I reviewed the centre, west, east and centre return. The tall spikes are gone in these views. In the centre view [120,190) x [455,615), amber pixels (R > G + 10 and G > B + 40) fell from 3,299 to zero. These are colour counts in an affected crop. The isolated server world contains 851,968 samples. This run uses the 212,992-cell Medium display.
+
+### Create
+
+Use -Dringworld.createCompatClient=true -Dringworld.createCompatClientMode=off -Dringworld.reviewWorks=true -Dringworld.reviewFlow=true with the dedicated disposable factory save. A three-source water intake tests sustained pumping. The first setup leaked beside the final pipe on both the seam and control rigs. Closing just its top and bottom still allowed sideways discharge. The fixture now specifies all six face properties during direct placement and checks all four transverse neighbours. Normal gameplay pipe placement is unchanged.
+
+At ticks 165 and 285 each pair at X 0 matched its control at X 32. The two pumps run in opposite directions. Each motion sequence also crosses X 0 and reverses with real actuator resynchronizations. The seven moving frames and both logistics frames were inspected. Stopped region files show canonical 2 x 2 x 2 vault ownership, all three gems at the correct outputs, matching water in the delivery tanks and only the twelve intake water blocks in the four inspected factory chunk sections.
+
+- NeoForge 21.1.239 flow03, flow age=285 initial=[2448, 2448, 2448, 2448] current=[6192, 6192, 6192, 6192]. SHA-256 75ca14291c897e6fe8a4c94bf3dd37e81b7ade749bb8d6b2fd2b5d67d516951c
+
+These runs cover the named integrated clients. Multiplayer, Mac, other view distances and wider add-on combinations remain separate.
