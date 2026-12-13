@@ -726,3 +726,31 @@ The earlier `works01f` narrow X-axis vault passed. The pre-fix wide-vault
 failure is `works02f`. The isolated reset negative control was performed
 on 1.21.1. The 1.20.1 runs establish live corrections on the named
 versions and do not establish the old disappearance rate.
+
+## Viaduct relief and sustained transfers, 14 December 2026
+
+Windows integrated, isolated muted clients. Focused Gradle cases passed with zero skips, Fabric 174, Forge 174. Source changes are shared across loaders. The renderer does not check for Create.
+
+### Medium Atlas
+
+The completed 2048 x 128, render distance 5, rail Z 0 world reproduced sharp triangles under the deck. The colour diagnostic identified Atlas fragments. A one-vertex test missed interpolated shoulders, and its correction faded away while the live bridge was still in view. Probe opposite banks within four lattice intervals, wrap only X, and use the higher bank. Across unequal banks require an adjoining near-level ridge and a steep descent on both sides. Retain the correction through the horizontal handoff, then restore the distant silhouette. Tall narrow natural formations can also match. Native blocks, collision, saves and wire data are unchanged.
+
+The first pass (bspike02) still stretched adjacent roofs at different heights into a green sheet. The replacement-face probe separated that case from unlayered ridges. Where a corner would join roofs separated vertically by at least 12 clear blocks, give the tile its own roof, underside and closed edges. The corresponding change in complete mesh vertices was 186,432 to 186,768. This is a geometry count, not a timing benchmark.
+
+- Before bspike01 with the camera fixture, SHA-256 9fd74af55f56c3dd0b775e328ae17bded42c8146d9b28cc345a35f3418eef967
+- After bspike03, SHA-256 a10c5ffa3e776597c2dbc10bc32367cada707bf70ad9933a5fcf902807deb3d2
+- The final pump build differs from the after archive only in FactoryCrossingReview.class. Production classes and shaders are byte-identical.
+
+Review works-0 through works-3 in .codex-tmp/create-long/<run>/screenshots. Use -Dringworld.createCompatTrainGameplay=true -Dringworld.reviewWorks=true -Dringworld.reviewViaduct=true only in an independent copy of the test rail world. The cameras wait for complete client data. I reviewed the centre, west, east and centre return. The tall spikes are gone in these views. In the east view [125,245) x [400,620), grey pixels (R 64-114, G and B within 3 of R) fell from 23,363 to 2,333. These are colour counts in an affected crop. The very short view still has a coarse terrain silhouette and a small disconnected wall fragment at the upper right, also present in the baseline.
+
+### Create
+
+Use -Dringworld.createCompatTrainGameplay=true -Dringworld.reviewWorks=true -Dringworld.reviewFlow=true with the dedicated disposable factory save. A three-source water intake tests sustained pumping. The first setup leaked beside the final pipe on both the seam and control rigs. Closing just its top and bottom still allowed sideways discharge. The fixture now specifies all six face properties during direct placement and checks all four transverse neighbours. Normal gameplay pipe placement is unchanged.
+
+At ticks 165 and 285 each pair at X 0 matched its control at X 32. The two pumps run in opposite directions. Each motion sequence also crosses X 0 and reverses with real actuator resynchronizations. The seven moving frames and both logistics frames were inspected. Stopped region files show canonical 2 x 2 x 2 vault ownership, all three gems at the correct outputs, matching water in the delivery tanks and only the twelve intake water blocks in the four inspected factory chunk sections.
+
+- Forge 47.4.28 bflow03, flow age=285 initial=[2512, 2512, 2512, 2512] current=[6256, 6256, 6256, 6256]. SHA-256 871e56c5fbe7c3d1498103b4ab18e3ca918aaf80658fee7997368c58e5b6aea0
+- NeoForge 47.1.106 bflow03n, flow age=285 initial=[2480, 2480, 2480, 2480] current=[6224, 6224, 6224, 6224]. SHA-256 871e56c5fbe7c3d1498103b4ab18e3ca918aaf80658fee7997368c58e5b6aea0
+- Fabric 0.17.2 bflow03f, flow age=285 initial=[198288, 198288, 198288, 198288] current=[501552, 501552, 501552, 501552]. SHA-256 c71df8f43d90dfd358faefc7841c25439adf37dbc7b2bd221650f909a6fb1b28
+
+These runs cover the named integrated clients. Multiplayer, Mac, other view distances and wider add-on combinations remain separate.

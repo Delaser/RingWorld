@@ -28,12 +28,13 @@ const float FAR_BACKGROUND_DEPTH = 0.9999;
 void main() {
     vec3 point = Position;
     // Vertex alpha is unused by the opaque surface. A zero drop is 255.
-    // The full unmodified silhouette returns before live terrain fades.
+    // Keep the floor low across the live overlap, including its diagonal edges.
+    // Restore the distant silhouette gradually outside the native footprint.
     if (Color.a < 1.0) {
         float c = float(RingWorldLayout.y);
         vec3 delta = Position - RingWorldCamera.xyz;
         delta.x = mod(delta.x + 0.5 * c, c) - 0.5 * c;
-        float nativeWeight = 1.0 - smoothstep(RingWorldHandoff.z, RingWorldHandoff.x, length(delta));
+        float nativeWeight = 1.0 - smoothstep(RingWorldHandoff.y, 1.6 * RingWorldHandoff.y, length(delta.xz));
         point.y -= round((1.0 - Color.a) * 255.0) * nativeWeight;
     }
     vec3 projected = ring_project_position(point, RingWorldCamera.xyz);

@@ -111,6 +111,55 @@ public final class RingSurfaceMesh {
         return Math.min(255, Math.round(rise));
     }
 
+    // Bilinear sampling can spread a narrow crest over more than one vertex.
+    // Probe matched floors up to four intervals apart, without using the
+    // duplicated seam column as a sample or looking through a finite rim.
+    static int underlayDrop(float[] y, int columns, int bands, int x, int z) {
+        int i = z * columns + x;
+        int n = columns - 1;
+        int row = i - x;
+        int drop = 0;
+        int limit = Math.min(4, n - 1);
+        for (int a = 1; a < limit; a++) {
+            float left = y[row + (x < a ? x + n - a : x - a)];
+            float near = z > a ? y[i - a * columns] : y[i];
+            if (y[i] - Math.min(left, near) < 16) continue;
+            for (int b = 1; b <= limit - a; b++) {
+                float right = y[row + (x + b >= n ? x + b - n : x + b)];
+                drop = Math.max(drop, crestDrop(y[i], left, right));
+                if (z + b < bands) {
+                    drop = Math.max(drop, crestDrop(y[i], near, y[i + b * columns]));
+                }
+            }
+        }
+        // Across a shoreline the two floors can legitimately disagree. Only
+        // accept a short, nearly level ridge with steep sides on both banks.
+        // Leave isolated peaks, gradual slopes and one-sided cliffs alone.
+        if (drop == 0) {
+            float top = y[i];
+            int left = x == 0 ? i + n - 1 : i - 1;
+            int right = x == n - 1 ? row : i + 1;
+            if (Math.min(Math.abs(top - y[left]), Math.abs(top - y[right])) <= 4) {
+                float near = y[i - columns], far = y[i + columns];
+                if (z > 2 && Math.abs(near - top) <= 4) near = y[i - 2 * columns];
+                if (z + 2 < bands && Math.abs(far - top) <= 4) far = y[i + 2 * columns];
+                drop = ridgeDrop(top, near, far);
+            }
+            if (Math.min(Math.abs(top - y[i - columns]), Math.abs(top - y[i + columns])) <= 4) {
+                float lo = y[left], hi = y[right];
+                if (Math.abs(lo - top) <= 4) lo = y[row + (x + n - 2) % n];
+                if (Math.abs(hi - top) <= 4) hi = y[row + (x + 2) % n];
+                drop = Math.max(drop, ridgeDrop(top, lo, hi));
+            }
+        }
+        return drop;
+    }
+
+    private static int ridgeDrop(float top, float lo, float hi) {
+        float rise = top - Math.max(lo, hi);
+        return rise >= 24 && Math.abs(lo - hi) <= 32 ? Math.min(255, Math.round(rise)) : 0;
+    }
+
     /** Immutable, shared-vertex mesh data; triangles are emitted without indices. */
     public static final class Mesh {
         private final int segments;
@@ -525,6 +574,8 @@ public final class RingSurfaceMesh {
             final int[] rgb;
             final BitSet covered = new BitSet();
             final BitSet caps = new BitSet();
+            // A canopy below a bridge is not a sloping continuation of its roof.
+            final BitSet separate = new BitSet();
             final int[] offsets = new int[segments + 1];
             int faces;
             Layers(int size) {
@@ -556,11 +607,7 @@ public final class RingSurfaceMesh {
                     for (int x = 0; x < segments; x++) {
                         int i = row + x;
                         if (spans[i] != 0) continue;
-                        int left = x == 0 ? i + segments - 1 : i - 1;
-                        int right = i + 1;
-                        drop[i] = (byte)Math.max(
-                                crestDrop(heights[i], heights[left], heights[right]),
-                                crestDrop(heights[i], heights[i - columns], heights[i + columns]));
+                        drop[i] = (byte)underlayDrop(heights, columns, bands, x, z);
                     }
                     drop[row + segments] = drop[row];
                 }
@@ -574,20 +621,33 @@ public final class RingSurfaceMesh {
                     covered.set(q);
                     faces++;
                     // A split sample owns the quad beginning at its lattice point.
-                    if (spans[a] != 0) { caps.set(q); faces += 2; }
+                    if (spans[a] != 0) {
+                        caps.set(q);
+                        faces += 2;
+                        if (disjoint(a, b) || disjoint(a, c) || disjoint(a, d)) separate.set(q);
+                    }
                 }
                 for (int q = caps.nextSetBit(0); q >= 0; q = caps.nextSetBit(q + 1)) {
                     for (int edge = 0; edge < 4; edge++) if (!neighbour(q, edge)) faces++;
                 }
             }
-            boolean neighbour(int q, int edge) {
-                return switch (edge) {
-                    case 0 -> q % bands != 0 && caps.get(q - 1);
-                    case 1 -> caps.get((q + bands) % (segments * bands));
-                    case 2 -> q % bands < bands - 1 && caps.get(q + 1);
-                    default -> caps.get(Math.floorMod(q - bands, segments * bands));
-                };
+            boolean disjoint(int owner, int corner) {
+                int source = capSource(corner);
+                return Math.max(top(owner) - thickness(owner) - top(source),
+                        top(source) - thickness(source) - top(owner)) >= 12;
             }
+
+            boolean neighbour(int q, int edge) {
+                if (separate.get(q)) return false;
+                int next = switch (edge) {
+                    case 0 -> q % bands == 0 ? -1 : q - 1;
+                    case 1 -> (q + bands) % (segments * bands);
+                    case 2 -> q % bands == bands - 1 ? -1 : q + 1;
+                    default -> Math.floorMod(q - bands, segments * bands);
+                };
+                return next >= 0 && caps.get(next) && !separate.get(next);
+            }
+
             // A boundary vertex can belong to two different caps. Resolve its height once
             // from incident owners in canonical order, including across the periodic seam.
             int capSource(int i) {
@@ -599,14 +659,14 @@ public final class RingSurfaceMesh {
                 return left - columns;
             }
 
-            void point(VertexConsumer out, int i, int face) {
+            void point(VertexConsumer out, int i, int face, int owner) {
                 int color;
                 float y;
                 if (face == 0) {
                     if (spans[i] == 0) { y = heights[i]; color = edgeColors[i]; }
                     else { y = top(i) - thickness(i) - (spans[i] & 31); color = spans[i] < 0 ? rgb[i] : other(i); }
                 } else {
-                    int source = capSource(i);
+                    int source = owner >= 0 ? owner : capSource(i);
                     y = top(source) - (face == 2 ? thickness(source) : 0);
                     color = spans[source] < 0 ? other(source) : rgb[source];
                 }
@@ -614,9 +674,9 @@ public final class RingSurfaceMesh {
                 out.sideColor(color);
                 emitBridgeVertex(out, i % columns, y, positionsZ[i], RingLayerBand.REPLACEMENT, 0.5f);
             }
-            void quad(VertexConsumer out, int a, int b, int c, int d, int f, int g) {
-                point(out, a, f); point(out, b, f); point(out, c, g);
-                point(out, a, f); point(out, c, g); point(out, d, g);
+            void quad(VertexConsumer out, int owner, int a, int b, int c, int d, int f, int g) {
+                point(out, a, f, owner); point(out, b, f, owner); point(out, c, g, owner);
+                point(out, a, f, owner); point(out, c, g, owner); point(out, d, g, owner);
             }
             void emit(VertexConsumer out) {
                 int nextSegment = 0;
@@ -625,15 +685,16 @@ public final class RingSurfaceMesh {
                     int a = index(q / bands, q % bands), b = a + 1, d = a + columns, c = d + 1;
                     while (nextSegment <= q / bands) offsets[nextSegment++] = position;
                     position += 6;
-                    quad(out, a, b, c, d, 0, 0);
+                    quad(out, -1, a, b, c, d, 0, 0);
                     if (!caps.get(q)) continue;
+                    int owner = separate.get(q) ? a : -1;
                     position += 12;
-                    quad(out, a, b, c, d, 1, 1);
-                    quad(out, d, c, b, a, 2, 2);
-                    if (!neighbour(q, 0)) { quad(out, b, a, a, b, 1, 2); position += 6; }
-                    if (!neighbour(q, 1)) { quad(out, c, b, b, c, 1, 2); position += 6; }
-                    if (!neighbour(q, 2)) { quad(out, d, c, c, d, 1, 2); position += 6; }
-                    if (!neighbour(q, 3)) { quad(out, a, d, d, a, 1, 2); position += 6; }
+                    quad(out, owner, a, b, c, d, 1, 1);
+                    quad(out, owner, d, c, b, a, 2, 2);
+                    if (!neighbour(q, 0)) { quad(out, owner, b, a, a, b, 1, 2); position += 6; }
+                    if (!neighbour(q, 1)) { quad(out, owner, c, b, b, c, 1, 2); position += 6; }
+                    if (!neighbour(q, 2)) { quad(out, owner, d, c, c, d, 1, 2); position += 6; }
+                    if (!neighbour(q, 3)) { quad(out, owner, a, d, d, a, 1, 2); position += 6; }
                 }
                 while (nextSegment <= segments) offsets[nextSegment++] = position;
             }
