@@ -7,7 +7,8 @@ import json
 import os
 from pathlib import Path
 import plistlib
-import selectors
+import queue
+import threading
 import shutil
 import subprocess
 import sys
@@ -45,39 +46,48 @@ def send_message(process: subprocess.Popen, message: Dict[str, Any]) -> None:
     process.stdin.flush()
 
 
-def read_response(
-    process: subprocess.Popen, request_id: int, timeout_seconds: float
-) -> Dict[str, Any]:
-    assert process.stdout is not None
-    selector = selectors.DefaultSelector()
-    selector.register(process.stdout, selectors.EVENT_READ)
+def response_lines(stream):
+    # Windows selectors support sockets only. One reader also keeps responses
+    # already buffered by TextIOWrapper visible to the second request.
+    lines = queue.Queue()
+
+    def pump():
+        try:
+            for line in stream:
+                lines.put(line)
+        finally:
+            lines.put(None)
+
+    threading.Thread(target=pump, name="usage-response", daemon=True).start()
+    return lines
+
+
+def read_response(lines, request_id: int, timeout_seconds: float) -> Dict[str, Any]:
     deadline = time.monotonic() + timeout_seconds
-    try:
-        while True:
-            remaining = deadline - time.monotonic()
+    while True:
+        remaining = deadline - time.monotonic()
+        try:
             if remaining <= 0:
-                raise MonitorError("Timed out waiting for the Codex usage response.")
-            if not selector.select(remaining):
-                continue
-            line = process.stdout.readline()
-            if not line:
-                raise MonitorError("Codex app-server ended before returning usage data.")
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if message.get("id") != request_id:
-                continue
-            if "error" in message:
-                error = message["error"]
-                detail = error.get("message", "unknown app-server error") if isinstance(error, dict) else "unknown app-server error"
-                raise MonitorError("Codex usage query failed: {}".format(detail))
-            result = message.get("result")
-            if not isinstance(result, dict):
-                raise MonitorError("Codex usage query returned no result object.")
-            return result
-    finally:
-        selector.close()
+                raise queue.Empty
+            line = lines.get(timeout=remaining)
+        except queue.Empty:
+            raise MonitorError("Timed out waiting for the Codex usage response.") from None
+        if not line:
+            raise MonitorError("Codex app-server ended before returning usage data.")
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if message.get("id") != request_id:
+            continue
+        if "error" in message:
+            error = message["error"]
+            detail = error.get("message", "unknown app-server error") if isinstance(error, dict) else "unknown app-server error"
+            raise MonitorError("Codex usage query failed: {}".format(detail))
+        result = message.get("result")
+        if not isinstance(result, dict):
+            raise MonitorError("Codex usage query returned no result object.")
+        return result
 
 
 def query_rate_limits(codex_binary: str, timeout_seconds: float = 30.0) -> Dict[str, Any]:
@@ -87,14 +97,15 @@ def query_rate_limits(codex_binary: str, timeout_seconds: float = 30.0) -> Dict[
         environment.pop(variable, None)
     process = subprocess.Popen(
         [codex_binary, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, text=True, bufsize=1, env=environment,
+        stderr=subprocess.DEVNULL, text=True, bufsize=1, env=environment,
     )
     try:
         send_message(process, {"method": "initialize", "id": 1, "params": {"clientInfo": {"name": "ringworld_usage_monitor", "title": "RingWorld Usage Monitor", "version": "1.0.0"}}})
-        read_response(process, 1, timeout_seconds)
+        lines = response_lines(process.stdout)
+        read_response(lines, 1, timeout_seconds)
         send_message(process, {"method": "initialized", "params": {}})
         send_message(process, {"method": "account/rateLimits/read", "id": 2})
-        return read_response(process, 2, timeout_seconds)
+        return read_response(lines, 2, timeout_seconds)
     finally:
         if process.poll() is None:
             process.terminate()
@@ -157,7 +168,7 @@ def build_status(window: Dict[str, Any], pause_threshold_percent: float) -> Dict
 def format_timestamp(timestamp: Optional[int]) -> str:
     if timestamp is None:
         return "unknown"
-    return dt.datetime.fromtimestamp(timestamp).astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    return dt.datetime.fromtimestamp(timestamp, dt.timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M %Z")
 
 
 def format_status(status: Dict[str, Any]) -> str:

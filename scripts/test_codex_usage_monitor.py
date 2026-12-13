@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+import io
+import queue
 import unittest
 
 try:
@@ -9,6 +11,18 @@ except ImportError:
 
 
 class CodexUsageMonitorTest(unittest.TestCase):
+    def test_pipe_reader_keeps_buffered_responses_and_reports_eof(self):
+        stream = io.StringIO('notice\n{"id":1,"result":{}}\n{"id":2,"result":{"ok":true}}\n')
+        lines = monitor.response_lines(stream)
+        self.assertEqual({}, monitor.read_response(lines, 1, 2))
+        self.assertEqual({"ok": True}, monitor.read_response(lines, 2, 2))
+        with self.assertRaisesRegex(monitor.MonitorError, "ended"):
+            monitor.read_response(lines, 3, 2)
+
+    def test_silent_pipe_times_out(self):
+        with self.assertRaisesRegex(monitor.MonitorError, "Timed out"):
+            monitor.read_response(queue.Queue(), 1, 0.01)
+
     def test_selects_weekly_window_instead_of_shorter_window(self):
         result = {"rateLimitsByLimitId": {"codex": {"limitId": "codex", "primary": {"usedPercent": 20, "windowDurationMins": 300, "resetsAt": 1}, "secondary": {"usedPercent": 46, "windowDurationMins": 10080, "resetsAt": 2}}}}
         selected = monitor.select_weekly_window(result)

@@ -17,6 +17,10 @@ than one weekly bucket is returned, the most depleted bucket controls.
 
 ## One-shot check
 
+On Windows use `python scripts/codex_usage_monitor.py`. A single background
+reader drains the app-server pipe across both requests with a bounded wait
+for each reply. This avoids passing a non-socket to Windows select.
+
 From the repository root:
 
 ```sh
