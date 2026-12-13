@@ -26,7 +26,7 @@ abstract class DetachedCameraVisibilityMixin {
             shift = At.Shift.AFTER), require = 1, allow = 1)
     private void ringworld$refreshDetachedView(Camera camera, Frustum frustum,
                                                 boolean captured, boolean spectator, CallbackInfo ci) {
-        if (ClientRingState.geometry() != null && camera.getEntity() != Minecraft.getInstance().player) {
+        if (ClientRingState.terrainGeometry() != null && camera.getEntity() != Minecraft.getInstance().player) {
             sectionOcclusionGraph.invalidate();
         }
     }

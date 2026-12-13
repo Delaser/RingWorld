@@ -104,7 +104,8 @@ abstract class ServerChunkManagerMixin {
                                                        ChunkMap loadingManager) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
         if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
-            return manager.runAllUpdates(loadingManager);
+            if (RingChunkLevelContext.activeGeometry() == null) return manager.runAllUpdates(loadingManager);
+            return RingChunkLevelContext.run(null, () -> manager.runAllUpdates(loadingManager));
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
         return RingChunkLevelContext.run(geometry, () -> manager.runAllUpdates(loadingManager));

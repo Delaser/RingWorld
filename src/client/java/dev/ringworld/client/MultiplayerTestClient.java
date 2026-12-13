@@ -106,7 +106,11 @@ public final class MultiplayerTestClient {
     private boolean performanceConnected;
     private boolean raidConnected;
 
+    private final TorusTransferTestClient torusTrip = Boolean.getBoolean("ringworld.torusTransferTest")
+            ? new TorusTransferTestClient() : null;
+
     public boolean tick(Minecraft client) {
+        if (torusTrip != null) return torusTrip.tick(client);
         if (role.isEmpty()) return false;
         if (Boolean.getBoolean("ringworld.raidTestClient") && raidConnected && client.level == null) {
             if (!RingWorldClientSession.isCleared()) {
