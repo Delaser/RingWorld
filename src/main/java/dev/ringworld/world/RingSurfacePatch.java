@@ -146,9 +146,50 @@ public final class RingSurfacePatch {
     }
 
     /** Keep prefix sums independently of the array handed to the adapter. */
-    RingSurfacePatch withLayers(int[] offsets) {
+    RingSurfacePatch withLayers(int[] offsets, Input input) {
         if (layout == null || layerOffsets != null) return this;
-        return new RingSurfacePatch(columns, layout, segmentsPerPage, skipped, offsets.clone());
+        BitSet kept = skipped;
+        RingSurfacePatch prior = input.displayed;
+        if (prior != null && layout.equals(prior.layout) && prior.layerOffsets != null
+                && prior.layerOffsets.length == offsets.length
+                && prior.columns.groups.length == columns.groups.length) {
+            kept = retainLayerPages(prior, offsets);
+        }
+        return new RingSurfacePatch(columns, layout, segmentsPerPage, kept, offsets.clone());
+    }
+
+    /**
+     * A local change may leave earlier and later roof pages intact. Interval
+     * lengths alone are insufficient. Keep a page only if every triangle
+     * covering it still has both the same inputs and the same absolute offset.
+     */
+    private BitSet retainLayerPages(RingSurfacePatch prior, int[] offsets) {
+        int count = offsets.length - 1;
+        int[] old = prior.layerOffsets;
+        int page = layout.pageSize();
+        int first = Math.ceilDiv(offsets[0], page);
+        // Only the same terminal length permits reuse of a partial tail.
+        int last = offsets[count] == old[count] ? Math.ceilDiv(offsets[count], page)
+                : Math.min(old[count], offsets[count]) / page;
+        if (last <= first) return skipped;
+        BitSet dirty = new BitSet(count);
+        int groups = columns.groups.length;
+        for (int group = 0; group < groups; group++) {
+            if (columns.groups[group] == prior.columns.groups[group]) continue;
+            // One column for rounding to the captured two-block footprint
+            // and one for the side and shadow of its immediate neighbour.
+            int lo = (int)((long)group * count / groups);
+            int hi = (int)(((long)(group + 1) * count - 1) / groups);
+            for (int i = lo - 2; i <= hi + 2; i++) dirty.set(Math.floorMod(i, count));
+        }
+        BitSet keep = (BitSet)skipped.clone();
+        keep.set(first, last);
+        for (int x = 0; x < count; x++) {
+            int from = offsets[x], to = offsets[x + 1];
+            if (from == to || (!dirty.get(x) && from == old[x] && to == old[x + 1])) continue;
+            keep.clear(from / page, Math.ceilDiv(to, page));
+        }
+        return keep;
     }
 
     int[] reusableOffsets() { return layerOffsets == null ? null : layerOffsets.clone(); }

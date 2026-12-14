@@ -81,6 +81,23 @@ class RingSurfacePatchTest {
         assertArrayEquals(all.layerOffsets(), retained.layerOffsets());
         assertEquals(-1, Arrays.mismatch(reconstruct(all, page, new int[0]), displayed));
 
+        // A tint-only crown edit preserves counts throughout, but its
+        // middle page must be rebuilt. A retained prefix cannot stop
+        // emission of the changed page or a later shifted section.
+        int col = 1023;
+        int originalY = 78 + (col / 8) % 3;
+        atlas.putCell(col, 63, originalY, 0x765432, 0, 0x325626, 0, 0x0267);
+        var tint = work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
+        var middle = mesh(tint, profile, quality, work.meshInput(tint, page, ARGB, retained.patch()));
+        int[] offsets = middle.layerOffsets();
+        assertArrayEquals(all.layerOffsets(), offsets);
+        assertTrue(middle.patch().skipsPage(firstPure));
+        assertTrue(middle.patch().skipsPage(last));
+        assertFalse(middle.patch().skipsPage(offsets[(offsets.length - 1) / 2] / page));
+        assertEquals(-1, Arrays.mismatch(reconstruct(mesh(tint, profile, quality, null), page, new int[0]),
+                reconstruct(middle, page, displayed)));
+        atlas.putCell(col, 63, originalY, 0x325626, 0, 0x325626, 0, 0x0267);
+
         // A change across X zero can affect the colour, occupancy, or
         // shading of either adjacent column. No intermediate publication.
         for (int change = 0; change < 4; change++) {
@@ -91,7 +108,12 @@ class RingSurfacePatchTest {
             atlas.putCell(1097, 25, 65 + change, 0x305544);
             var revised = work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
             var dirty = mesh(revised, profile, quality, work.meshInput(revised, page, ARGB, retained.patch()));
-            assertFalse(dirty.patch().skipsPage(firstPure));
+            // The first crown may be in the mixed page. X zero affects
+            // that page and the last column, even if the first all-roof
+            // page is farther away and its byte range is unchanged.
+            assertFalse(dirty.patch().skipsPage(start / page));
+            assertFalse(dirty.patch().skipsPage((dirty.vertexCount() - 1) / page));
+            if (change == 0 && start % page != 0) assertTrue(dirty.patch().skipsPage(firstPure));
             var rebuilt = mesh(revised, profile, quality, null);
             assertEquals(-1, Arrays.mismatch(reconstruct(rebuilt, page, new int[0]),
                     reconstruct(dirty, page, displayed)));

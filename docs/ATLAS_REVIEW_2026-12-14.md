@@ -684,3 +684,28 @@ reconstructions matched for a mixed wall page and a short last page,
 including across unpublished edits. A separate replay of 20 High and
 20 Medium full versus sparse mesh pairs matched the draw offsets, page
 keys and every packed byte. Both 26.4 loader suites passed 677 cases.
+
+## Edits within a split surface
+
+A changed upper interval used to force every roof page back through the
+packer. The worker now compares the source column identities with the
+displayed snapshot and expands each changed group to include rounding
+and exposed sides. A page is retained only when all its contributing
+columns also keep their exact start and end vertex offsets. This lets
+an unchanged run resume after a change, while a shortened tail or a
+different layer count gets new data. No staged buffer is mistaken for
+the displayed one.
+
+The two mixed-page tests initially expected the first pure roof page
+to be dirty for an edit at the seam. The first roof was on the preceding
+page with the wall. The tests now check the actual first and last pages,
+the unchanged pure page and the full reconstructed byte stream. An
+additional tint edit in the middle must preserve both ends and update
+the interior even after a retained run.
+
+Both sets of 20 High and 20 Medium replays reconstructed identical packed
+pages. The High structure case dropped from 9,563,472 to 4,896,072
+vertices across seven measured edits. Its median preparation time moved
+from 65.45 to 38.63 ms. High seam edits moved from 32.65 to 33.88 ms,
+and both Medium cases remained near 22 ms. These timings include
+mesh construction, packing and page keys, excluding graphics upload.

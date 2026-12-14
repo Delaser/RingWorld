@@ -279,7 +279,7 @@ public final class RingSurfaceMesh {
                 }
             }
             if (layers != null) layers.classify(patch);
-            this.patch = layers == null ? patch : patch.withLayers(layers.offsets);
+            this.patch = layers == null ? patch : patch.withLayers(layers.offsets, input);
             if (detailed) {
                 classifyFootprints(atlas, splitDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep());
             }
@@ -755,7 +755,11 @@ public final class RingSurfaceMesh {
                     int x = q / bands;
                     var segment = patch.rangeConsumer(out, offsets[x], offsets[x + 1] - offsets[x]);
                     int end = (x + 1) * bands;
-                    if (segment == null) return; // the entire remaining suffix is retained
+                    if (segment == null) {
+                        // A retained run may have newly emitted neighbours on either side.
+                        q = caps.nextSetBit(end);
+                        continue;
+                    }
                     do {
                         cap(segment, (q % bands) * columns + x);
                         q = caps.nextSetBit(q + 1);
