@@ -6,6 +6,13 @@ import java.util.BitSet;
 public final class RingSurfacePixels {
     private RingSurfacePixels() {}
 
+    // Low keeps its eight-block mesh. Resolve texture relief from the same
+    // footprint as the material so that a single anchor can't smear across a shore.
+    static boolean sourceRelief(RingTerrainAtlas atlas, RingTerrainAtlas source) {
+        return atlas.isComplete() && atlas.sampleStep() == RingLodQuality.LOW.sampleStep()
+                && source.sampleStep() < atlas.sampleStep();
+    }
+
     public static int[] build(RingTerrainAtlas atlas, RingTerrainAtlas source,
                               int width, int height, RingTerrainPreview preview) {
         RingGeometry geometry = atlas.geometry();
@@ -22,7 +29,23 @@ public final class RingSurfacePixels {
         boolean medium = source != atlas && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep();
         boolean aligned = source.sampleStep() == 1 && width == source.columns() && height == source.rows();
         boolean pairs = source.sampleStep() == 1 && source.columns() == 2L * width && source.rows() == height;
-        if (pairs && (complete ? medium : source == atlas)) {
+        boolean relief = sourceRelief(atlas, source);
+        if (relief && source.sampleStep() == 1 && source.rows() == height && source.columns() % width == 0) {
+            // At integral scale the texel centre falls on one block or
+            // exactly halfway between two. No four-tap material sample needed.
+            int span = source.columns() / width;
+            for (int row = 0; row < height; row++) {
+                for (int col = 0; col < width; col++) {
+                    int i = row * width + col;
+                    int left = col * span, mid = left + span / 2;
+                    float h = source.cellHeight(mid, row);
+                    if ((span & 1) == 0) h = (h + source.cellHeight(mid - 1, row)) * 0.5f;
+                    heights[i] = h;
+                    pixels[i] = span == 1 ? source.surfaceTexel(i, 0)
+                            : RingSurfaceLod.detailRegion(source, left, row, left + span, row + 1, 0, true);
+                }
+            }
+        } else if (pairs && (complete ? medium : source == atlas)) {
             // The Large preset on Medium fits two source blocks in the long
             // direction of each texel, with no scaling across the width.
             for (int row = 0; row < height; row++) {
@@ -49,7 +72,7 @@ public final class RingSurfacePixels {
                 double z = geometry.minWidthZ() + (row + 0.5) * dz;
                 for (int col = 0; col < width; col++) {
                     int i = row * width + col;
-                    RingTerrainAtlas.SurfaceSample sample = atlas.sample((col + 0.5) * dx, z);
+                    RingTerrainAtlas.SurfaceSample sample = (relief ? source : atlas).sample((col + 0.5) * dx, z);
                     if (complete) heights[i] = (float)sample.height();
                     pixels[i] = sampledTexel(atlas, source, sample, col, row, width, height,
                             complete ? sample.color() : pixels[i]);
@@ -79,12 +102,13 @@ public final class RingSurfacePixels {
     private static int sampledTexel(RingTerrainAtlas atlas, RingTerrainAtlas source,
                                     RingTerrainAtlas.SurfaceSample sample, int x, int z,
                                     int width, int height, int color) {
-        int rgb = RingSurfaceLod.displayColor(color, sample.waterCoverage());
         if (atlas.isComplete() && source != atlas) {
             boolean material = atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
-                    || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);
+                    || sourceRelief(atlas, source) || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);
+            int rgb = material ? 0 : RingSurfaceLod.displayColor(color, sample.waterCoverage());
             return RingSurfaceLod.detailTexel(source, x, z, width, height, rgb, material);
         }
+        int rgb = RingSurfaceLod.displayColor(color, sample.waterCoverage());
         int light = Math.clamp(Math.round(sample.blockLight() * 255.0 / 15.0), 0, 255);
         return light << 24 | rgb;
     }
@@ -122,7 +146,7 @@ public final class RingSurfacePixels {
         int[] pixels = previous.clone();
         double dx = (double)atlas.geometry().circumferenceBlocks() / width;
         double dz = (double)atlas.geometry().widthBlocks() / height;
-        var grid = new Grid(atlas, preview, width, height, dx, dz);
+        var grid = new Grid(sourceRelief(atlas, source) ? source : atlas, preview, width, height, dx, dz);
         for (int i = affected.nextSetBit(0); i >= 0; i = affected.nextSetBit(i + 1)) {
             int x = i % width, z = i / width;
             var sample = grid.sample(x, z);

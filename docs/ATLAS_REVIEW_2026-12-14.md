@@ -227,3 +227,28 @@ The muted 26.4 Low flight measured 820 motion frames with a maximum
 of 21.61 ms. Its two live updates prepared 5,020 and 564 texels in
 15.17 and 3.26 ms, respectively. Earlier Low flights rebuilt the full
 texture on each revision. Native world updates vary between runs.
+
+## Low texture relief and shoreline color
+
+Visual profile 18 keeps the Low eight-block geometry and existing texture
+limits. On a completed finer Atlas, each texel now averages the actual
+colors in its footprint. The slope uses the source height at the center.
+The light channel still combines the mean and peak. Incomplete grids use
+the same placeholder as before. At integral horizontal scales a direct
+center height and packed color and light reads avoid bilinear material
+lookups that would be discarded.
+
+The same Low replay as above measured 121.05 ms for the full seam case,
+118.78 ms for the structure and 115.59 ms for flight edits. Updating
+only the affected texels took 1.54, 3.34 and 24.81 ms respectively.
+All five cases matched the full result in both directions. The new
+path updates 32 texels for the seam edit and 11,097 for the saved flight.
+
+On a matched 8-chunk 26.4 flight, the forest in the after-crossing view
+(x 676–840, y 264–304, every other pixel) changed from mean luma 92.37
+to 88.23, with High at 85.81. Mean absolute horizontal luma difference
+at two pixels increased from 1.66 to 2.74, with High at 3.42. Open water
+(x 340–376, y 413–429) was 81.11, 81.00 and 80.99 respectively.
+These comparisons use 0.2126 R + 0.7152 G + 0.0722 B in the captured
+eight-bit image. They describe this scene only. The new flight measured
+818 motion frames, maximum 21.92 ms. Low still has visibly coarser shapes.

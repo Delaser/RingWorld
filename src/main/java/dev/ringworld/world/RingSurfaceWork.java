@@ -78,10 +78,12 @@ public final class RingSurfaceWork {
             if (changed != null) {
                 var old = previous.display();
                 var samples = quality.changedSamples(source, old, changed);
+                var grid = RingSurfacePixels.sourceRelief(old, source) ? source : old;
                 var affected = direct
                         ? RingSurfacePixels.affected(changed, width, height,
                                 complete && quality == RingLodQuality.MEDIUM, pairs)
-                        : RingSurfacePixels.resampledArea(samples, old.columns(), old.rows(), width, height);
+                        : RingSurfacePixels.resampledArea(grid == source ? changed : samples,
+                                grid.columns(), grid.rows(), width, height);
                 int count = affected.cardinality();
                 if (count < cells / (direct ? 6 : 8)) {
                     var display = old.sampleStep() > source.sampleStep()

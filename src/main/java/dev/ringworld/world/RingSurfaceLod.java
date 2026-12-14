@@ -40,19 +40,27 @@ public final class RingSurfaceLod {
         int top = (int)((long)y * source.rows() / height);
         int right = Math.max(left + 1, (int)((long)(x + 1) * source.columns() / width));
         int bottom = Math.max(top + 1, (int)((long)(y + 1) * source.rows() / height));
+        return detailRegion(source, left, top, right, bottom, terrainRgb, sourceColor);
+    }
+
+    static int detailRegion(RingTerrainAtlas source, int left, int top, int right, int bottom,
+                            int terrainRgb, boolean sourceColor) {
         int count = (right - left) * (bottom - top);
         int red = 0, green = 0, blue = 0, light = 0, peak = 0;
         for (int row = top; row < bottom; row++) {
             for (int col = left; col < right; col++) {
-                int level = source.cellBlockLight(col, row);
+                int level;
+                if (sourceColor) {
+                    int texel = source.surfaceTexel(row * source.columns() + col, 0xFFFFFF);
+                    level = (texel >>> 24) / 17;
+                    red += texel >> 16 & 255;
+                    green += texel >> 8 & 255;
+                    blue += texel & 255;
+                } else {
+                    level = source.cellBlockLight(col, row);
+                }
                 light += level;
                 peak = Math.max(peak, level);
-                if (sourceColor) {
-                    int rgb = displayColor(source.cellColor(col, row), source.cellWaterCoverage(col, row) / 15.0);
-                    red += rgb >> 16 & 255;
-                    green += rgb >> 8 & 255;
-                    blue += rgb & 255;
-                }
             }
         }
         if (sourceColor) terrainRgb = (red / count << 16) | (green / count << 8) | blue / count;

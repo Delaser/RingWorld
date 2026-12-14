@@ -98,6 +98,45 @@ class RingSurfacePixelsTest {
     }
 
     @Test
+    void lowResolvesRealShoreColourAndReliefAcrossWrapAndBothRims() {
+        var source = terrain();
+        var display = RingLodQuality.LOW.displaySnapshot(source);
+        for (int width : new int[]{1024, 512, 256, 128, 237}) {
+            int[] pixels = RingSurfacePixels.build(display, source, width, 128, null);
+            double dx = 1024.0 / width;
+            for (int z : new int[]{0, 1, 63, 64, 126, 127}) {
+                for (int x = 0; x < width; x++) {
+                    double u = (x + 0.5) * dx, v = z - 63.5;
+                    int texel = RingSurfaceLod.detailTexel(source, x, z, width, 128, 0, true);
+                    int shaded = RingSurfaceLod.shadeSurfaceColor(texel & 0xFFFFFF,
+                            (float)source.sample(u, v).height(),
+                            (float)source.sample(u - dx, v).height(), (float)source.sample(u + dx, v).height(),
+                            (float)source.sample(u, Math.max(-63.5, v - 1)).height(),
+                            (float)source.sample(u, Math.min(63.5, v + 1)).height(), dx, 1);
+                    assertEquals((texel & 0xFF000000) | shaded, pixels[z * width + x]);
+                }
+            }
+        }
+        assertEquals(8, display.sampleStep());
+    }
+
+    @Test
+    void lowRetainsOneLampAndOneWetBlockOutsideTheCoarseAnchor() {
+        var source = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        for (int z = 0; z < source.rows(); z++) {
+            for (int x = 0; x < source.columns(); x++) source.putCell(x, z, 64, 0x404040, 0);
+        }
+        source.putCell(1023, 0, 64, 0x223377, 15, 0x223377, 15);
+        var display = RingLodQuality.LOW.displaySnapshot(source);
+        int[] pixels = RingSurfacePixels.build(display, source, 256, 128, null);
+        int wet = RingWaterColor.tint(0x223377, 1.0);
+        int average = (0x303030 + ((wet & 0xFCFCFC) >>> 2));
+        assertEquals((159 << 24) | average, pixels[255]);
+        assertEquals(0x404040, pixels[254]);
+        assertEquals(0x404040, pixels[0]);
+    }
+
+    @Test
     void missingEitherHalfOfAPairPreservesItsFootprintAndSeedColour() {
         var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
         var preview = new RingTerrainPreview(17, 1, 1, new int[]{0x124891}, new short[]{64});
