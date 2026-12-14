@@ -316,6 +316,23 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         self.assertEqual(implementation(ROOT / "src/client/resources"),
                          implementation(VERSION_ROOT / "26.3/client/resources"))
 
+    def test_surface_relief_retires_before_the_opposite_chart_and_subpixel_sampling(self):
+        include = ROOT / "src/client/resources/assets/ringworld/shaders/include/surface_layers.glsl"
+        layers = include.read_text()
+        far, fraction = map(float, re.search(
+            r"return min\(([0-9.]+), ([0-9.]+) \* float\(RingWorldLayout.y\)\);", layers).groups())
+        for circumference in (1024, 2048, 4096, 16384, 32768):
+            limit = min(far, fraction * circumference)
+            self.assertGreater(limit, 192)
+            self.assertLess(limit, circumference / 2)
+        start, stop, scale = map(float, re.search(
+            r"smoothstep\(([0-9.]+), ([0-9.]+), span\)\) \* ring_block_tone\(face \* ([0-9.]+)\)", layers).groups())
+        self.assertLess(start, stop)
+        self.assertLess(stop * scale, 1)
+        self.assertIn("smoothstep(192.0, limit, distanceToEye)", layers)
+        proxy = (include.parent.parent / "core/ring_surface.fsh").read_text()
+        self.assertIn("handoffDistance < ring_surface_shade_limit()", proxy)
+
     def test_medium_ground_is_continuous_across_the_layer_band(self):
         # Both shader ABIs must move the same lattice before projection. A hard
         # fragment switch between different ground heights exposed sky in 1.5.

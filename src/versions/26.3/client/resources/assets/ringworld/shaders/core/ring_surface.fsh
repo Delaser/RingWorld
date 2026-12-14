@@ -148,12 +148,14 @@ void main() {
         else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
     }
 
-    if (!water && !rimBridge && (!replacement || vertexColor.a > 0.0) && handoffDistance < 480.0) {
+    if (!water && !rimBridge && (!replacement || vertexColor.a > 0.0)
+            && handoffDistance < ring_surface_shade_limit()) {
         // A crown wall interpolates from +1 at its top to -1 below.
         // Taper the relief to zero through the middle instead of cutting
         // the block pattern and the vertical slope shade at half height.
         float strength = replacement ? min(1.0, vertexColor.a) : 1.0;
-        sampled.rgb *= mix(1.0, ring_surface_shade(surfacePoint, pointDx, pointDy, handoffDistance), strength);
+        float tone = ring_surface_shade(surfacePoint, pointDx, pointDy, handoffDistance, replacement);
+        sampled.rgb *= mix(1.0, tone, strength);
     }
 
     // A nearly transparent proxy must not occlude fully visible live terrain.

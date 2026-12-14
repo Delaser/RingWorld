@@ -479,3 +479,29 @@ In a separate 26.4 flight at twelve chunks, the first local update
 retained 11 of 15 GPU pages. That edit changed split geometry and
 packed 548,838 vertices. The camera recorded 819 motion frames with
 an average of 10.06 ms and a maximum of 24.26 ms.
+
+## Distant cliff and canopy texture (profile 21)
+
+The shader keeps a two-block scale visible after the one-block and
+smaller variations become subpixel. It uses the two projected axes that
+cover the most surface area, so a steep wall with constant texture
+coordinates still shows variation. The effect disappears by the nearer
+of 1,280 blocks or 45% of the circumference, before longitude changes
+sign. The new scale uses the existing derivatives and no extra texture
+fetch. Pure water, the ring walls and top faces of raised decks bypass it.
+
+The candidate comparison varied camera, distance, correction, texture
+crossfade and arrival mode over 48 views of a full 2048 by 1536 target.
+Depth and the covered pixels were identical in every view. The mean
+of view-level GPU medians increased from 0.1843 to 0.1885 ms on the
+GTX 1080 Ti. The packaged shaders passed 377 coverage checks on each
+26.4 loader. Those timings are for the isolated Atlas pass.
+
+A twelve-chunk view over the lake showed a flat rock face. The standard
+deviation of brightness in the rectangle (445, 304) to (460, 327) went
+from 1.19 to 8.95. Open water at (401, 357) to (443, 368) stayed at
+86.29. In the first four-chunk forest rectangle, mean absolute horizontal
+brightness difference at two-pixel spacing went from 3.53 to 4.61.
+Full chunks remained more detailed at 7.71. The measured four-chunk
+flight recorded 818 motion frames, averaging 10.07 ms with a maximum
+of 22.29 ms. The closer view still shows simplified tree shapes.
