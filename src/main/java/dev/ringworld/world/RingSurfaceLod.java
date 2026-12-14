@@ -1,5 +1,7 @@
 package dev.ringworld.world;
 
+import net.minecraft.world.level.material.MapColor;
+
 /**
  * Pure colour/filtering helpers for the atlas-backed distant surface.
  *
@@ -19,7 +21,17 @@ public final class RingSurfaceLod {
 
     public static final int VANILLA_SAND_TOP_RGB = 0xdbcfa3;
 
+    // Thin plants such as wildflowers and reeds have the solid PLANT map
+    // swatch even where the player sees mostly grass through their texture.
+    // Use the exposed grass brightness for this exact dry swatch only.
+    private static final int PLANT_GROUND = applyTextureLuminance(MapColor.GRASS.col, 147.0 / 255.0);
+
     private RingSurfaceLod() { }
+
+    static int displayColor(int rgb, double waterCoverage) {
+        if (waterCoverage == 0.0 && (rgb & 0xFFFFFF) == MapColor.PLANT.col) return PLANT_GROUND;
+        return RingWaterColor.tint(rgb, waterCoverage);
+    }
 
     /** Resolve source light and, when requested, surface colour inside one display texel. */
     public static int detailTexel(RingTerrainAtlas source, int x, int y, int width, int height,
@@ -36,7 +48,7 @@ public final class RingSurfaceLod {
                 light += level;
                 peak = Math.max(peak, level);
                 if (sourceColor) {
-                    int rgb = RingWaterColor.tint(source.cellColor(col, row), source.cellWaterCoverage(col, row) / 15.0);
+                    int rgb = displayColor(source.cellColor(col, row), source.cellWaterCoverage(col, row) / 15.0);
                     red += rgb >> 16 & 255;
                     green += rgb >> 8 & 255;
                     blue += rgb & 255;

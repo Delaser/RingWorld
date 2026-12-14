@@ -1,10 +1,30 @@
 package dev.ringworld.world;
 
+import net.minecraft.world.level.material.MapColor;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class RingSurfacePixelsTest {
+    @Test
+    void dryFlowerSwatchesResolveBeforeAveragingWithoutChangingTheAtlasOrLight() {
+        var source = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        int flower = MapColor.PLANT.col;
+        int expected = RingSurfaceLod.applyTextureLuminance(MapColor.GRASS.col, 147.0 / 255);
+        source.putCell(0, 0, 64, flower, 11, flower, 0, 0x1234);
+        source.putCell(1, 0, 64, 0x338833, 11);
+        long key = source.contentFingerprint();
+        assertEquals(0xBB000000 | expected, source.surfaceTexel(0, 0));
+        assertEquals(0xBB000000 | expected, RingSurfacePixels.build(source, source, 1024, 128, null)[0]);
+        int mean = ((expected + 0x338833 - ((expected ^ 0x338833) & 0x010101)) >>> 1);
+        assertEquals(0xBB000000 | mean, RingSurfaceLod.detailTexel(source, 0, 0, 512, 128, 0, true));
+        assertEquals(flower, source.cellColor(0, 0));
+        assertEquals(0x1234, source.cellLayer(0, 0));
+        assertEquals(key, source.contentFingerprint());
+        assertEquals(flower + 1, RingSurfaceLod.displayColor(flower + 1, 0));
+        assertEquals(RingWaterColor.tint(flower, 0.5), RingSurfaceLod.displayColor(flower, 0.5));
+    }
+
     private static RingTerrainAtlas terrain() {
         var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
         for (int z = 0; z < a.rows(); z++) {

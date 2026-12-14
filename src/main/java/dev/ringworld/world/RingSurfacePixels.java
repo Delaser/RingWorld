@@ -51,7 +51,7 @@ public final class RingSurfacePixels {
                     int i = row * width + col;
                     RingTerrainAtlas.SurfaceSample sample = atlas.sample((col + 0.5) * dx, z);
                     if (complete) heights[i] = (float)sample.height();
-                    int rgb = RingWaterColor.tint(complete ? sample.color() : pixels[i], sample.waterCoverage());
+                    int rgb = RingSurfaceLod.displayColor(complete ? sample.color() : pixels[i], sample.waterCoverage());
                     if (complete && source != atlas) {
                         boolean material = medium || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);
                         pixels[i] = RingSurfaceLod.detailTexel(source, col, row, width, height, rgb, material);
@@ -175,7 +175,7 @@ public final class RingSurfacePixels {
         int light = source.cellBlockLight(left, z) + source.cellBlockLight(right, z);
         double water = source.cellWaterCoverage(left, z) / 15.0 + source.cellWaterCoverage(right, z) / 15.0;
         int alpha = (17 * light + count / 2) / count;
-        return alpha << 24 | RingWaterColor.tint(rgb, water / count);
+        return alpha << 24 | RingSurfaceLod.displayColor(rgb, water / count);
     }
 
     // Medium samples are centred at 1.5, 3.5, ... . Odd blocks land on a

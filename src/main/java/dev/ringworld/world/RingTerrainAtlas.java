@@ -464,7 +464,7 @@ public final class RingTerrainAtlas {
         if (!page.present[offset]) return fallback & 0xFFFFFF;
         int packed = page.blockLights[offset] & 255;
         return ((packed & 15) * 17 << 24)
-                | RingWaterColor.tint(page.colors[offset], (packed >>> 4) / 15.0);
+                | RingSurfaceLod.displayColor(page.colors[offset], (packed >>> 4) / 15.0);
     }
 
     /** Raw canonical texel access for the client-side GPU surface texture. */
