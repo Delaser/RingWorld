@@ -207,6 +207,14 @@ revision immediately, including revision zero. Incomplete servers retain
 their periodic partial checkpoints. The normal quiet interval and final
 flush still apply to edits after a complete transfer.
 
+On a complete Overworld download, start at the subscriber's position
+and expand towards both sides of the wrap. Each band covers at most
+1,024 blocks of circumference. Visit the rows nearest the player first
+and stop at the two rims. The origin remains fixed during the download.
+This is a permutation of all canonical tiles. Changes to pending tiles
+are still read live and edits to earlier tiles still alternate with the
+initial transfer. Sparse and warm streams retain their original ordering.
+
 The server
 
 - streams up to eight tiles per player per tick, initially selecting only tiles with present samples;

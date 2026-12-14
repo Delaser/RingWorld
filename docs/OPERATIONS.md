@@ -226,9 +226,13 @@ client and server deliberately reveal it in four layers:
 4. the expanded full-detail texture and terrain-height mesh after verified
    100% completion.
 
-The HUD displays `Ring Atlas Generating: X%` while the acknowledged Atlas is
-incomplete. The label and generation haze reach zero at completion. The
-RingWorld Map reports the authoritative job state, cell count, rate, and ETA;
+When the server already has a complete Atlas, a cold client sees
+`Loading Ring Atlas X%` as it receives tiles. Exact cache hits skip the
+transfer. For a world that is still filling, the HUD retains
+`Ring Atlas Generating: X%`. Both percentages count the cells present
+on that client. The label disappears at completion and the generation
+haze fades with the texture. The RingWorld Map reports the authoritative
+job state, cell count, rate and ETA.
 closing it does not stop the job. Player travel is not required. A disconnect,
 restart, pause, or clean shutdown retains captured cells, and a later start or
 resume continues from the first missing canonical chunk.

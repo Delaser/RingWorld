@@ -387,8 +387,10 @@ public final class RingTerrainAtlasServer {
         if (atlas.worldHash() != worldHash || clientRevision < 0L) return;
         boolean exactCompleteCache = cacheComplete && atlas.isComplete() && clientRevision == atlas.revision()
                 && cacheFingerprint == atlas.contentFingerprint();
+        var order = !exactCompleteCache && atlas.isComplete() && player.level() == overworld
+                ? RingAtlasTileOrder.around(atlas, player.getX(), player.getZ()) : null;
         ClientStream stream = new ClientStream(overworld, atlas,
-                exactCompleteCache ? clientRevision : -1L);
+                exactCompleteCache ? clientRevision : -1L, order);
         STREAMS.put(player.getUUID(), stream);
         if (!exactCompleteCache) {
             if (stream.awaitingOverview() && !Boolean.getBoolean("ringworld.disableSeedPreview")
@@ -649,6 +651,8 @@ public final class RingTerrainAtlasServer {
         private final ServerLevel world;
         private final int columns;
         private final java.util.BitSet initialTiles;
+        private final RingAtlasTileOrder order;
+        private int initialOrdinal;
         private int nextInitialTile;
         private boolean lastWasChange;
         private boolean awaitingOverview;
@@ -656,13 +660,18 @@ public final class RingTerrainAtlasServer {
         private long committedRevision;
 
         ClientStream(ServerLevel world, RingTerrainAtlas atlas, long committedRevision) {
+            this(world, atlas, committedRevision, null);
+        }
+
+        ClientStream(ServerLevel world, RingTerrainAtlas atlas, long committedRevision, RingAtlasTileOrder order) {
             this.world = world;
             this.columns = atlas.tileColumns();
             this.initialTiles = committedRevision >= 0 ? new java.util.BitSet() : atlas.populatedTiles();
             // No preview traffic for warm subscriptions or sub-two-second downloads.
             this.awaitingOverview = committedRevision < 0 && atlas.isComplete()
                     && initialTiles.cardinality() >= STREAM_TILES_PER_TICK * 40;
-            this.nextInitialTile = initialTiles.nextSetBit(0);
+            this.order = committedRevision < 0 && atlas.isComplete() ? order : null;
+            nextInitialTile = this.order == null ? initialTiles.nextSetBit(0) : this.order.index(0);
             this.committedRevision = committedRevision;
         }
 
@@ -685,7 +694,7 @@ public final class RingTerrainAtlasServer {
             lastWasChange = false;
             int index = nextInitialTile;
             initialTiles.clear(index);
-            nextInitialTile = initialTiles.nextSetBit(index + 1);
+            nextInitialTile = order == null ? initialTiles.nextSetBit(index + 1) : order.index(++initialOrdinal);
             return new RingAtlasPregenerationService.TileCoordinate(index % columns, index / columns);
         }
     }

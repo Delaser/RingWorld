@@ -401,6 +401,7 @@ public final class ClientRingState {
             RingWorldMod.LOGGER.warn("Rejected invalid RingWorld terrain preview", exception);
         }
     }
+    static boolean downloadingAtlas() { return CACHE_POLICY.waitingForCommit(); }
     public static int terrainAtlasRevision() { return terrainAtlasRevision; }
     public static long terrainAtlasDurableRevision() {
         RingTerrainAtlas atlas = terrainAtlas;

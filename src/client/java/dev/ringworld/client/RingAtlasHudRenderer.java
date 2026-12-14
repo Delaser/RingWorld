@@ -14,13 +14,21 @@ public final class RingAtlasHudRenderer {
     private static final int BACKGROUND = 0xA0000000;
     private static final int TEXT = 0xFFFFFFFF;
 
+    private static String previousLabel;
+    private static Component progressLabel;
+
     private RingAtlasHudRenderer() { }
 
     public static void render(GuiGraphicsExtractor graphics, Minecraft minecraft) {
         var atlas = ClientRingState.terrainAtlas();
-        if (atlas == null) return;
-        RingAtlasHudProgress.label(atlas.presentCount(), atlas.cellCount()).ifPresent(label -> {
-            Component text = Component.literal(label);
+        if (atlas == null || atlas.isComplete()) return;
+        RingAtlasHudProgress.label(atlas.presentCount(), atlas.cellCount(),
+                ClientRingState.downloadingAtlas()).ifPresent(label -> {
+            if (!label.equals(previousLabel)) {
+                previousLabel = label;
+                progressLabel = Component.literal(label);
+            }
+            Component text = progressLabel;
             int width = minecraft.font.width(text);
 
             graphics.pose().pushMatrix();
