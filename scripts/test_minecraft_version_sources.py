@@ -285,6 +285,12 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         self.assertIn("smoothstep(end - outerRamp, end, distanceToEye)", layers)
         for resources in (ROOT / "src/client/resources", VERSION_ROOT / "26.3/client/resources"):
             proxy = (resources / "assets/ringworld/shaders/core/ring_surface.fsh").read_text()
+            main = proxy[proxy.index("void main()"):]
+            discard = main.index("discard;")
+            self.assertLess(main.index("dFdx(surfaceUv)"), discard)
+            self.assertLess(main.index("dFdy(wallUv)"), discard)
+            self.assertLess(discard, main.index("filteredWall(wallUv, strip, wallDx, wallDy)"))
+            self.assertLess(discard, main.index("textureGrad(Sampler0,"))
             self.assertIn("textureGrad(Sampler0, currentUv, dx, dy)", proxy)
             self.assertIn("currentUv = water ? surfaceUv", proxy)
             self.assertIn("previousUv = water ? surfaceUv", proxy)

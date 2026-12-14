@@ -37,10 +37,10 @@ vec4 wallMip(vec2 uv, float strip, float level) {
     return textureLod(Sampler3, uv, level);
 }
 
-vec4 filteredWall(vec2 uv, float strip) {
+vec4 filteredWall(vec2 uv, float strip, vec2 dx, vec2 dy) {
     vec2 size = vec2(textureSize(Sampler3, 0));
-    vec2 dx = dFdx(uv) * size;
-    vec2 dy = dFdy(uv) * size;
+    dx *= size;
+    dy *= size;
     float level = clamp(0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy)))),
                         0.0, log2(size.y * 0.25));
     float low = floor(level);
@@ -56,49 +56,29 @@ void main() {
     // triangles remain continuous underneath, including at the X wrap.
     bool replacement = surfaceUv.x > 7.5;
     float capAlpha = replacement ? ring_layer_weight(handoffDistance) : 1.0;
-    if (capAlpha <= 0.001) discard;
     if (replacement) surfaceUv.x -= 8.0;
     bool side = surfaceUv.x >= 2.0;
     if (side) surfaceUv.x -= 2.0;
-    // Preserve the live water sampler's coordinates and the original mip
-    // footprint. A crossfade may span two different texture resolutions.
+    // Compute both sets of derivatives before coverage discard. A helper
+    // pixel outside a triangle may see the wall marker at a rim edge.
+    // Keep its coordinates independent from the adjacent terrain samples.
     vec2 dx = dFdx(surfaceUv);
     vec2 dy = dFdy(surfaceUv);
-    vec2 footprint = abs(dx) + abs(dy);
-    vec2 currentUv = water ? surfaceUv
-            : ring_surface_filter(surfaceUv, vec2(textureSize(Sampler0, 0)), footprint);
-    vec4 sampled = textureGrad(Sampler0, currentUv, dx, dy);
-    if (ColorModulator.z < 1.0) {
-        vec2 previousUv = water ? surfaceUv
-                : ring_surface_filter(surfaceUv, vec2(textureSize(Sampler1, 0)), footprint);
-        vec4 previous = textureGrad(Sampler1, previousUv, dx, dy);
-        sampled = mix(previous, sampled, max(ColorModulator.z, 0.0));
-    }
-    if (replacement) {
-        // Reuse the filtered surface for relief on exposed roofs. Bound the
-        // brightness change so shores cannot paint a tree blue or a deck
-        // sandy. A deck stores the floor in this texture and owns its RGB.
-        const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-        float relief = (0.04 + dot(sampled.rgb, luma)) / (0.04 + dot(vertexColor.rgb, luma));
-        float shade = mix(1.0, clamp(relief, 0.62, 1.08), max(0.0, vertexColor.a));
-        shade *= 1.0 - 0.28 * max(0.0, -vertexColor.a);
-        sampled = vec4(vertexColor.rgb * shade, 0.0);
-    } else if (side) sampled.rgb = vertexColor.rgb * 0.85;
-    else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
+
     bool rimBridge = texCoord0.y < 0.0 || texCoord0.y > 1.0;
+    vec2 wallUv = surfaceUv;
+    float strip = 0.0;
     if (rimBridge) {
         float worldY = RingWorldVertical.w - intrinsicHeight;
         float bottomY = RingWorldVertical.y - float(RingWorldLayout.w);
         float vertical = clamp((worldY - bottomY) / max(1.0, float(RingWorldLayout.w)), 0.0, 0.999999);
         // Inner V markers are -1 / 2; outer/top marker is shared.
-        float strip = intrinsicWidth < 0.0 ? 0.0 : 1.0;
+        strip = intrinsicWidth < 0.0 ? 0.0 : 1.0;
         if (texCoord0.y < -1.5 || texCoord0.y > 2.5) strip += 2.0;
-        vec4 wall = filteredWall(vec2(texCoord0.x, (strip + vertical) / 4.0), strip);
-        // Decay is a closed height field; never punch holes in wall faces.
-        sampled = vec4(wall.rgb, 0.0);
+        wallUv = vec2(texCoord0.x, (strip + vertical) / 4.0);
     }
-
-    float circumference = float(RingWorldLayout.y);
+    vec2 wallDx = dFdx(wallUv);
+    vec2 wallDy = dFdy(wallUv);
 
     // Real chunks are the local surface within horizontal AND vertical range.
     // Cross-fade the visual proxy
@@ -125,6 +105,38 @@ void main() {
     coverageAlpha *= capAlpha;
     if (coverageAlpha <= 0.001) {
         discard;
+    }
+
+    // Walls and hidden pixels need no terrain or crossfade samples.
+    vec4 sampled;
+    if (rimBridge) {
+        vec4 wall = filteredWall(wallUv, strip, wallDx, wallDy);
+        // Decay is a closed height field; never punch holes in wall faces.
+        sampled = vec4(wall.rgb, 0.0);
+    } else {
+        // Keep live water's coordinates. The two sides of a crossfade
+        // can have different resolutions but share a mip footprint.
+        vec2 footprint = abs(dx) + abs(dy);
+        vec2 currentUv = water ? surfaceUv
+                : ring_surface_filter(surfaceUv, vec2(textureSize(Sampler0, 0)), footprint);
+        sampled = textureGrad(Sampler0, currentUv, dx, dy);
+        if (ColorModulator.z < 1.0) {
+            vec2 previousUv = water ? surfaceUv
+                    : ring_surface_filter(surfaceUv, vec2(textureSize(Sampler1, 0)), footprint);
+            vec4 previous = textureGrad(Sampler1, previousUv, dx, dy);
+            sampled = mix(previous, sampled, max(ColorModulator.z, 0.0));
+        }
+        if (replacement) {
+            // Reuse the filtered surface for relief on exposed roofs. Bound the
+            // brightness change so shores cannot paint a tree blue or a deck
+            // sandy. A deck stores the floor in this texture and owns its RGB.
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+            float relief = (0.04 + dot(sampled.rgb, luma)) / (0.04 + dot(vertexColor.rgb, luma));
+            float shade = mix(1.0, clamp(relief, 0.62, 1.08), max(0.0, vertexColor.a));
+            shade *= 1.0 - 0.28 * max(0.0, -vertexColor.a);
+            sampled = vec4(vertexColor.rgb * shade, 0.0);
+        } else if (side) sampled.rgb = vertexColor.rgb * 0.85;
+        else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
     }
 
     // A nearly transparent proxy must not occlude fully visible live terrain.
