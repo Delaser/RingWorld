@@ -557,3 +557,37 @@ need a normal visit to refresh them. Extending the band cannot supply
 missing samples. The rebuilt four-chunk flight recorded 820 motion frames
 with a maximum of 24.74 ms. Both 26.4 loaders passed the packaged coverage
 probe and development tests.
+
+## More precise rejection behind the camera
+
+The GPU buffer page is still 147,456 vertices. The worker bounds eight
+runs within a full page, including every indexed vertex between the
+lowest and highest referenced slots. References into a previous run,
+an unsigned short above 32,767 and a partial last run are covered. The
+renderer joins adjacent visible runs into one draw inside each existing
+buffer and layer interval. Missing bounds keep the run visible. No new
+frustum, near or far plane test is involved.
+
+A five-way comparison used the 16,384 by 256 forest at 1280 by 720.
+The table reports mean submitted vertices and mean GPU times across
+124 views per setting. Each time is the median of 11 GPU samples per
+view. The run sizes traded a little extra work on the mesh worker and
+CPU for fewer vertices per frame.
+
+| Detail | Full page mask | Eight runs | Before, ms | After, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Medium | 1,363,636 | 1,089,284 | 0.1661 | 0.1526 |
+| High | 7,604,686 | 7,289,063 | 0.6406 | 0.6183 |
+
+At High, eight subdivisions took 5.65 microseconds to select in one
+CPU view, compared with 2.15 for whole pages, 11.59 for sixteen and
+24.56 for thirty-two. Building the eight-part bounds took 6.02 ms for
+a full Medium mesh and 34.88 ms for a full High mesh on the worker.
+Unchanged pages keep their bounds. These timings isolate Atlas work.
+
+The implemented 26.4 code passed a second comparison of 124 views each
+on Low, Medium and High against unrestricted draws. Every pixel matched
+in both colour and depth, including seam, axis, distortion and short
+layer intervals. The unit suite also checks rolled eye planes. Separate real
+Medium four-chunk and High eight-chunk flights each ran 820 motion frames.
+Their maximum frame times were 17.80 and 19.54 ms.

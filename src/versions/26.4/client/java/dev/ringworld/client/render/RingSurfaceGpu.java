@@ -177,13 +177,11 @@ public final class RingSurfaceGpu {
     }
     private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden, int first, int end) {
         while (first < end) {
+            first = RingSurfacePageBounds.nextVisible(hidden, first);
+            if (first >= end) break;
+            int count = RingSurfacePageBounds.visibleCount(hidden, first, end);
             int local = first % RingSurfaceBuffers.PAGE_VERTICES;
-            int count = Math.min(end - first, RingSurfaceBuffers.PAGE_VERTICES - local);
             int index = first / RingSurfaceBuffers.PAGE_VERTICES;
-            if (hidden != null && hidden.get(index)) {
-                first += count;
-                continue;
-            }
             var page = mesh.pages[index];
             pass.setVertexBuffer(0, page.buffer().slice());
             if (page.indices() == null) {

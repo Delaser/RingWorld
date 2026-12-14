@@ -341,6 +341,15 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         proxy = (include.parent.parent / "core/ring_surface.fsh").read_text()
         self.assertIn("handoffDistance < ring_surface_shade_limit()", proxy)
 
+    def test_surface_draw_adapters_share_hidden_triangle_ranges(self):
+        for version in ("26.1", "26.2", "26.3", "26.4"):
+            adapter = (VERSION_ROOT / version / "client/java/dev/ringworld/client/render/RingSurfaceGpu.java").read_text()
+            draw = adapter[adapter.index("private static void drawRange("):]
+            self.assertLess(draw.index("RingSurfacePageBounds.nextVisible(hidden, first)"),
+                            draw.index("RingSurfacePageBounds.visibleCount(hidden, first, end)"))
+            self.assertIn("if (first >= end) break", draw)
+            self.assertNotIn("hidden.get(index)", draw)
+
     def test_medium_ground_is_continuous_across_the_layer_band(self):
         # Both shader ABIs must move the same lattice before projection. A hard
         # fragment switch between different ground heights exposed sky in 1.5.

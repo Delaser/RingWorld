@@ -64,6 +64,73 @@ class RingSurfacePageBoundsTest {
         assertEquals(expected, reverse);
     }
 
+    @Test void indexedRunsIncludeSharedSlotsAndKeepTheLastShortRun() {
+        int page = RingSurfacePageIndices.PAGE_VERTICES, group = RingSurfacePageBounds.GROUP;
+        assertEquals(0, page % group);
+        assertEquals(0, group % 3);
+        int vertices = page + 6, unique = 65535;
+        var data = ByteBuffer.allocate(8 + vertices * 24).order(ByteOrder.nativeOrder()).position(8);
+        var g = new RingGeometry(256, 16384);
+        // Visible slot zero is reused by one triangle in the third run.
+        // Slot 65534 must be read as an unsigned index.
+        for (int i = 0; i < unique; i++) {
+            data.putFloat(0).putFloat((float)-g.radius()).putFloat(i == 0 ? -64 : 64);
+            data.position(data.position() + 12);
+        }
+        for (int i = 0; i < page; i++) {
+            boolean visible = i < group || i >= 2 * group && i < 2 * group + 3;
+            data.putShort((short) (visible ? 0 : unique - 1));
+        }
+        data.position(8 + page * 24);
+        for (int i = 0; i < 6; i++) {
+            data.putFloat(0).putFloat((float)-g.radius()).putFloat(64);
+            data.position(data.position() + 12);
+        }
+        data.flip().position(8);
+        var keys = RingSurfacePageKey.compute(data, vertices, new int[]{unique, 0});
+        var expected = new BitSet();
+        expected.set(1, page / group + 1);
+        expected.clear(2);
+        var hidden = RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g, new Vec3(0, 64, 0), 320, true);
+        assertEquals(expected, hidden);
+        assertEquals(8, data.position());
+        // Invalid indices must never make a later page inherit the wrong bit.
+        data.putShort(8 + unique * 24, (short)-1);
+        keys = RingSurfacePageKey.compute(data, vertices, new int[]{unique, 0});
+        expected.clear(0, page / group);
+        assertEquals(expected, RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g,
+                new Vec3(0, 64, 0), 320, false));
+    }
+
+    @Test void partialLayerRangesIssueExactlyTheVisibleTriangles() {
+        int page = RingSurfacePageIndices.PAGE_VERTICES, group = RingSurfacePageBounds.GROUP;
+        var random = new Random(1986);
+        for (int trial = 0; trial < 120; trial++) {
+            var mask = trial == 0 ? null : BitSet.valueOf(new long[]{random.nextLong()});
+            int total = page * 3 + 6;
+            int first = trial < 2 ? 0 : 3 * random.nextInt(total / 3);
+            int end = trial < 2 ? total : first + 3 * random.nextInt((total - first) / 3 + 1);
+            var expected = new BitSet();
+            for (int v = first; v < end; v += 3) {
+                if (mask == null || !mask.get(v / group)) expected.set(v / 3);
+            }
+            var drawn = new BitSet();
+            int calls = 0;
+            while (first < end) {
+                first = RingSurfacePageBounds.nextVisible(mask, first);
+                if (first >= end) break;
+                int count = RingSurfacePageBounds.visibleCount(mask, first, end);
+                assertTrue(count > 0 && count % 3 == 0 && first % 3 == 0);
+                assertEquals(first / page, (first + count - 1) / page);
+                drawn.set(first / 3, (first + count) / 3);
+                first += count;
+                calls++;
+            }
+            if (mask == null) assertEquals(4, calls);
+            assertEquals(expected, drawn);
+        }
+    }
+
     @Test void crossingTheEyePlaneAtAnyLayerWeightRetainsThePage() {
         var g = new RingGeometry(256, 16384);
         var a = new Vec3(0, 80, 0);
