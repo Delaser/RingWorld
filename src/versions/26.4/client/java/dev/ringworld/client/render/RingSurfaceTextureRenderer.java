@@ -58,6 +58,8 @@ public final class RingSurfaceTextureRenderer {
     private static RingSurfaceRowUpdates.Level[] surfaceHashes, previousHashes;
     private static float surfaceCompletion;
     private static float previousSurfaceCompletion;
+    private static float surfaceFog;
+    private static float previousSurfaceFog;
     private static long textureMorphStartedNanos;
     private static RingGeometry bufferedGeometry;
     private static long bufferedWorldHash;
@@ -123,13 +125,8 @@ public final class RingSurfaceTextureRenderer {
                 || vertexBuffer == null || surfaceTexture == null || vertexCount == 0) return null;
 
         float textureMorph = updateTextureMorph(System.nanoTime());
-        float visibleCompletion = previousSurfaceTextureView == null
-                ? surfaceCompletion
-                : previousSurfaceCompletion
-                        + (surfaceCompletion - previousSurfaceCompletion) * textureMorph;
-        float generationFog = RingSurfaceGenerationFog.amount(
-                visibleCompletion,
-                ClientRingState.terrainPreview() != null);
+        float generationFog = RingSurfaceGenerationFog.transition(
+                previousSurfaceFog, surfaceFog, textureMorph);
         double cameraAngle = Math.PI * 2.0 * geometry.wrapX(camera.x)
                 / geometry.circumferenceBlocks();
         double cameraRadius = geometry.physicalRadiusAt(camera.y);
@@ -348,6 +345,7 @@ public final class RingSurfaceTextureRenderer {
             }
             if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
             return new TextureBuild(preparedSnapshot,
+                    RingSurfaceGenerationFog.amount(source.completion(), preview != null),
                     buildTexturePixels(frame.pixels(), targetColumns, targetRows, generation), packed, pageKeys,
                     wallImages, nextWallTextureKey);
         } catch (RuntimeException | Error exception) {
@@ -416,7 +414,7 @@ public final class RingSurfaceTextureRenderer {
     }
 
     /** Native texture images plus their immutable source content. */
-    private record TextureBuild(RingSurfaceBuildSnapshot snapshot,
+    private record TextureBuild(RingSurfaceBuildSnapshot snapshot, float fog,
                                 TextureImages images, RingSurfaceGpu.PackedMesh mesh, RingSurfacePageKey[] pageKeys,
                                 NativeImage[] wallImages,
                                 RingWallTexture.ContentKey wallTextureKey) implements AutoCloseable {
@@ -533,6 +531,8 @@ public final class RingSurfaceTextureRenderer {
                 previousSurfaceTextureView = surfaceTextureView;
                 previousHashes = surfaceHashes;
                 previousSurfaceCompletion = surfaceCompletion;
+                previousSurfaceFog = surfaceFog;
+                surfaceFog = build.fog();
                 surfaceTexture = surface;
                 surfaceTextureView = surfaceView;
                 surface = null;
@@ -676,6 +676,7 @@ public final class RingSurfaceTextureRenderer {
         surfaceHashes = null;
         surfaceCompletion = 0.0F;
         previousSurfaceCompletion = 0.0F;
+        surfaceFog = previousSurfaceFog = 0.0F;
         textureMorphStartedNanos = 0L;
     }
 

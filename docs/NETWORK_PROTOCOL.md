@@ -192,7 +192,22 @@ only events that request a visual publication. Complete-atlas tile bursts wait
 for three quiet seconds, bounded to ten seconds, and therefore do not upload an
 identical full texture again for the later commit packet.
 
-The server:
+For a complete server Atlas, a cold download of at least 320 tiles can
+receive a 512 by 16 overview on the existing `terrain_preview_v2` channel.
+The server takes a copy-on-write snapshot on its owning thread and the
+preview worker samples at most 131,072 cells. The payload uses the current
+preview stage. Warm clients skip this work. Concurrent cold joins share a
+job, and later reuse checks the source fingerprint. Tile transmission never
+waits for the preview. Only full-resolution tiles count toward completion.
+
+A partial download cannot match an advertised complete fingerprint.
+Keep those prefixes off disk, including on an early disconnect. Publish
+the image as soon as the last tile arrives and save the first ordered
+revision immediately, including revision zero. Incomplete servers retain
+their periodic partial checkpoints. The normal quiet interval and final
+flush still apply to edits after a complete transfer.
+
+The server
 
 - streams up to eight tiles per player per tick, initially selecting only tiles with present samples;
 - alternates changed tiles with pending initial tiles when both queues have work;

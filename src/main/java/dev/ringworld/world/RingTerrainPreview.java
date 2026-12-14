@@ -8,7 +8,7 @@ import java.io.IOException;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
-/** Coarse, seed-derived surface colours shown until authoritative Atlas cells arrive. */
+/** Coarse surface colours from a seed or a completed world shown until authoritative Atlas cells arrive. */
 public final class RingTerrainPreview {
     public static final int FORMAT_VERSION = 1;
     public static final int MAX_COLUMNS = 4_096;
@@ -36,6 +36,44 @@ public final class RingTerrainPreview {
         this.rows = rows;
         this.colors = colors.clone();
         this.heights = heights.clone();
+    }
+
+    /**
+     * A complete world's cold download otherwise starts with a grey ring.
+     * Sample a read-only snapshot on the preview worker. Four taps per axis
+     * retain narrow shores and bound the work at 131,072 source samples,
+     * independent of ring size. The existing preview height is unsigned.
+     */
+    public static RingTerrainPreview fromAtlas(RingTerrainAtlas snapshot) {
+        if (!snapshot.isComplete()) throw new IllegalArgumentException("incomplete preview source");
+        int width = Math.min(snapshot.columns(), RingTerrainPreviewStage.CURRENT.colorColumns());
+        int height = Math.min(snapshot.rows(), RingTerrainPreviewStage.CURRENT.colorRows());
+        int[] rgb = new int[width * height];
+        short[] elevation = new short[rgb.length];
+        int[] columns = new int[4 * width];
+        for (int i = 0; i < columns.length; i++) {
+            columns[i] = sampleIndex(i, columns.length, snapshot.columns());
+        }
+        for (int z = 0; z < height; z++) {
+            for (int x = 0; x < width; x++) {
+                int r = 0, g = 0, b = 0, y = 0;
+                for (int dz = 0; dz < 4; dz++) {
+                    int row = sampleIndex(4 * z + dz, 4 * height, snapshot.rows());
+                    for (int dx = 0; dx < 4; dx++) {
+                        int column = columns[4 * x + dx];
+                        int color = snapshot.surfaceTexel(row * snapshot.columns() + column, 0);
+                        r += color >>> 16 & 255;
+                        g += color >>> 8 & 255;
+                        b += color & 255;
+                        y += snapshot.cellHeight(column, row);
+                    }
+                }
+                int i = z * width + x;
+                rgb[i] = ((r + 8) >> 4) << 16 | ((g + 8) >> 4) << 8 | ((b + 8) >> 4);
+                elevation[i] = (short)Math.max(0, (y + 8) >> 4);
+            }
+        }
+        return new RingTerrainPreview(snapshot.worldHash(), width, height, rgb, elevation);
     }
 
     public long worldHash() { return worldHash; }

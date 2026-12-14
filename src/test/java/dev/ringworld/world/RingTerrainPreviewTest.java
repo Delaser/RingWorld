@@ -8,6 +8,51 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingTerrainPreviewTest {
     @Test
+    void overviewUsesOnlyTheFrozenAtlasAndKeepsBothSeamEdgesAndRims() throws IOException {
+        var atlas = new RingTerrainAtlas(new RingGeometry(128, 2_048), 13L, 4);
+        assertThrows(IllegalArgumentException.class, () -> RingTerrainPreview.fromAtlas(atlas));
+        for (int z = 0; z < atlas.rows(); z++) {
+            for (int x = 0; x < atlas.columns(); x++) {
+                boolean water = x == 0;
+                int color = water ? 0x3650ac : x == atlas.columns() - 1 ? 0xabcdef : 0x937325;
+                atlas.putCell(x, z, z < 2 ? -32 : 48 + z, color, 15, 0, water ? 15 : 0, 0x8412);
+            }
+        }
+        var snapshot = atlas.snapshot();
+        atlas.putCell(0, 0, 300, 0);
+        byte[] bytes = RingTerrainPreview.fromAtlas(snapshot).encode();
+        assertTrue(bytes.length <= 42 * 1024);
+        RingTerrainPreview decoded = RingTerrainPreview.decode(bytes);
+        assertEquals(13L, decoded.worldHash());
+        assertEquals(512, decoded.columns());
+        assertEquals(16, decoded.rows());
+        assertEquals(0, decoded.height(0, 0));
+        assertEquals(79, decoded.height(511, 15)); // mean of 78 and 79
+        assertEquals(RingWaterColor.tint(0x3650ac, 1.0), decoded.color(0, 0));
+        assertEquals(0xabcdef, decoded.color(511, 15));
+        assertEquals(0x937325, decoded.color(510, 15));
+    }
+
+    @Test
+    void overviewAveragesTheFootprintAndNeverSuppliesAuthoritativeCells() {
+        var atlas = new RingTerrainAtlas(new RingGeometry(128, 2_048), 31L, 2);
+        for (int z = 0; z < atlas.rows(); z++) {
+            for (int x = 0; x < atlas.columns(); x++) {
+                atlas.putCell(x, z, 63 + (x & 1), (x & 1) == 0 ? 0x0c8040 : 0x184020);
+            }
+        }
+        var overview = RingTerrainPreview.fromAtlas(atlas);
+        assertEquals(0x126030, overview.color(0, 0));
+        assertEquals(64, overview.height(0, 0));
+        var incoming = new RingTerrainAtlas(atlas.geometry(), 31L, 2);
+        incoming.putCell(0, 0, 72, 0x312f50);
+        var display = RingSurfacePlaceholder.resolve(incoming, incoming.columns(), incoming.rows(), overview);
+        assertEquals(0xff312f50, display.argb()[0]);
+        assertEquals(0xff126030, display.argb()[1]);
+        assertEquals(1, incoming.presentCount());
+    }
+
+    @Test
     void compressedRoundTripPreservesIdentityColoursAndHeights() throws IOException {
         int[] colors = {
                 0x315C78, 0x526B3B, 0xB7A66A, 0xD9E3DF,

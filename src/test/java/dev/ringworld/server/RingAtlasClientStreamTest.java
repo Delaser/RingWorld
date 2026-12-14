@@ -9,6 +9,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingAtlasClientStreamTest {
     @Test
+    void overviewRequiresACompleteServerAndALongColdStream() {
+        var atlas = new RingTerrainAtlas(new RingGeometry(128, 2_048), 5L);
+        for (int z = 0; z < atlas.rows(); z++) {
+            for (int x = 0; x < atlas.columns(); x++) {
+                if (x != 0 || z != 0) atlas.putCell(x, z, 63, 1);
+            }
+        }
+        assertFalse(new RingTerrainAtlasServer.ClientStream(null, atlas, -1).awaitingOverview());
+        atlas.putCell(0, 0, 63, 1);
+        var cold = new RingTerrainAtlasServer.ClientStream(null, atlas, -1);
+        assertTrue(cold.awaitingOverview());
+        assertFalse(new RingTerrainAtlasServer.ClientStream(null, atlas, 0).awaitingOverview());
+        int count = 0;
+        while (cold.hasTiles()) {
+            cold.nextTile();
+            count++;
+        }
+        assertEquals(atlas.tileColumns() * atlas.tileRows(), count);
+        var shortStream = new RingTerrainAtlas(atlas.geometry(), 5L, 4);
+        for (int z = 0; z < shortStream.rows(); z++) {
+            for (int x = 0; x < shortStream.columns(); x++) shortStream.putCell(x, z, 63, 1);
+        }
+        assertFalse(new RingTerrainAtlasServer.ClientStream(null, shortStream, -1).awaitingOverview());
+    }
+
+    @Test
     void initialTransferIncludesUnsentChangesAndReplaysSentChangesOnce() {
         var atlas = new RingTerrainAtlas(new RingGeometry(128, 2048), 17);
         for (int x = 0; x < 4; x++) atlas.putCell(x * 16, 0, 70, 1);

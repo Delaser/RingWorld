@@ -215,6 +215,15 @@ The four-chunk control crossed X zero on 26.4 NeoForge. Both packaged
 26.4 shaders retained coverage through the measured forest patch at all
 integer render distances from 2 to 32.
 
+## Surface sampling cost
+
+Compute the terrain and wall derivatives before the coverage discard.
+Discard hidden fragments before fetching material textures. A visible
+wall only fetches its own strips, including when a crossfade is active.
+Use the haze captured for each uploaded image and blend it with the same
+progress as the texture. A preview packet may arrive several frames before
+its pixels are visible.
+
 ## Design goal
 
 The renderer must show one closed ring while Minecraft loads only an ordinary
