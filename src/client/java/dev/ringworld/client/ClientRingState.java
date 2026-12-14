@@ -2,6 +2,7 @@ package dev.ringworld.client;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.net.RingTerrainAtlasMetadataPayload;
+import dev.ringworld.net.RingTerrainAtlasRequestPayload;
 import dev.ringworld.net.RingTerrainPreviewPayload;
 import dev.ringworld.server.RingAtlasPregenerationService;
 import dev.ringworld.world.RingGeometry;
@@ -45,6 +46,7 @@ public final class ClientRingState {
     private static volatile long seamCorrectionPackets;
     @Nullable private static volatile RingTerrainAtlas terrainAtlas;
     @Nullable private static volatile RingTerrainAtlas pendingAtlasInstall;
+    @Nullable private static RingAtlasRepair pendingRepair;
     @Nullable private static volatile RingTerrainPreview terrainPreview;
     private static volatile int terrainPreviewStage = -1;
     private static volatile long serverAtlasWorldHash;
@@ -146,6 +148,7 @@ public final class ClientRingState {
         cameraSeamCrossings = 0;
         seamCorrectionPackets = 0;
         terrainAtlas = null;
+        pendingRepair = null;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
@@ -249,7 +252,7 @@ public final class ClientRingState {
 
     /** Accept previews immediately. Request tiles once this session's cache check finishes. */
     public static void installTerrainAtlas(RingTerrainAtlasMetadataPayload metadata,
-                                           java.util.function.Consumer<Boolean> requestTiles) {
+                                           java.util.function.Consumer<RingTerrainAtlasRequestPayload> requestTiles) {
         RingGeometry current = geometry;
         if (current == null || metadata.tileSize() != RingTerrainAtlas.TILE_SIZE
                 || metadata.revision() < 0L) return;
@@ -261,6 +264,7 @@ public final class ClientRingState {
         Path cache = cacheDirectory.resolve(
                 "terrain-" + Long.toUnsignedString(metadata.worldHash(), 16) + ".rwat.gz");
         terrainAtlas = null;
+        pendingRepair = null;
         pendingAtlasInstall = empty;
         serverAtlasWorldHash = metadata.worldHash();
         hasServerAtlasWorldHash = true;
@@ -305,15 +309,19 @@ public final class ClientRingState {
                 if (pendingAtlasInstall != empty || client.getConnection() != connection
                         || client.getSingleplayerServer() != server) return;
                 pendingAtlasInstall = null;
-                terrainAtlas = result;
-                CACHE_POLICY.reset(metadata.complete() && !result.isComplete());
+                boolean repair = result.isComplete() && result.revision() < metadata.revision();
+                terrainAtlas = repair ? empty : result;
+                pendingRepair = repair ? new RingAtlasRepair(metadata, result, requestTiles) : null;
+                CACHE_POLICY.reset(metadata.complete() && !terrainAtlas.isComplete());
                 terrainAtlasRevision++;
                 RingWorldMod.LOGGER.info("RingWorld terrain atlas ready: {}/{} cached cells ({}%, {})",
-                        result.presentCount(), result.cellCount(), Math.round(result.completion() * 1000.0) / 10.0,
-                        snapshot != null ? "integrated snapshot" : result == empty ? "tile stream" : "disk");
+                        terrainAtlas.presentCount(), terrainAtlas.cellCount(), Math.round(terrainAtlas.completion() * 1000.0) / 10.0,
+                        snapshot != null ? "integrated snapshot" : repair ? "checking prior cache"
+                                : result == empty ? "tile stream" : "disk");
                 // Even a local hit must subscribe. The server verifies the
                 // revision and fingerprint again and streams any intervening edits.
-                requestTiles.accept(result.isComplete() && result.revision() == metadata.revision());
+                requestTiles.accept(new RingTerrainAtlasRequestPayload(metadata.worldHash(), result.revision(),
+                        result.isComplete(), result.isComplete() ? result.contentFingerprint() : metadata.contentFingerprint()));
             });
         }, CACHE_READER);
     }
@@ -322,6 +330,11 @@ public final class ClientRingState {
                                                    RingTerrainAtlasMetadataPayload metadata) {
         try {
             if (Files.exists(cache)) {
+                if (metadata.complete() && metadata.presentCells() == empty.cellCount()
+                        && empty.estimatedMemoryBytes() <= Runtime.getRuntime().maxMemory() / 8) {
+                    return RingTerrainAtlas.loadJoinCandidate(cache, empty.geometry(), metadata.worldHash(),
+                            metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(empty);
+                }
                 return RingTerrainAtlas.loadMatchingCache(cache, empty.geometry(), metadata.worldHash(),
                         metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(empty);
             }
@@ -336,7 +349,12 @@ public final class ClientRingState {
         if (atlas == null || atlas.worldHash() != worldHash) return;
         try {
             boolean wasComplete = atlas.isComplete();
-            if (!atlas.applyTile(tileX, tileZ, data)) return;
+            boolean changed = atlas.applyTile(tileX, tileZ, data);
+            if (pendingRepair != null) {
+                if (atlas.isComplete()) pendingRepair = null;
+                else pendingRepair.received(tileX, tileZ, data);
+            }
+            if (!changed) return;
             boolean becameComplete = !wasComplete && atlas.isComplete();
             CACHE_POLICY.markDirty();
             long now = System.currentTimeMillis();
@@ -362,6 +380,19 @@ public final class ClientRingState {
         RingTerrainAtlas atlas = terrainAtlas;
         if (atlas == null || atlas.worldHash() != worldHash) return;
         try {
+            if (!atlas.isComplete() && pendingRepair != null && revision >= 0L) {
+                RingAtlasRepair repair = pendingRepair;
+                pendingRepair = null;
+                atlas = repair.finish(revision);
+                if (atlas == null) {
+                    RingWorldMod.LOGGER.info("Atlas changed during cache repair, requesting the complete stream");
+                    return;
+                }
+                terrainAtlas = atlas;
+                terrainAtlasPendingRender = true;
+                publishTerrainAtlasIfDue(true);
+                RingWorldMod.LOGGER.info("Verified repaired RingWorld terrain atlas at revision {}", revision);
+            }
             if (!atlas.isComplete() || (revision >= 0L && revision < atlas.revision())) return;
             boolean firstCommit = CACHE_POLICY.waitingForCommit();
             if (!atlas.commitRevision(revision) && !firstCommit) return;
@@ -429,6 +460,7 @@ public final class ClientRingState {
                 && seamCorrectionPackets == 0L
                 && terrainAtlas == null
                 && pendingAtlasInstall == null
+                && pendingRepair == null
                 && terrainPreview == null
                 && terrainPreviewStage == -1
                 && serverAtlasWorldHash == 0L
@@ -519,6 +551,7 @@ public final class ClientRingState {
         cameraSeamCrossings = 0;
         seamCorrectionPackets = 0;
         terrainAtlas = null;
+        pendingRepair = null;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;

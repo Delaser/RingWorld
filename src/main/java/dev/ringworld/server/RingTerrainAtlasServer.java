@@ -55,6 +55,7 @@ public final class RingTerrainAtlasServer {
     private static final int STREAM_TILES_PER_TICK = 8;
     private static final int PROGRESS_INTERVAL_TICKS = 20;
     private static final Map<UUID, ClientStream> STREAMS = new HashMap<>();
+    private static final Map<ServerLevel, RingAtlasTileHistory> TILE_HISTORY = new WeakHashMap<>();
     private static final Map<UUID, ProgressObserver> PROGRESS_OBSERVERS = new HashMap<>();
     private static final Map<ServerLevel, PreviewJob> PREVIEW_JOBS = new WeakHashMap<>();
     private static final ExecutorService PREVIEW_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
@@ -235,6 +236,7 @@ public final class RingTerrainAtlasServer {
     }
     public static void unload(ServerLevel world) {
         RingAtlasPregenerationService.unload(world);
+        TILE_HISTORY.remove(world);
         STREAMS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PROGRESS_OBSERVERS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PreviewJob previewJob = PREVIEW_JOBS.remove(world);
@@ -387,12 +389,23 @@ public final class RingTerrainAtlasServer {
         if (atlas.worldHash() != worldHash || clientRevision < 0L) return;
         boolean exactCompleteCache = cacheComplete && atlas.isComplete() && clientRevision == atlas.revision()
                 && cacheFingerprint == atlas.contentFingerprint();
-        var order = !exactCompleteCache && atlas.isComplete() && player.level() == overworld
+        var history = TILE_HISTORY.get(overworld);
+        Set<RingAtlasPregenerationService.TileCoordinate> repair = !exactCompleteCache && cacheComplete
+                && history != null && !RingAtlasPregenerationService.hasPendingDirtyTiles(overworld)
+                ? history.since(atlas, clientRevision, cacheFingerprint) : Set.of();
+        boolean cold = !exactCompleteCache && repair.isEmpty();
+        var order = cold && atlas.isComplete() && player.level() == overworld
                 ? RingAtlasTileOrder.around(atlas, player.getX(), player.getZ()) : null;
         ClientStream stream = new ClientStream(overworld, atlas,
-                exactCompleteCache ? clientRevision : -1L, order);
+                cold ? -1L : clientRevision, order);
         STREAMS.put(player.getUUID(), stream);
-        if (!exactCompleteCache) {
+        if (!repair.isEmpty()) {
+            // Use the ordinary live queue and its eight-tile budget, including
+            // any further changes that arrive while the player catches up.
+            for (var tile : repair) stream.queueChange(tile);
+            RingWorldMod.LOGGER.info("Repairing RingWorld terrain atlas for {} from revision {} with {} tiles",
+                    player.getName().getString(), clientRevision, repair.size());
+        } else if (cold) {
             if (stream.awaitingOverview() && !Boolean.getBoolean("ringworld.disableSeedPreview")
                     && transport.canSend(player, RingTerrainPreviewPayload.ID)) {
                 prepareOverview(overworld, atlas);
@@ -605,6 +618,8 @@ public final class RingTerrainAtlasServer {
     }
 
     private static void queueDirtyTiles(ServerLevel world, Set<RingAtlasPregenerationService.TileCoordinate> dirty) {
+        TILE_HISTORY.computeIfAbsent(world, ignored -> new RingAtlasTileHistory())
+                .published(RingAtlasPregenerationService.atlas(world), dirty);
         if (dirty.isEmpty()) return;
         for (ClientStream stream : STREAMS.values()) {
             if (stream.world != world) continue;

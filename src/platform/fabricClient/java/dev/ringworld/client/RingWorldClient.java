@@ -203,7 +203,7 @@ public final class RingWorldClient implements ClientModInitializer {
                     }
                 }));
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasMetadataPayload.ID, (payload, context) ->
-                context.client().execute(() -> ClientRingState.installTerrainAtlas(payload, cacheComplete -> {
+                context.client().execute(() -> ClientRingState.installTerrainAtlas(payload, request -> {
                     // This short-lived capture validates live object/terrain
                     // alignment and intentionally does not download the LOD
                     // atlas while its two frames are settling.
@@ -216,8 +216,7 @@ public final class RingWorldClient implements ClientModInitializer {
                         }
                         return;
                     }
-                    RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
-                            payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete, payload.contentFingerprint()));
+                    RingClientPayloadTransport.send(request);
                 })));
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasTilePayload.ID, (payload, context) ->
                 context.client().execute(() -> ClientRingState.applyTerrainAtlasTile(

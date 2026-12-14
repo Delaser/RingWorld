@@ -293,15 +293,14 @@ public final class NeoForgeRingWorldClient {
 
     private static void handleAtlasMetadataOnClientThread(
             RingTerrainAtlasMetadataPayload payload, IPayloadContext context) {
-        ClientRingState.installTerrainAtlas(payload, cacheComplete -> {
+        ClientRingState.installTerrainAtlas(payload, request -> {
             if (Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) return;
             if (!RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)) {
                 context.disconnect(Component.literal(
                         "Server RingWorld terrain-atlas protocol is missing or out of date."));
                 return;
             }
-            RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
-                    payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete, payload.contentFingerprint()));
+            RingClientPayloadTransport.send(request);
         });
     }
 

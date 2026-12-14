@@ -31,6 +31,9 @@ public final class RingTerrainAtlas {
     public static final int FORMAT_VERSION = 11;
     public static final int SAMPLE_STEP_BLOCKS = 1;
     public static final int TILE_SIZE = 16;
+    /** A recent cache can be privately repaired in at most eight normal tile batches. */
+    public static final int MAX_REPAIR_TILES = 64;
+    public static final int MAX_REPAIR_REVISIONS = 32;
     /** Short height, top and side colours, packed light/water byte, and presence accounting per cell. */
     public static final int ESTIMATED_BYTES_PER_CELL = 12;
     private static final int MAGIC = 0x52574154; // RWAT
@@ -671,14 +674,14 @@ public final class RingTerrainAtlas {
 
     public static RingTerrainAtlas load(Path path, RingGeometry expectedGeometry,
                                         long expectedHash) throws IOException {
-        return readCache(path, expectedGeometry, expectedHash, -1L).orElseThrow();
+        return readCache(path, expectedGeometry, expectedHash, -1L, -1L).orElseThrow();
     }
 
     /** A stale client cache is a normal miss. Its body can be skipped entirely. */
     public static Optional<RingTerrainAtlas> loadIfRevisionMatches(Path path, RingGeometry geometry,
                                                                    long hash, long revision) throws IOException {
         if (revision < 0) throw new IllegalArgumentException("negative expected revision");
-        return readCache(path, geometry, hash, revision);
+        return readCache(path, geometry, hash, revision, revision);
     }
 
     /** Equal layout and revision can also describe two independently edited copies of a save. */
@@ -688,8 +691,22 @@ public final class RingTerrainAtlas {
                 .filter(atlas -> atlas.sampleStep == step && atlas.contentFingerprint == fingerprint);
     }
 
+    /**
+     * A recent complete file may supply a private starting point for a repair.
+     * Only a matching revision AND fingerprint qualifies for immediate use.
+     * Skip older bodies before allocation, as for the normal exact reader.
+     */
+    public static Optional<RingTerrainAtlas> loadJoinCandidate(Path path, RingGeometry geometry, long hash,
+            long revision, int step, long fingerprint) throws IOException {
+        if (revision < 0) throw new IllegalArgumentException("negative expected revision");
+        long earliest = Math.max(0, revision - MAX_REPAIR_REVISIONS);
+        return readCache(path, geometry, hash, earliest, revision)
+                .filter(atlas -> atlas.isComplete() && atlas.sampleStep == step
+                        && (atlas.revision < revision || atlas.contentFingerprint == fingerprint));
+    }
+
     private static Optional<RingTerrainAtlas> readCache(Path path, RingGeometry geometry,
-                                                        long expectedHash, long expectedRevision) throws IOException {
+            long expectedHash, long earliestRevision, long latestRevision) throws IOException {
         try (var file = Files.newInputStream(path);
              DataInputStream input = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file, 32 * 1024)))) {
             if (input.readInt() != MAGIC) throw new IOException("not a RingWorld terrain atlas");
@@ -706,7 +723,9 @@ public final class RingTerrainAtlas {
             }
             long revision = input.readLong();
             if (revision < 0L) throw new IOException("negative terrain atlas revision");
-            if (expectedRevision >= 0 && revision != expectedRevision) return Optional.empty();
+            if (latestRevision >= 0 && (revision < earliestRevision || revision > latestRevision)) {
+                return Optional.empty();
+            }
             RingTerrainAtlas atlas = new RingTerrainAtlas(geometry, hash, sampleStep);
             atlas.revision = revision;
             var block = ByteBuffer.allocate(PAGE_SIZE * RECORD_BYTES);
