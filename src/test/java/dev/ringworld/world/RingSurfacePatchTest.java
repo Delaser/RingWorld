@@ -35,16 +35,23 @@ class RingSurfacePatchTest {
     }
 
     @Test void splitLayersRetainAWholePageAndShortTail() {
-        checkLayers(32);
+        checkLayers(32, RingLodQuality.MEDIUM);
     }
 
     @Test void mixedWallAndLayerPageIsAlwaysPacked() {
-        checkLayers(30);
+        checkLayers(30, RingLodQuality.MEDIUM);
     }
 
-    private static void checkLayers(int segmentsPerPage) {
+    @Test void highLayerDrawOffsetsUseTheirOwnColumnCount() {
+        checkLayers(32, RingLodQuality.HIGH);
+    }
+
+    @Test void highMixedWallPageIncludesTheCorrectPrefixAfterEdits() {
+        checkLayers(30, RingLodQuality.HIGH);
+    }
+
+    private static void checkLayers(int segmentsPerPage, RingLodQuality quality) {
         var atlas = new RingTerrainAtlas(RING, 79);
-        var quality = RingLodQuality.MEDIUM;
         var profile = quality.profile(RING, 128);
         int page = profile.widthBands() * 6 * segmentsPerPage;
         for (int z = 0; z < atlas.rows(); z++) for (int x = 0; x < atlas.columns(); x++) {
@@ -134,7 +141,7 @@ class RingSurfacePatchTest {
             var revised = RingSurfaceMesh.build(geometry, next.display(), true, 64,
                     changed == 0 ? 97 : 96, changed == 1 ? 161 : 160,
                     changed == 2 ? RingWallStyle.LEGACY : RingWallStyle.DEFAULT,
-                    changed == 3 ? 8 : 7, profile, quality == RingLodQuality.MEDIUM, input);
+                    changed == 3 ? 8 : 7, profile, quality != RingLodQuality.LOW, input);
             assertEquals(0, revised.patch().skippedPages());
         }
 
@@ -155,7 +162,7 @@ class RingSurfacePatchTest {
     private static RingSurfaceMesh.Mesh mesh(RingSurfaceWork.Prepared frame, RingRenderProfile profile,
                                               RingLodQuality quality, RingSurfacePatch.Input input) {
         return RingSurfaceMesh.build(frame.display().geometry(), frame.display(), true, 64, 96, 160, RingWallStyle.DEFAULT, 7,
-                profile, quality == RingLodQuality.MEDIUM, input);
+                profile, quality != RingLodQuality.LOW, input);
     }
 
     private static int[] reconstruct(RingSurfaceMesh.Mesh mesh, int page, int[] old) {

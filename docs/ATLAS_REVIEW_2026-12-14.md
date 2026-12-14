@@ -651,3 +651,36 @@ Both native 26.4 map runs generated all 262,144 cells, passed the live
 edit check and exited normally. Fresh world runs vary in actual tree
 placement even between earlier builds. The controlled comparison above
 uses identical input blocks for this reason.
+
+## High tree crowns and decks (profile 23)
+
+High used a continuous height field for trees. Tall crowns in the live
+forest became pointed slopes outside it. A trial enabling Medium's split
+logic at every High vertex missed most intervals. Format 11 stores those
+samples at the odd X and odd Z blocks of each two-by-two footprint. A
+second trial that preferred the highest nearby block widened the same
+cones. Neither variant is used.
+
+High now projects each captured interval over its own footprint, with
+a separate grid bounded to 8,192 by 128. Adjacent ground vertices share
+the same floor. The original ground, shoreline and texture resolutions
+remain available, as do the existing distance fade and width commands.
+The draw offsets follow the actual roof count, independently of ground
+segments. The seam closes on the same captured block and the wall edge
+keeps its own height. Missing intervals still look like solid terrain.
+
+On the newly generated 2,048 by 128 forest at four chunks, the mesh grew
+from 1,744,896 to 2,215,962 triangle-list vertices. On the older 16,384
+by 256 world it grew from 13,959,168 to 14,834,784. These counts precede
+indexing, range selection and culling. On the larger world the mean
+of 124 GPU timer medians on High moved from 0.611 to 0.669 ms. All
+372 comparisons of restricted draws against full colour and depth
+buffers matched at all three quality settings. The live eight-chunk
+High flight averaged 10.05 ms over 819 frames with a maximum of 18.88 ms.
+
+Two new page tests initially selected Medium only in a test helper.
+After the helper selected the same setting as each real adapter,
+reconstructions matched for a mixed wall page and a short last page,
+including across unpublished edits. A separate replay of 20 High and
+20 Medium full versus sparse mesh pairs matched the draw offsets, page
+keys and every packed byte. Both 26.4 loader suites passed 677 cases.

@@ -42,7 +42,7 @@ public final class RingSurfacePatch {
             }
             // A changed colour or height matters to split faces only where
             // there is a saved vertical interval. Check both ends of a removal.
-            if (after.sampleStep() == RingLodQuality.MEDIUM.sampleStep()) {
+            if (after.sampleStep() <= RingLodQuality.MEDIUM.sampleStep()) {
                 for (int i = samples.nextSetBit(0); i >= 0; i = samples.nextSetBit(i + 1)) {
                     int x = i % after.columns(), z = i / after.columns();
                     int layer = after.cellLayer(x, z);
@@ -74,7 +74,7 @@ public final class RingSurfacePatch {
         }
     }
 
-    private record Layout(int segments, int bands, int step, boolean medium, double referenceY,
+    private record Layout(int segments, int bands, int step, boolean splitDetail, double referenceY,
                           double wallTop, int wallHeight, RingWallStyle style, long seed,
                           int vertexArgb, int pageSize) { }
 
@@ -93,13 +93,13 @@ public final class RingSurfacePatch {
     }
 
     static RingSurfacePatch plan(Input input, RingTerrainAtlas atlas, int segments, int bands,
-                                 boolean detailed, boolean medium, double referenceY,
+                                 boolean detailed, boolean splitDetail, double referenceY,
                                  double wallTop, int wallHeight, RingWallStyle style, long seed) {
         if (input == null || input.atlas != atlas || !detailed || !atlas.isComplete()
                 || input.pageSize <= 0 || input.pageSize % (bands * 6) != 0) return FULL;
         int perPage = input.pageSize / (bands * 6);
         if (segments <= perPage) return FULL;
-        Layout layout = new Layout(segments, bands, atlas.sampleStep(), medium,
+        Layout layout = new Layout(segments, bands, atlas.sampleStep(), splitDetail,
                 referenceY, wallTop, wallHeight, style, seed, input.color, input.pageSize);
         RingSurfacePatch prior = input.displayed;
         BitSet skip = new BitSet();
@@ -135,7 +135,7 @@ public final class RingSurfacePatch {
             // and their side occlusion are unchanged. Keep only the pure suffix.
             if (prior.layerOffsets != null && prior.columns.layerStamp == input.columns.layerStamp) {
                 int first = Math.ceilDiv(fixed, input.pageSize);
-                int end = Math.ceilDiv(prior.layerOffsets[segments], input.pageSize);
+                int end = Math.ceilDiv(prior.layerOffsets[prior.layerOffsets.length - 1], input.pageSize);
                 if (end > first) {
                     skip.set(first, end);
                     return new RingSurfacePatch(input.columns, layout, perPage, skip, prior.layerOffsets);
@@ -152,6 +152,10 @@ public final class RingSurfacePatch {
     }
 
     int[] reusableOffsets() { return layerOffsets == null ? null : layerOffsets.clone(); }
+
+    boolean retainsAllLayers() {
+        return layerOffsets != null && skipsLayer(layerOffsets[0]);
+    }
 
     boolean skipsLayer(int start) {
         return layerOffsets != null && skipped.get(start / layout.pageSize());
@@ -197,7 +201,7 @@ public final class RingSurfacePatch {
         if (layout == null) return 0;
         int page = layout.pageSize(), count = skippedPages() * page;
         if (layerOffsets != null) {
-            int end = layerOffsets[layout.segments()];
+            int end = layerOffsets[layerOffsets.length - 1];
             if (skipsLayer(end - 1)) count -= (page - end % page) % page;
         }
         return count;

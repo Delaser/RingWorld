@@ -58,9 +58,9 @@ public final class RingSurfaceMesh {
     public static Mesh build(RingGeometry geometry, RingTerrainAtlas atlas,
                              boolean detailed, double referenceHeight, double wallTopHeight,
                              int wallHeightBlocks, RingWallStyle style, long seed, RingRenderProfile profile,
-                             boolean mediumDetail) {
+                             boolean splitDetail) {
         return build(geometry, atlas, detailed, referenceHeight, wallTopHeight, wallHeightBlocks,
-                style, seed, profile, mediumDetail, null);
+                style, seed, profile, splitDetail, null);
     }
 
     static int wallVerticesPerSegment(RingWallStyle style) {
@@ -72,7 +72,7 @@ public final class RingSurfaceMesh {
     public static Mesh build(RingGeometry geometry, RingTerrainAtlas atlas,
                              boolean detailed, double referenceHeight, double wallTopHeight,
                              int wallHeightBlocks, RingWallStyle style, long seed, RingRenderProfile profile,
-                             boolean mediumDetail, RingSurfacePatch.Input input) {
+                             boolean splitDetail, RingSurfacePatch.Input input) {
         Objects.requireNonNull(geometry, "geometry");
         Objects.requireNonNull(atlas, "atlas");
         if (!geometry.equals(atlas.geometry())) {
@@ -91,7 +91,7 @@ public final class RingSurfaceMesh {
         int segments = Math.min(atlas.columns(), profile.circumferenceSegments());
         int bands = Math.min(atlas.rows(), profile.widthBands());
         return new Mesh(geometry, atlas, detailed, referenceHeight, wallTopHeight,
-                innerFaces, segments, bands, wallHeightBlocks, style, seed, mediumDetail, input);
+                innerFaces, segments, bands, wallHeightBlocks, style, seed, splitDetail, input);
     }
 
     /** A consumer of the exact float vertex values written to the GPU buffer. */
@@ -141,10 +141,10 @@ public final class RingSurfaceMesh {
         private Mesh(RingGeometry geometry, RingTerrainAtlas atlas, boolean detailed,
                      double referenceHeight, double wallTopHeight,
                      RingCloudBounds innerFaces, int segments, int bands,
-                     int wallHeightBlocks, RingWallStyle style, long seed, boolean mediumDetail,
+                     int wallHeightBlocks, RingWallStyle style, long seed, boolean splitDetail,
                      RingSurfacePatch.Input input) {
             RingSurfacePatch patch = RingSurfacePatch.plan(input, atlas, segments, bands, detailed,
-                    mediumDetail, referenceHeight, wallTopHeight, wallHeightBlocks, style, seed);
+                    splitDetail, referenceHeight, wallTopHeight, wallHeightBlocks, style, seed);
             this.geometry = geometry;
             this.segments = segments;
             this.bands = bands;
@@ -182,7 +182,6 @@ public final class RingSurfaceMesh {
             outerMaximumZ = (float)geometry.maxWidthZ() + 1.0F;
             this.columns = Math.addExact(segments, 1);
             int rows = Math.addExact(bands, 1);
-            int lattice = Math.multiplyExact(columns, rows);
             int visible = 0;
             if (patch.skippedPages() == 0) {
                 columnSlots = null;
@@ -214,8 +213,6 @@ public final class RingSurfaceMesh {
 
             sine = new double[columns];
             cosine = new double[columns];
-            layers = detailed && mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
-                    ? new Layers(lattice, patch) : null;
             double[] sampleX = new double[columns];
             for (int segment = 0; segment <= segments; segment++) {
                 double canonicalX = (double)segment * geometry.circumferenceBlocks() / segments;
@@ -229,6 +226,14 @@ public final class RingSurfaceMesh {
             }
             double minZ = bridgeRims ? innerFaces.minimumZ() - RIM_SURFACE_OVERLAP_BLOCKS : geometry.minWidthZ();
             double maxZ = bridgeRims ? innerFaces.maximumZ() + RIM_SURFACE_OVERLAP_BLOCKS : geometry.maxWidthZ();
+            boolean split = detailed && splitDetail && atlas.sampleStep() <= RingLodQuality.MEDIUM.sampleStep();
+            RingSurfaceLayerGrid grid = split && atlas.sampleStep() == 1
+                    ? new RingSurfaceLayerGrid(geometry, segments, bands, minZ, maxZ,
+                            bridgeRims ? innerFaces.minimumZ() : minZ,
+                            bridgeRims ? innerFaces.maximumZ() : maxZ,
+                            patch.retainsAllLayers() ? columnSlots : null)
+                    : null;
+            layers = split ? new Layers(atlas, grid, patch) : null;
             // The one-cell inset keeps the bilinear footprint clear of the vertical rim.
             double sampleMin = bridgeRims
                     ? Math.min(innerFaces.maximumZ(), innerFaces.minimumZ() + atlas.sampleStep()) : minZ;
@@ -248,7 +253,7 @@ public final class RingSurfaceMesh {
                     double ax = sampleX[segment];
                     // Rims and crowns are planned independently. Shared page
                     // boundaries are needed by either adjacent ground segment.
-                    if (!rim && layers != null
+                    if (!rim && layers != null && grid == null
                             && (layers.emitCaps || columnSlots == null || columnSlots[segment] >= 0)) {
                         int col = (int)Math.round(ax), row = (int)Math.round(az);
                         int span = atlas.cellLayer(col, row);
@@ -276,7 +281,7 @@ public final class RingSurfaceMesh {
             if (layers != null) layers.classify(patch);
             this.patch = layers == null ? patch : patch.withLayers(layers.offsets);
             if (detailed) {
-                classifyFootprints(atlas, mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep());
+                classifyFootprints(atlas, splitDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep());
             }
         }
 
@@ -509,7 +514,7 @@ public final class RingSurfaceMesh {
             int x = point == b || point == c ? segment + 1 : segment;
             int z = point == c || point == d ? band + 1 : band;
             return new Vertex(positionsX[point], positionsY[point], positionsZ[z],
-                    surfaceU(x, color, surfaceTag(segment, band)), surfaceV(z * columns + x, z, color));
+                    surfaceU(x, color, surfaceTag(segment, band)), surfaceV(layerPoint(x, z), z, color));
         }
 
         private float surfaceTag(int segment, int band) {
@@ -537,10 +542,15 @@ public final class RingSurfaceMesh {
             return heights[highest] - lowest >= steepHeightThreshold ? highest : -1;
         }
 
+        private int layerPoint(int x, int z) {
+            if (layers == null || layers.grid == null) return z * columns + x;
+            return layers.grid.groundRow[z] + layers.grid.groundX[x];
+        }
+
         private boolean hasLayer(int x, int z) {
             if (layers == null) return false;
-            int a = z * columns + x, d = a + columns;
-            return (layers.spans[a] | layers.spans[a + 1] | layers.spans[d] | layers.spans[d + 1]) != 0;
+            return (layers.spans[layerPoint(x, z)] | layers.spans[layerPoint(x + 1, z)]
+                    | layers.spans[layerPoint(x, z + 1)] | layers.spans[layerPoint(x + 1, z + 1)]) != 0;
         }
 
         /** Most quads use the lattice UVs and a single color on both triangles. */
@@ -562,7 +572,7 @@ public final class RingSurfaceMesh {
             // colour down the face. Zero UV derivatives also avoid mip filtering
             // the lower sand/water back into that face. Gentle slopes retain UVs.
             int side = color < 0 ? -1 : upperSideColor[color];
-            int lattice = band * columns + segment;
+            int lattice = layerPoint(segment, band);
             if (side < 0 && layers != null && layers.spans[lattice] != 0) {
                 side = layers.spans[lattice] < 0 ? layers.rgb[lattice] : coveredFloorColor(layers.other(lattice));
             }
@@ -571,38 +581,59 @@ public final class RingSurfaceMesh {
                     surfaceU(segment, color, tag), surfaceV(lattice, band, color));
         }
 
-        /** Ground uses the original lattice where the two surfaces meet. Each layer
-         * retains its sampled height and draws only the exposed parts of its sides. */
+        /** Medium samples at ground vertices. High owns an independent
+         * two-block grid so adjacent vertices share the same upper interval. */
         private final class Layers {
+            final RingSurfaceLayerGrid grid;
+            final int segments, bands, columns;
             final short[] spans;
             final short[] stored;
             final int[] rgb;
             final BitSet caps = new BitSet();
             final int[] offsets;
             final boolean emitCaps, reuse;
-            final double[] capSin = new double[columns], capCos = new double[columns];
-            final float[] capU = new float[columns];
+            final double[] capSin, capCos;
+            final float[] capU;
             int faces;
-            Layers(int size, RingSurfacePatch plan) {
+
+            Layers(RingTerrainAtlas atlas, RingSurfaceLayerGrid grid, RingSurfacePatch plan) {
+                this.grid = grid;
+                segments = grid == null ? Mesh.this.segments : grid.segments;
+                bands = grid == null ? Mesh.this.bands : grid.rows + 1;
+                columns = grid == null ? Mesh.this.columns : grid.stride;
                 int[] previous = plan.reusableOffsets();
                 reuse = previous != null;
                 offsets = reuse ? previous : new int[segments + 1];
                 emitCaps = !reuse || !plan.skipsLayer(offsets[0]);
                 if (reuse) faces = (offsets[segments] - offsets[0]) / 6;
-                // A layer is sampled at a lattice point. Centre its footprint
-                // on that point rather than extending it one quad to the east
-                // and south. Evaluate the shared wrap edge only once.
                 // A mixed page still needs the first crowns and their
                 // neighbours. A fully retained suffix needs no cap geometry.
-                if (emitCaps) for (int x = 0; x <= segments; x++) {
-                    double u = (x - 0.5) / segments;
+                int edges = emitCaps ? columns : 0;
+                capSin = new double[edges];
+                capCos = new double[edges];
+                capU = new float[edges];
+                for (int x = 0; x < edges; x++) {
+                    double u = grid == null ? (x - 0.5) / segments : grid.edgeU(x);
                     capU[x] = (float)u;
                     capSin[x] = x == segments ? capSin[0] : Math.sin(u * 2 * Math.PI);
                     capCos[x] = x == segments ? capCos[0] : Math.cos(u * 2 * Math.PI);
                 }
+                int size = Math.multiplyExact(columns, bands + 1);
                 spans = new short[size];
                 stored = new short[size];
                 rgb = new int[size];
+                if (grid != null) {
+                    for (int z = 1; z < bands; z++) {
+                        int row = grid.sampleZ[z];
+                        if (row < 0) continue;
+                        for (int x = 0; x < columns; x++) {
+                            int col = grid.sampleX[x];
+                            int span = atlas.cellLayer(col, row);
+                            if (span != 0) set(z * columns + x, span,
+                                    atlas.cellHeight(col, row), atlas.cellColor(col, row));
+                        }
+                    }
+                }
             }
             void set(int i, int span, int y, int color) {
                 spans[i] = (short)span;
@@ -703,7 +734,7 @@ public final class RingSurfaceMesh {
                 // The first and last Z rows are always clear. Each edge
                 // therefore has a real preceding band, including the rims.
                 int row = i / columns;
-                float z = 0.5f * (positionsZ[row] + positionsZ[row - 1]);
+                float z = grid == null ? 0.5f * (positionsZ[row] + positionsZ[row - 1]) : grid.edgesZ[row];
                 double radius = geometry.physicalRadiusAt(y);
                 out.vertex((float)(radius * capSin[column]), (float)(-radius * capCos[column]), z,
                         RingLayerBand.CAP, RingLayerBand.capV(capU[column], deck, underside));
