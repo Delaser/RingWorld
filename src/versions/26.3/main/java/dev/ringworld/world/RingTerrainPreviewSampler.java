@@ -16,7 +16,7 @@ public final class RingTerrainPreviewSampler {
         var biomeSource = generator.getBiomeSource();
         var sampler = access.ringworld$getPeriodicClimateSampler(randomState);
         var resolver = biomeSource.createResolver(sampler);
-        return RingTerrainPreviewGrid.generate(worldHash, geometry, stage, generator, randomState,
-                heightAccessor, resolver::getNoiseBiome);
+        return RingPreviewColumns.during(geometry, stage, () -> RingTerrainPreviewGrid.generate(
+                worldHash, geometry, stage, generator, randomState, heightAccessor, resolver::getNoiseBiome));
     }
 }

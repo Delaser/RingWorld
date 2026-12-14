@@ -753,3 +753,23 @@ of 2,048 by 1,536 matched every depth and coverage pixel. The mean of
 the per-view GPU timer medians rose from 0.191 to 0.196 ms. The Medium
 flight at four chunks recorded 820 motion frames, maximum 18.25 ms.
 Both loader suites passed 679 cases each and both GPU sweeps passed.
+
+## Repeated noise samples in dense seed previews
+
+On the 2,048 by 128 forest, adjacent Very High and Ultra height queries
+share corners of the same four-block noise cells. The compiled noise
+adapters in 26.3 and 26.4 reuse up to eight vertical runs per sampler
+during one dense preview. They match the actual sampler by identity,
+both transformed horizontal coordinates, first Y, stride and count.
+Only vanilla unshifted noise and the fixed blended noise qualify.
+Ordinary terrain, scalar sampling, shifted functions and other workers
+keep their existing paths. At most 64 tables of 8 by 512 floats can
+exist, 1 MiB of sample data. The scope ends on completion or cancellation.
+The older noise APIs do not use these compiled volume samplers.
+
+In a 26.4 NeoForge test on a copied world the original Ultra heights took
+26.93 s. Two repeats with scoped reuse took 13.66 and 13.55 s. Very High
+took 3.51 and 3.33 s. The sparse Current and High stages skip the cache.
+The four encoded previews matched all four original SHA-256 values each
+time. These are worker timings for this ring and seed. Wider spacing on
+a larger ring may skip reuse entirely. Both builds passed 682 cases.
