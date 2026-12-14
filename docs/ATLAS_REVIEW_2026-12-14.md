@@ -283,3 +283,26 @@ matched their original bytes. Seventy other cells changed as the world ran.
 All three compressed final files shared SHA-256
 `4c20c038adf5d5cac14c49a9e22fa487f247ab0e0c7996270afda88c2dee8917`.
 The two-client run checks behavior. The 20-player measurement is a replay.
+
+## Refreshing an existing Atlas
+
+The maintenance command previously spent a separate tick starting each
+saved chunk read. It now admits the successor in the tick that consumes
+the previous result. There is still only one outstanding read. At most
+one chunk is applied per tick. The live chunk wins, including after a
+new visit during the read. The 64-task backpressure gate defers admission.
+
+Two disposable 26.4 NeoForge dedicated servers scanned the same 16,384
+coordinates. In the first 30 seconds at normal speed the original scan
+checked 313 chunks in 627 ticks and the new one checked 625 in 626 ticks.
+After this window both private servers used a 200 TPS target to check the
+rest of the scan. The elapsed time for the accelerated portion is not a
+normal-play benchmark. Both scans changed 154 chunks and 34,624 cells,
+skipped 13,983 unavailable or ineligible chunks in this mixed-version save
+and recorded zero errors. They preserved every height, presence flag, light
+and water value. All 4,194,304 records matched between scans. Both final
+compressed saves at revision 952 had SHA-256
+`dbff53c5add484f1873697a5b36daa8193fb9b42fc476f76b01e0ebbb8ed2cf0`.
+
+Old-format chunks still wait for a normal visit. The command does not
+convert a save or force chunk generation.
