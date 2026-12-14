@@ -21,10 +21,11 @@ final class RingSurfaceLayerGrid {
     final int[] sampleZ;
     final float[] edgesZ;
     final int stride;
+    final int west;
     private final int circumference;
 
     RingSurfaceLayerGrid(RingGeometry geometry, int groundSegments, int bands, double minZ, double maxZ,
-                         double innerMin, double innerMax, int[] visibleColumns) {
+                         double innerMin, double innerMax, int[] visibleColumns, int prefix) {
         circumference = geometry.circumferenceBlocks();
         int width = geometry.widthBlocks();
         segments = Math.min(Math.min(circumference / 2, MAX_COLUMNS), groundSegments);
@@ -32,9 +33,19 @@ final class RingSurfaceLayerGrid {
         // Centring around actual odd block centres puts a two-block
         // footprint's shared edges half a block past integer zero.
         groundX = new int[groundSegments + 1];
+        // A page may straddle the wall and the first few crowns. Keep
+        // those columns in their original slots, their eastern boundary
+        // and the western neighbour across zero. Compact the rest.
+        if (prefix >= segments) visibleColumns = null;
         int[] slots = visibleColumns == null ? null : new int[segments];
-        if (slots != null) Arrays.fill(slots, -1);
         int used = 0;
+        if (slots != null) {
+            Arrays.fill(slots, -1);
+            if (prefix > 0) {
+                for (int i = 0; i <= prefix; i++) slots[i] = used++;
+                if (slots[segments - 1] < 0) slots[segments - 1] = used++;
+            }
+        }
         for (int i = 0; i <= groundSegments; i++) {
             if (visibleColumns != null && visibleColumns[i] < 0) continue;
             double x = (double)i * circumference / groundSegments;
@@ -46,8 +57,8 @@ final class RingSurfaceLayerGrid {
                 groundX[i] = slots[column];
             }
         }
+        west = slots == null ? segments - 1 : slots[segments - 1];
         // Full grids duplicate the first X column for the closed side.
-        // When the entire suffix is resident, store just the visible floors.
         stride = visibleColumns == null ? segments + 1 : used;
         sampleX = new int[stride];
         for (int i = 0; i < segments; i++) {

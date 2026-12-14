@@ -227,13 +227,14 @@ public final class RingSurfaceMesh {
             double minZ = bridgeRims ? innerFaces.minimumZ() - RIM_SURFACE_OVERLAP_BLOCKS : geometry.minWidthZ();
             double maxZ = bridgeRims ? innerFaces.maximumZ() + RIM_SURFACE_OVERLAP_BLOCKS : geometry.maxWidthZ();
             boolean split = detailed && splitDetail && atlas.sampleStep() <= RingLodQuality.MEDIUM.sampleStep();
+            int prefix = patch.layerPrefix();
             RingSurfaceLayerGrid grid = split && atlas.sampleStep() == 1
                     ? new RingSurfaceLayerGrid(geometry, segments, bands, minZ, maxZ,
                             bridgeRims ? innerFaces.minimumZ() : minZ,
                             bridgeRims ? innerFaces.maximumZ() : maxZ,
-                            patch.retainsAllLayers() ? columnSlots : null)
+                            columnSlots, prefix)
                     : null;
-            layers = split ? new Layers(atlas, grid, patch) : null;
+            layers = split ? new Layers(atlas, grid, patch, prefix) : null;
             // The one-cell inset keeps the bilinear footprint clear of the vertical rim.
             double sampleMin = bridgeRims
                     ? Math.min(innerFaces.maximumZ(), innerFaces.minimumZ() + atlas.sampleStep()) : minZ;
@@ -254,7 +255,7 @@ public final class RingSurfaceMesh {
                     // Rims and crowns are planned independently. Shared page
                     // boundaries are needed by either adjacent ground segment.
                     if (!rim && layers != null && grid == null
-                            && (layers.emitCaps || columnSlots == null || columnSlots[segment] >= 0)) {
+                            && (layers.emitColumns > 0 || columnSlots == null || columnSlots[segment] >= 0)) {
                         int col = (int)Math.round(ax), row = (int)Math.round(az);
                         int span = atlas.cellLayer(col, row);
                         if (span != 0) layers.set(point, span, atlas.cellHeight(col, row), atlas.cellColor(col, row));
@@ -278,7 +279,7 @@ public final class RingSurfaceMesh {
                     heights[i] = (float)y;
                 }
             }
-            if (layers != null) layers.classify(patch);
+            if (layers != null) layers.classify();
             this.patch = layers == null ? patch : patch.withLayers(layers.offsets, input);
             if (detailed) {
                 classifyFootprints(atlas, splitDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep());
@@ -591,12 +592,13 @@ public final class RingSurfaceMesh {
             final int[] rgb;
             final BitSet caps = new BitSet();
             final int[] offsets;
-            final boolean emitCaps, reuse;
+            final boolean reuse;
+            final int emitColumns;
             final double[] capSin, capCos;
             final float[] capU;
             int faces;
 
-            Layers(RingTerrainAtlas atlas, RingSurfaceLayerGrid grid, RingSurfacePatch plan) {
+            Layers(RingTerrainAtlas atlas, RingSurfaceLayerGrid grid, RingSurfacePatch plan, int prefix) {
                 this.grid = grid;
                 segments = grid == null ? Mesh.this.segments : grid.segments;
                 bands = grid == null ? Mesh.this.bands : grid.rows + 1;
@@ -604,11 +606,11 @@ public final class RingSurfaceMesh {
                 int[] previous = plan.reusableOffsets();
                 reuse = previous != null;
                 offsets = reuse ? previous : new int[segments + 1];
-                emitCaps = !reuse || !plan.skipsLayer(offsets[0]);
+                emitColumns = Math.min(segments, prefix);
                 if (reuse) faces = (offsets[segments] - offsets[0]) / 6;
                 // A mixed page still needs the first crowns and their
                 // neighbours. A fully retained suffix needs no cap geometry.
-                int edges = emitCaps ? columns : 0;
+                int edges = emitColumns > 0 ? emitColumns + 1 : 0;
                 capSin = new double[edges];
                 capCos = new double[edges];
                 capU = new float[edges];
@@ -661,11 +663,10 @@ public final class RingSurfaceMesh {
             int floor(int i) {
                 return top(i) - thickness(i) - (spans[i] & 31);
             }
-            void classify(RingSurfacePatch plan) {
-                if (!emitCaps) return;
+            void classify() {
+                if (emitColumns == 0) return;
                 int start = reuse ? offsets[0] : vertexCount();
-                for (int x = 0; x < segments; x++) {
-                    if (reuse && plan.skipsLayer(offsets[x])) break;
+                for (int x = 0; x < emitColumns; x++) {
                     if (!reuse) offsets[x] = start + faces * 6;
                     for (int z = 1; z < bands; z++) {
                         int i = z * columns + x;
@@ -683,7 +684,8 @@ public final class RingSurfaceMesh {
             // Count and emit the same faces, with no overlapping internal walls.
             private int cap(VertexConsumer out, int a) {
                 int b = a + 1, d = a + columns, c = d + 1;
-                int left = a % columns == 0 ? a + segments - 1 : a - 1;
+                int west = grid == null ? segments - 1 : grid.west;
+                int left = a % columns == 0 ? a + west : a - 1;
                 int high = top(a), low = high - thickness(a);
                 boolean deck = spans[a] < 0;
                 if (out != null) {

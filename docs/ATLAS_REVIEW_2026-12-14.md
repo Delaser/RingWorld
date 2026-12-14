@@ -709,3 +709,20 @@ vertices across seven measured edits. Its median preparation time moved
 from 65.45 to 38.63 ms. High seam edits moved from 32.65 to 33.88 ms,
 and both Medium cases remained near 22 ms. These timings include
 mesh construction, packing and page keys, excluding graphics upload.
+
+## Scratch storage for a partly retained roof
+
+When a page contains the last wall and the first few crowns, the worker
+now keeps the exact crown prefix, its two neighbours and the ground
+columns still needed for the edit. The remaining roof stays on the GPU.
+If the upper intervals themselves change, the complete working grid
+remains available to compute the new offsets.
+
+For High seam edits the median Java heap allocation per patched mesh
+fell from 12,950,904 to 5,798,912 bytes. Median time fell from 33.88 to
+29.18 ms. The structure case still needed the full working grid on
+most iterations and took 39.20 ms. All 40 paired reconstructions matched
+again, with the same vertex counts as before compaction. Both loader
+suites passed 678 cases each. The 820-frame High flight reached a
+maximum of 23.33 ms. The first large live edit still changed enough
+intervals to require 1,287,060 new vertices out of 14,853,012.

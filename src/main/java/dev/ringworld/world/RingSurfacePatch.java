@@ -194,11 +194,18 @@ public final class RingSurfacePatch {
 
     int[] reusableOffsets() { return layerOffsets == null ? null : layerOffsets.clone(); }
 
-    boolean retainsAllLayers() {
-        return layerOffsets != null && skipsLayer(layerOffsets[0]);
+    /** During planning, a reusable suffix starts on the first pure
+     * layer page. A column touching the mixed page still needs geometry. */
+    int layerPrefix() {
+        if (layerOffsets == null) return Integer.MAX_VALUE;
+        int page = layout.pageSize();
+        int limit = Math.ceilDiv(layerOffsets[0], page) * page;
+        int x = 0;
+        while (x < layerOffsets.length - 1 && layerOffsets[x] < limit) x++;
+        return x;
     }
 
-    boolean skipsLayer(int start) {
+    private boolean skipsLayer(int start) {
         return layerOffsets != null && skipped.get(start / layout.pageSize());
     }
 
