@@ -47,23 +47,33 @@ abstract class ServerChunkManagerMixin {
             at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private int ringworld$canonicalChunkX(int chunkX) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
-        if (!(world instanceof ServerLevel serverWorld) || serverWorld.dimension() != Level.OVERWORLD) {
+        if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
             return chunkX;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
         return RingChunkCoordinates.wrapChunkX(chunkX, geometry);
     }
 
+    @ModifyVariable(method = {"getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
+            "getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;"},
+            at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$canonicalChunkZ(int z) {
+        Level world = ((ServerChunkCache)(Object)this).getLevel();
+        if (!(world instanceof ServerLevel server) || world.dimension() != Level.NETHER) return z;
+        var ring = RingWorldServer.geometryFor(server);
+        return ring == null ? z : ring.wrapChunkZ(z);
+    }
+
     /** Canonicalize world-facing holder lookups without touching generation's internal holder graph. */
     @ModifyVariable(method = "getVisibleChunkIfPresent", at = @At("HEAD"), argsOnly = true)
     private long ringworld$canonicalHolderLookup(long packedPos) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
-        if (!(world instanceof ServerLevel serverWorld) || serverWorld.dimension() != Level.OVERWORLD) {
+        if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
             return packedPos;
         }
         ChunkPos pos = ChunkPos.unpack(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
-        return ChunkPos.pack(RingChunkCoordinates.wrapChunkX(pos.x(), geometry), pos.z());
+        return ChunkPos.pack(RingChunkCoordinates.wrapChunkX(pos.x(), geometry), geometry.wrapChunkZ(pos.z()));
     }
 
     /** Every external ticket source must enter the finite canonical graph. */
@@ -78,11 +88,11 @@ abstract class ServerChunkManagerMixin {
             at = @At("HEAD"), argsOnly = true)
     private ChunkPos ringworld$canonicalTicketPosition(ChunkPos pos) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
-        if (!(world instanceof ServerLevel serverWorld) || serverWorld.dimension() != Level.OVERWORLD) {
+        if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
             return pos;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
-        return new ChunkPos(RingChunkCoordinates.wrapChunkX(pos.x(), geometry), pos.z());
+        return new ChunkPos(RingChunkCoordinates.wrapChunkX(pos.x(), geometry), geometry.wrapChunkZ(pos.z()));
     }
 
     @Redirect(
@@ -91,7 +101,7 @@ abstract class ServerChunkManagerMixin {
     private boolean ringworld$updatePeriodicChunkGraph(DistanceManager manager,
                                                        ChunkMap loadingManager) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
-        if (!(world instanceof ServerLevel serverWorld) || serverWorld.dimension() != Level.OVERWORLD) {
+        if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
             return manager.runAllUpdates(loadingManager);
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);

@@ -55,6 +55,38 @@ class RingTerrainPreviewJobTest {
     }
 
     @Test
+    void completionRetiresSeedWorkButPreservesTheColdDownloadOverview() throws Exception {
+        var executor = Executors.newSingleThreadExecutor();
+        var started = new CountDownLatch(1);
+        var stopped = new CountDownLatch(1);
+        var seed = new RingTerrainAtlasServer.PreviewJob(123);
+        try {
+            seed.start(executor, () -> {
+                started.countDown();
+                try {
+                    new CountDownLatch(1).await();
+                } catch (InterruptedException expected) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    stopped.countDown();
+                }
+            });
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            assertFalse(seed.retireIfObsolete(123, false));
+            assertTrue(seed.retireIfObsolete(123, true));
+            assertTrue(stopped.await(5, TimeUnit.SECONDS));
+            var overview = new RingTerrainAtlasServer.PreviewJob(123, true, 9);
+            assertFalse(overview.retireIfObsolete(123, true));
+            assertTrue(overview.retireIfObsolete(456, true));
+            assertTrue(overview.retireIfObsolete(123, true), "cancelled jobs stay retired");
+            assertTrue(new RingTerrainAtlasServer.PreviewJob(123, true, 9).retireIfObsolete(123, false));
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
     void cancellingQueuedWorldSkipsItsWork() throws Exception {
         var executor = Executors.newSingleThreadExecutor();
         var release = new CountDownLatch(1);

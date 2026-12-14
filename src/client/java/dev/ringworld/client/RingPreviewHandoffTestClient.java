@@ -37,7 +37,7 @@ final class RingPreviewHandoffTestClient {
                 RingWorldConfig.saveBootstrapLayout(worldIndex == 0 ? 256 : 128,
                         worldIndex == 0 ? 16384 : 2048, 160,
                         config.wallStyle(), config.skyProfile(), new RingWorldGenerationSettings(
-                                RingAtlasFidelity.VERY_HIGH, RingWorldLayout.VANILLA, false, false,
+                                RingAtlasFidelity.FULL, RingWorldLayout.VANILLA, false, false,
                                 RingWorldGenerationSettings.FORMAT_VERSION), false);
                 CreateWorldScreen.openFresh(client, () -> editorOpened = false);
                 editorOpened = true;
@@ -56,8 +56,13 @@ final class RingPreviewHandoffTestClient {
             if (client.player == null || ClientRingState.terrainAtlas() == null) return true;
             var atlas = ClientRingState.terrainAtlas();
             int expectedCircumference = worldIndex == 0 ? 16384 : 2048;
-            if (atlas.sampleStep() != 2 || atlas.geometry().circumferenceBlocks() != expectedCircumference) {
-                return fail(client, "wrong geometry or Atlas fidelity");
+            int expectedWidth = worldIndex == 0 ? 256 : 128;
+            if (atlas.sampleStep() != RingAtlasFidelity.FULL.sampleStepBlocks()
+                    || atlas.geometry().circumferenceBlocks() != expectedCircumference
+                    || atlas.geometry().widthBlocks() != expectedWidth) {
+                return fail(client, "expected " + expectedCircumference + "x" + expectedWidth
+                        + " at full fidelity, got " + atlas.geometry().circumferenceBlocks() + "x"
+                        + atlas.geometry().widthBlocks() + " with sample step " + atlas.sampleStep());
             }
             if (worldIndex == 0) {
                 if (ClientRingState.terrainPreviewStage() < RingTerrainPreviewStage.VERY_HIGH.wireValue()) return true;

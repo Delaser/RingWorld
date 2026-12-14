@@ -24,6 +24,9 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 
+from qualification_test_paths import directory_link
+
+
 def load(name: str, path: Path):
     # Full-suite discovery may have imported the shared qualification model
     # already. Preserve that module identity so exception/dataclass contracts
@@ -377,7 +380,7 @@ class ExternalRuntimeExecutorTest(unittest.TestCase):
             target = Path(cache_directory).resolve() / "target"
             target.mkdir()
             root = Path(cache_directory).resolve() / "cache"
-            root.symlink_to(target, target_is_directory=True)
+            directory_link(root, target)
             with patch.dict(os.environ, {"RINGWORLD_QUALIFICATION_DOWNLOAD_CACHE": str(root)}):
                 with self.assertRaisesRegex(EXECUTOR.ExternalRuntimeExecutionError, "non-symlink"):
                     EXECUTOR.fetch_pinned_https(plan.downloads[0], paths)

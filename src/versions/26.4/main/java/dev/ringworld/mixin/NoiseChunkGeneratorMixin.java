@@ -34,7 +34,16 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 
 /** Supplies a periodic density router only to the Overworld's registered generator. */
 @Mixin(NoiseBasedChunkGenerator.class)
-abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
+abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess, dev.ringworld.world.RingNetherGenerator {
+    @Unique private RingGeometry ringworld$nether;
+
+    @Override public void ringworld$wrapNether(RandomState state, RingGeometry geometry, long seed) {
+        ringworld$nether = geometry;
+        ((RingRandomStateAccess)(Object)state).ringworld$configureNoise(geometry,
+                RingTerrainNoiseMapping.CURRENT, RingWorldGenerationSettings.DEFAULT, seed,
+                settings.value().seaLevel(), settings.value().noiseRouter());
+    }
+
     @Shadow @Final private Holder<NoiseGeneratorSettings> settings;
     @Unique private @Nullable RingGeometry ringworld$geometry;
     @Unique private int ringworld$terrainNoiseMapping = RingTerrainNoiseMapping.CURRENT;
@@ -126,6 +135,10 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
     @Redirect(method = "generateCarvingMask", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/levelgen/WorldgenRandom;setLargeFeatureSeed(JII)V"))
     private void ringworld$periodicCarverSeed(WorldgenRandom random, long seed, int x, int z) {
+        if (ringworld$nether != null) {
+            random.setLargeFeatureSeed(seed, Math.floorMod(x, ringworld$nether.circumferenceChunks()), ringworld$nether.wrapChunkZ(z));
+            return;
+        }
         random.setLargeFeatureSeed(seed, ringworld$geometry == null ? x
                 : RingTerrainNoiseMapping.carverSeedChunkX(ringworld$geometry, ringworld$terrainNoiseMapping, x), z);
     }

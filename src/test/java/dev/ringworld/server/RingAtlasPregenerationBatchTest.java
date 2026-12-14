@@ -1,5 +1,6 @@
 package dev.ringworld.server;
 
+import dev.ringworld.world.RingAtlasPregenerationCursor;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.world.AtlasPregenerationOptions;
@@ -42,11 +43,27 @@ class RingAtlasPregenerationBatchTest {
         assertEquals(0, other.selection.retryAttempt());
     }
 
+    @Test void nearbySelectionsKeepRetriesIndependentAndPreserveCanonicalIndices() {
+        var cursor = RingAtlasPregenerationCursor.nearby(atlas);
+        var batch = new RingAtlasPregenerationBatch<String>(cursor, 8);
+        var expected = java.util.List.of(0L, 16L, 32L, 48L, 49L, 33L, 17L, 1L);
+        assertEquals(expected, batch.slots.stream()
+                .map(slot -> slot.selection.select().orElseThrow().index()).toList());
+        var failed = batch.slots.get(1);
+        assertTrue(failed.selection.failed(7, 3));
+        for (var slot : batch.slots) if (slot != failed) slot.selection.captured();
+        assertEquals(2, batch.slots.get(0).selection.select().orElseThrow().index());
+        assertEquals(16, failed.selection.select().orElseThrow().index());
+    }
+
     @Test void laterCompletionDoesNotWaitOnAnEarlierSlowRequestAndReadySlotsRotate() {
         var batch = new RingAtlasPregenerationBatch<String>(atlas, 4);
         var pending = new CompletableFuture<Void>();
         batch.slots.get(0).request = RingAtlasChunkRequest.start(() -> pending, () -> "slow", () -> {});
+        assertFalse(batch.hasReady());
         for (int i=1; i<4; i++) batch.slots.get(i).request = ready(() -> {});
+        assertTrue(batch.hasReady());
+        assertTrue(batch.hasReady());
         assertEquals(4, batch.inFlight());
         assertSame(batch.slots.get(1), batch.nextCompleted());
         batch.slots.get(1).processed = true;
@@ -55,7 +72,9 @@ class RingAtlasPregenerationBatchTest {
         assertSame(batch.slots.get(3), batch.nextCompleted());
         batch.slots.get(3).processed = true;
         assertNull(batch.nextCompleted());
+        assertFalse(batch.hasReady());
         pending.complete(null);
+        assertTrue(batch.hasReady());
         assertSame(batch.slots.get(0), batch.nextCompleted());
     }
 

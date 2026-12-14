@@ -140,6 +140,32 @@ class RingSurfaceLodTest {
     }
 
     @Test
+    void packedMipAveragesEveryChannelIndependentlyAtRoundingAndCarryBoundaries() {
+        int[] pixels = new java.util.Random(0x67d3L).ints(4 * 4096).toArray();
+        for (int i = 0; i < 16; i++) {
+            pixels[i] = pixels[pixels.length / 2 + i] = switch (i / 4) {
+                case 0 -> 0xffffffff;
+                case 1 -> 0x00ff00ff;
+                case 2 -> 0xff00ff00;
+                default -> i % 2;
+            };
+        }
+        int width = pixels.length / 2;
+        int[] expected = new int[width / 2];
+        for (int x = 0; x < width; x += 2) {
+            for (int shift = 0; shift <= 24; shift += 8) {
+                int sum = (pixels[x] >>> shift & 255) + (pixels[x + 1] >>> shift & 255)
+                        + (pixels[width + x] >>> shift & 255) + (pixels[width + x + 1] >>> shift & 255);
+                expected[x / 2] |= ((sum + 2) / 4) << shift;
+            }
+        }
+        assertArrayEquals(expected, RingSurfaceLod.buildNextMipRgbLight(pixels, width, 2));
+        int[] wall = new int[expected.length];
+        RingSurfaceLod.downsampleOpaquePair(pixels, wall, 0);
+        assertArrayEquals(expected, wall);
+    }
+
+    @Test
     void lightMipDoesNotUseIlluminationAsTerrainOpacity() {
         int[] source = {
                 0xFF804020, 0x00604020,

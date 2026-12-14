@@ -11,7 +11,7 @@ without runtime I/O.
 
 from __future__ import annotations
 
-from qualification_host import gradle_argv
+from qualification_host import gradle_argv, is_path_link
 
 import argparse
 import hashlib
@@ -269,7 +269,7 @@ def validate_gradle_dependency_cache(
         raise InvocationError("--gradle-dependency-cache must be an absolute path")
     if not cache.exists() or not cache.is_dir():
         raise InvocationError("--gradle-dependency-cache must name an existing directory")
-    if cache.is_symlink():
+    if is_path_link(cache):
         raise InvocationError("--gradle-dependency-cache must not be a symlink")
     resolved = cache.resolve(strict=True)
     if cache != resolved:

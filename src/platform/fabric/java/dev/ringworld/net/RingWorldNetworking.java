@@ -18,6 +18,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.level.Level;
 
 import java.util.UUID;
+import dev.ringworld.server.RingNether;
 import dev.ringworld.net.RingBuildingSettingsPayload;
 import dev.ringworld.net.RingBuildingControlPayload;
 
@@ -29,6 +30,8 @@ public final class RingWorldNetworking {
 
     public static void registerPayloads() {
         PayloadTypeRegistry.clientboundPlay().register(RingSettingsPayload.ID, RingSettingsPayload.CODEC);
+        if (RingNether.supported())
+            PayloadTypeRegistry.clientboundPlay().register(RingNetherTopologyPayload.ID, RingNetherTopologyPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RingSkyProfilePayload.ID, RingSkyProfilePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RingBuildingSettingsPayload.ID, RingBuildingSettingsPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RingBuildingControlPayload.ID, RingBuildingControlPayload.CODEC);
@@ -103,7 +106,8 @@ public final class RingWorldNetworking {
                     "RingWorld could not load the authoritative Overworld settings."));
             return;
         }
-        if (!ServerPlayNetworking.canSend(handler.player, RingSettingsPayload.ID)) {
+        if (!ServerPlayNetworking.canSend(handler.player, RingSettingsPayload.ID)
+                || (RingNether.supported() && !ServerPlayNetworking.canSend(handler.player, RingNetherTopologyPayload.ID))) {
             handler.disconnect(Component.literal(
                     "RingWorld client is missing or out of date. Install a matching RingWorld client version."));
             return;
@@ -123,6 +127,11 @@ public final class RingWorldNetworking {
         HANDSHAKES.begin(handler.player.getUUID(), handler.player.level().getServer().getTickCount());
         ServerPlayNetworking.send(handler.player, RingSettingsHandshake.payloadFor(
                 settings, RingSkySettings.get(overworld).profile()));
+        if (RingNether.supported()) {
+            ServerPlayNetworking.send(handler.player, new RingNetherTopologyPayload(
+                    RingWorldSettings.get(overworld).layoutFingerprint(),
+                    RingNether.geometry(overworld.getServer()) != null));
+        }
     }
 
     private static void validateAcknowledgement(RingSettingsAckPayload payload,

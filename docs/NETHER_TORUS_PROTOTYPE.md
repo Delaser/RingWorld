@@ -1,0 +1,167 @@
+# Experimental Nether torus for 26.4
+
+Use a disposable new world. Install the same prototype as the only
+RingWorld JAR on the server and each client, or play in singleplayer. Keep the world with this branch.
+Other builds do not understand
+the saved Nether topology.
+
+## World ownership
+
+Only the 26.4 prototype includes the activation resource. Creating new
+RingWorld settings on an integrated or dedicated server writes a world-local
+`ringworld-torus-v1` marker if no existing Nether regions are present.
+Existing worlds without that marker keep the ordinary Nether. Preserve the
+marker, both dimensions and their portal links together when copying a save.
+
+The Overworld's saved circumference C is also the Nether X period. The
+Nether Z period W is eight times the Overworld width. Each axis uses
+one canonical interval starting at zero. Client chunks and player positions
+stay on the nearest continuous image. F3 displays the canonical coordinates.
+The normal bedrock floor and roof remain in place.
+
+## Portals
+
+| Preset | Overworld | Nether | Overworld circuits per Nether Z lap |
+| --- | --- | --- | --- |
+| Small | 2,048 × 128 | 2,048 × 1,024 | 4 |
+| Medium | 16,384 × 256 | 16,384 × 2,048 | 1 |
+| Large | 32,768 × 512 | 32,768 × 4,096 | 1 |
+
+A positive step along Overworld X maps to positive Nether Z. Each eight
+Overworld blocks advance the destination by one Nether block on the
+presets. Custom sizes use the nearest positive whole number of circuits.
+Overworld Z maps in the negative Nether X direction around C/2. Off this
+corridor the return mapping reflects into the Overworld band. Normal portal
+placement adjusts candidate locations, including safe Overworld rim clearance.
+
+Each dimension remembers the most recently used exit for each portal frame
+in `ringworld:torus_portals`. The frame's minimum corner is its key.
+Valid stored destinations take priority over coordinate search. Breaking a
+destination allows a new lookup. Multiple portals sharing one exit can
+change the reverse link.
+
+## Rendering and limits
+
+Only loaded terrain is rendered in the Nether. Local curvature approximates
+the two principal curvatures of a torus, with a six-block flat area around
+the camera. Ordinary Nether fog limits the visible distance. The roof has
+the same policy. There is no Nether Atlas, distant mesh or centre crossing.
+The Overworld keeps its Atlas and the axis-flight prototype.
+
+Terrain sampling blends periodic images near both boundaries, including
+the four-way corner. This experiment does not guarantee seamless placement
+of every structure, pathfinding goal or third-party feature. The dedicated portal checks below cover two players on 26.4 NeoForge.
+Renderer mods, other versions and release qualification remain separate work.
+The axis-flight experiment still requires singleplayer.
+
+## Hand check
+
+Enter the Nether through a portal. In Spectator mode run
+`/tp @s 5.5 133 5.5 135 18` and fly straight forward. Both canonical
+coordinates should roll from zero to the high end of their respective
+ranges while the bedrock stays continuous. Return through the original
+portal and repeat after saving and reopening.
+
+## Local development check
+
+The Windows NeoForge 26.4 run used Java 25 and a muted development client.
+The small-world probe started from copied seed metadata without dimension
+data, player files or a topology marker. It generated fresh chunks, invoked
+the game's portal destination and transition routines, checked the Nether
+had no Overworld rendering state, and flew a Spectator across both seams
+at once. It verified the bedrock seal at Y 0 and 127 in a 17 by 17 area,
+a shared gold block across both aliases, and block and fluid tick queue
+ownership for (-1, 131, -1) at (2047, 131, 1023). A second launch verified
+the stored portal pair and block before flying the reverse course. Both
+returned to the original Overworld portal and saved normally.
+
+These earlier flight probes did not cover the Survival portal delay or every block and mob
+interaction. All three preset mappings have mathematical tests. The native
+flights used Small. All 573 NeoForge unit cases and 20 version source checks
+passed. The candidate JAR was checked against the compiled classes and
+resources. The development client's test driver was supplied separately.
+
+## Dedicated portal check, 13 December 2026
+
+The server announces its active Nether topology in a separate
+`nether_topology_v1` message after the immutable settings. The client
+derives both periods from those settings and clears the result with the
+session. This also handles a login directly into the Nether. Realm
+selection stays separate from the Overworld Atlas. An exact loaded, lit
+portal inside the border and safe Overworld band can skip the wider POI
+search. Missing or invalid exits still use the normal search.
+
+The local torus.2 NeoForge check used a dedicated loopback server and two
+separate clients in Survival on Peaceful difficulty. The test supplied three
+X-oriented Overworld frames on natural ground and staged players beside them.
+Movement controls drove entry and exit. Minecraft chose and built all Nether
+destinations without prepared terrain. Both players used one shared portal
+and returned, entered two separate portals concurrently, logged out in the
+Nether and returned to their own frames after a complete server restart.
+Every crossing took 80 server ticks. Both clients saw each other on the
+shared route. All three links survived. The server checked live portal
+blocks, collision, lava, fire, egress, health and cooldown.
+
+An earlier combined departure assertion failed once after both clients
+reported arrival. That log did not isolate the condition. The revised
+driver checks safety immediately, records ground and cooldown separately
+and waits a bounded time for the server and both clients to settle. It
+keeps the normal portal delay. The optimized JAR passed eight dedicated
+crossings. A simultaneous cold return still caused a server lag warning.
+The development test is limited to one Small seed, two local clients and
+the NeoForge driver. It does not cover every terrain hazard or qualify
+Fabric or public servers.
+
+## Transfer and lava fixes, 13 December 2026
+
+On a cold simultaneous return, two players arrived in the Overworld with
+the cached supporting block from their Nether portal. Movement looked up
+that old position in the destination dimension, synchronously requesting
+distant chunks. The transfer hook clears only this cached block when
+switching between the Overworld and the enabled torus. It preserves
+movement, portal timers and the grounded flag. A driver observation of
+the original build showed the stale support for both players. After the
+fix, both players arrived with an empty support reference in both directions.
+
+A longer wait at a generated Nether fortress exit exposed a pending lava
+fall. Four saved lava updates were still queued, including one at
+(1054, 74, 71). The player died after lava reached (1040, 57, 76).
+The torus.4 placement filter checks loaded chunks for scheduled lava at
+or above the candidate floor within 18 horizontal blocks of either portal
+column. It handles wrapped positions and covers saved ticks before unpack
+as well as running queues. It reads snapshots on the server thread and
+discards them after placement. This is a conservative rejection heuristic.
+It cannot predict all paths, later player changes or unloaded fluids.
+Existing frames and vanilla fallback construction remain unchanged.
+
+On an isolated copy without player files, the test removed the old exit
+and restored the Nether brick floor. The filter rejected the previous
+site with its four fluid updates still pending. Both clients walked through
+their original Overworld frames and remained safe for 280 ticks before
+walking back. The replacement opened at (1033, 85, 89). After shutdown
+the original landing contained lava and the new landing was clear above
+crimson nylium. These four crossings are separate from fresh creation.
+
+A second test found a partial placement on a giant fungus at
+(1009, 91, 1008). The first column had a wall on one side and no floor
+under the other. The final placement check requires two clear blocks
+above a full, non-magma step at each side of each portal column.
+On a copy of the exact terrain the server rejected the former site and
+created a frame at (1025, 56, 9) with four usable steps. This was a
+direct server placement check. Existing portals are left intact.
+
+## Final torus.4 check
+
+On Windows with NeoForge 26.4 and Java 25, the same JAR passed 575 unit
+cases and the source tree passed 20 version checks. Two automated Survival
+clients on a local dedicated server repeated the fresh Small world test
+above with all three portal pairs. They completed eight crossings including
+their separate returns after logging back into the Nether. Both retained
+full health. The server reported delays during setup (4.84 seconds) and
+login and link verification (2.01 seconds), before the first portal entry
+in each session. These checks do not measure performance on a public server.
+
+The fortress replay added four dedicated crossings. A copy of the earlier
+singleplayer save added four more crossings using existing frames.
+All 16 took 80 server ticks each. The ledge placement test is separate.
+The desktop test drivers were external to the packaged JAR.

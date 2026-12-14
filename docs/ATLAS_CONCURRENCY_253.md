@@ -65,7 +65,19 @@ generation dependencies can produce a larger queue after admission. Capacity is 
 promise of that many active requests or cores. Player work and the vanilla
 chunk dependency graph can reduce it. No vanilla worker-thread limit changes.
 
-One shared X-major canonical cursor feeds bounded slots. Each slot retains its
+One shared cursor feeds bounded slots. Canonical identities remain X-major.
+On the December development branch, multi-request jobs visit adjacent rows
+in four-column bands. A restarted job rechecks the band containing its first
+missing chunk. A job started at fixed one retains X-major traversal. Changing
+the rate in a live job keeps its existing traversal order.
+
+The server can consume ready results before parking between ticks, using
+the remaining capture allowance. Under sustained storage pressure a running
+job can retain its current bounded requests while writes drain. Player loads,
+pause, stop and cancellation keep their normal handling. See the
+[development measurements](ATLAS_REVIEW_2026-12-14.md#request-locality-and-shared-noise-samples).
+
+Each slot retains its
 selected chunk, future, processed marker, retry count/backoff and loading ticket
 until safely captured/released. Completion order can differ from selection
 order. A rotating ready-slot search prevents both head-of-line blocking and

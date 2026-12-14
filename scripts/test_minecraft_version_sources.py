@@ -56,9 +56,13 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         common = json.loads((shared / "ringworld.mixins.json").read_text())
         port = json.loads((selected / "ringworld.mixins.json").read_text())
         self.assertEqual(port["plugin"], common["plugin"])
-        self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {"NoiseChunkHeightAccessor", "SurfaceExtensionsMixin"})
+        self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {
+            "NoiseChunkHeightAccessor", "SurfaceExtensionsMixin", "AxisFlightServerMixin",
+            "NetherPortalMixin", "TorusPlayerTransferMixin", "TorusPortalSiteMixin"})
         client = json.loads((selected / "ringworld.client.mixins.json").read_text())
         self.assertIn("LocatorWaypointImageMixin", client["client"])
+        for mixin in ("AxisFlightCameraMixin", "AxisFlightPlayerMixin", "AxisFlightMouseMixin"):
+            self.assertIn(mixin, client["client"])
 
     def test_26_4_worldgen_fixture_captures_the_chunk_noise_columns_before_carving(self):
         mixins = VERSION_ROOT / "26.4/main/java/dev/ringworld/mixin"
@@ -261,6 +265,131 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertIn("mix(ring_handoff_edge_color(FogColor.rgb), litTerrain, reveal)", proxy)
             self.assertIn("mix(terrain, FogColor.rgb, fog * FogColor.a), coverageAlpha", proxy)
 
+    def test_west_handoff_capture_uses_same_eye_and_direction_as_terrain(self):
+        path = "dev/ringworld/client"
+        capture = (ROOT / "src/client/java" / path / "RingProjectionCaptureClient.java").read_text()
+        fabric = (ROOT / "src/platform/fabricClient/java" / path / "RingWorldClient.java").read_text()
+        for driver in (capture, fabric):
+            self.assertIn("RingProjectionCaptureClient.westHandoff(client, atlas, targetDistance)", driver)
+            self.assertIn("setYRot(90.0F)", driver)
+            self.assertNotIn("getX() + targetDistance", driver)
+        self.assertIn("atlas.sample(eye.x - distance, eye.z)", capture)
+        self.assertIn("-distance, height - eye.y", capture)
+
+    def test_transition_shapes_share_coverage_limits(self):
+        include = ROOT / "src/client/resources/assets/ringworld/shaders/include"
+        material = (include / "material.glsl").read_text()
+        self.assertRegex(material, r"proxyReveal = smoothstep\(\s*RingWorldHandoff.x,\s*RingWorldHandoff.y,")
+        layers = (include / "surface_layers.glsl").read_text()
+        band = (ROOT / "src/main/java/dev/ringworld/world/RingLayerBand.java").read_text()
+        span = re.search(r"double MIN_SPAN = ([0-9.]+);", band)[1]
+        self.assertEqual(float(span), 288.0)
+        self.assertIn(f"float span = max({span}, RingWorldHandoff.y * 1.4 - start)", layers)
+        for renderer in (ROOT / "src/client/java", VERSION_ROOT / "26.3/client/java",
+                         VERSION_ROOT / "26.4/client/java"):
+            source = (renderer / "dev/ringworld/client/render/RingSurfaceTextureRenderer.java").read_text()
+            self.assertIn("new Vector4f(bandWidth,", source)
+            self.assertIn("getEffectiveRenderDistance(), bandWidth)", source)
+        self.assertIn("float outerRamp = 0.25 * (end - start)", layers)
+        self.assertIn("smoothstep(end - outerRamp, end, distanceToEye)", layers)
+        for resources in (ROOT / "src/client/resources", VERSION_ROOT / "26.3/client/resources"):
+            proxy = (resources / "assets/ringworld/shaders/core/ring_surface.fsh").read_text()
+            main = proxy[proxy.index("void main()"):]
+            discard = main.index("discard;")
+            self.assertLess(main.index("dFdx(surfaceUv)"), discard)
+            self.assertLess(main.index("dFdy(wallUv)"), discard)
+            self.assertLess(main.index("dFdx(surfacePoint)"), discard)
+            self.assertLess(main.index("dFdy(surfacePoint)"), discard)
+            self.assertIn("!water && !rimBridge && (!replacement || vertexColor.a > 0.0)", main)
+            self.assertLess(discard, main.index("ring_surface_shade("))
+            self.assertIn("mod(surfacePoint.x + ModelOffset.x * (period /", layers)
+            self.assertLess(discard, main.index("filteredWall(wallUv, strip, wallDx, wallDy)"))
+            self.assertLess(discard, main.index("textureGrad(Sampler0,"))
+            self.assertIn("textureGrad(Sampler0, currentUv, dx, dy)", proxy)
+            self.assertIn("currentUv = water ? surfaceUv", proxy)
+            self.assertIn("previousUv = water ? surfaceUv", proxy)
+            self.assertLess(proxy.index("if (ColorModulator.z < 1.0)"), proxy.index("textureGrad(Sampler1,"))
+            self.assertEqual(1, proxy.count("textureGrad(Sampler1, previousUv, dx, dy)"))
+            self.assertIn("mix(previous, sampled, max(ColorModulator.z, 0.0))", proxy)
+
+    def test_rim_filter_retains_mips_and_strip_clamps(self):
+        for resources in (ROOT / "src/client/resources", VERSION_ROOT / "26.3/client/resources"):
+            shader = (resources / "assets/ringworld/shaders/core/ring_surface.fsh").read_text()
+            wall = shader[shader.index("vec4 wallMip"):shader.index("void main()")].strip()
+            self.assertIn("uv.y = clamp(uv.y, strip * 0.25 + halfTexel", wall)
+            self.assertIn("(strip + 1.0) * 0.25 - halfTexel", wall)
+            self.assertNotIn("fract(uv", wall)
+            self.assertIn("if (footprint2 <= 1.0)", wall)
+            self.assertIn("vec2(sqrt(footprint2)) / size", wall)
+            self.assertIn("wallMip(ring_surface_filter(uv, size, span), strip, 0.0)", wall)
+            self.assertIn("wallMip(uv, strip, low), wallMip(uv, strip, high)", wall)
+            self.assertIn("crest ? surfacePoint.z : surfacePoint.y", shader)
+            self.assertIn("max(width, crest ? span.z : span.y)", shader)
+
+    def test_atlas_fragment_implementations_agree_after_abi_declarations(self):
+        # Resource selection replaces the complete fragment shader on 26.3+.
+        # Compare helpers and main, keeping ABI-specific bindings independent.
+        def implementation(resources):
+            path = resources / "assets/ringworld/shaders/core/ring_surface.fsh"
+            shader = path.read_text()
+            body = shader[shader.index("float smootherstep("):]
+            return " ".join(re.sub(r"//[^\n]*", "", body).split())
+
+        self.assertEqual(implementation(ROOT / "src/client/resources"),
+                         implementation(VERSION_ROOT / "26.3/client/resources"))
+
+    def test_surface_relief_retires_before_the_opposite_chart_and_subpixel_sampling(self):
+        include = ROOT / "src/client/resources/assets/ringworld/shaders/include/surface_layers.glsl"
+        layers = include.read_text()
+        far, fraction = map(float, re.search(
+            r"return min\(([0-9.]+), ([0-9.]+) \* float\(RingWorldLayout.y\)\);", layers).groups())
+        for circumference in (1024, 2048, 4096, 16384, 32768):
+            limit = min(far, fraction * circumference)
+            self.assertGreater(limit, 192)
+            self.assertLess(limit, circumference / 2)
+        start, stop, scale = map(float, re.search(
+            r"smoothstep\(([0-9.]+), ([0-9.]+), span\)\) \* ring_block_tone\(face \* ([0-9.]+)\)", layers).groups())
+        self.assertLess(start, stop)
+        self.assertLess(stop * scale, 1)
+        self.assertIn("smoothstep(192.0, limit, distanceToEye)", layers)
+        proxy = (include.parent.parent / "core/ring_surface.fsh").read_text()
+        self.assertIn("handoffDistance < ring_surface_shade_limit()", proxy)
+
+    def test_surface_draw_adapters_share_hidden_triangle_ranges(self):
+        for version in ("26.1", "26.2", "26.3", "26.4"):
+            adapter = (VERSION_ROOT / version / "client/java/dev/ringworld/client/render/RingSurfaceGpu.java").read_text()
+            draw = adapter[adapter.index("private static void drawRange("):]
+            self.assertLess(draw.index("RingSurfacePageBounds.nextVisible(hidden, first)"),
+                            draw.index("RingSurfacePageBounds.visibleCount(hidden, first, end)"))
+            self.assertIn("if (first >= end) break", draw)
+            self.assertNotIn("hidden.get(index)", draw)
+
+    def test_medium_ground_is_continuous_across_the_layer_band(self):
+        # Both shader ABIs must move the same lattice before projection. A hard
+        # fragment switch between different ground heights exposed sky in 1.5.
+        for resources in (ROOT / "src/client/resources", VERSION_ROOT / "26.3/client/resources"):
+            core = resources / "assets/ringworld/shaders/core"
+            vertex = (core / "ring_surface.vsh").read_text()
+            fragment = (core / "ring_surface.fsh").read_text()
+            for shader in (vertex, fragment):
+                self.assertIn("<ringworld:surface_layers.glsl>", shader)
+            self.assertIn("float offset = 2.0 * floor(UV0.y * 0.5)", vertex)
+            self.assertIn("float floorY = offset * 0.5 - sign(offset) * 2.0", vertex)
+            self.assertLess(vertex.index("ring_layer_weight(distanceToEye)"),
+                            vertex.index("ring_trial_position(point,"))
+            self.assertNotIn("replacement != useLayers", fragment)
+            # Even a constant 8.0 can interpolate a fraction below 8.0 on GL.
+            threshold = float(re.search(r"bool replacement = surfaceUv.x > ([0-9.]+);", fragment)[1])
+            self.assertGreater(threshold, 3.0)  # steep side + maximum U
+            self.assertLess(threshold, 7.99999)
+            self.assertIn("replacement ? ring_layer_weight(handoffDistance) : 1.0", fragment)
+            self.assertIn("texCoord0 = vec2(8.0 + u, clamp(v, 0.0, 1.0))", vertex)
+            self.assertIn("bool deck = UV0.y < -0.5", vertex)
+            self.assertIn("float strength = replacement ? min(1.0, vertexColor.a) : 1.0", fragment)
+            self.assertIn("vertexColor.a = underside ? -1.0 : deck ? 0.0 : 1.0", vertex)
+            self.assertIn("dot(sampled.rgb, luma)", fragment)
+            self.assertIn("vec4(vertexColor.rgb * shade, 0.0)", fragment)
+
     def test_underfoot_fallback_at_every_standard_render_distance(self):
         include = ROOT / "src/client/resources/assets/ringworld/shaders/include/handoff.glsl"
         shader = include.read_text()
@@ -300,6 +429,14 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertRegex(proxy_fragment, r"RingWorldHandoff\.w,\s+handoffDistance")
             self.assertIn("ringHandoffDistance = ring_handoff_distance(ringIntrinsicDistance, vanillaPos.y)", live_vertex)
             self.assertIn("ringHandoffDistance = -1.0", live_vertex)
+            self.assertIn("const float RING_FOG_DISTANCE_SCALE = 1.02", live_vertex)
+            self.assertIn("sphericalVertexDistance = RING_FOG_DISTANCE_SCALE * max(", live_vertex)
+            self.assertIn("length(vec2(intrinsicDistance, worldY - cameraY))", proxy_vertex)
+            self.assertIn("surfaceFogDistance = max(straight, curved)", proxy_vertex)
+            self.assertIn("ring_handoff_environment(handoffDistance, surfaceFogDistance,", proxy_fragment)
+            fog = (shared / "assets/ringworld/shaders/include/handoff.glsl").read_text()
+            self.assertIn("min(distance, edge)", fog)
+            self.assertIn("1.02 * (capped + extra * (1.0 - smoothstep(edge, 2.0 * edge, distance)))", fog)
             self.assertRegex(live_fragment, r"ring_material_coverage\(color,\s+vertexColor,\s+texCoord0,\s+ringIntrinsicDistance,\s+ringHandoffDistance, ringWaterDistances\)")
             material = (ROOT / "src/client/resources/assets/ringworld/shaders/include/material.glsl").read_text()
             self.assertRegex(material, r"RingWorldHandoff\.y,\s+ringHandoffDistance")

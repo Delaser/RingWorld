@@ -33,7 +33,7 @@ abstract class ChunkRegionMixin {
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ringworld$attachGenerationSchedulers(CallbackInfo ci) {
-        RingGeometry geometry = level.dimension() == Level.OVERWORLD ? RingWorldServer.geometryFor(level) : null;
+        RingGeometry geometry = RingWorldServer.periodic(level) ? RingWorldServer.geometryFor(level) : null;
         ringworld$geometry = geometry;
         if (geometry == null) return;
         ((RingTickSchedulerAccess) blockTicks).ringworld$setGeometry(geometry);
@@ -47,10 +47,11 @@ abstract class ChunkRegionMixin {
             net.minecraft.util.StaticCache2D.MappingFunction<net.minecraft.server.level.GenerationChunkHolder, ChunkAccess> mapping,
             ServerLevel world, net.minecraft.util.StaticCache2D<net.minecraft.server.level.GenerationChunkHolder> originalCache,
             net.minecraft.world.level.chunk.status.ChunkStep step, ChunkAccess centralChunk) {
-        if (world.dimension() != Level.OVERWORLD) return cache.map(mapping);
+        if (!RingWorldServer.periodic(world)) return cache.map(mapping);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         return cache.map((holder, x, z) -> mapping.apply(holder,
-                dev.ringworld.world.RingChunkCoordinates.nearestImageChunkX(x, centralChunk.getPos().x(), geometry), z));
+                dev.ringworld.world.RingChunkCoordinates.nearestImageChunkX(x, centralChunk.getPos().x(), geometry),
+                geometry.nearestChunkZ(z, centralChunk.getPos().z())));
     }
 
     @ModifyVariable(
@@ -90,11 +91,17 @@ abstract class ChunkRegionMixin {
         return RingChunkCoordinates.nearestImageChunkX(x, centerX, geometry);
     }
 
+    @ModifyVariable(method = "getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
+            at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$localChunkZ(int z) {
+        return ringworld$geometry == null ? z : ringworld$geometry.nearestChunkZ(z, center.getPos().z());
+    }
+
     @ModifyVariable(method = "addFreshEntity", at = @At("HEAD"), argsOnly = true)
     private Entity ringworld$canonicalGeneratedEntity(Entity entity) {
         RingGeometry geometry = ringworld$geometry;
         if (geometry != null) {
-            entity.setPos(geometry.wrapX(entity.getX()), entity.getY(), entity.getZ());
+            entity.setPos(geometry.wrapX(entity.getX()), entity.getY(), geometry.wrapZ(entity.getZ()));
         }
         return entity;
     }
@@ -103,6 +110,6 @@ abstract class ChunkRegionMixin {
         RingGeometry geometry = ringworld$geometry;
         if (geometry == null) return pos;
         int x = geometry.wrapBlockX(pos.getX());
-        return x == pos.getX() ? pos : new BlockPos(x, pos.getY(), pos.getZ());
+        return x == pos.getX() && geometry.wrapBlockZ(pos.getZ()) == pos.getZ() ? pos : new BlockPos(x, pos.getY(), geometry.wrapBlockZ(pos.getZ()));
     }
 }

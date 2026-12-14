@@ -1,5 +1,51 @@
 # Server Atlas checkpoint persistence
 
+## Format 11 codec review, 14 December 2026
+
+The disk and tile encoders share a fixed twelve-byte big-endian cell
+record. The checkpoint writer serializes a page at a time into a reusable
+12 KiB buffer. On read, a completely missing page stays shared. A short
+last page uses its exact length. Snapshot ownership, file identity, GZIP,
+replacement order and checkpoint cadence are unchanged.
+
+The v4 tile encoder writes directly into the final byte array. Before a
+client applies any cells it checks the exact byte length and both dimensions
+against the expected tile, including shortened edge tiles. A truncated
+full tile previously changed the first 255 cells before throwing an error.
+The repaired reader rejects it without changing any cells or fingerprint.
+Missing samples still preserve more complete client data. Both readers
+require a presence byte of zero or one, matching the recovery inspector.
+All flags in a tile are checked before the first edit.
+
+The server supplies the required grid spacing when loading the current
+or legacy file. A mismatch rejects that file before allocating cell pages.
+An invalid current file still prevents migration from an older root copy.
+Readers without an expected spacing can inspect any valid grid. Clients
+check the received dimensions, spacing, completion and counts before
+replacing their session state. Cache lookup skips wrong-grid bodies even
+when the world hash and revision match.
+
+An in-memory snapshot clones the page directory and coverage counters
+directly. Both sides detach edited pages on the first write. This avoids
+building an empty grid and immediately overwriting it.
+
+On the same local Java 25 host, a replay of a complete 16,384 by 256 Atlas
+gave these medians over seven rounds following two warm-ups. Each tile
+measurement covers all 16,384 tiles, excluding network transmission.
+
+| Operation | Baseline | Revised |
+| --- | ---: | ---: |
+| Warm file read | 527 ms | 146 ms |
+| GZIP checkpoint | 976 ms | 661 ms |
+| Tile encoding | 355 ms | 44 ms |
+| Applying to empty client | 475 ms | 106 ms |
+| Replaying identical tiles | 407 ms | 40 ms |
+
+Encoding allocated 49.25 MiB versus 97.50 MiB. The entire saved file
+compared byte for byte with the input. The ordered tile stream had the
+same SHA-256 digest before and after the change. These figures do not
+measure network throughput or sustained server tick time.
+
 ## Problem and release baseline
 
 The qualified 1.4 source `6ee5bd56c1de8044c658d80d5a0c0f4a9d6c4085`

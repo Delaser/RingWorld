@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** Joins the two X edges of Overworld chunk ticket/simulation propagation. */
+/** Joins ticket and simulation neighbours across the active periodic axes. */
 @Mixin(ChunkTracker.class)
 abstract class ChunkPosDistanceLevelPropagatorMixin {
     @Redirect(
@@ -17,6 +17,6 @@ abstract class ChunkPosDistanceLevelPropagatorMixin {
     private long ringworld$periodicNeighbor(int x, int z) {
         RingGeometry geometry = RingChunkLevelContext.activeGeometry();
         if (geometry == null) return ChunkPos.pack(x, z);
-        return ChunkPos.pack(Math.floorMod(x, geometry.circumferenceChunks()), z);
+        return ChunkPos.pack(Math.floorMod(x, geometry.circumferenceChunks()), geometry.wrapChunkZ(z));
     }
 }

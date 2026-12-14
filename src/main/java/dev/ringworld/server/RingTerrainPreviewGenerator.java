@@ -6,17 +6,24 @@ import dev.ringworld.world.RingTerrainPreview;
 import dev.ringworld.world.RingTerrainPreviewStage;
 import dev.ringworld.world.RingTerrainPreviewSampler;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.RandomState;
 
-/** Builds a fast map-like preview from the real periodic biome sampler without creating chunks. */
-final class RingTerrainPreviewGenerator {
-    private RingTerrainPreviewGenerator() { }
+/** Capture the generator inputs and fixed vertical range on the server
+ * thread. The preview worker must never traverse the live level or Atlas. */
+record RingTerrainPreviewGenerator(long worldHash, RingGeometry geometry, ChunkGenerator generator,
+                                   RandomState randomState, LevelHeightAccessor height) {
+    static RingTerrainPreviewGenerator capture(ServerLevel world, long worldHash, RingGeometry geometry) {
+        var source = world.getChunkSource();
+        return new RingTerrainPreviewGenerator(worldHash, geometry, source.getGenerator(), source.randomState(),
+                LevelHeightAccessor.create(world.getMinY(), world.getHeight()));
+    }
 
-    static RingTerrainPreview generate(ServerLevel world, long worldHash, RingGeometry geometry,
-                                       RingTerrainPreviewStage stage) {
+    RingTerrainPreview generate(RingTerrainPreviewStage stage) {
         long started = System.nanoTime();
         RingTerrainPreview preview = RingTerrainPreviewSampler.generate(
-                worldHash, geometry, stage,
-                world.getChunkSource().getGenerator(), world.getChunkSource().randomState(), world);
+                worldHash, geometry, stage, generator, randomState, height);
         if (preview == null) return null;
         RingWorldMod.LOGGER.info(
                 "Generated {} RingWorld terrain preview: {}x{} colour / {}x{} terrain in {} ms",

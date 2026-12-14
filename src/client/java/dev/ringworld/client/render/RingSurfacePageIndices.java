@@ -1,8 +1,11 @@
 package dev.ringworld.client.render;
 
+import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 
 /** Worker-side compaction of an already packed POSITION_TEX_COLOR triangle list.
  * Offsets used by layer culling remain offsets in the original triangle order. */
@@ -15,50 +18,65 @@ final class RingSurfacePageIndices {
 
     /** Zero denotes a regular non-indexed page. The two streams fit inside the original page. */
     static int[] pack(ByteBuffer data, int vertices, int stride) {
+        if (vertices < 0 || (stride == STRIDE && (long)vertices * stride > data.remaining())) {
+            throw new IllegalArgumentException("invalid surface vertex count");
+        }
         int[] counts = new int[Math.ceilDiv(vertices, PAGE_VERTICES)];
         if (vertices == 0 || stride != STRIDE) return counts;
         ByteBuffer bytes = data.slice().order(ByteOrder.nativeOrder());
+        MemorySegment packed = MemorySegment.ofBuffer(bytes);
         int maxUnique = Math.min(vertices, MAX_UNIQUE);
-        int[] table = new int[Integer.highestOneBit(maxUnique * 2 - 1) << 1];
-        int[] sources = new int[maxUnique];
+        // Slot zero means empty. A 16-bit slot holds the one-based index of
+        // every supported vertex, including the last one (0xffff).
+        short[] table = new short[Integer.highestOneBit(maxUnique * 2 - 1) << 1];
         short[] indices = new short[Math.min(vertices, PAGE_VERTICES)];
         for (int page = 0; page < counts.length; page++) {
             int first = page * PAGE_VERTICES;
             int length = Math.min(PAGE_VERTICES, vertices - first);
-            Arrays.fill(table, 0);
+            Arrays.fill(table, (short) 0);
             int unique = 0;
-            for (int i = 0; i < length; i++) {
-                int origin = (first + i) * stride;
-                long a = bytes.getLong(origin);
-                long b = bytes.getLong(origin + 8);
-                long c = bytes.getLong(origin + 16);
+            int base = first * stride;
+            int scanned = 0;
+            for (; scanned < length; scanned++) {
+                int origin = base + scanned * stride;
+                long a = packed.get(JAVA_LONG_UNALIGNED, origin);
+                long b = packed.get(JAVA_LONG_UNALIGNED, origin + 8);
+                long c = packed.get(JAVA_LONG_UNALIGNED, origin + 16);
                 long hash = (a ^ Long.rotateLeft(b, 21) ^ Long.rotateLeft(c, 43)) * 0x9e3779b97f4a7c15L;
                 int slot = (int)(hash ^ (hash >>> 32)) & (table.length - 1);
                 while (table[slot] != 0) {
-                    int previous = sources[table[slot] - 1];
-                    if (bytes.getLong(previous) == a && bytes.getLong(previous + 8) == b
-                            && bytes.getLong(previous + 16) == c) break;
+                    int previous = base + (Short.toUnsignedInt(table[slot]) - 1) * stride;
+                    if (packed.get(JAVA_LONG_UNALIGNED, previous) == a
+                            && packed.get(JAVA_LONG_UNALIGNED, previous + 8) == b
+                            && packed.get(JAVA_LONG_UNALIGNED, previous + 16) == c) break;
                     slot = (slot + 1) & (table.length - 1);
                 }
                 if (table[slot] == 0) {
-                    if (unique == MAX_UNIQUE) {
-                        unique = 0;
-                        break;
-                    }
-                    sources[unique++] = origin;
-                    table[slot] = unique;
+                    if (unique == MAX_UNIQUE) break;
+                    // In first-use order the destination cannot pass the current source.
+                    int dest = base + unique * stride;
+                    packed.set(JAVA_LONG_UNALIGNED, dest, a);
+                    packed.set(JAVA_LONG_UNALIGNED, dest + 8, b);
+                    packed.set(JAVA_LONG_UNALIGNED, dest + 16, c);
+                    table[slot] = (short)++unique;
                 }
-                indices[i] = (short)(table[slot] - 1);
+                indices[scanned] = (short)(Short.toUnsignedInt(table[slot]) - 1);
             }
-            if (unique == 0 || unique * stride + length * Short.BYTES >= length * stride) continue;
+            if (scanned < length || unique * stride + length * Short.BYTES >= length * stride) {
+                // Fall back to the original triangle stream. Restore in reverse:
+                // each index refers to a slot at or before its output vertex.
+                // Any suffix we did not scan is still in its original place.
+                for (int i = scanned - 1; i >= 0; i--) {
+                    int src = base + Short.toUnsignedInt(indices[i]) * stride;
+                    int dst = base + i * stride;
+                    for (int j = 0; j < stride; j += Long.BYTES) {
+                        packed.set(JAVA_LONG_UNALIGNED, dst + j, packed.get(JAVA_LONG_UNALIGNED, src + j));
+                    }
+                }
+                continue;
+            }
             counts[page] = unique;
-            int dest = first * stride;
-            // First-use order means each destination precedes or equals its source.
-            for (int i = 0; i < unique; i++) {
-                int source = sources[i];
-                for (int j = 0; j < stride; j += Long.BYTES) bytes.putLong(dest + j, bytes.getLong(source + j));
-                dest += stride;
-            }
+            int dest = base + unique * stride;
             bytes.slice(dest, length * Short.BYTES).order(ByteOrder.nativeOrder()).asShortBuffer().put(indices, 0, length);
         }
         return counts;

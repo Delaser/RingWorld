@@ -7,6 +7,8 @@ import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingWorldVanillaFixtureRegistries;
 import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
+import dev.ringworld.server.RingNether;
+import dev.ringworld.net.RingNetherTopologyPayload;
 import dev.ringworld.net.RingSettingsPayload;
 import dev.ringworld.net.RingSkyProfilePayload;
 import dev.ringworld.net.RingSettingsAckPayload;
@@ -182,6 +184,10 @@ public final class RingWorldClient implements ClientModInitializer {
                             payload.formatVersion(), fingerprint);
                     RingClientPayloadTransport.send(RingSettingsHandshake.acknowledgementFor(payload));
                 }));
+        if (RingNether.supported()) {
+            ClientPlayNetworking.registerGlobalReceiver(RingNetherTopologyPayload.ID, (payload, context) ->
+                    context.client().execute(() -> ClientRingState.setNetherTopology(payload)));
+        }
         ClientPlayNetworking.registerGlobalReceiver(dev.ringworld.net.RingBuildingSettingsPayload.ID,
                 (payload, context) -> context.client().execute(() -> ClientRingState.setBuildingSettings(payload)));
         ClientPlayNetworking.registerGlobalReceiver(RingSkyProfilePayload.ID, (payload, context) ->
@@ -197,7 +203,7 @@ public final class RingWorldClient implements ClientModInitializer {
                     }
                 }));
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasMetadataPayload.ID, (payload, context) ->
-                context.client().execute(() -> ClientRingState.installTerrainAtlas(payload, cacheComplete -> {
+                context.client().execute(() -> ClientRingState.installTerrainAtlas(payload, request -> {
                     // This short-lived capture validates live object/terrain
                     // alignment and intentionally does not download the LOD
                     // atlas while its two frames are settling.
@@ -210,8 +216,7 @@ public final class RingWorldClient implements ClientModInitializer {
                         }
                         return;
                     }
-                    RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
-                            payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete, payload.contentFingerprint()));
+                    RingClientPayloadTransport.send(request);
                 })));
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasTilePayload.ID, (payload, context) ->
                 context.client().execute(() -> ClientRingState.applyTerrainAtlasTile(
@@ -926,11 +931,9 @@ public final class RingWorldClient implements ClientModInitializer {
             // direction in which a large cylinder most quickly runs through
             // Minecraft's ordinary level far plane.
             double targetDistance = profile.effectiveViewDistanceBlocks();
-            double targetHeight = atlas.sample(
-                    client.player.getX() + targetDistance,
-                    client.player.getZ()).height();
-            float targetPitch = (float)geometry.pitchDegreesToIntrinsic(
-                    client.player.getY(), targetHeight, targetDistance, 0.0);
+            var target = RingProjectionCaptureClient.westHandoff(client, atlas, targetDistance);
+            double targetHeight = target.height();
+            float targetPitch = target.pitch();
             client.player.setXRot(targetPitch);
             client.player.setYRot(90.0F);
             if (!testRingVisibilityCaptureArmed) {

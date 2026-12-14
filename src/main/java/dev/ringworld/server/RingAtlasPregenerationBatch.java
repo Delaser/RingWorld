@@ -14,20 +14,38 @@ final class RingAtlasPregenerationBatch<T> {
     private int nextCompletedSlot;
 
     RingAtlasPregenerationBatch(RingTerrainAtlas atlas, int capacity) {
+        this(new RingAtlasPregenerationCursor(atlas.geometry(), atlas), capacity);
+    }
+
+    RingAtlasPregenerationBatch(RingAtlasPregenerationCursor cursor, int capacity) {
         if (capacity < 1 || capacity > MAX_REQUESTS) throw new IllegalArgumentException("Atlas concurrency must be 1..8");
-        cursor = new RingAtlasPregenerationCursor(atlas.geometry(), atlas);
+        this.cursor = cursor;
         totalChunks = cursor.totalChunks();
         var entries = new ArrayList<Slot<T>>(capacity);
         for (int i = 0; i < capacity; i++) entries.add(new Slot<>(cursor));
         slots = List.copyOf(entries);
     }
 
-    int inFlight() { return (int) slots.stream().filter(slot -> slot.request != null).count(); }
+    int inFlight() {
+        int count = 0;
+        for (var slot : slots) if (slot.request != null) count++;
+        return count;
+    }
+
     boolean hasWork() {
         // An empty batch may simply be waiting for player-queue backpressure
         // to clear. Only a consumed cursor with no retained selection is empty.
-        return cursor.nextIndex() < totalChunks
-                || slots.stream().anyMatch(slot -> slot.request != null || slot.selection.selected() != null);
+        if (cursor.nextIndex() < totalChunks) return true;
+        for (var slot : slots) {
+            if (slot.request != null || slot.selection.selected() != null) return true;
+        }
+        return false;
+    }
+
+    /** Poll without moving the fairness cursor when no budget remains. */
+    boolean hasReady() {
+        for (var slot : slots) if (slot.ready()) return true;
+        return false;
     }
 
     /** Next ready slot, fairly rotating; unfinished older loads never block ready ones. */
@@ -35,7 +53,7 @@ final class RingAtlasPregenerationBatch<T> {
         for (int offset = 0; offset < slots.size(); offset++) {
             int index = (nextCompletedSlot + offset) % slots.size();
             Slot<T> slot = slots.get(index);
-            if (slot.request != null && !slot.processed && slot.request.isDone()) {
+            if (slot.ready()) {
                 nextCompletedSlot = (index + 1) % slots.size();
                 return slot;
             }
@@ -68,6 +86,7 @@ final class RingAtlasPregenerationBatch<T> {
         final RingAtlasPregenerationSelection selection;
         RingAtlasChunkRequest<T> request;
         boolean processed;
+        boolean ready() { return request != null && !processed && request.isDone(); }
         Slot(RingAtlasPregenerationCursor cursor) { selection = new RingAtlasPregenerationSelection(cursor); }
     }
 }

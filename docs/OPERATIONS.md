@@ -226,9 +226,13 @@ client and server deliberately reveal it in four layers:
 4. the expanded full-detail texture and terrain-height mesh after verified
    100% completion.
 
-The HUD displays `Ring Atlas Generating: X%` while the acknowledged Atlas is
-incomplete. The label and generation haze reach zero at completion. The
-RingWorld Map reports the authoritative job state, cell count, rate, and ETA;
+When the server already has a complete Atlas, a cold client sees
+`Loading Ring Atlas X%` as it receives tiles. Exact cache hits skip the
+transfer. For a world that is still filling, the HUD retains
+`Ring Atlas Generating: X%`. Both percentages count the cells present
+on that client. The label disappears at completion and the generation
+haze fades with the texture. The RingWorld Map reports the authoritative
+job state, cell count, rate and ETA.
 closing it does not stop the job. Player travel is not required. A disconnect,
 restart, pause, or clean shutdown retains captured cells, and a later start or
 resume continues from the first missing canonical chunk.
@@ -318,10 +322,17 @@ release-pending terminal handle until its loading ticket has closed.
 
 After updating RingWorld, visited chunks pick up the current Atlas colours as they
 load. Visiting chunks also captures the overhead spans used by Medium LOD. To refresh colours and spans in the rest of an existing Atlas, run `/ringworld atlas recolour`.
-Check progress with `/ringworld atlas status`. The pass reads one saved chunk at
-a time and also works with pregeneration disabled. It updates top and side colours
-in populated cells whose surface height and water coverage still agree with the save. It keeps
-height, light, water and coverage intact. Clients receive the usual tile updates.
+Check progress with `/ringworld atlas status`. The pass also works with
+pregeneration disabled. It keeps one saved chunk read in flight and can start
+the next read in the tick that consumed its predecessor. It applies at most
+one chunk each tick and defers new reads when 64 or more player chunk tasks
+are waiting. A live chunk takes priority. If a player visited and unloaded it
+during the read, the older disk data is skipped.
+
+Only populated cells whose surface height and water coverage still agree
+with the save receive updated top and side colours and overhead spans.
+Height, light, water and coverage stay intact. Clients receive the usual
+tile updates.
 Missing, unfinished or older-format chunks wait for normal visits. A server restart
 ends the scan and saves applied changes. Run the command again to finish.
 

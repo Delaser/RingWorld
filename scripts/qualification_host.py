@@ -5,12 +5,53 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import signal
+import stat
 import subprocess
 import sys
 
 
 def is_windows() -> bool:
     return sys.platform == "win32"
+
+
+def filesystem_path(path: Path) -> Path:
+    """Use native extended paths on Windows without changing evidence identities."""
+    if os.name != "nt":
+        return path
+    text = str(path.absolute())
+    if text.startswith("\\\\?\\"):
+        return path
+    if text.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + text[2:])
+    return Path("\\\\?\\" + text)
+
+
+def is_path_link(path: Path) -> bool:
+    """Windows directory junctions redirect traversal just like symbolic links."""
+    if os.name != "nt":
+        return path.is_symlink()
+    try:
+        info = path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return stat.S_ISLNK(info.st_mode) or info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+
+
+def traverses_link(path: Path, root: Path) -> bool:
+    # Inspect the supplied spelling. resolve() would hide an intermediate
+    # link that points back inside root and passes the containment check.
+    try:
+        parts = path.absolute().relative_to(root.absolute()).parts
+    except ValueError:
+        return True
+    if ".." in parts or is_path_link(root):
+        return True
+    current = root
+    for part in parts:
+        current /= part
+        if is_path_link(current):
+            return True
+    return False
 
 
 def gradle_argv(repository: Path) -> tuple[str, ...]:

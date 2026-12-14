@@ -33,11 +33,11 @@ abstract class ServerEntityTrackerMixin {
     private Vec3 ringworld$periodicTrackingDelta(Vec3 playerPosition, Vec3 entityPosition,
                                                   ServerPlayer player) {
         ServerLevel world = player.level();
-        if (world.dimension() != Level.OVERWORLD) return playerPosition.subtract(entityPosition);
+        if (!RingWorldServer.periodic(world)) return playerPosition.subtract(entityPosition);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         return new Vec3(geometry.shortestCircumferenceDelta(entityPosition.x, playerPosition.x),
                 playerPosition.y - entityPosition.y,
-                playerPosition.z - entityPosition.z);
+                geometry.deltaZ(entityPosition.z, playerPosition.z));
     }
 
     /**
@@ -63,7 +63,7 @@ abstract class ServerEntityTrackerMixin {
                                                                  int chunkZ) {
         boolean vanillaChunkTracked = chunkMap.isChunkTracked(player, chunkX, chunkZ);
         ServerLevel world = player.level();
-        if (vanillaChunkTracked || world.dimension() != Level.OVERWORLD) {
+        if (vanillaChunkTracked || !RingWorldServer.periodic(world)) {
             return vanillaChunkTracked;
         }
 

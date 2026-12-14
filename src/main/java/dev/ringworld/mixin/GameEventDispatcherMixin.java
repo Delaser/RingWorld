@@ -23,8 +23,9 @@ abstract class GameEventDispatcherMixin {
     @ModifyVariable(method = "lambda$post$0", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private Vec3 ringworld$nearbySource(Vec3 source, List<GameEvent.ListenerInfo> queued, Holder<GameEvent> event,
             Vec3 original, GameEvent.Context context, GameEventListener listener, Vec3 listenerPos) {
-        if (level.dimension() != Level.OVERWORLD) return source;
+        if (!RingWorldServer.periodic(level)) return source;
         double x = RingWorldServer.geometryFor(level).nearestImageX(source.x, listenerPos.x);
-        return x == source.x ? source : new Vec3(x, source.y, source.z);
+        double z = RingWorldServer.geometryFor(level).nearestImageZ(source.z, listenerPos.z);
+        return x == source.x && z == source.z ? source : new Vec3(x, source.y, z);
     }
 }

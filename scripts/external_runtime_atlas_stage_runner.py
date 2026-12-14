@@ -36,6 +36,7 @@ from minecraft_atlas_recovery_persistence import (
 )
 from minecraft_atlas_recovery_qualification import TimedMarker
 from minecraft_qualification_executor import _BoundedRedactingLog, _terminate_process_group, sanitized_environment
+from qualification_host import traverses_link
 from minecraft_qualification_model import InvocationError, QualificationPaths, is_within, socket_port_probe
 
 
@@ -123,13 +124,8 @@ def _secure_read(path: Path, root: Path) -> bytes:
     """Read one regular contained file without following any symlink component."""
     if not is_within(path, root):
         raise OSError("path escapes its runtime root")
-    current = root
-    relative = path.resolve(strict=False).relative_to(root.resolve(strict=False))
-    for part in relative.parts:
-        current = current / part
-        if current.exists() or current.is_symlink():
-            if current.is_symlink():
-                raise OSError("path traverses a symlink")
+    if traverses_link(path, root):
+        raise OSError("path traverses a symlink")
     descriptor = os.open(
         path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
     )

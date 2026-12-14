@@ -1,5 +1,7 @@
 package dev.ringworld.world;
 
+import net.minecraft.world.level.material.MapColor;
+
 /**
  * Pure colour/filtering helpers for the atlas-backed distant surface.
  *
@@ -19,7 +21,17 @@ public final class RingSurfaceLod {
 
     public static final int VANILLA_SAND_TOP_RGB = 0xdbcfa3;
 
+    // Thin plants such as wildflowers and reeds have the solid PLANT map
+    // swatch even where the player sees mostly grass through their texture.
+    // Use the exposed grass brightness for this exact dry swatch only.
+    private static final int PLANT_GROUND = applyTextureLuminance(MapColor.GRASS.col, 147.0 / 255.0);
+
     private RingSurfaceLod() { }
+
+    static int displayColor(int rgb, double waterCoverage) {
+        if (waterCoverage == 0.0 && (rgb & 0xFFFFFF) == MapColor.PLANT.col) return PLANT_GROUND;
+        return RingWaterColor.tint(rgb, waterCoverage);
+    }
 
     /** Resolve source light and, when requested, surface colour inside one display texel. */
     public static int detailTexel(RingTerrainAtlas source, int x, int y, int width, int height,
@@ -28,19 +40,27 @@ public final class RingSurfaceLod {
         int top = (int)((long)y * source.rows() / height);
         int right = Math.max(left + 1, (int)((long)(x + 1) * source.columns() / width));
         int bottom = Math.max(top + 1, (int)((long)(y + 1) * source.rows() / height));
+        return detailRegion(source, left, top, right, bottom, terrainRgb, sourceColor);
+    }
+
+    static int detailRegion(RingTerrainAtlas source, int left, int top, int right, int bottom,
+                            int terrainRgb, boolean sourceColor) {
         int count = (right - left) * (bottom - top);
         int red = 0, green = 0, blue = 0, light = 0, peak = 0;
         for (int row = top; row < bottom; row++) {
             for (int col = left; col < right; col++) {
-                int level = source.cellBlockLight(col, row);
+                int level;
+                if (sourceColor) {
+                    int texel = source.surfaceTexel(row * source.columns() + col, 0xFFFFFF);
+                    level = (texel >>> 24) / 17;
+                    red += texel >> 16 & 255;
+                    green += texel >> 8 & 255;
+                    blue += texel & 255;
+                } else {
+                    level = source.cellBlockLight(col, row);
+                }
                 light += level;
                 peak = Math.max(peak, level);
-                if (sourceColor) {
-                    int rgb = RingWaterColor.tint(source.cellColor(col, row), source.cellWaterCoverage(col, row) / 15.0);
-                    red += rgb >> 16 & 255;
-                    green += rgb >> 8 & 255;
-                    blue += rgb & 255;
-                }
             }
         }
         if (sourceColor) terrainRgb = (red / count << 16) | (green / count << 8) | blue / count;
@@ -103,13 +123,21 @@ public final class RingSurfaceLod {
         if (!(sampleSpacingX > 0.0) || !(sampleSpacingZ > 0.0)) {
             throw new IllegalArgumentException("surface sample spacing must be positive");
         }
+        // Flat patches of water and empty preview tiles have unit brightness.
+        if (centerHeight == leftHeight && centerHeight == rightHeight
+                && centerHeight == lowerHeight && centerHeight == upperHeight) return rgb & 0xFFFFFF;
         double gradientX = (rightHeight - leftHeight) / (2.0 * sampleSpacingX);
         double gradientZ = (upperHeight - lowerHeight) / (2.0 * sampleSpacingZ);
         double normalY = 1.0 / Math.sqrt(1.0 + gradientX * gradientX + gradientZ * gradientZ);
         double neighbourMean = (leftHeight + rightHeight + lowerHeight + upperHeight) * 0.25;
         double localRelief = clamp((centerHeight - neighbourMean) / 12.0, -1.0, 1.0);
         double brightness = clamp(0.82 + 0.18 * normalY + 0.045 * localRelief, 0.72, 1.04);
-        return scaleRgb(rgb, brightness);
+        // Each nonzero channel is at least 0.72 here, so adding half
+        // before truncation is exact at every possible rounding boundary.
+        int r = Math.min(255, (int)((rgb >>> 16 & 255) * brightness + 0.5));
+        int g = Math.min(255, (int)((rgb >>> 8 & 255) * brightness + 0.5));
+        int b = Math.min(255, (int)((rgb & 255) * brightness + 0.5));
+        return r << 16 | g << 8 | b;
     }
 
     /**
@@ -127,6 +155,24 @@ public final class RingSurfaceLod {
      */
     public static int[] buildNextMipRgbLight(int[] source, int sourceWidth, int sourceHeight) {
         return buildNextMip(source, sourceWidth, sourceHeight, false);
+    }
+
+    /** Filter two opaque rows directly into a mip scanline, retaining the odd-width footprint. */
+    public static void downsampleOpaquePair(int[] pair, int[] target, int offset) {
+        int width = pair.length / 2;
+        int next = Math.max(1, width >> 1);
+        if (width < 1 || pair.length != width * 2 || offset < 0 || offset > target.length - next) {
+            throw new IllegalArgumentException("invalid mip scanline");
+        }
+        if ((width & 1) != 0) {
+            for (int x = 0; x < next; x++) {
+                target[offset + x] = areaSample(pair, width, 2, next, 1, x, 0, false);
+            }
+        } else {
+            for (int x = 0; x < width; x += 2) {
+                target[offset++] = averageChannels(pair[x], pair[x + 1], pair[x + width], pair[x + width + 1]);
+            }
+        }
     }
 
     private static int[] buildNextMip(int[] source, int sourceWidth, int sourceHeight, boolean alphaWeighted) {
@@ -150,8 +196,9 @@ public final class RingSurfaceLod {
             int y0 = Math.min(sourceHeight - 1, y * 2);
             int y1 = Math.min(sourceHeight - 1, y0 + 1);
             for (int x = 0; x < targetWidth; x++) {
-                int x0 = Math.floorMod(x * 2, sourceWidth);
-                int x1 = Math.floorMod(x0 + 1, sourceWidth);
+                // Odd sizes went through areaSample above. Only a singleton repeats.
+                int x0 = x * 2;
+                int x1 = sourceWidth == 1 ? 0 : x0 + 1;
                 int first = source[y0 * sourceWidth + x0], second = source[y0 * sourceWidth + x1];
                 int third = source[y1 * sourceWidth + x0], fourth = source[y1 * sourceWidth + x1];
                 target[y * targetWidth + x] = alphaWeighted
@@ -192,16 +239,15 @@ public final class RingSurfaceLod {
                 | (int)((blue + colorWeight / 2) / colorWeight);
     }
 
-    private static int averageChannels(int first, int second, int third, int fourth) {
-        int alpha = ((first >>> 24) + (second >>> 24)
-                + (third >>> 24) + (fourth >>> 24) + 2) >> 2;
-        int red = ((first >> 16 & 0xFF) + (second >> 16 & 0xFF)
-                + (third >> 16 & 0xFF) + (fourth >> 16 & 0xFF) + 2) >> 2;
-        int green = ((first >> 8 & 0xFF) + (second >> 8 & 0xFF)
-                + (third >> 8 & 0xFF) + (fourth >> 8 & 0xFF) + 2) >> 2;
-        int blue = ((first & 0xFF) + (second & 0xFF)
-                + (third & 0xFF) + (fourth & 0xFF) + 2) >> 2;
-        return alpha << 24 | red << 16 | green << 8 | blue;
+    static int averageChannels(int first, int second, int third, int fourth) {
+        // Add two independent channels per integer. Each lane needs only
+        // ten bits (4 * 255 + 2), so no carry can reach the neighbouring
+        // lane. Round both to nearest before dividing by four.
+        final int lanes = 0x00ff00ff;
+        int rb = (first & lanes) + (second & lanes) + (third & lanes) + (fourth & lanes) + 0x00020002;
+        int ag = ((first >>> 8) & lanes) + ((second >>> 8) & lanes)
+                + ((third >>> 8) & lanes) + ((fourth >>> 8) & lanes) + 0x00020002;
+        return (rb >>> 2 & lanes) | (ag << 6 & 0xff00ff00);
     }
 
     private static int averageArgb(int first, int second, int third, int fourth) {

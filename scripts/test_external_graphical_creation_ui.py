@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import zipfile
 
+from qualification_test_paths import long_tree_tempdir
 from external_graphical_creation_ui import (
     CAPTURES,
     PRISM_MACOS_ARCHIVE_SHA256,
@@ -106,7 +107,7 @@ class ExternalGraphicalCreationUiTest(unittest.TestCase):
         self.assertEqual("creation-ui-26-vanilla-seed-applied.png", CAPTURES[-1])
 
     def test_executor_accepts_only_complete_self_reported_fixture(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with long_tree_tempdir() as temporary:
             root = Path(temporary)
             cell = self.cell("neoforge")
             paths = QualificationPaths.from_cell(root, cell, "20260813T120000Z-123456789abc")
@@ -140,7 +141,7 @@ class ExternalGraphicalCreationUiTest(unittest.TestCase):
 
             with QualificationLock.acquire(paths.lock_path, paths.run_id) as held:
                 result = execute_creation_ui(plan, paths, held_lock=held, stage_runner=stage_runner)
-            self.assertEqual("PASS", result.verdict.value)
+            self.assertEqual("PASS", result.verdict.value, result.reason)
             self.assertEqual(26, len(result.captures))
             self.assertTrue(plan.terminal_json.is_file())
 

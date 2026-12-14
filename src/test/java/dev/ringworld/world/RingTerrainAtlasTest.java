@@ -176,6 +176,10 @@ class RingTerrainAtlasTest {
             output.write(header);
         }
         assertTrue(RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 1).isEmpty());
+        assertTrue(RingTerrainAtlas.loadMatchingCache(cache, GEOMETRY, HASH, 0, 2, 0).isEmpty());
+        assertTrue(RingTerrainAtlas.loadJoinCandidate(cache, GEOMETRY, HASH, 1, 2, 0).isEmpty());
+        assertThrows(java.io.EOFException.class,
+                () -> RingTerrainAtlas.loadJoinCandidate(cache, GEOMETRY, HASH, 1, 8, 0));
         assertThrows(java.io.EOFException.class,
                 () -> RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 0));
     }
@@ -397,6 +401,49 @@ class RingTerrainAtlasTest {
     }
 
     @Test
+    void aWrongGridCannotReplaceTheRequestedStorageOrMigrate(@TempDir Path dir) throws Exception {
+        Path current = dir.resolve("current");
+        Path legacy = dir.resolve("legacy");
+        var wrong = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        wrong.putCell(0, 0, 66, 0x123456);
+        wrong.save(legacy);
+        var rejected = RingTerrainAtlas.loadStorage(current, legacy, GEOMETRY, HASH, 2);
+        assertEquals(RingTerrainAtlas.StorageStatus.INVALID_LEGACY, rejected.status());
+        assertEquals(2, rejected.atlas().sampleStep());
+        assertFalse(Files.exists(current));
+
+        wrong.save(current);
+        var correct = new RingTerrainAtlas(GEOMETRY, HASH, 2);
+        correct.putCell(0, 0, 77, 0xabcdef);
+        correct.save(legacy);
+        var authoritative = RingTerrainAtlas.loadStorage(current, legacy, GEOMETRY, HASH, 2);
+        assertEquals(RingTerrainAtlas.StorageStatus.INVALID_CURRENT, authoritative.status());
+        assertEquals(2, authoritative.atlas().sampleStep());
+        assertEquals(0, authoritative.atlas().presentCount());
+        assertEquals(8, RingTerrainAtlas.load(current, GEOMETRY, HASH).sampleStep());
+
+        correct.save(current);
+        var accepted = RingTerrainAtlas.loadStorage(current, legacy, GEOMETRY, HASH, 2);
+        assertEquals(RingTerrainAtlas.StorageStatus.CURRENT, accepted.status());
+        assertEquals(77, accepted.atlas().cellHeight(0, 0));
+    }
+
+    @Test
+    void diskRejectsInvalidPresenceEvenWhenTheGzipChecksumIsCorrect(@TempDir Path dir) throws Exception {
+        var path = dir.resolve("invalid.rwat.gz");
+        new RingTerrainAtlas(GEOMETRY, HASH, 8).save(path);
+        byte[] raw;
+        try (var in = new java.util.zip.GZIPInputStream(Files.newInputStream(path))) {
+            raw = in.readAllBytes();
+        }
+        raw[raw.length - 12] = 2;
+        try (var out = new GZIPOutputStream(Files.newOutputStream(path))) {
+            out.write(raw);
+        }
+        assertThrows(java.io.IOException.class, () -> RingTerrainAtlas.load(path, GEOMETRY, HASH));
+    }
+
+    @Test
     void freshStorageStartsEmptyWithoutCreatingAFile(@TempDir Path directory) {
         Path current = directory.resolve("dimension/data/ringworld/atlas.rwat.gz");
         Path legacy = directory.resolve("data/atlas.rwat.gz");
@@ -517,5 +564,96 @@ class RingTerrainAtlasTest {
         assertEquals(RingTerrainAtlas.StorageStatus.INVALID_LEGACY, storage.status());
         assertEquals(0, storage.atlas().presentCount());
         assertFalse(Files.exists(current));
+    }
+
+    @Test
+    void integratedJoinRequiresExactContentAndSeparatesBothWriters() {
+        var g = GEOMETRY;
+        var live = new RingTerrainAtlas(g, 615, 2);
+        assertTrue(live.snapshotIfMatching(g, 615, 0, 2, live.contentFingerprint()).isEmpty());
+        for (int z = 0; z < live.rows(); z++) for (int x = 0; x < live.columns(); x++) {
+            live.putCell(x, z, 63, 0x112233, 12, 0x234567, 5);
+        }
+        long initial = live.advanceRevision();
+        long fingerprint = live.contentFingerprint();
+        assertTrue(live.snapshotIfMatching(g, 616, initial, 2, fingerprint).isEmpty());
+        assertTrue(live.snapshotIfMatching(new RingGeometry(128, 1024), 615, initial, 2, fingerprint).isEmpty());
+        assertTrue(live.snapshotIfMatching(g, 615, initial, 1, fingerprint).isEmpty());
+        assertTrue(live.snapshotIfMatching(g, 615, initial - 1, 2, fingerprint).isEmpty());
+        var client = live.snapshotIfMatching(g, 615, initial, 2, fingerprint).orElseThrow();
+        live.putCell(0, 0, 64, 0x331122);
+        assertTrue(live.snapshotIfMatching(g, 615, initial, 2, fingerprint).isEmpty());
+        assertEquals(63, client.cellHeight(0, 0));
+        assertEquals(fingerprint, client.contentFingerprint());
+        assertEquals(initial, client.revision());
+        client.invalidateCell(1, 0);
+        assertTrue(live.hasCell(1, 0));
+        assertTrue(live.isComplete());
+        assertFalse(client.isComplete());
+    }
+
+    @Test
+    void malformedTilesDoNotPublishPartialEdits() throws Exception {
+        var g = new RingGeometry(144, 1040);
+        var source = new RingTerrainAtlas(g, HASH, 8);
+        var target = new RingTerrainAtlas(g, HASH, 8);
+        for (int z = 0; z < source.rows(); z++) for (int x = 0; x < source.columns(); x++) {
+            source.putCell(x, z, 90 + z, 0x223344, 6, 0x001124, 9, 0x820a);
+        }
+        for (int tx : new int[]{0, source.tileColumns() - 1}) for (int tz : new int[]{0, source.tileRows() - 1}) {
+            int x = tx * RingTerrainAtlas.TILE_SIZE, z = tz * RingTerrainAtlas.TILE_SIZE;
+            target.putCell(x, z, -7, 0x5a5a5a, 15, 0x019822, 3, 0x0123);
+            byte[] data = source.encodeTile(tx, tz);
+            byte[] original = target.encodeTile(tx, tz);
+            long previous = target.contentFingerprint();
+            int present = target.presentCount();
+            byte[] malformed = data.clone();
+            malformed[0]++;
+            byte[] badLastFlag = data.clone();
+            badLastFlag[data.length - 12] = (byte)0x80;
+            for (byte[] bad : new byte[][]{malformed, badLastFlag, new byte[0], new byte[1],
+                    java.util.Arrays.copyOf(data, data.length - 1),
+                    java.util.Arrays.copyOf(data, data.length + 1)}) {
+                assertThrows(java.io.IOException.class, () -> target.applyTile(tx, tz, bad));
+                assertArrayEquals(original, target.encodeTile(tx, tz));
+                assertEquals(present, target.presentCount());
+                assertEquals(previous, target.contentFingerprint());
+            }
+            assertTrue(target.applyTile(tx, tz, data));
+            assertArrayEquals(data, target.encodeTile(tx, tz));
+            assertFalse(target.applyTile(tx, tz, data));
+        }
+    }
+
+    @Test
+    void networkAndDiskKeepTheirFixedWidthBigEndianRecords(@TempDir Path temp) throws Exception {
+        var g = new RingGeometry(144, 1040);
+        var atlas = new RingTerrainAtlas(g, HASH, 8);
+        atlas.putCell(0, 0, -23, 0x010203, 5, 0x040506, 13, 0x820a);
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var legacy = new DataOutputStream(bytes)) {
+            legacy.writeBoolean(true);
+            legacy.writeShort(-23);
+            legacy.writeInt(0x82010203);
+            legacy.writeByte(0xd5);
+            legacy.writeInt(0x0a040506);
+        }
+        var tile = atlas.encodeTile(0, 0);
+        assertEquals(2 + 16 * 16 * 12, tile.length);
+        assertArrayEquals(bytes.toByteArray(), java.util.Arrays.copyOfRange(tile, 2, 14));
+        assertEquals(2 + 2 * 2 * 12, atlas.encodeTile(atlas.tileColumns() - 1, atlas.tileRows() - 1).length);
+        // The last page is short. Exercise missing pages between both populated ends.
+        atlas.putCell(atlas.columns() - 1, atlas.rows() - 1, 150, 0x123987);
+        Path file = temp.resolve("sparse.gz");
+        atlas.save(file);
+        try (var stream = new java.util.zip.GZIPInputStream(Files.newInputStream(file))) {
+            stream.skipNBytes(44);
+            assertArrayEquals(bytes.toByteArray(), stream.readNBytes(12));
+        }
+        var restored = RingTerrainAtlas.load(file, g, HASH);
+        assertEquals(atlas.contentFingerprint(), restored.contentFingerprint());
+        assertEquals(2, restored.presentCount());
+        assertEquals(atlas.populatedTiles(), restored.populatedTiles());
+        assertEquals(150, restored.cellHeight(restored.columns() - 1, restored.rows() - 1));
     }
 }

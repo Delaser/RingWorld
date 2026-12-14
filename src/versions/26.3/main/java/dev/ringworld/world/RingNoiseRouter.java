@@ -1,5 +1,6 @@
 package dev.ringworld.world;
 
+import dev.ringworld.world.RingMacroTerrain.Mode;
 import com.mojang.serialization.MapCodec;
 import java.util.IdentityHashMap;
 import net.minecraft.util.Interval;
@@ -55,15 +56,27 @@ public final class RingNoiseRouter implements DfRewriteRule {
     private record Cylindrical(DensityFunction input, RingNoiseCoordinates coordinates) implements DensityFunction {
         @Override public DensitySampler compileSampler(CompileContext compiler) {
             DensitySampler delegate = input.compileSampler(compiler);
+            var edges = RingTerrainColumns.create(delegate, input instanceof BlendedNoise);
             return new DensitySampler() {
                 @Override public float sampleValue(SamplerContext context, int x, int y, int z) {
                     return delegate.sampleValue(context, coordinates.noiseX(x, z), y, coordinates.noiseZ(x, z));
                 }
                 @Override public void sampleVolume(SamplerContext context, DensityBuffer output, DensityVolume volume) {
+                    var columns = RingPreviewColumns.forVolume(delegate, input instanceof BlendedNoise, volume);
+                    boolean sharedEdges = columns == null && edges != null && RingTerrainColumns.supports(volume);
                     int index = 0;
                     for (int z = 0; z < volume.sizeZ(); z++) for (int x = 0; x < volume.sizeX(); x++) {
                         int sourceX = volume.blockX(x), sourceZ = volume.blockZ(z);
                         int mappedX = coordinates.noiseX(sourceX, sourceZ), mappedZ = coordinates.noiseZ(sourceX, sourceZ);
+                        if (columns != null) {
+                            index = columns.write(context, output, index, volume, mappedX, mappedZ);
+                            continue;
+                        }
+                        int slot = sharedEdges ? RingTerrainColumns.slot(sourceX, sourceZ) : -1;
+                        if (slot >= 0) {
+                            index = edges.write(context, output, index, volume, mappedX, mappedZ, slot);
+                            continue;
+                        }
                         for (int y = 0; y < volume.sizeY(); y++)
                             output.set(index++, delegate.sampleValue(context, mappedX, volume.blockY(y), mappedZ));
                     }
@@ -83,35 +96,26 @@ public final class RingNoiseRouter implements DfRewriteRule {
             throw new UnsupportedOperationException("Ring samplers are runtime-only");
         }
     }
-    private enum Mode { CONTINENTS, SURFACE, FINAL_DENSITY }
     private record Macro(DensityFunction input, RingMacroTerrain macro, Mode mode, int seaLevel) implements DensityFunction {
         @Override public DensitySampler compileSampler(CompileContext compiler) {
             DensitySampler delegate = input.compileSampler(compiler);
             return new DensitySampler() {
                 @Override public float sampleValue(SamplerContext context, int x, int y, int z) {
-                    return adjust(x, y, z, delegate.sampleValue(context, x, y, z));
+                    float base = delegate.sampleValue(context, x, y, z);
+                    return (float)mode.adjust(base, y, seaLevel, macro.landBias(x, z),
+                            mode == Mode.CONTINENTS ? 0.0 : macro.riverInfluence(x, z));
                 }
                 @Override public void sampleVolume(SamplerContext context, DensityBuffer output, DensityVolume volume) {
                     delegate.sampleVolume(context, output, volume);
                     int index = 0;
-                    for (int z = 0; z < volume.sizeZ(); z++) for (int x = 0; x < volume.sizeX(); x++)
-                        for (int y = 0; y < volume.sizeY(); y++, index++)
-                            output.set(index, adjust(volume.blockX(x), volume.blockY(y), volume.blockZ(z), output.get(index)));
-                }
-            };
-        }
-        private float adjust(int x, int y, int z, float base) {
-            double land = macro.landBias(x, z), river = macro.riverInfluence(x, z);
-            return (float)switch (mode) {
-                case CONTINENTS -> Math.max(-1.0, Math.min(1.0, base + land * 0.62));
-                case SURFACE -> Math.min(base + land * 13.0,
-                        river > 0 ? seaLevel - 1.0 + (1.0 - river) * 4.0 : Double.POSITIVE_INFINITY);
-                case FINAL_DENSITY -> {
-                    double band = Math.max(0.0, 1.0 - Math.abs(y - seaLevel) / 64.0);
-                    double density = base + land * 0.36 * band;
-                    if (river > 0 && y >= seaLevel - 7.0 + (1.0 - river) * 9.0)
-                        density = Math.min(density, -0.35 - river * 0.65);
-                    yield density;
+                    for (int z = 0; z < volume.sizeZ(); z++) for (int x = 0; x < volume.sizeX(); x++) {
+                        int bx = volume.blockX(x), bz = volume.blockZ(z);
+                        double land = macro.landBias(bx, bz);
+                        double river = mode == Mode.CONTINENTS ? 0.0 : macro.riverInfluence(bx, bz);
+                        for (int y = 0; y < volume.sizeY(); y++, index++) {
+                            output.set(index, (float)mode.adjust(output.get(index), volume.blockY(y), seaLevel, land, river));
+                        }
+                    }
                 }
             };
         }

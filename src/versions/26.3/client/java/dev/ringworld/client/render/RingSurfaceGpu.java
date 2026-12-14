@@ -62,7 +62,7 @@ public final class RingSurfaceGpu {
     public static PackedMesh packMesh(RingSurfaceMesh.Mesh mesh, int vertexArgb) {
         VertexFormat format = DefaultVertexFormat.POSITION_TEX_COLOR;
         ByteBufferBuilder allocator = ByteBufferBuilder.exactlySized(
-                Math.multiplyExact(mesh.vertexCount(), format.getVertexSize()));
+                Math.multiplyExact(mesh.packedVertexCount(), format.getVertexSize()));
         try {
             BufferBuilder builder = new BufferBuilder(allocator, PrimitiveTopology.TRIANGLES, format);
             mesh.emitTriangles(new RingSurfaceMesh.VertexConsumer() {
@@ -74,8 +74,8 @@ public final class RingSurfaceGpu {
             });
             var data = builder.buildOrThrow();
             try {
-                int[] unique = RingSurfacePageIndices.pack(data.vertexBuffer(), mesh.vertexCount(), format.getVertexSize());
-                return new PackedMesh(allocator, data, mesh.vertexCount(), mesh.layerOffsets(), unique);
+                int[] unique = RingSurfacePageIndices.pack(data.vertexBuffer(), mesh.packedVertexCount(), format.getVertexSize());
+                return new PackedMesh(allocator, data, mesh.packedVertexCount(), mesh.layerOffsets(), unique);
             } catch (RuntimeException | Error ex) {
                 data.close();
                 throw ex;
@@ -127,42 +127,36 @@ public final class RingSurfaceGpu {
         return true;
     }
 
-    public static int uploadRows(GpuTexture target, NativeImage[] levels, dev.ringworld.world.RingSurfaceRowUpdates.Cursor cursor) {
+    public static int uploadRows(GpuTexture target, NativeImage[] levels,
+                                 dev.ringworld.world.RingSurfaceRowUpdates.Cursor cursor, int budget) {
         var encoder = RenderSystem.getDevice().createCommandEncoder();
-        int texels = cursor.transferNext(dev.ringworld.world.RingSurfaceRowUpdates.UPLOAD_BUDGET, (mip, row, count) -> {
+        int texels = cursor.transferPatches(budget, (mip, x, y, width, height) -> {
             NativeImage image = levels[mip];
-            int width = image.getWidth();
-            int stride = width * Integer.BYTES;
-            var bytes = image.getPixelBytes().slice(row * stride, count * stride);
-            encoder.writeToTexture(target, bytes, mip, 0, 0, row, width, count);
+            var bytes = cursor.pixels(image.getPixelBytes(), image.getWidth() * Integer.BYTES, x, y, width, height);
+            encoder.writeToTexture(target, bytes, mip, 0, x, y, width, height);
         });
         encoder.submit();
         return texels;
     }
 
-    public static void uploadSurfaceTexture(GpuTexture texture, NativeImage[] levels) {
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-        for (int level = 0; level < levels.length; level++) encoder.writeToTexture(texture, levels[level], level, 0, 0, 0);
-        encoder.submit();
-    }
     public static boolean useDeferredAtlas(Minecraft client, RenderTarget target) {
         return target == dev.ringworld.client.RingMinecraftClientAccess.mainRenderTarget(client)
                 && target.getColorTexture() instanceof GlTexture
                 && dev.ringworld.client.RingShaderSupport.useDeferredAtlas();
     }
 
-    public static void draw(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, int vertexCount, int[] offsets, int first, int end,
+    public static void draw(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
                             GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred) {
         if (deferred) {
             dev.ringworld.client.compat.IrisAtlasTarget.schedule(() ->
-                    drawNow(client, target, mesh, vertexCount, offsets, first, end,
+                    drawNow(client, target, mesh, hidden, vertexCount, offsets, first, end,
                             current, previous, walls, transforms, alternateUniforms));
             return;
         }
-        drawNow(client, target, mesh, vertexCount, offsets, first, end, current, previous, walls, transforms, alternateUniforms);
+        drawNow(client, target, mesh, hidden, vertexCount, offsets, first, end, current, previous, walls, transforms, alternateUniforms);
     }
 
-    private static void drawNow(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, int vertexCount, int[] offsets, int first, int end,
+    private static void drawNow(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
                             GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms) {
         GpuTextureView color = target.getColorTextureView();
         GpuTextureView depth = target.getDepthTextureView();
@@ -179,13 +173,13 @@ public final class RingSurfaceGpu {
                     ? dev.ringworld.client.RingShaderSupport.bindAtlas(gl.glId()) : 0;
             try {
                 if (offsets == null || first == end) {
-                    drawRange(pass, mesh, 0, vertexCount);
+                    drawRange(pass, mesh, hidden, 0, vertexCount);
                 } else if (first < end) {
-                    drawRange(pass, mesh, 0, offsets[0]);
-                    drawRange(pass, mesh, offsets[first], offsets[end]);
+                    drawRange(pass, mesh, hidden, 0, offsets[0]);
+                    drawRange(pass, mesh, hidden, offsets[first], offsets[end]);
                 } else {
-                    drawRange(pass, mesh, 0, offsets[end]);
-                    drawRange(pass, mesh, offsets[first], vertexCount);
+                    drawRange(pass, mesh, hidden, 0, offsets[end]);
+                    drawRange(pass, mesh, hidden, offsets[first], vertexCount);
                 }
             } finally {
                 dev.ringworld.client.RingShaderSupport.restoreAtlas(original);
@@ -193,11 +187,14 @@ public final class RingSurfaceGpu {
         }
         encoder.submit();
     }
-    private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, int first, int end) {
+    private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden, int first, int end) {
         while (first < end) {
+            first = RingSurfacePageBounds.nextVisible(hidden, first);
+            if (first >= end) break;
+            int count = RingSurfacePageBounds.visibleCount(hidden, first, end);
             int local = first % RingSurfaceBuffers.PAGE_VERTICES;
-            int count = Math.min(end - first, RingSurfaceBuffers.PAGE_VERTICES - local);
-            var page = mesh.pages[first / RingSurfaceBuffers.PAGE_VERTICES];
+            int index = first / RingSurfaceBuffers.PAGE_VERTICES;
+            var page = mesh.pages[index];
             pass.setVertexBuffer(0, page.buffer().slice());
             if (page.indices() == null) {
                 pass.draw(count, 1, local, 0);

@@ -257,6 +257,17 @@ public final class RingProjectionCaptureClient {
         return atPosition;
     }
 
+    record HandoffTarget(double height, float pitch) {}
+
+    /** Both capture drivers face west (yaw 90). Aim from eye level using the active projection. */
+    static HandoffTarget westHandoff(Minecraft client, RingTerrainAtlas atlas, double distance) {
+        var eye = client.player.getEyePosition();
+        double height = atlas.sample(eye.x - distance, eye.z).height();
+        var local = RingDistortionTuning.object(atlas.geometry(), eye,
+                -distance, height - eye.y, 0.0).cameraLocalPosition();
+        return new HandoffTarget(height, (float)-Math.toDegrees(Math.atan2(local.y, Math.hypot(local.x, local.z))));
+    }
+
     private void armCaptureStage(Minecraft client, RingGeometry geometry,
                                  RingTerrainAtlas atlas) {
         if (stage == 0) {
@@ -265,11 +276,9 @@ public final class RingProjectionCaptureClient {
         } else if (stage == 1) {
             RingRenderProfile profile = RingClientLodTuning.profile(geometry, projectionViewDistanceChunks() * 16.0);
             double targetDistance = profile.effectiveViewDistanceBlocks();
-            double targetHeight = atlas.sample(
-                    client.player.getX() + targetDistance,
-                    client.player.getZ()).height();
-            capturePitch = (float)geometry.pitchDegreesToIntrinsic(
-                    client.player.getY(), targetHeight, targetDistance, 0.0);
+            var target = RingProjectionCaptureClient.westHandoff(client, atlas, targetDistance);
+            double targetHeight = target.height();
+            capturePitch = target.pitch();
             RingWorldMod.LOGGER.info(
                     "[projection-capture] {}-chunk handoff capture armed at pitch={}, distance={}, surfaceY={}",
                     projectionViewDistanceChunks(), capturePitch,

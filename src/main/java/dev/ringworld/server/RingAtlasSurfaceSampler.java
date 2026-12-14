@@ -9,42 +9,73 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-/** Shared by initial Atlas capture and dirty-cell recapture. Never loads neighbours. */
-final class RingAtlasSurfaceSampler {
-    private RingAtlasSurfaceSampler() { }
+import java.util.function.IntFunction;
 
-    static int surfaceY(ChunkAccess chunk, int localX, int localZ) {
-        int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, localX, localZ);
-        var position = new BlockPos.MutableBlockPos(chunk.getPos().getMinBlockX() + localX,
-                top, chunk.getPos().getMinBlockZ() + localZ);
-        return RingAtlasColumnSurface.select(top, chunk.getMinY(), y -> {
-            position.setY(y);
-            return material(chunk.getBlockState(position));
-        });
+/** Shared by initial Atlas capture and dirty-cell recapture. Never loads neighbours. */
+final class RingAtlasSurfaceSampler implements IntFunction<RingAtlasColumnSurface.Material> {
+    private final ChunkAccess chunk;
+    private final BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+    private int top;
+    private BlockState roof;
+    private RingAtlasColumnSurface.Material roofMaterial;
+    private BlockState selected;
+    private int selectedY;
+
+    /** Keep this cursor local to one synchronous capture. Block tags can change between captures. */
+    RingAtlasSurfaceSampler(ChunkAccess chunk) {
+        this.chunk = chunk;
     }
 
-    /** One sample per 2x2 Medium footprint, using only this already loaded chunk. */
-    static int layer(ChunkAccess chunk, BlockPos selected) {
-        if ((selected.getX() & 1) == 0 || (selected.getZ() & 1) == 0) return 0;
-        int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, selected.getX() & 15, selected.getZ() & 15);
-        if (top < chunk.getMinY() || top - selected.getY() > 47) return 0;
-        var pos = selected.mutable();
-        pos.setY(top);
-        var roof = chunk.getBlockState(pos);
-        if (!roof.is(BlockTags.LEAVES) && !roof.is(BlockTags.LOGS)
-                && material(roof) != RingAtlasColumnSurface.Material.BUILT) return 0;
-        int y = top;
+    static int surfaceY(ChunkAccess chunk, int localX, int localZ) {
+        return new RingAtlasSurfaceSampler(chunk).select(localX, localZ).getY();
+    }
+
+    /** Return an immutable position for biome, colour and light lookups. */
+    BlockPos select(int localX, int localZ) {
+        top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, localX, localZ);
+        probe.set(chunk.getPos().getMinBlockX() + localX, top, chunk.getPos().getMinBlockZ() + localZ);
+        var next = chunk.getBlockState(probe);
+        if (next != roof) {
+            roof = next;
+            roofMaterial = material(roof);
+        }
+        selectedY = RingAtlasColumnSurface.select(top, chunk.getMinY(), this);
+        selected = selectedY == top ? roof : chunk.getBlockState(probe.setY(selectedY));
+        return new BlockPos(probe.getX(), selectedY, probe.getZ());
+    }
+
+    @Override
+    public RingAtlasColumnSurface.Material apply(int y) {
+        return y == top ? roofMaterial : material(chunk.getBlockState(probe.setY(y)));
+    }
+
+    BlockState selectedState() {
+        return selected;
+    }
+
+    /** One sample per 2x2 footprint for Medium and High, using only this loaded chunk. */
+    int layer() {
+        if ((probe.getX() & 1) == 0 || (probe.getZ() & 1) == 0) return 0;
         int minimum = chunk.getMinY();
-        while (y >= minimum && top - y < 17 && !chunk.getBlockState(pos.setY(y)).isAir()) y--;
+        if (top < minimum || top - selectedY > 47 || roof.isAir()) return 0;
+        if (!roof.is(BlockTags.LEAVES) && !roof.is(BlockTags.LOGS)
+                && roofMaterial != RingAtlasColumnSurface.Material.BUILT) return 0;
+        int y = top;
+        do {
+            if (--y < minimum || top - y > 16) return 0;
+        } while (!chunk.getBlockState(probe.setY(y)).isAir());
         int thickness = top - y;
-        if (thickness < 1 || thickness > 16) return 0;
         int firstAir = y;
-        while (y >= minimum && firstAir - y < 32 && chunk.getBlockState(pos.setY(y)).isAir()) y--;
+        BlockState floor;
+        do {
+            if (--y < minimum || firstAir - y > 31) return 0;
+            floor = chunk.getBlockState(probe.setY(y));
+        } while (floor.isAir());
         int gap = firstAir - y;
-        if (y < minimum || gap < 2 || gap > 31 || (selected.getY() != top && selected.getY() != y)) return 0;
-        boolean storedFloor = selected.getY() == y;
-        var other = storedFloor ? roof : chunk.getBlockState(pos);
-        int palette = other.getMapColor(chunk, pos.setY(storedFloor ? top : y)).id;
+        if (gap < 2 || (selectedY != top && selectedY != y)) return 0;
+        boolean storedFloor = selectedY == y;
+        var other = storedFloor ? roof : floor;
+        int palette = other.getMapColor(chunk, probe.setY(storedFloor ? top : y)).id;
         return gap | ((thickness - 1) << 5) | (palette << 9) | (storedFloor ? 0x8000 : 0);
     }
 

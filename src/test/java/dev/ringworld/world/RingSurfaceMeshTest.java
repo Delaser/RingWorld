@@ -11,6 +11,35 @@ class RingSurfaceMeshTest {
     private static final long HASH = 0x4D45_5348L;
 
     @Test
+    void combinedHeightAndFaceSamplingMatchesAtlasAtIrregularSpacing() {
+        var geometry = new RingGeometry(144, 1056);
+        for (int step : new int[]{1, 2, 8}) {
+            var atlas = new RingTerrainAtlas(geometry, HASH, step);
+            for (int row = 0; row < atlas.rows(); row++) {
+                for (int col = 0; col < atlas.columns(); col++) {
+                    if ((row + col) % 7 < 2) continue;
+                    atlas.putCell(col, row, (row * 73 + col * 19) % 143 - 19, 0x997755, 4, 0x443322);
+                }
+            }
+            var profile = RingRenderProfile.create(geometry, 128.0, 512, 256, 7);
+            var mesh = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 1, profile);
+            for (int band = 0; band < mesh.bands(); band++) {
+                double z = geometry.minWidthZ()
+                        + (double)band * (geometry.maxWidthZ() - geometry.minWidthZ()) / mesh.bands();
+                for (int seg = 0; seg < mesh.segments(); seg++) {
+                    double x = (double)seg * geometry.circumferenceBlocks() / mesh.segments();
+                    double angle = Math.PI * 2.0 * x / geometry.circumferenceBlocks();
+                    double radius = geometry.physicalRadiusAt(atlas.sample(x, z).height());
+                    var vertex = mesh.triangleVertex(seg, band, 0);
+                    assertEquals((float)(radius * Math.sin(angle)), vertex.x());
+                    assertEquals((float)(-radius * Math.cos(angle)), vertex.y());
+                    assertEquals((float)z, vertex.z());
+                }
+            }
+        }
+    }
+
+    @Test
     void waterBackingRequiresFullCoverageAcrossTheWrappedFootprint() {
         var geometry = new RingGeometry(128, 2048);
         var atlas = new RingTerrainAtlas(geometry, HASH, 2);

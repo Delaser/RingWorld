@@ -5,6 +5,7 @@
 #include <minecraft:fog.glsl>
 #include <minecraft:globals.glsl>
 #include <ringworld:render_uniforms.glsl>
+#include <ringworld:surface_layers.glsl>
 #include <ringworld:handoff.glsl>
 
 uniform sampler2D Sampler0;
@@ -16,6 +17,7 @@ layout(location = 0) in vec2 texCoord0;
 layout(location = 1) in vec4 vertexColor;
 layout(location = 2) in float intrinsicDistance;
 layout(location = 6) in float handoffDistance;
+layout(location = 8) in float surfaceFogDistance;
 layout(location = 3) in float intrinsicHeight;
 layout(location = 4) in float intrinsicWidth;
 layout(location = 7) in vec2 chartOffset;
@@ -36,12 +38,18 @@ vec4 wallMip(vec2 uv, float strip, float level) {
     return textureLod(Sampler3, uv, level);
 }
 
-vec4 filteredWall(vec2 uv, float strip) {
+vec4 filteredWall(vec2 uv, float strip, vec2 dx, vec2 dy) {
     vec2 size = vec2(textureSize(Sampler3, 0));
-    vec2 dx = dFdx(uv) * size;
-    vec2 dy = dFdy(uv) * size;
-    float level = clamp(0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy)))),
-                        0.0, log2(size.y * 0.25));
+    vec2 sx = dx * size;
+    vec2 sy = dy * size;
+    float footprint2 = max(dot(sx, sx), dot(sy, sy));
+    // Keep block centres crisp under magnification. Widen the blend to
+    // the full texel before switching to the unmodified mip coordinates.
+    if (footprint2 <= 1.0) {
+        vec2 span = max(abs(dx) + abs(dy), vec2(sqrt(footprint2)) / size);
+        return wallMip(ring_surface_filter(uv, size, span), strip, 0.0);
+    }
+    float level = min(0.5 * log2(footprint2), log2(size.y * 0.25));
     float low = floor(level);
     float high = ceil(level);
     return mix(wallMip(uv, strip, low), wallMip(uv, strip, high), fract(level));
@@ -51,38 +59,38 @@ void main() {
     vec2 surfaceUv = texCoord0;
     bool water = surfaceUv.x < 0.0;
     if (water) surfaceUv.x = -1.0 - surfaceUv.x;
-    bool replacement = surfaceUv.x >= 8.0;
-    bool covered = surfaceUv.x >= 4.0 && !replacement;
-    // Retain the distant single surface outside the transition neighbourhood.
-    // Near coverage continues to use the regular native-to-Atlas fade below.
-    if (covered || replacement) {
-        // Scale the width from the near edge, leaving the native handoff fixed.
-        float outer = mix(RingWorldHandoff.z, RingWorldHandoff.y * 1.4, ColorModulator.x);
-        bool useLayers = handoffDistance >= RingWorldHandoff.z && handoffDistance < outer;
-        if (replacement != useLayers) discard;
-        surfaceUv.x -= replacement ? 8.0 : 4.0;
-    }
+    // Only the extra canopy/deck faces end at the band. The terrain
+    // triangles remain continuous underneath, including at the X wrap.
+    bool replacement = surfaceUv.x > 7.5;
+    float capAlpha = replacement ? ring_layer_weight(handoffDistance) : 1.0;
+    if (replacement) surfaceUv.x -= 8.0;
     bool side = surfaceUv.x >= 2.0;
     if (side) surfaceUv.x -= 2.0;
-    vec4 previous = texture(Sampler1, surfaceUv);
-    vec4 current = texture(Sampler0, surfaceUv);
-    vec4 sampled = mix(previous, current, clamp(ColorModulator.z, 0.0, 1.0));
-    if (side) sampled.rgb = vertexColor.rgb * 0.85;
-    if (replacement) sampled = vec4(vertexColor.rgb, 0.0);
+    // Compute both sets of derivatives before coverage discard. A helper
+    // pixel outside a triangle may see the wall marker at a rim edge.
+    // Keep its coordinates independent from the adjacent terrain samples.
+    vec2 dx = dFdx(surfaceUv);
+    vec2 dy = dFdy(surfaceUv);
+
     bool rimBridge = texCoord0.y < 0.0 || texCoord0.y > 1.0;
+    vec2 wallUv = surfaceUv;
+    float strip = 0.0;
     if (rimBridge) {
         float worldY = RingWorldVertical.w - intrinsicHeight;
         float bottomY = RingWorldVertical.y - float(RingWorldLayout.w);
         float vertical = clamp((worldY - bottomY) / max(1.0, float(RingWorldLayout.w)), 0.0, 0.999999);
         // Inner V markers are -1 / 2; outer/top marker is shared.
-        float strip = intrinsicWidth < 0.0 ? 0.0 : 1.0;
+        strip = intrinsicWidth < 0.0 ? 0.0 : 1.0;
         if (texCoord0.y < -1.5 || texCoord0.y > 2.5) strip += 2.0;
-        vec4 wall = filteredWall(vec2(texCoord0.x, (strip + vertical) / 4.0), strip);
-        // Decay is a closed height field; never punch holes in wall faces.
-        sampled = vec4(wall.rgb, 0.0);
+        wallUv = vec2(texCoord0.x, (strip + vertical) / 4.0);
     }
+    vec2 wallDx = dFdx(wallUv);
+    vec2 wallDy = dFdy(wallUv);
 
-    float circumference = float(RingWorldLayout.y);
+    // Camera-relative X is continuous through the seam on the near arc.
+    vec3 surfacePoint = vec3(chartOffset.x, RingWorldVertical.w - intrinsicHeight, intrinsicWidth);
+    vec3 pointDx = dFdx(surfacePoint);
+    vec3 pointDy = dFdy(surfacePoint);
 
     // Real chunks are the local surface within horizontal AND vertical range.
     // Cross-fade the visual proxy
@@ -106,8 +114,63 @@ void main() {
             ? length(chartOffset) : intrinsicDistance;
     float coverageAlpha = ring_handoff_arrival_alpha(proxyAlpha, localDistance,
             waterBacking ? 1.0 : RingWorldRender.z);
+    coverageAlpha *= capAlpha;
     if (coverageAlpha <= 0.001) {
         discard;
+    }
+
+    // Walls and hidden pixels need no terrain or crossfade samples.
+    vec4 sampled;
+    if (rimBridge) {
+        vec4 wall = filteredWall(wallUv, strip, wallDx, wallDy);
+        // Fine surface variation follows the blocks, including the top
+        // of the rim. Retire it before the quarter-block scale aliases.
+        bool crest = texCoord0.y > 2.5;
+        float period = float(RingWorldLayout.y);
+        vec2 face = vec2(wallUv.x * period, crest ? surfacePoint.z : surfacePoint.y);
+        vec3 span = abs(pointDx) + abs(pointDy);
+        float width = (abs(wallDx.x) + abs(wallDy.x)) * period;
+        float visible = 1.0 - smoothstep(0.06, 0.20, max(width, crest ? span.z : span.y));
+        wall.rgb *= 1.0 + 0.38 * visible * ring_block_tone(face * 4.0);
+        // Decay is a closed height field; never punch holes in wall faces.
+        sampled = vec4(wall.rgb, 0.0);
+    } else {
+        // Keep live water's coordinates. The two sides of a crossfade
+        // can have different resolutions but share a mip footprint.
+        vec2 footprint = abs(dx) + abs(dy);
+        vec2 currentUv = water ? surfaceUv
+                : ring_surface_filter(surfaceUv, vec2(textureSize(Sampler0, 0)), footprint);
+        sampled = textureGrad(Sampler0, currentUv, dx, dy);
+        if (ColorModulator.z < 1.0) {
+            vec2 previousUv = water ? surfaceUv
+                    : ring_surface_filter(surfaceUv, vec2(textureSize(Sampler1, 0)), footprint);
+            vec4 previous = textureGrad(Sampler1, previousUv, dx, dy);
+            sampled = mix(previous, sampled, max(ColorModulator.z, 0.0));
+        }
+        if (replacement) {
+            // Reuse the filtered surface for relief on exposed roofs. Bound the
+            // brightness change so shores cannot paint a tree blue or a deck
+            // sandy. A deck stores the floor in this texture and owns its RGB.
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+            // The texture already contains the crown's ambient shading.
+            // Compare against a similarly shaded top so the split roof
+            // keeps local relief without receiving the same shadow twice.
+            float relief = (0.04 + dot(sampled.rgb, luma)) / (0.04 + 0.68 * dot(vertexColor.rgb, luma));
+            float shade = mix(1.0, clamp(relief * 0.92, 0.58, 1.00), max(0.0, vertexColor.a));
+            shade *= 1.0 - 0.28 * max(0.0, -vertexColor.a);
+            sampled = vec4(vertexColor.rgb * shade, 0.0);
+        } else if (side) sampled.rgb = vertexColor.rgb * 0.85;
+        else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
+    }
+
+    if (!water && !rimBridge && (!replacement || vertexColor.a > 0.0)
+            && handoffDistance < ring_surface_shade_limit()) {
+        // A crown wall interpolates from +1 at its top to -1 below.
+        // Taper the relief to zero through the middle instead of cutting
+        // the block pattern and the vertical slope shade at half height.
+        float strength = replacement ? min(1.0, vertexColor.a) : 1.0;
+        float tone = ring_surface_shade(surfacePoint, pointDx, pointDy, handoffDistance, replacement);
+        sampled.rgb *= mix(1.0, tone, strength);
     }
 
     // A nearly transparent proxy must not occlude fully visible live terrain.
@@ -187,6 +250,7 @@ void main() {
     // flavour nearby unknown cells, then each published revision cross-fades
     // into the next instead of exposing a hard tile update.
     vec3 terrain = mix(ring_handoff_edge_color(FogColor.rgb), litTerrain, reveal);
-    float fog = ring_handoff_environment(handoffDistance, FogEnvironmentalStart, FogEnvironmentalEnd);
+    float fog = ring_handoff_environment(handoffDistance, surfaceFogDistance,
+            FogEnvironmentalStart, FogEnvironmentalEnd);
     fragColor = vec4(mix(terrain, FogColor.rgb, fog * FogColor.a), coverageAlpha);
 }

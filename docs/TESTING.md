@@ -1,5 +1,20 @@
 # Testing
 
+## Windows qualification fixtures
+
+Use JDK 25 on PATH and run
+`python -B -m unittest discover -s scripts -p "test_*.py"` from the checkout.
+The long-tree test fixtures use native extended paths for both creation and
+cleanup. Paths in release evidence retain their ordinary spelling.
+
+The runtime and evidence guards check the components supplied by the caller
+before following a link. A link pointing elsewhere inside the same root can
+still redirect a read. Windows directory junctions also count as links.
+Nightly cleanup refuses to descend into a junction. The Windows test suite
+uses real directory junctions if the account lacks symlink privileges and
+exercises the raid launcher's Python preflight without invoking a Unix shell.
+On Unix the raid tests run the launcher itself.
+
 JAR export tooling checks run with
 `PYTHONPATH=scripts python3 -m unittest scripts.test_stage_qualified_release scripts.test_publish_qualified_release`.
 They cover explicit candidate-group inputs, public identity/project checks,

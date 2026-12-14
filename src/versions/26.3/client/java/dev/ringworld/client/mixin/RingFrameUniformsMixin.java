@@ -75,7 +75,7 @@ abstract class RingFrameUniformsMixin implements RingRenderUniforms.SkyViewSourc
         var camera = RingMinecraftClientAccess.camera(client);
         float teleportCover = geometry == null || client.getCameraEntity() == null ? 0.0F
                 : RingSurfaceTextureRenderer.teleportCoverage(client, geometry, camera);
-        ringworld$writeView(ringworld$buffer, ringworld$mainContents, client, client.level, geometry, camera.position(), teleportCover);
+        ringworld$writeView(ringworld$buffer, ringworld$mainContents, client, client.level, ClientRingState.terrainGeometry(), camera.position(), teleportCover);
     }
 
     @Override
@@ -95,7 +95,7 @@ abstract class RingFrameUniformsMixin implements RingRenderUniforms.SkyViewSourc
     private static void ringworld$writeView(GpuBuffer buffer, RingUniformCache contents,
                                             Minecraft client, ClientLevel world,
                                             RingGeometry geometry, Vec3 eye, float teleportCover) {
-        int active = geometry == null ? 0 : 1;
+        int active = geometry == null ? 0 : geometry.toroidal() ? 2 : 1;
         int circumference = geometry == null ? 0 : geometry.circumferenceBlocks();
         int ringWidth = geometry == null ? 0 : geometry.widthBlocks();
         int wallHeight = geometry == null ? 0 : ClientRingState.wallHeightBlocks();
@@ -115,10 +115,12 @@ abstract class RingFrameUniformsMixin implements RingRenderUniforms.SkyViewSourc
         float viewDistanceBlocks = active == 1
                 ? client.options.getEffectiveRenderDistance() * 16.0F
                 : 0.0F;
-        RingRenderProfile profile = geometry == null
+        float axis = geometry == null ? 0f : dev.ringworld.client.RingDistortionTuning.axisBlend(geometry, eye);
+        viewDistanceBlocks += (16f - viewDistanceBlocks) * axis;
+        RingRenderProfile profile = active != 1
                 ? null
                 : dev.ringworld.client.RingClientLodTuning.profile(geometry, viewDistanceBlocks);
-        RingCloudBounds cloudBounds = geometry == null ? null
+        RingCloudBounds cloudBounds = active != 1 ? null
                 : RingCloudBounds.betweenInnerRimFaces(
                         geometry, ClientRingState.wallStyle().thicknessBlocks());
         var atlasLight = RingAtlasLightTuning.profile();
@@ -159,16 +161,16 @@ abstract class RingFrameUniformsMixin implements RingRenderUniforms.SkyViewSourc
                             atlasLight.peakStrength(), ClientRingState.skyProfile().backdrop().id());
             ringworld$waterBounds(builder, client, RINGWORLD_WATER_STILL, active == 1 && world != null);
             ringworld$waterBounds(builder, client, RINGWORLD_WATER_FLOW, active == 1 && world != null);
-            // Uploaded correction parameters are independent of camera Y.
+            // Diameter flight blends local correction back to the physical cylinder.
             // The shared shader reads the actual camera from vanilla Globals.
-            var distortion = geometry == null ? null
-                    : dev.ringworld.client.RingDistortionTuning.projection(geometry, Vec3.ZERO);
+            var distortion = active != 1 ? null
+                    : dev.ringworld.client.RingDistortionTuning.projection(geometry, eye);
             builder.putVec4(geometry != null && dev.ringworld.client.RingDistortionTuning.enabled() ? 1.0F : 0.0F,
                     distortion == null ? 0.0F : (float)distortion.coreBlocks(),
                     distortion == null ? 0.0F : (float)distortion.blendEnd(),
                     distortion == null ? 0.0F : (float)distortion.referenceRadius());
             builder.putVec4(geometry == null ? 0F : (float)geometry.wrapX(eye.x), (float)eye.z,
-                    dev.ringworld.client.render.RingSurfaceTextureRenderer.waterSurface() == null ? 0F : 1F, 0F);
+                    dev.ringworld.client.render.RingSurfaceTextureRenderer.waterSurface() == null ? 0F : 1F, axis);
             var data = builder.get();
             if (!contents.matches(data)) {
                 dev.ringworld.client.render.RingSurfaceGpu.writeBuffer(buffer.slice(), data.duplicate());

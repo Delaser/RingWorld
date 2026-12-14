@@ -14,6 +14,7 @@ import sys
 import time
 from typing import Any, Mapping, Sequence
 
+from qualification_host import filesystem_path as _filesystem_path, is_path_link
 from minecraft_qualification_executor import (
     QualificationExecutionError, create_contained_directories, execute_command,
     new_run_id, write_terminal_report,
@@ -220,21 +221,20 @@ def _child_cell_root(root: Path, cell: Mapping[str, Any],
     return cell_root
 
 
-def _filesystem_path(path: Path) -> Path:
-    """Use native extended paths on Windows without changing evidence identities."""
+def _is_junction(entry: os.DirEntry) -> bool:
+    # DirEntry already has the reparse tag on Windows with Python 3.12+.
     if os.name != "nt":
-        return path
-    text = str(path.absolute())
-    if text.startswith("\\\\?\\"):
-        return path
-    if text.startswith("\\\\"):
-        return Path("\\\\?\\UNC\\" + text[2:])
-    return Path("\\\\?\\" + text)
+        return False
+    if hasattr(entry, "is_junction"):
+        return entry.is_junction()
+    return not entry.is_symlink() and is_path_link(Path(entry.path))
 
 
 def _delete_disposable_tree(path: Path) -> None:
     path = _filesystem_path(path)
-    if path.is_symlink():
+    if is_path_link(path):
+        if not path.is_symlink():
+            raise NightlyMatrixError(f"refusing to traverse a directory junction: {path}")
         path.unlink()
         return
     if not path.exists():
@@ -244,6 +244,8 @@ def _delete_disposable_tree(path: Path) -> None:
     with os.scandir(path) as entries:
         for entry in entries:
             child = Path(entry.path)
+            if _is_junction(entry):
+                raise NightlyMatrixError(f"refusing to traverse a directory junction: {child}")
             if entry.is_symlink():
                 child.unlink()
             elif entry.is_dir(follow_symlinks=False):
@@ -258,12 +260,12 @@ def _worldgen_source_world(root: Path, cell: Mapping[str, Any],
     """Return the one verified worldgen world which survives successful cleanup."""
     cell_root = _child_cell_root(root, cell, payload)
     run_root = cell_root / "run"
-    if run_root.is_symlink() or not run_root.is_dir():
+    if is_path_link(run_root) or not run_root.is_dir():
         raise NightlyMatrixError("worldgen source runtime is missing or is a symlink")
     source = run_root
     for part in WORLDGEN_SOURCE_WORLD_RELATIVE_PATH.parts:
         source /= part
-        if source.is_symlink() or not source.is_dir():
+        if is_path_link(source) or not source.is_dir():
             raise NightlyMatrixError("worldgen source world is missing or is a symlink")
     resolved_run_root = run_root.resolve(strict=True)
     resolved_source = source.resolve(strict=True)
@@ -281,7 +283,9 @@ def _delete_disposable_tree_preserving(path: Path, retained: Path) -> bool:
     path, retained = _filesystem_path(path), _filesystem_path(retained)
     if path == retained:
         return False
-    if path.is_symlink():
+    if is_path_link(path):
+        if not path.is_symlink():
+            raise NightlyMatrixError(f"refusing to traverse a directory junction: {path}")
         path.unlink()
         return True
     if not path.exists():
@@ -292,6 +296,8 @@ def _delete_disposable_tree_preserving(path: Path, retained: Path) -> bool:
         child = Path(entry.path)
         if child == retained or retained.is_relative_to(child):
             _delete_disposable_tree_preserving(child, retained)
+        elif _is_junction(entry):
+            raise NightlyMatrixError(f"refusing to traverse a directory junction: {child}")
         elif entry.is_symlink():
             child.unlink()
         elif entry.is_dir(follow_symlinks=False):
@@ -309,7 +315,7 @@ def _cleanup_disposable_child_state(root: Path, cell: Mapping[str, Any],
                                     retain_worldgen_source: bool = False
                                     ) -> tuple[tuple[str, ...], str | None]:
     cell_root = _child_cell_root(root, cell, payload)
-    if cell_root.is_symlink():
+    if is_path_link(cell_root):
         raise NightlyMatrixError("nightly child cell root is a symlink")
     retained_source = (_worldgen_source_world(root, cell, payload)
                        if retain_worldgen_source else None)
@@ -481,7 +487,7 @@ def _retain_terminal_artifacts(root: Path, cell: Mapping[str, Any],
             source = Path(raw_path).resolve(strict=False)
             if not source.is_relative_to(run_root) or source.suffix.lower() not in RETAINED_ARTIFACT_SUFFIXES:
                 continue
-            if source.is_symlink() or not source.is_file():
+            if is_path_link(source) or not source.is_file():
                 raise NightlyMatrixError(f"hash-bound runtime artifact is missing: {source}")
             size = source.stat().st_size
             if size > MAXIMUM_RETAINED_ARTIFACT_FILE_BYTES \

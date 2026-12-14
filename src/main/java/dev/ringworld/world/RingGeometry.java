@@ -6,9 +6,31 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Pure coordinate mathematics shared by client, server, and compatibility
  * integrations. Canonical X is the periodic circumference; canonical Z is
- * the finite width. Canonical Y points towards the ring centre (local up).
+ * the finite width in the Overworld and a second period in the experimental Nether. Canonical Y points towards the ring centre (local up).
  */
-public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
+public record RingGeometry(int widthBlocks, int circumferenceBlocks, boolean toroidal) {
+    public RingGeometry(int widthBlocks, int circumferenceBlocks) {
+        this(widthBlocks, circumferenceBlocks, false);
+    }
+
+    public RingGeometry netherTorus() {
+        if (toroidal) throw new IllegalStateException("Expected Overworld geometry");
+        return new RingGeometry(Math.multiplyExact(widthBlocks, 8), circumferenceBlocks, true);
+    }
+
+    public int wrapBlockZ(int z) { return toroidal ? Math.floorMod(z, widthBlocks) : z; }
+    public int wrapChunkZ(int z) { return toroidal ? Math.floorMod(z, widthBlocks / 16) : z; }
+    public double wrapZ(double z) {
+        return toroidal ? z - widthBlocks * Math.floor(z / widthBlocks) : z;
+    }
+    public double nearestImageZ(double z, double reference) {
+        return toroidal ? z + widthBlocks * Math.round((reference - z) / widthBlocks) : z;
+    }
+    public int nearestChunkZ(int z, int reference) {
+        return toroidal ? (int)(nearestImageZ(z * 16.0, reference * 16.0) / 16) : z;
+    }
+    public double deltaZ(double from, double to) { return nearestImageZ(to, from) - from; }
+
     public static final double SURFACE_Y = 64.0;
     public RingGeometry {
         if (widthBlocks < RingWorldSettings.MIN_WIDTH || widthBlocks % 16 != 0) {
@@ -74,12 +96,14 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
     }
 
     public double wrapX(double canonicalX) {
+        if (canonicalX >= 0.0 && canonicalX < circumferenceBlocks) return canonicalX;
         double result = canonicalX % circumferenceBlocks;
         return result < 0.0 ? result + circumferenceBlocks : result;
     }
 
     public int wrapBlockX(int canonicalX) {
-        return Math.floorMod(canonicalX, circumferenceBlocks);
+        return canonicalX >= 0 && canonicalX < circumferenceBlocks
+                ? canonicalX : Math.floorMod(canonicalX, circumferenceBlocks);
     }
 
     /** Selects the periodic copy of {@code canonicalX} nearest {@code referenceX}. */
@@ -109,7 +133,7 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
 
     /** Centres the finite band on vanilla's usual world-spawn region at Z=0. */
     public int minWidthZ() {
-        return -widthBlocks / 2;
+        return toroidal ? 0 : -widthBlocks / 2;
     }
 
     public int maxWidthZ() {
@@ -192,14 +216,17 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
         int firstCardinal = (int)Math.ceil(minAngle / (Math.PI / 2.0));
         int lastCardinal = (int)Math.floor(maxAngle / (Math.PI / 2.0));
         int sampleCount = 2 + Math.max(0, lastCardinal - firstCardinal + 1);
+        double bottomRadius = physicalRadiusAt(canonicalBounds.minY);
+        double topRadius = physicalRadiusAt(canonicalBounds.maxY);
         for (int sample = 0; sample < sampleCount; sample++) {
             double angle = sample == 0 ? startAngle
                     : sample == 1 ? endAngle
                     : (firstCardinal + sample - 2) * (Math.PI / 2.0);
-            for (double y : new double[]{canonicalBounds.minY, canonicalBounds.maxY}) {
-                double pointRadius = physicalRadiusAt(y);
-                double localX = pointRadius * Math.sin(angle);
-                double localY = cameraRadius - pointRadius * Math.cos(angle);
+            double sin = Math.sin(angle), cos = Math.cos(angle);
+            for (int end = 0; end < 2; end++) {
+                double pointRadius = end == 0 ? bottomRadius : topRadius;
+                double localX = pointRadius * sin;
+                double localY = cameraRadius - pointRadius * cos;
                 minX = Math.min(minX, localX);
                 maxX = Math.max(maxX, localX);
                 minY = Math.min(minY, localY);
@@ -245,7 +272,7 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks) {
                                        double maxX, double maxY, double maxZ) {
         return Math.abs(shortestCircumferenceDelta(sourceX, targetX)) <= maxX
                 && Math.abs(sourceY - targetY) <= maxY
-                && Math.abs(sourceZ - targetZ) <= maxZ;
+                && Math.abs(deltaZ(sourceZ, targetZ)) <= maxZ;
     }
 
     /** Angular width of the opposite band surface from the supplied width coordinate. */

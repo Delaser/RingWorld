@@ -25,13 +25,13 @@ abstract class ServerEntityManagerListenerMixin {
     private long ringworld$canonicalMovingSection(BlockPos pos) {
         if (!(entity instanceof Entity minecraftEntity)
                 || !(minecraftEntity.level() instanceof ServerLevel world)
-                || world.dimension() != Level.OVERWORLD) {
+                || !RingWorldServer.periodic(world)) {
             return SectionPos.asLong(pos);
         }
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         return SectionPos.asLong(
                 Math.floorDiv(geometry.wrapBlockX(pos.getX()), 16),
                 SectionPos.blockToSectionCoord(pos.getY()),
-                SectionPos.blockToSectionCoord(pos.getZ()));
+                SectionPos.blockToSectionCoord(geometry.wrapBlockZ(pos.getZ())));
     }
 }

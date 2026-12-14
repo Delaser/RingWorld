@@ -33,6 +33,7 @@ from external_runtime_worldgen_stage_runner import (
 from minecraft_atlas_recovery_persistence import parse_persisted_ring_settings
 from minecraft_frozen_candidate import FrozenCandidateError, FrozenCandidateInspection, inspect_frozen_candidate
 from minecraft_qualification_executor import ExecutedCommand, QualificationLock, create_contained_directories, write_terminal_report
+from qualification_host import is_path_link
 from minecraft_qualification_model import CommandRecord, InvocationError, PhaseName, QualificationPaths, Verdict, is_within
 from minecraft_qualification_ranges import (
     CompatibilityRangeError, parse_fabric_minecraft_range, parse_minecraft_version,
@@ -395,16 +396,16 @@ class ExternalForwardUpgradeResult:
 
 def _regular_tree(source: Path, root: Path, label: str) -> None:
     """Reject symlinks/special files before copying a qualification save."""
-    if not source.is_absolute() or not is_within(source, root) or source.is_symlink() or not source.is_dir():
+    if not source.is_absolute() or not is_within(source, root) or is_path_link(source) or not source.is_dir():
         raise WorldgenExecutionError(label + " must be a contained regular directory")
     _assert_no_symlink_components(source, root, label)
     for directory, names, files in os.walk(source, followlinks=False):
         current = Path(directory)
-        if current.is_symlink() or not current.is_dir():
+        if is_path_link(current) or not current.is_dir():
             raise WorldgenExecutionError(label + " contains an unsafe directory")
         for name in (*names, *files):
             child = current / name
-            if child.is_symlink() or not child.is_file() and not child.is_dir():
+            if is_path_link(child) or not child.is_file() and not child.is_dir():
                 raise WorldgenExecutionError(label + " contains an unsafe entry")
 
 

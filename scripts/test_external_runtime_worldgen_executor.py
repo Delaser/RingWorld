@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
+from qualification_test_paths import directory_link, long_tree_tempdir
 from external_runtime_atlas_recovery_plan import QuickTerminalEvidenceInput  # noqa: E402
 from external_runtime_executor import ExecutedCommand  # noqa: E402
 from external_runtime_smoke import CandidateJar, RuntimeDownload  # noqa: E402
@@ -222,7 +223,7 @@ class ExternalRuntimeWorldgenExecutorTest(unittest.TestCase):
 
     def test_fabric_and_neoforge_complete_four_stage_contract_under_fakes(self):
         for cell_id in ("26.1-fabric", "26.1-neoforge"):
-            with self.subTest(cell=cell_id), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(cell=cell_id), long_tree_tempdir() as directory:
                 paths, plan, bodies, server = self.make_plan(Path(directory), cell_id)
                 result = execute_external_runtime_worldgen(
                     plan, paths, paths.run_id, canonical_cells=canonical_cells(), range_identities=RANGES,
@@ -354,7 +355,7 @@ class ExternalRuntimeWorldgenExecutorTest(unittest.TestCase):
             outside.mkdir()
             (outside / "world").mkdir()
             source_root.mkdir()
-            (source_root / "linked").symlink_to(outside, target_is_directory=True)
+            directory_link(source_root / "linked", outside)
             from external_runtime_worldgen_executor import _regular_tree
             with self.assertRaisesRegex(Exception, "contained regular directory|symlink"):
                 _regular_tree(source_root / "linked/world", source_root,

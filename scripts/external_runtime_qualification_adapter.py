@@ -43,6 +43,7 @@ from minecraft_qualification_evidence import (
     validate_terminal_evidence,
 )
 from minecraft_qualification_executor import EvidenceError, QualificationExecutionError, QualificationLock
+from qualification_host import traverses_link
 from minecraft_qualification_model import EvidenceReference, PhaseName, PhaseResult, QualificationPaths, Verdict, is_within
 
 
@@ -142,16 +143,8 @@ def _strict_evidence_path(paths: QualificationPaths) -> Path:
 def _assert_no_symlink_path(path: Path, root: Path) -> None:
     if not is_within(path, root):
         raise ExternalAdapterError("strict terminal evidence path escapes its root")
-    try:
-        relative = path.resolve(strict=False).relative_to(root.resolve(strict=False))
-    except ValueError as error:
-        raise ExternalAdapterError("strict terminal evidence path escapes its root") from error
-    current = root
-    for part in relative.parts:
-        current = current / part
-        if current.exists() or current.is_symlink():
-            if current.is_symlink():
-                raise ExternalAdapterError("strict terminal evidence may not traverse a symlink")
+    if traverses_link(path, root):
+        raise ExternalAdapterError("strict terminal evidence may not traverse a symlink")
 
 
 def write_strict_terminal_evidence(

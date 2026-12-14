@@ -62,7 +62,7 @@ public final class RingSurfacePlaceholder {
         return new Surface(targetColumns, targetRows, argb, heights);
     }
 
-    private static int sampleIndex(int targetIndex, int targetSize, int sourceSize) {
+    static int sampleIndex(int targetIndex, int targetSize, int sourceSize) {
         return Math.min(sourceSize - 1,
                 (int)(((long)targetIndex * 2L + 1L) * sourceSize / (targetSize * 2L)));
     }

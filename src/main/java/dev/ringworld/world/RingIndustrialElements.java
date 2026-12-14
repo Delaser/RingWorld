@@ -39,6 +39,37 @@ public final class RingIndustrialElements {
         return new Feature(kind, center, canonical - center);
     }
 
+    // Each compressed height still visits every prototype row. A zero bit
+    // means this entire column can be skipped before asking for noise heights.
+    private static final byte[][] RELIEFS = columnReliefs();
+
+    private static byte[][] columnReliefs() {
+        byte[][] masks = new byte[KIND_COUNT][HALF_WIDTH * 2 + 1];
+        for (int kind = 0; kind < KIND_COUNT; kind++) {
+            for (int dx = -HALF_WIDTH; dx <= HALF_WIDTH; dx++) {
+                for (int z = -MAX_RELIEF; z <= MAX_RELIEF; z++) {
+                    for (int y = 0; y < 33; y++) {
+                        if (prototypeRoll(kind, dx + 32, y, z) == UNCHANGED) continue;
+                        masks[kind][dx + HALF_WIDTH] |= (byte)(1 << (z + MAX_RELIEF));
+                        break;
+                    }
+                }
+            }
+        }
+        return masks;
+    }
+
+    /** Whether any prototype row can edit this inclusive range of depths. */
+    public static boolean intersects(Feature feature, int firstRelief, int lastRelief) {
+        int dx = feature.offsetX();
+        if (dx < -HALF_WIDTH || dx > HALF_WIDTH) return false;
+        int first = Math.max(-MAX_RELIEF, firstRelief);
+        int last = Math.min(MAX_RELIEF, lastRelief);
+        if (first > last) return false;
+        int mask = ((1 << (last - first + 1)) - 1) << (first + MAX_RELIEF);
+        return (RELIEFS[feature.kind()][dx + HALF_WIDTH] & mask) != 0;
+    }
+
     /** Below 24 exposed blocks, leave the wall plain rather than crush the motifs. */
     public static int roll(Feature feature, int yAboveBase, int exposedHeight,
                            int towardInterior, int thickness) {
