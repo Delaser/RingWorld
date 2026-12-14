@@ -464,16 +464,16 @@ public final class RingTerrainAtlas {
     /** Persist unavailable dirty samples as missing so the resume cursor revisits them. */
     public boolean invalidateCell(int column, int row) {
         if (!hasCell(column, row)) return false;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         contentFingerprint ^= sampleFingerprint(index, pages[index >>> PAGE_SHIFT], index & PAGE_MASK);
         writablePage(index).present[index & PAGE_MASK] = false;
-        changePresence(Math.floorMod(column, columns), row, -1);
+        changePresence(wrapColumn(column), row, -1);
         return true;
     }
 
     public boolean hasCell(int column, int row) {
         if (row < 0 || row >= rows) return false;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK];
     }
@@ -491,14 +491,14 @@ public final class RingTerrainAtlas {
     /** Raw canonical texel access for the client-side GPU surface texture. */
     public int cellColor(int column, int row) {
         if (row < 0 || row >= rows) return -1;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? page.colors[index & PAGE_MASK] & 0xffffff : -1;
     }
 
     public int cellSideColor(int column, int row) {
         if (row < 0 || row >= rows) return -1;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? page.sideColors[index & PAGE_MASK] & 0xffffff : -1;
     }
@@ -509,7 +509,7 @@ public final class RingTerrainAtlas {
 
     public int cellLayer(int column, int row) {
         if (row < 0 || row >= rows) return 0;
-        int i = index(Math.floorMod(column, columns), row);
+        int i = index(wrapColumn(column), row);
         Page page = pages[i >>> PAGE_SHIFT];
         return page.present[i & PAGE_MASK] ? layer(page.colors[i & PAGE_MASK], page.sideColors[i & PAGE_MASK]) : 0;
     }
@@ -517,7 +517,7 @@ public final class RingTerrainAtlas {
     /** Raw canonical height access for the low-detail cylindrical mesh. */
     public int cellHeight(int column, int row) {
         if (row < 0 || row >= rows) return (int)RingGeometry.SURFACE_Y;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? page.heights[index & PAGE_MASK] : (int)RingGeometry.SURFACE_Y;
     }
@@ -532,7 +532,7 @@ public final class RingTerrainAtlas {
     /** Raw exposed block-light level, from zero through vanilla's maximum fifteen. */
     public int cellBlockLight(int column, int row) {
         if (row < 0 || row >= rows) return 0;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? page.blockLights[index & PAGE_MASK] & 15 : 0;
     }
@@ -550,7 +550,7 @@ public final class RingTerrainAtlas {
 
     public int cellWaterCoverage(int column, int row) {
         if (row < 0 || row >= rows) return 0;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? (page.blockLights[index & PAGE_MASK] & 255) >>> 4 : 0;
     }
@@ -579,7 +579,7 @@ public final class RingTerrainAtlas {
             int row = Math.max(0, Math.min(rows - 1, z0 + dz));
             double wz = dz == 0 ? 1.0 - fz : fz;
             for (int dx = 0; dx <= 1; dx++) {
-                int column = Math.floorMod(x0 + dx, columns);
+                int column = wrapColumn(x0 + dx);
                 double wx = dx == 0 ? 1.0 - fx : fx;
                 double weight = wx * wz;
                 int index = index(column, row);
@@ -891,6 +891,12 @@ public final class RingTerrainAtlas {
         populatedTiles.clear();
         Arrays.fill(samplesByTile, (short)0);
         resetCoverage();
+    }
+
+    // Most render and capture accesses are already in the canonical
+    // interval. Keep full floor-mod semantics at both sides of the wrap.
+    int wrapColumn(int column) {
+        return column >= 0 && column < columns ? column : Math.floorMod(column, columns);
     }
 
     private int index(int column, int row) { return row * columns + column; }

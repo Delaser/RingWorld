@@ -10,22 +10,35 @@ class RingSurfacePatchTest {
     private static final int ARGB = 0xff324455;
 
     @Test void mediumPatchRetainsUnchangedPagesThroughSkippedRevisions() {
-        check(RingLodQuality.MEDIUM);
+        check(RING, RingLodQuality.MEDIUM);
     }
 
     @Test void highPatchRetainsUnchangedPagesThroughSkippedRevisions() {
-        check(RingLodQuality.HIGH);
+        check(RING, RingLodQuality.HIGH);
     }
 
-    private static void check(RingLodQuality quality) {
-        var atlas = new RingTerrainAtlas(RING, 51);
+    @Test void customGridPreservesShortTailAndCanonicalColumns() {
+        var geometry = new RingGeometry(144, 2080);
+        for (int step : new int[]{1, 2, 4, 8, 16}) {
+            var atlas = new RingTerrainAtlas(geometry, 51, step);
+            int width = atlas.columns();
+            for (int col : new int[]{Integer.MIN_VALUE, -width - 1, -width, -1, 0,
+                    1, width - 1, width, width + 1, Integer.MAX_VALUE}) {
+                assertEquals(Math.floorMod(col, width), atlas.wrapColumn(col));
+            }
+        }
+        check(geometry, RingLodQuality.MEDIUM);
+    }
+
+    private static void check(RingGeometry geometry, RingLodQuality quality) {
+        var atlas = new RingTerrainAtlas(geometry, 51);
         for (int z = 0; z < atlas.rows(); z++) for (int x = 0; x < atlas.columns(); x++) {
             atlas.putCell(x, z, 63 + (x / 7 + z / 3) % 12, 0x555555, 3, 0x567890);
         }
         var work = new RingSurfaceWork();
-        var profile = quality.profile(RING, 128);
+        var profile = quality.profile(geometry, 128);
         int pageSize = profile.widthBands() * 6 * 32;
-        var first = work.prepare(atlas.snapshot(), quality, 2048, 128, null);
+        var first = work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
         var original = mesh(first, profile, quality, work.meshInput(first, pageSize, ARGB, null));
         int[] old = reconstruct(original, pageSize, new int[0]);
         assertEquals(0, original.patch().skippedPages());
@@ -33,12 +46,12 @@ class RingSurfacePatchTest {
         // The worker prepares an edit that never reaches the GPU.
         atlas.putCell(511, 31, 94, 0x777777, 7, 0x454520, 0, 0x0206);
         atlas.putCell(512, 33, 100, 0x222222, 7, 0x332220, 0);
-        work.prepare(atlas.snapshot(), quality, 2048, 128, null);
+        work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
         // Later edits touch both sides of the wrap, a rim and a different page.
-        atlas.putCell(2047, 31, 110, 0x111111, 1, 0x005500, 0, 0x8210);
+        atlas.putCell(atlas.columns() - 1, 31, 110, 0x111111, 1, 0x005500, 0, 0x8210);
         atlas.putCell(0, 31, 58, 0x112222, 0, 0x112222, 15);
         atlas.putCell(1333, 5, 120, 0xff0000, 0, 0x00ff00, 0);
-        var next = work.prepare(atlas.snapshot(), quality, 2048, 128, null);
+        var next = work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
         assertNull(work.meshInput(first, pageSize, ARGB, original.patch()));
         var sparse = mesh(next, profile, quality, work.meshInput(next, pageSize, ARGB, original.patch()));
         assertTrue(sparse.patch().skippedPages() > 0);
@@ -56,7 +69,7 @@ class RingSurfacePatchTest {
         assertEquals(0, mesh(next, profile, quality,
                 work.meshInput(next, pageSize + 6, ARGB, original.patch())).patch().skippedPages());
         var other = new RingSurfaceWork();
-        var fresh = other.prepare(atlas.snapshot(), quality, 2048, 128, null);
+        var fresh = other.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
         assertEquals(0, mesh(fresh, profile, quality,
                 other.meshInput(fresh, pageSize, ARGB, original.patch())).patch().skippedPages());
         assertEquals(0, mesh(fresh, profile, quality,
@@ -65,7 +78,7 @@ class RingSurfacePatchTest {
 
     private static RingSurfaceMesh.Mesh mesh(RingSurfaceWork.Prepared frame, RingRenderProfile profile,
                                               RingLodQuality quality, RingSurfacePatch.Input input) {
-        return RingSurfaceMesh.build(RING, frame.display(), true, 64, 96, 160, RingWallStyle.DEFAULT, 7,
+        return RingSurfaceMesh.build(frame.display().geometry(), frame.display(), true, 64, 96, 160, RingWallStyle.DEFAULT, 7,
                 profile, quality == RingLodQuality.MEDIUM, input);
     }
 

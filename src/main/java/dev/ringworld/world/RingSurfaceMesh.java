@@ -125,6 +125,9 @@ public final class RingSurfaceMesh {
         private final int[] edgeColors;
         private final Layers layers;
         private final RingSurfacePatch patch;
+        private final int[] columnSlots;
+        private final int interiorColumns;
+        private final int[] latticePoints;
         private final double[] sine;
         private final double[] cosine;
         private final float bridgeMinimumZ;
@@ -173,7 +176,24 @@ public final class RingSurfaceMesh {
             outerMaximumZ = (float)geometry.maxWidthZ() + 1.0F;
             this.columns = Math.addExact(segments, 1);
             int rows = Math.addExact(bands, 1);
-            int vertices = Math.multiplyExact(columns, rows);
+            int lattice = Math.multiplyExact(columns, rows);
+            int visible = 0;
+            if (patch.skippedPages() == 0) {
+                columnSlots = null;
+                visible = columns;
+            } else {
+                columnSlots = new int[columns];
+                for (int x = 0; x < columns; x++) {
+                    columnSlots[x] = patch.skipsInterior(x, segments) ? -1 : visible++;
+                }
+            }
+            // Keep both complete rim rows. Sparse patches need positions,
+            // heights and upper materials only for the remaining columns.
+            // Avoid a reverse map when it would cost more than it saves.
+            interiorColumns = visible;
+            int compact = 2 * columns + (bands - 1) * visible;
+            int vertices = compact <= lattice - lattice / 4 ? compact : lattice;
+            latticePoints = vertices < lattice ? new int[vertices] : null;
             this.positionsX = new float[vertices];
             this.positionsY = new float[vertices];
             this.positionsZ = new float[rows];
@@ -192,9 +212,8 @@ public final class RingSurfaceMesh {
             sine = new double[columns];
             cosine = new double[columns];
             layers = detailed && mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
-                    ? new Layers(vertices) : null;
+                    ? new Layers(lattice) : null;
             double[] sampleX = new double[columns];
-            boolean[] skipInterior = new boolean[columns];
             for (int segment = 0; segment <= segments; segment++) {
                 double canonicalX = (double)segment * geometry.circumferenceBlocks() / segments;
                 // Close the X seam exactly. U still runs all the way to one.
@@ -204,7 +223,6 @@ public final class RingSurfaceMesh {
                 cosine[segment] = Math.cos(angle);
                 textureU[segment] = (float)(canonicalX / geometry.circumferenceBlocks());
                 sampleX[segment] = atlas.sampleCoordinate(geometry.wrapX(canonicalX));
-                skipInterior[segment] = patch.skipsInterior(segment, segments);
             }
             double minZ = bridgeRims ? innerFaces.minimumZ() - RIM_SURFACE_OVERLAP_BLOCKS : geometry.minWidthZ();
             double maxZ = bridgeRims ? innerFaces.maximumZ() + RIM_SURFACE_OVERLAP_BLOCKS : geometry.maxWidthZ();
@@ -222,7 +240,7 @@ public final class RingSurfaceMesh {
                 textureV[band] = v;
                 boolean rim = band == 0 || band == bands;
                 for (int segment = 0; segment <= segments; segment++) {
-                    int i = index(segment, band);
+                    int point = band * columns + segment;
                     int edge = !rim ? -1 : band == 0 ? segment : columns + segment;
                     double ax = sampleX[segment];
                     // Rims and crowns are rebuilt independently. Shared page
@@ -230,9 +248,11 @@ public final class RingSurfaceMesh {
                     if (!rim && layers != null) {
                         int col = (int)Math.round(ax), row = (int)Math.round(az);
                         int span = atlas.cellLayer(col, row);
-                        if (span != 0) layers.set(i, span, atlas.cellHeight(col, row), atlas.cellColor(col, row));
+                        if (span != 0) layers.set(point, span, atlas.cellHeight(col, row), atlas.cellColor(col, row));
                     }
-                    if (!rim && skipInterior[segment]) continue;
+                    if (!rim && columnSlots != null && columnSlots[segment] < 0) continue;
+                    int i = index(segment, band);
+                    if (latticePoints != null) latticePoints[i] = point;
                     upperU[i] = textureU[segment];
                     upperV[i] = v;
                     double y = detailed ? sampleHeight(atlas, i, edge, ax, az) : referenceHeight;
@@ -268,7 +288,7 @@ public final class RingSurfaceMesh {
                 double wz = dz == 0 ? 1.0 - fz : fz;
                 for (int dx = 0; dx < 2; dx++) {
                     double weight = (dx == 0 ? 1.0 - fx : fx) * wz;
-                    int col = Math.floorMod(x0 + dx, atlas.columns());
+                    int col = atlas.wrapColumn(x0 + dx);
                     if (weight <= 0.0 || (!atlas.isComplete() && !atlas.hasCell(col, row))) continue;
                     int height = atlas.cellHeight(col, row);
                     sum += height * weight;
@@ -299,8 +319,8 @@ public final class RingSurfaceMesh {
                 int left = (int)Math.floor((double)segment * atlas.columns() / segments - atlas.sampleCenterInCells());
                 int right = (int)Math.ceil((double)(segment + 1) * atlas.columns() / segments - atlas.sampleCenterInCells());
                 for (int band = 0; band < bands; band++) {
-                    int a = index(segment, band), b = index(segment + 1, band);
-                    int c = index(segment + 1, band + 1), d = index(segment, band + 1);
+                    int a = index(segment, band), b = a + 1;
+                    int d = index(segment, band + 1), c = d + 1;
                     float min = Math.min(Math.min(heights[a], heights[b]), Math.min(heights[c], heights[d]));
                     float max = Math.max(Math.max(heights[a], heights[b]), Math.max(heights[c], heights[d]));
                     boolean flat = max == min;
@@ -329,7 +349,7 @@ public final class RingSurfaceMesh {
         private static boolean dryFootprint(RingTerrainAtlas atlas, int left, int right, int first, int last) {
             for (int row = first; row <= last; row++) {
                 for (int col = left; col <= right; col++) {
-                    if (atlas.shorelineCell(Math.floorMod(col, atlas.columns()), row)) return false;
+                    if (atlas.shorelineCell(atlas.wrapColumn(col), row)) return false;
                 }
             }
             return true;
@@ -360,8 +380,8 @@ public final class RingSurfaceMesh {
             for (int segment = 0; segment < segments; segment++) {
                 if (patch.skipsSegment(segment)) continue;
                 for (int band = 0; band < bands; band++) {
-                    int a = index(segment, band), b = index(segment + 1, band);
-                    int c = index(segment + 1, band + 1), d = index(segment, band + 1);
+                    int a = index(segment, band), b = a + 1;
+                    int d = index(segment, band + 1), c = d + 1;
                     boolean dry = dryQuads.get(segment * bands + band);
                     float tag = surfaceTag(segment, band);
                     emitTriangle(consumer, a, b, c, dry, tag);
@@ -469,9 +489,10 @@ public final class RingSurfaceMesh {
             int point = switch (vertex) { case 0, 3 -> a; case 1 -> b; case 2, 4 -> c; default -> d; };
             boolean dry = dryQuads.get(segment * bands + band);
             int color = vertex < 3 ? triangleColorIndex(a, b, c, dry) : triangleColorIndex(a, c, d, dry);
-            return new Vertex(positionsX[point], positionsY[point], positionsZ[point / columns],
-                    taggedU(surfaceTag(segment, band), color < 0 ? textureU[point % columns] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
-                    surfaceV(point, color));
+            int lattice = latticePoints == null ? point : latticePoints[point];
+            return new Vertex(positionsX[point], positionsY[point], positionsZ[lattice / columns],
+                    taggedU(surfaceTag(segment, band), color < 0 ? textureU[lattice % columns] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
+                    surfaceV(lattice, color));
         }
 
         private float surfaceTag(int segment, int band) {
@@ -510,13 +531,14 @@ public final class RingSurfaceMesh {
             // colour down the face. Zero UV derivatives also avoid mip filtering
             // the lower sand/water back into that face. Gentle slopes retain UVs.
             int side = color < 0 ? -1 : upperSideColor[color];
-            if (side < 0 && layers != null && layers.spans[point] != 0) {
-                side = layers.spans[point] < 0 ? layers.rgb[point] : coveredFloorColor(layers.other(point));
+            int lattice = latticePoints == null ? point : latticePoints[point];
+            if (side < 0 && layers != null && layers.spans[lattice] != 0) {
+                side = layers.spans[lattice] < 0 ? layers.rgb[lattice] : coveredFloorColor(layers.other(lattice));
             }
             consumer.sideColor(side);
-            consumer.vertex(positionsX[point], positionsY[point], positionsZ[point / columns],
-                    taggedU(tag, color < 0 ? textureU[point % columns] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
-                    surfaceV(point, color));
+            consumer.vertex(positionsX[point], positionsY[point], positionsZ[lattice / columns],
+                    taggedU(tag, color < 0 ? textureU[lattice % columns] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
+                    surfaceV(lattice, color));
         }
 
         /** Ground uses the original lattice where the two surfaces meet. Each layer
@@ -572,7 +594,7 @@ public final class RingSurfaceMesh {
             }
             void classify() {
                 for (int x = 0; x < segments; x++) for (int z = 1; z < bands; z++) {
-                    int i = index(x, z);
+                    int i = z * columns + x;
                     if (spans[i] != 0) {
                         caps.set(x * bands + z);
                         faces += cap(null, i);
@@ -658,14 +680,17 @@ public final class RingSurfaceMesh {
                 for (int q = caps.nextSetBit(0); q >= 0; q = caps.nextSetBit(q + 1)) {
                     int x = q / bands;
                     while (nextSegment <= x) offsets[nextSegment++] = position;
-                    position += 6 * cap(out, index(x, q % bands));
+                    position += 6 * cap(out, (q % bands) * columns + x);
                 }
                 while (nextSegment <= segments) offsets[nextSegment++] = position;
             }
         }
 
         private int index(int segment, int band) {
-            return Math.addExact(Math.multiplyExact(band, columns), segment);
+            if (latticePoints == null) return band * columns + segment;
+            if (band == 0) return segment;
+            if (band == bands) return columns + segment;
+            return 2 * columns + (band - 1) * interiorColumns + columnSlots[segment];
         }
     }
 

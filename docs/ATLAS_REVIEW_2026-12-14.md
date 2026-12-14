@@ -83,3 +83,18 @@ On Medium the old and new masks both submitted 133,991,010 vertices across
 the set. On High they submitted 935,608,320 and 771,538,944 respectively.
 Mean per-view GPU timer medians on High moved from 0.778 ms to 0.660 ms.
 The comparison covers this surface draw only.
+
+## Temporary mesh storage
+
+Sparse patches keep full rim rows and the original per-layer coordinate
+system. When at least one quarter of the ground lattice can be omitted,
+they allocate positions, heights and side materials for the retained
+columns only. A reverse lookup preserves the original UVs. Accesses to
+already canonical Atlas columns skip division, with full floor-modulo
+wrapping for all other inputs.
+
+For the same two edit patterns, a replay with seven measured pairs per
+case and quality showed median Java heap allocations per patched mesh of
+9.81 to 5.02 MiB on Medium and 51.23 to 4.65 MiB on High. These figures
+exclude direct buffers and GPU memory. Full and compact mesh bytes matched
+in all 40 pairs including warm-ups.
