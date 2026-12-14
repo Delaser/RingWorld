@@ -1,9 +1,9 @@
 // The band is session-local. Both edges move with the camera without a remesh.
 float ring_layer_weight(float distanceToEye) {
     float start = RingWorldHandoff.z;
-    // At low view distances, keep enough room for both ramps and a
-    // resolved crown between them. Match RingLayerBand.drawRangeBlocks.
-    float span = max(96.0, RingWorldHandoff.y * 1.4 - start);
+    // Keep distinct crowns beyond the immediate forest at short view
+    // distances. Match RingLayerBand.MIN_SPAN and drawRangeBlocks.
+    float span = max(288.0, RingWorldHandoff.y * 1.4 - start);
     float end = start + span * ColorModulator.x;
     // Keep the near reveal in the live overlap. Let the far collapse
     // span a quarter of the band so it does not become a thin stripe

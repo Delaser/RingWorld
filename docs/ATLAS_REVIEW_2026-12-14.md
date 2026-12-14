@@ -530,3 +530,30 @@ button overlaps or out-of-bounds controls. The normal Atlas UI fixture
 also passed on Fabric and NeoForge 26.4 with 13 screenshots each,
 including confirmation, reopen, pause, resume, cancel, retry, completion,
 a revisioned edit and a clean disconnect.
+
+## Medium tree and deck transition (profile 22)
+
+A four-chunk flight showed a second boundary beyond the live chunks.
+Separate roofs were already blending back into sloping ground within
+roughly 200 blocks. The minimum span is now 288 blocks before applying the
+player's existing width multiplier. At the default width of two the outer
+edge moves from 236 to 620 blocks at four chunks. The near reveal, floor
+coverage and the outer quarter used for the fade are unchanged. The CPU
+uses the same width as the GPU to restrict which roof faces it submits.
+
+A GPU experiment compared the original selection, a tighter bound and
+minimum spans of 192, 288 and 448 blocks. All 620 colour and depth checks
+matched drawing the full mesh with each respective shader. They covered
+every render distance from 2 through 32 at three widths. On this forest,
+the mean of the per-view GPU timer medians rose from 0.1669 ms to 0.1685 ms
+with 288. The 448 trial took 0.1700 ms for little further benefit.
+
+The four-chunk crossing retained distinct crowns along the river on the
+16,384-block save. A newly generated 2,048-block save showed the same
+improvement on a twelve-chunk hillside. At twelve chunks the older
+save also has a patch with no recorded upper spans. On that patch the
+original and extended passes matched. Old-format and unfinished chunks
+need a normal visit to refresh them. Extending the band cannot supply
+missing samples. The rebuilt four-chunk flight recorded 820 motion frames
+with a maximum of 24.74 ms. Both 26.4 loaders passed the packaged coverage
+probe and development tests.

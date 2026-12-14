@@ -212,9 +212,22 @@ class RingAtlasLayerTest {
         for (int chunks = 2; chunks <= 32; chunks++) {
             var profile = RingLodQuality.MEDIUM.profile(geometry, chunks * 16);
             double start = profile.proxyFadeStartBlocks();
-            double span = Math.max(96.0, profile.liveFadeEndBlocks() * 1.4 - start);
+            double span = Math.max(288.0, profile.liveFadeEndBlocks() * 1.4 - start);
             assertTrue(start + span * RingLayerBand.MAX_BAND <= RingLayerBand.drawRangeBlocks(chunks));
+            for (float width = 0.5f; width <= 2.0f; width += 0.125f) {
+                float shaderStart = (float)start;
+                float shaderSpan = Math.max(288.0f, (float)profile.liveFadeEndBlocks() * 1.4f - shaderStart);
+                double bound = RingLayerBand.drawRangeBlocks(chunks, width);
+                assertTrue(shaderStart + width * shaderSpan <= bound);
+                assertTrue(bound <= start + width * span + 1.001);
+            }
         }
+    }
+
+    @Test void shortViewKeepsSeparateCrownsAndNarrowBandsRetireEarly() {
+        assertTrue(RingLayerBand.drawRangeBlocks(4) > 600);
+        assertTrue(RingLayerBand.drawRangeBlocks(32, 0.5f) < 550);
+        assertTrue(RingLayerBand.drawRangeBlocks(32) < 1120);
     }
 
     @Test void concealedGroundCorrectsVegetationAndWaterButKeepsSolidSwatches() {

@@ -163,9 +163,10 @@ public final class RingSurfaceTextureRenderer {
             modelView.translate(0.0F, (float)cameraRadius, (float)-camera.z);
             modelView.rotateZ((float)-cameraAngle);
         }
+        float bandWidth = dev.ringworld.world.RingLayerBand.bandWidth();
         GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(
                 modelView,
-                new Vector4f(dev.ringworld.world.RingLayerBand.bandWidth(),
+                new Vector4f(bandWidth,
                         alpha, textureMorph, generationFog),
                 new Vector3f((float)cameraAngle, (float)camera.z, RingSurfaceGpu.farBackgroundDepth()),
                 // Translation stores the eye. The W components of columns 0 and 1 carry
@@ -179,7 +180,8 @@ public final class RingSurfaceTextureRenderer {
             int segments = layerOffsets.length - 1;
             double step = (double)geometry.circumferenceBlocks() / segments;
             int centre = (int)(geometry.wrapX(camera.x) / step);
-            double range = dev.ringworld.world.RingLayerBand.drawRangeBlocks(client.options.getEffectiveRenderDistance());
+            double range = dev.ringworld.world.RingLayerBand.drawRangeBlocks(
+                    client.options.getEffectiveRenderDistance(), bandWidth);
             int radius = 1 + (int)Math.ceil(range / step);
             if (2L * radius + 1 < segments && geometry.physicalRadiusAt(world.getMaxY()) > 0) {
                 first = Math.floorMod(centre - radius, segments);

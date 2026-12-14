@@ -25,11 +25,25 @@ public final class RingLayerBand {
     private static float bandWidth = DEFAULT_BAND;
     public static float bandWidth() { return bandWidth; }
 
-    /** Conservative CPU bound for ring_layer_weight, including the minimum
-     * 96-block span at short distances. The shader applies the current width. */
+    // Shared with surface_layers.glsl. At very short view distances a
+    // 96-block span pulled tree crowns back into the ground in plain view.
+    static final double MIN_SPAN = 288.0;
+
     public static double drawRangeBlocks(int viewChunks) {
-        double view = viewChunks * 16.0;
-        return Math.max(3.0 * view, RingRenderProfile.PROXY_FADE_START_FACTOR * view + MAX_BAND * 96.0);
+        return drawRangeBlocks(viewChunks, MAX_BAND);
+    }
+
+    /** Bound every visible cap in the same frame as the band uniform.
+     * Omitting the half-ring clamps is conservative. Both possible ends
+     * increase with view distance over the entire supported width range. */
+    public static double drawRangeBlocks(int viewChunks, float width) {
+        double view = Math.max(16.0, viewChunks * 16.0);
+        double start = RingRenderProfile.PROXY_FADE_START_FACTOR * view;
+        double liveEnd = Math.max(RingRenderProfile.LIVE_FADE_START_FACTOR * view + 8.0,
+                RingRenderProfile.LIVE_FADE_END_FACTOR * view);
+        // Keep a block for float rounding in addition to the renderer's
+        // extra segment for faces straddling a draw boundary.
+        return start + width * Math.max(MIN_SPAN, 1.4 * liveEnd - start) + 1.0;
     }
 
     public static void setBandWidth(float width) {
