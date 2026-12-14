@@ -619,3 +619,35 @@ in 964 ms on Fabric and 987 ms on NeoForge in the same process as the
 discarded world. Both separate map tests logged preview cancellation
 at or just before the client announced a complete Atlas, then saved
 and disconnected normally.
+
+## Rim generation and decorative relief
+
+A wall column now computes its broken top and panel layout once. The
+underside reuses materials along a strip, and an industrial element skips
+height queries when no voxel of the prototype can intersect the chunk.
+The mask comes from the same twelve designs as the blocks. It includes
+recesses that carve air. Placement still writes in X, Y, Z order, removes
+block entities, leaves terrain above the wall alone and projects only
+into air.
+
+A reference build of the old methods and the new implementation filled
+1,026 pairs of 26.4 ProtoChunks with identical inputs. All 47,913,984
+compared block states matched, including clamped heights, existing logs,
+water, gaps in bedrock, negative longitudes and both sides of the ring.
+The terrain callback count fell from 459 to 240. All 180 wall texture
+mip chains retained the combined checksum `39c976c00b06e3f9`.
+
+Median milliseconds for 64 ProtoChunks after five warm-ups, thirteen
+alternating pairs with fixed synthetic height queries, excluding chunk
+creation and other world generation, were as follows.
+
+| Wall | Before | After |
+| --- | ---: | ---: |
+| Default engineered | 195.86 | 109.16 |
+| Legacy clustered | 102.90 | 100.81 |
+| Thick, heavily weathered strata | 385.93 | 203.78 |
+
+Both native 26.4 map runs generated all 262,144 cells, passed the live
+edit check and exited normally. Fresh world runs vary in actual tree
+placement even between earlier builds. The controlled comparison above
+uses identical input blocks for this reason.

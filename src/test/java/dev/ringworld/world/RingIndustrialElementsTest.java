@@ -70,4 +70,25 @@ class RingIndustrialElementsTest {
         assertFalse(RingIndustrialElements.enabled(RingWallStyle.custom(7,RingWallStyle.Palette.WEATHERED,RingWallStyle.Pattern.ENGINEERED,10)));
         assertTrue(RingIndustrialElements.enabled(RingWallStyle.Preset.INDUSTRIAL_SUPERSTRUCTURE.style()));
     }
+
+    @Test
+    void depthMasksMatchAllMotifsAndCompressedExposedHeights() {
+        for (int kind = 0; kind < RingIndustrialElements.KIND_COUNT; kind++) {
+            for (int x = -19; x <= 19; x++) {
+                var feature = new RingIndustrialElements.Feature(kind, 0, x);
+                for (int height : new int[]{24, 28, 32, 33, 180}) {
+                    for (int first = -3; first <= 3; first++) {
+                        boolean touches = false;
+                        for (int last = first; last <= 3; last++) {
+                            for (int y = 0; y < Math.min(height, 33); y++) {
+                                touches |= RingIndustrialElements.roll(feature, y, height, last, 5)
+                                        != RingIndustrialElements.UNCHANGED;
+                            }
+                            assertEquals(touches, RingIndustrialElements.intersects(feature, first, last));
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

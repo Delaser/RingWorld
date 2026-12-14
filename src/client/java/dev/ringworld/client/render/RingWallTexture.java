@@ -145,7 +145,8 @@ final class RingWallTexture {
         int base = bottom;
         for (int i = 0; i < xs.length; i++) {
             var feature = RingIndustrialElements.feature(xs[i], g.circumferenceBlocks(), seed, side);
-            if (Math.abs(feature.offsetX()) > RingIndustrialElements.HALF_WIDTH) continue;
+            if (!RingIndustrialElements.intersects(feature, 1 - style.thicknessBlocks(),
+                    RingIndustrialElements.MAX_RELIEF)) continue;
             if (center != feature.centerX()) {
                 center = feature.centerX();
                 base = featureBase(atlas, feature, anchor, bottom);
