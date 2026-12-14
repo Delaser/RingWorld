@@ -306,3 +306,48 @@ compressed saves at revision 952 had SHA-256
 
 Old-format chunks still wait for a normal visit. The command does not
 convert a save or force chunk generation.
+
+## Terrain sampling and camera bounds
+
+The Archipelago sampler now rejects islands beyond the maximum reach of
+the two shoreline waves before computing their sines. Their amplitudes sum
+to 0.095, so a normalized distance of 1.1 cannot influence a block.
+Continuous rivers reuse the six seed-derived amplitudes and phases.
+All adapters use the same density adjustment. In 26.1 and 26.2 only
+consecutive positions that report the same X and Z can share a calculation.
+The 26.3 and 26.4 volume samplers keep their distinct iteration orders.
+The experimental 26.4 Nether also reuses the X and Z blend weights down
+a column. The canonical coordinate fast paths retain the previous modulo
+operation on exterior images. The camera envelope uses both radial
+endpoints, with one sine and cosine per angle.
+
+A deterministic comparison across five ring sizes and six seeds sampled
+245,760 columns, including negative and fractional coordinates. The rolling
+hash of the 983,040 original and revised double outputs was the same
+(`acee5a1798484b04`). The 26.4 single-process tests used four warm-ups and
+nine timed rounds. All rows compare matching outputs.
+
+| Isolated operation | Before | After |
+| --- | ---: | ---: |
+| 262,144 island samples | 238.62 ms | 46.20 ms |
+| 262,144 river samples | 58.98 ms | 23.97 ms |
+| 4,194,304 pairs of annular coordinates | 43.12 ms | 19.59 ms |
+| 524,288 camera envelopes | 56.36 ms | 37.17 ms |
+| 4,194,304 shortest wrapped deltas | 27.52 ms | 11.58 ms |
+
+A separate Minecraft 26.4 compiled sampler replay used a small deterministic
+density function to isolate wrapper overhead. Each row represents 196,608
+values with a full output checksum. Every strided element also matched
+scalar sampling. These timings do not estimate total generation time.
+
+| Compiled volume | Before | After |
+| --- | ---: | ---: |
+| Archipelago and river, four 32 × 48 × 32 volumes | 220.18 ms | 3.98 ms |
+| Archipelago and river, 256 small 4 × 48 × 4 volumes | 222.91 ms | 2.14 ms |
+| Nether across both seams, four 32 × 48 × 32 volumes | 2.66 ms | 0.56 ms |
+| Nether across both seams, 256 small 4 × 48 × 4 volumes | 2.84 ms | 0.68 ms |
+
+The 26.1.2 Fabric test run initially failed while constructing a chunk
+position before registry bootstrap in the new recolour test. Explicit
+test setup fixed the error. Both loaders passed the repeat. This did not
+require changing the runtime scan.
