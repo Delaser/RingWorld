@@ -309,7 +309,7 @@ public final class RingSurfaceTextureRenderer {
                 ? profile.textureRows()
                 : Math.min(Math.max(source.rows(), preview == null ? 0 : preview.rows()),
                         profile.textureRows());
-        var frame = work.prepare(source, quality, targetColumns, targetRows, preview);
+        var frame = work.prepareDisplay(source, quality, targetColumns, targetRows, preview);
         if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
         RingSurfaceBuildSnapshot preparedSnapshot = work.prepareMeshSnapshot(frame, sourceSnapshot.renderRevision(),
                 inputs.wallHeightBlocks() > 0 ? inputs.savedStyle().thicknessBlocks() : 0);

@@ -17,6 +17,8 @@ public final class RingSurfaceWork {
     private RingTerrainAtlas.SurfaceKeys meshKeys;
     private RingLodQuality previousQuality;
     private RingTerrainPreview previousPreview;
+    private RingTerrainPreview rawPreview;
+    private RingTerrainPreview filteredPreview;
 
     /** Read-only results. No native image or mutable world is held by the worker. */
     public record Prepared(RingTerrainAtlas display, int[] pixels, int updatedTexels) { }
@@ -31,6 +33,18 @@ public final class RingSurfaceWork {
         }
         if (meshKeys == null) meshKeys = new RingTerrainAtlas.SurfaceKeys();
         return snapshot.resolveDetailedHeightFingerprint(() -> meshKeys.resolve(frame.display(), rimThickness));
+    }
+
+    /** Filter a coarse preview once on this worker. Incoming cells still own
+     * their exact colour and height. Drop the temporary grid at completion. */
+    public Prepared prepareDisplay(RingTerrainAtlas source, RingLodQuality quality, int width, int height,
+                                   RingTerrainPreview preview) {
+        if (source.isComplete()) preview = null;
+        if (preview != rawPreview) {
+            filteredPreview = preview == null ? null : preview.forDisplay();
+            rawPreview = preview;
+        }
+        return prepare(source, quality, width, height, filteredPreview);
     }
 
     public Prepared prepare(RingTerrainAtlas source, RingLodQuality quality, int width, int height,

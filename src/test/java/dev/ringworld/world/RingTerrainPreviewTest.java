@@ -53,6 +53,51 @@ class RingTerrainPreviewTest {
     }
 
     @Test
+    void displayPreviewBlendsThePeriodicJoinAndClampsBothRims() throws IOException {
+        var source = new RingTerrainPreview(99, 2, 2,
+                new int[]{0xff0000, 0x0000ff, 0x00ff00, 0x00ff00},
+                new short[]{0, (short)65535, 91, 91});
+        byte[] raw = source.encode();
+        var view = source.forDisplay();
+        assertEquals(99, view.worldHash());
+        assertEquals(16, view.columns());
+        assertEquals(8, view.rows());
+        assertEquals(0x00ff00, view.color(0, 7));
+        assertEquals(91, view.height(15, 7));
+        assertEquals(view.color(0, 0), view.color(7, 0));
+        assertEquals(view.color(15, 0), view.color(8, 0));
+        assertEquals(0, view.color(0, 0) & 0x00ff00);
+        assertTrue((view.color(0, 0) & 255) > 85);
+        assertTrue((view.color(0, 0) & 255) < 128);
+        assertEquals(65535, view.height(15, 0) + view.height(0, 0));
+        assertTrue(view.height(11, 0) > 64000);
+        assertArrayEquals(raw, source.encode());
+    }
+
+    @Test
+    void workerUsesTheSamePreviewForLocalPatchesAndFreshImages() {
+        var geometry = new RingGeometry(128, 1024);
+        var source = new RingTerrainAtlas(geometry, 31L, 1);
+        var preview = new RingTerrainPreview(31L, 2, 2, new int[]{0x125508, 0x1558aa, 0x458012, 0x48a123},
+                new short[]{42, 63, 24, 114});
+        var worker = new RingSurfaceWork();
+        var quality = RingLodQuality.MEDIUM;
+        var empty = worker.prepareDisplay(source.snapshot(), quality, 1024, 128, preview);
+        assertEquals(0, source.presentCount());
+        assertEquals(1024 * 128, empty.updatedTexels());
+        source.putCell(0, 0, 121, 0x246842, 15);
+        source.putCell(1023, 127, 44, 0xdef0ac, 8);
+        var changed = worker.prepareDisplay(source.snapshot(), quality, 1024, 128, preview);
+        assertTrue(changed.updatedTexels() < 30);
+        assertEquals(255, changed.pixels()[0] >>> 24);
+        assertEquals(2, changed.display().presentCount());
+        assertArrayEquals(RingSurfacePixels.build(source, source, 1024, 128, preview.forDisplay()), changed.pixels());
+        var cleared = worker.prepareDisplay(source.snapshot(), quality, 1024, 128, null);
+        assertEquals(1024 * 128, cleared.updatedTexels());
+        assertArrayEquals(RingSurfacePixels.build(source, source, 1024, 128, null), cleared.pixels());
+    }
+
+    @Test
     void compressedRoundTripPreservesIdentityColoursAndHeights() throws IOException {
         int[] colors = {
                 0x315C78, 0x526B3B, 0xB7A66A, 0xD9E3DF,

@@ -76,6 +76,57 @@ public final class RingTerrainPreview {
         return new RingTerrainPreview(snapshot.worldHash(), width, height, rgb, elevation);
     }
 
+    /**
+     * Reconstruct only the temporary display grid. Colours and heights share
+     * the same footprint, centred on each preview sample. Smooth across X
+     * zero, but never mix opposite Z rims. Keep the existing size limits.
+     */
+    RingTerrainPreview forDisplay() {
+        int sx = Math.min(8, MAX_COLUMNS / columns);
+        int sz = Math.min(4, MAX_ROWS / rows);
+        if (sx == 1 && sz == 1) return this;
+        int w = sx * columns, h = sz * rows;
+        int[] rgb = new int[w * h];
+        short[] y = new short[w * h];
+        for (int z = 0; z < h; z++) {
+            double v = (z + 0.5) / sz - 0.5;
+            int row = (int)Math.floor(v);
+            int north = Math.max(row, 0) * columns;
+            int south = Math.min(row + 1, rows - 1) * columns;
+            double fz = weight(v - row);
+            for (int x = 0; x < w; x++) {
+                double u = (x + 0.5) / sx - 0.5;
+                int col = (int)Math.floor(u);
+                int left = col < 0 ? columns - 1 : col;
+                int right = col + 1 == columns ? 0 : col + 1;
+                double fx = weight(u - col);
+                int a = north + left, b = north + right, c = south + left, d = south + right;
+                int i = z * w + x;
+                rgb[i] = channel(a, b, c, d, fx, fz, 16) << 16
+                        | channel(a, b, c, d, fx, fz, 8) << 8
+                        | channel(a, b, c, d, fx, fz, 0);
+                y[i] = (short)interpolate(heights[a] & 65535, heights[b] & 65535,
+                        heights[c] & 65535, heights[d] & 65535, fx, fz);
+            }
+        }
+        return new RingTerrainPreview(worldHash, w, h, rgb, y);
+    }
+
+    private int channel(int a, int b, int c, int d, double fx, double fz, int shift) {
+        return interpolate(colors[a] >>> shift & 255, colors[b] >>> shift & 255,
+                colors[c] >>> shift & 255, colors[d] >>> shift & 255, fx, fz);
+    }
+
+    private static double weight(double fraction) {
+        return fraction * fraction * (3.0 - 2.0 * fraction);
+    }
+
+    private static int interpolate(int a, int b, int c, int d, double fx, double fz) {
+        double north = a + fx * (b - a);
+        double south = c + fx * (d - c);
+        return (int)(north + fz * (south - north) + 0.5);
+    }
+
     public long worldHash() { return worldHash; }
     public int columns() { return columns; }
     public int rows() { return rows; }
