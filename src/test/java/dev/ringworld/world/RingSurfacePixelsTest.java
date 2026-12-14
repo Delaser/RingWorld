@@ -50,7 +50,7 @@ class RingSurfacePixelsTest {
                             grid.sample(u - 1, v).height(), grid.sample(u + 1, v).height(),
                             grid.sample(u, Math.max(-63.5, v - 1)).height(),
                             grid.sample(u, Math.min(63.5, v + 1)).height(), 1, 1);
-                    if (grid == source) shaded = crownReference(source, x, z, 1024, shaded);
+                    shaded = crownReference(source, x, z, 1024, shaded);
                     assertEquals(((x & 15) * 17 << 24) | shaded, pixels[z * 1024 + x]);
                 }
             }
@@ -95,7 +95,10 @@ class RingSurfacePixelsTest {
         assertEquals(high[0], high[1025]);
         for (int x : new int[]{2, 4, 5, 1023}) assertEquals(color, high[x]);
         var medium = RingLodQuality.MEDIUM.displaySnapshot(a);
-        assertEquals(color, RingSurfacePixels.build(medium, a, 1024, 128, null)[0]);
+        int[] collapsed = RingSurfacePixels.build(medium, a, 1024, 128, null);
+        assertEquals(high[0], collapsed[0]);
+        assertEquals(color, collapsed[5]);
+        assertEquals(high[0], RingSurfacePixels.build(medium, a, 512, 128, null)[0]);
         a.putCell(3, 0, 64, 0x234567, 7, 0x234567, 15);
         var low = RingLodQuality.LOW.displaySnapshot(a);
         int[] strip = RingSurfacePixels.build(low, a, 256, 128, null);
@@ -159,7 +162,8 @@ class RingSurfacePixelsTest {
                         display.sample(u - 2, v).height(), display.sample(u + 2, v).height(),
                         display.sample(u, Math.max(-63.5, v - 1)).height(),
                         display.sample(u, Math.min(63.5, v + 1)).height(), 2, 1);
-                assertEquals((texel & 0xFF000000) | shaded, pixels[z * 512 + x]);
+                int expected = crownReference(source, x, z, 512, shaded);
+                assertEquals((texel & 0xFF000000) | expected, pixels[z * 512 + x]);
             }
         }
     }

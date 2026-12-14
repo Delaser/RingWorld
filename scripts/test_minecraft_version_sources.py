@@ -304,6 +304,18 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertEqual(1, proxy.count("textureGrad(Sampler1, previousUv, dx, dy)"))
             self.assertIn("mix(previous, sampled, max(ColorModulator.z, 0.0))", proxy)
 
+    def test_atlas_fragment_implementations_agree_after_abi_declarations(self):
+        # Resource selection replaces the complete fragment shader on 26.3+.
+        # Compare helpers and main, keeping ABI-specific bindings independent.
+        def implementation(resources):
+            path = resources / "assets/ringworld/shaders/core/ring_surface.fsh"
+            shader = path.read_text()
+            body = shader[shader.index("float smootherstep("):]
+            return " ".join(re.sub(r"//[^\n]*", "", body).split())
+
+        self.assertEqual(implementation(ROOT / "src/client/resources"),
+                         implementation(VERSION_ROOT / "26.3/client/resources"))
+
     def test_medium_ground_is_continuous_across_the_layer_band(self):
         # Both shader ABIs must move the same lattice before projection. A hard
         # fragment switch between different ground heights exposed sky in 1.5.

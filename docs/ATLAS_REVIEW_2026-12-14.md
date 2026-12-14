@@ -384,3 +384,60 @@ on edits across the wrap and on the larger flight update. That update
 took 25.82, 26.85 and 22.53 ms on the worker at Low, Medium and High,
 compared with 103.69, 237.36 and 156.42 ms for the full computations.
 The extra shading costs some of the previous full-pass savings.
+
+A native 26.4 flight at eight chunks used the same two rectangles as
+the first section. In the second rectangle, High went from 87.76 to
+72.44 and Low from 90.20 to 75.98. The 32-chunk reference was 60.35.
+An open water control from (340, 413) to (377, 430) stayed at 80.99 on
+High and 81.00 on Low. Those measurements compare builds at the same
+distance. Real water under 32-chunk lighting was brighter.
+
+## Medium forest light beyond the split (profile 20)
+
+Medium uses its split geometry only within a camera-relative band.
+Beyond that band the saved canopy collapses into the ground texture.
+An earlier pass shaded the separate roof but left this distant texture
+bright. Use the same dry-footprint shading at all three settings. The
+roof shader compares texture brightness to a shaded roof, with a 0.68
+reference factor, to avoid applying the same shadow twice. Uncovered
+decks, live chunks, depth and the near and far coverage windows are
+unchanged.
+
+On the first development build the 26.3 and 26.4 shader adapter still
+compared against the unshaded roof. The 4-chunk view matched the
+uncompensated experiment. A regression now compares the complete Atlas
+fragment logic on both shader interfaces, including helper functions and
+the main program, independently of declarations and comments. Both fixed
+26.4 JARs contained the corrected shader. Both passed the hardware
+coverage probe across its 377 camera and display settings.
+
+In the first 4-chunk forest patch the prior unshaded far texture gave
+61.60, double shading gave 56.91 and compensation gave 59.81, against
+58.91 for real trees. The second patch shifted from 59.52 to 58.02
+against 60.35. More distant terrain on the opposite bank, in the
+rectangle (501, 253) to (541, 290), went from 78.89 to 62.58. That
+is a reduction in the difference between adjacent forests, not a match
+to the fog or colours of a particular biome. The open water control
+remained at 71.34. Motion took 10.05 ms on average, with a maximum
+of 17.72 ms across 820 frames.
+
+## Prototype integration check
+
+After the generation changes, build review.37 from local commit
+`f0b8e93` passed 7,762 Java test executions across the twelve version
+and loader combinations. The GPU check showed no exposed background in
+its test region in 4,524 draws. The Python suite ran 525 tests with
+four skips. Native 26.4 clients on both loaders captured three views
+at noon, dusk, night and in rain in a copy of the same forest.
+
+The same NeoForge JAR ran four Survival portal crossings on a copied
+integrated save. A fresh dedicated server added six crossings by two
+players, then two more after a save, stop and rejoin. All twelve took
+80 server ticks each. The two dedicated clients had full health on
+arrival. The server reported 3.446 seconds behind during login and
+fixture setup, before the first portal entry. The Windows debug logger
+also reported the existing Netty native transport probe exceptions on
+startup. Both clients and the server exited normally in both sessions.
+The tests used external drivers, muted clients and isolated saves. They
+cover the experimental Nether on NeoForge 26.4. They do not qualify a
+release or establish support for this feature on other versions.

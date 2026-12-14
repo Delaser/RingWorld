@@ -136,7 +136,10 @@ void main() {
             // brightness change so shores cannot paint a tree blue or a deck
             // sandy. A deck stores the floor in this texture and owns its RGB.
             const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-            float relief = (0.04 + dot(sampled.rgb, luma)) / (0.04 + dot(vertexColor.rgb, luma));
+            // The texture already contains the crown's ambient shading.
+            // Compare against a similarly shaded top so the split roof
+            // keeps local relief without receiving the same shadow twice.
+            float relief = (0.04 + dot(sampled.rgb, luma)) / (0.04 + 0.68 * dot(vertexColor.rgb, luma));
             float shade = mix(1.0, clamp(relief * 0.92, 0.58, 1.00), max(0.0, vertexColor.a));
             shade *= 1.0 - 0.28 * max(0.0, -vertexColor.a);
             sampled = vec4(vertexColor.rgb * shade, 0.0);

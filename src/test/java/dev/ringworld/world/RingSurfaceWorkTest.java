@@ -194,8 +194,8 @@ class RingSurfaceWorkTest {
         var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 19, 1);
         for (int z = 0; z < a.rows(); z++)
             for (int x = 0; x < a.columns(); x++) a.putCell(x, z, 64, 0x80A0C0, 9);
-        for (var quality : new RingLodQuality[]{RingLodQuality.HIGH, RingLodQuality.LOW}) {
-            for (int[] shape : new int[][]{{1024,128}, {256,128}, {237,97}}) {
+        for (var quality : RingLodQuality.values()) {
+            for (int[] shape : new int[][]{{1024,128}, {512,128}, {256,128}, {237,97}}) {
                 int w = shape[0], h = shape[1];
                 var work = new RingSurfaceWork();
                 var plain = work.prepare(a.snapshot(), quality, w, h, null);

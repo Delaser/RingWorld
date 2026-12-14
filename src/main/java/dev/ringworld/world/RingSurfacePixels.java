@@ -103,13 +103,13 @@ public final class RingSurfacePixels {
         return pixels;
     }
 
-    /** High and Low draw one surface where Medium resolves a separate crown.
-     * Retain some lost contrast from the saved 2x2 overhead intervals. The
-     * anchor and its immediate neighbours all fit the existing edit halo. */
+    /** Beyond the split band Medium collapses to the same single surface
+     * as High and Low. Keep the saved 2x2 crown in this texture so distant
+     * trees do not brighten as the separated floor rises to meet the roof.
+     * The anchor and its immediate neighbours fit the existing edit halo. */
     private record CrownShade(RingTerrainAtlas source, int width, int height, int span) {
         static CrownShade create(RingTerrainAtlas atlas, RingTerrainAtlas source, int width, int height) {
-            if (!atlas.isComplete() || source.sampleStep() != 1
-                    || atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()) return null;
+            if (!atlas.isComplete() || source.sampleStep() != 1) return null;
             int span = source.rows() == height && source.columns() % width == 0 ? source.columns() / width : 0;
             return new CrownShade(source, width, height, span);
         }
