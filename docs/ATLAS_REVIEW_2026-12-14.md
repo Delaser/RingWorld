@@ -98,3 +98,41 @@ case and quality showed median Java heap allocations per patched mesh of
 9.81 to 5.02 MiB on Medium and 51.23 to 4.65 MiB on High. These figures
 exclude direct buffers and GPU memory. Full and compact mesh bytes matched
 in all 40 pairs including warm-ups.
+
+## Server sampling and edit batches
+
+A capture now keeps one short-lived cursor for the loaded chunk. The world
+surface, block state and top classification serve the omission check, the
+stored sample and the optional second layer. The cursor never crosses a tick
+or a capture call. Positions passed to other samplers remain immutable.
+
+An instrumented 26.4 NeoForge client compared both implementations on the
+integrated server thread in one disposable world. All 73,984 positions and
+block states in 289 loaded chunks matched, including all 4,615 nonzero
+layer descriptors and 25 that stored the lower floor. With the first 50
+rounds excluded, 125 six-chunk batches timed the two implementations in
+alternating order twice each. Median per-chunk results follow.
+
+| Spacing | Before | After | Allocated before | Allocated after |
+| --- | ---: | ---: | ---: | ---: |
+| 1 block | 60.00 µs | 48.93 µs | 19,968 bytes | 6,208 bytes |
+| 2 blocks | 19.91 µs | 15.15 µs | 6,144 bytes | 1,600 bytes |
+
+These measurements cover surface selection and layer capture only. World
+generation, biome colors, block lighting and transport add separate costs.
+
+After a successful direct edit sample, the side queue can retire the same
+cell if all four neighboring heights came from the same loaded chunk. A
+boundary still needs a second pass because an adjacent chunk's stored
+height may lag. Failed or deferred samples retain their work. At spacing
+one, the aligned 96 × 64 regression retires 4,704 of the 6,464 side
+samples when all direct samples succeed.
+
+A dedicated 26.4 NeoForge run with two clients first repaired a joining
+cache from revision 822 with four tiles. It then placed and removed 6,144
+blocks across X zero. Both clients persisted all 6,144 expected heights
+at revision 852 and again at 871. All 6,468 cells including the one-block
+border matched the original 12 bytes per cell after removal. Seventy
+other cells changed naturally. The server and both clients stopped
+normally with identical compressed Atlas files (SHA-256
+`4196a0540457df9466d3d14906914544172c09fc950fe5cf5f260c685891a095`).

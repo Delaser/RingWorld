@@ -26,6 +26,43 @@ class RingAtlasRecaptureQueueTest {
     }
 
     @Test
+    void interiorSamplesRetireOnlyTheSidePassOfSuccessfullyCapturedCells() {
+        var queue = new RingAtlasRecaptureQueue(256);
+        for (int z = 16; z < 80; z++) for (int x = 16; x < 112; x++)
+            queue.enqueueSideNeighbours(new Cell(x, z), 128);
+        Cell unavailable = new Cell(20, 20);
+        for (int z = 16; z < 80; z++) for (int x = 16; x < 112; x++) {
+            Cell cell = new Cell(x, z);
+            if (!cell.equals(unavailable)) queue.capturedInteriorSides(cell, x & 15, z & 15, 1);
+        }
+        var pending = Set.copyOf(queue.drain(8192));
+        // A 96x64 edit plus its outside edge. Each 16x16 chunk can retire 14x14.
+        assertEquals(6144 + 320 - 24 * 196 + 1, pending.size());
+        assertTrue(pending.contains(unavailable));
+        assertTrue(pending.contains(new Cell(15, 20)));
+        assertTrue(pending.contains(new Cell(31, 20)));
+        assertTrue(pending.contains(new Cell(32, 20)));
+        assertFalse(pending.contains(new Cell(33, 20)));
+        queue.enqueueSideNeighbours(new Cell(32, 20), 128);
+        assertTrue(queue.drain(4).contains(new Cell(33, 20)));
+    }
+
+    @Test
+    void sideCoverageUsesActualChunkOffsetsAtEverySamplingStep() {
+        for (int step : new int[]{1, 2, 4, 8, 16}) {
+            var queue = new RingAtlasRecaptureQueue(8192);
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                Cell cell = new Cell(x, 512 + z);
+                queue.enqueue(cell);
+                queue.capturedInteriorSides(cell, x, z, step);
+                boolean boundary = Math.floorDiv(x - step, 16) != 0 || Math.floorDiv(z - step, 16) != 0
+                        || Math.floorDiv(x + step, 16) != 0 || Math.floorDiv(z + step, 16) != 0;
+                assertEquals(boundary ? List.of(cell) : List.of(), queue.drain(1));
+            }
+        }
+    }
+
+    @Test
     void duplicatesAndBatchesDoNotLoseEdits() {
         var queue = new RingAtlasRecaptureQueue(32);
         var first = new Cell(2, 3);

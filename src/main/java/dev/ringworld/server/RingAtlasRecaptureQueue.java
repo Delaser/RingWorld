@@ -24,10 +24,18 @@ final class RingAtlasRecaptureQueue {
 
     /** Only the four touching columns can gain or lose an exposed Atlas side face. */
     void enqueueSideNeighbours(Cell cell, int rows) {
-        enqueue(new Cell(Math.floorMod(cell.column() - 1, columns), cell.row()));
-        enqueue(new Cell((cell.column() + 1) % columns, cell.row()));
-        if (cell.row() > 0) enqueue(new Cell(cell.column(), cell.row() - 1));
-        if (cell.row() + 1 < rows) enqueue(new Cell(cell.column(), cell.row() + 1));
+        int index = cell.row() * columns + cell.column();
+        pending.set(cell.column() == 0 ? index + columns - 1 : index - 1);
+        pending.set(cell.column() + 1 == columns ? index - columns + 1 : index + 1);
+        if (cell.row() > 0) pending.set(index - columns);
+        if (cell.row() + 1 < rows) pending.set(index + columns);
+    }
+
+    /** A successful sample already read all four adjacent heights from this chunk.
+     * On its boundary a neighbour's stored height can still be awaiting a direct edit. */
+    void capturedInteriorSides(Cell cell, int localX, int localZ, int step) {
+        if (localX < step || localZ < step || localX + step >= 16 || localZ + step >= 16) return;
+        pending.clear(cell.row() * columns + cell.column());
     }
 
     void defer(Cell cell) {

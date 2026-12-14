@@ -562,6 +562,7 @@ public final class RingAtlasPregenerationService {
         // Detached FULL chunks carry their saved biome palette. Vanilla resolves its fuzzy
         // quart coordinates first. At the chunk edge the normal non-loading resolver wins.
         var waterBiomes = RingAtlasColours.waterBiomes(world, chunk, chunkX, chunkZ, coloursOnly);
+        var sampler = new RingAtlasSurfaceSampler(chunk);
         boolean changed = false;
         int step = atlas.sampleStep();
         int minBlockZ = chunk.getPos().getMinBlockZ();
@@ -570,10 +571,10 @@ public final class RingAtlasPregenerationService {
             int blockZ = atlas.geometry().minWidthZ() + row * step + step / 2;
             int localZ = blockZ - minBlockZ;
             for (int localX = step / 2; localX < 16; localX += step) {
-                int surfaceY = RingAtlasSurfaceSampler.surfaceY(chunk, localX, localZ);
-                int blockX = chunk.getPos().getMinBlockX() + localX;
-                BlockPos surface = new BlockPos(blockX, surfaceY, blockZ);
-                BlockState surfaceState = chunk.getBlockState(surface);
+                BlockPos surface = sampler.select(localX, localZ);
+                int blockX = surface.getX();
+                int surfaceY = surface.getY();
+                BlockState surfaceState = sampler.selectedState();
                 int atlasX = blockX / step;
                 int water = surfaceState.getFluidState().is(FluidTags.WATER) ? 15 : 0;
                 // Only recolour samples whose saved surface and material coverage still agree.
@@ -583,7 +584,7 @@ public final class RingAtlasPregenerationService {
                 int blockLight = coloursOnly ? atlas.cellBlockLight(atlasX, row) : surfaceBlockLight(world, surface, surfaceState);
                 if (atlas.putCell(atlasX, row, surfaceY + 1, color, blockLight,
                         sideColor(state.colours, world, chunk, surface, surfaceState, color, atlas),
-                        water, RingAtlasSurfaceSampler.layer(chunk, surface))) {
+                        water, sampler.layer())) {
                     changed = true;
                     if (coloursOnly) state.revisionPending = true;
                     state.checkpoints.changedCell(atlasX, row, atlas.columns());
@@ -724,18 +725,20 @@ public final class RingAtlasPregenerationService {
         int blockZ = atlas.geometry().minWidthZ() + cell.row() * atlas.sampleStep() + atlas.sampleStep() / 2;
         int localX = Math.floorMod(blockX, 16);
         int localZ = Math.floorMod(blockZ, 16);
-        int surfaceY = RingAtlasSurfaceSampler.surfaceY(chunk, localX, localZ);
-        BlockPos surface = new BlockPos(blockX, surfaceY, blockZ);
-        BlockState surfaceState = chunk.getBlockState(surface);
+        var sampler = new RingAtlasSurfaceSampler(chunk);
+        BlockPos surface = sampler.select(localX, localZ);
+        int surfaceY = surface.getY();
+        BlockState surfaceState = sampler.selectedState();
         int color = state.colours.surface(world, chunk, surface, surfaceState);
         int blockLight = surfaceBlockLight(world, surface, surfaceState);
         if (atlas.putCell(cell.column(), cell.row(), surfaceY + 1, color, blockLight,
                     sideColor(state.colours, world, chunk, surface, surfaceState, color, atlas),
-                    surfaceState.getFluidState().is(FluidTags.WATER) ? 15 : 0, RingAtlasSurfaceSampler.layer(chunk, surface))) {
+                    surfaceState.getFluidState().is(FluidTags.WATER) ? 15 : 0, sampler.layer())) {
             state.revisionPending = true;
             state.checkpoints.changedCell(cell.column(), cell.row(), atlas.columns());
             state.dirtyTiles.publishCell(cell.column(), cell.row());
         }
+        state.sideRefresh.capturedInteriorSides(cell, localX, localZ, atlas.sampleStep());
     }
 
     private static void commitPendingRevision(WorldState state) {
