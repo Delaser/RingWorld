@@ -111,18 +111,25 @@ public final class RingNoiseRouter implements DfRewriteRule {
     private record Cylindrical(DensityFunction input, RingNoiseCoordinates coordinates) implements DensityFunction {
         @Override public DensitySampler compileSampler(CompileContext compiler) {
             DensitySampler delegate = input.compileSampler(compiler);
+            var edges = RingTerrainColumns.create(delegate, input instanceof BlendedNoise);
             return new DensitySampler() {
                 @Override public float sampleValue(SamplerContext context, int x, int y, int z) {
                     return delegate.sampleValue(context, coordinates.noiseX(x, z), y, coordinates.noiseZ(x, z));
                 }
                 @Override public void sampleVolume(SamplerContext context, DensityBuffer output, DensityVolume volume) {
                     var columns = RingPreviewColumns.forVolume(delegate, input instanceof BlendedNoise, volume);
+                    boolean sharedEdges = columns == null && edges != null && RingTerrainColumns.supports(volume);
                     int index = 0;
                     for (int x = 0; x < volume.sizeX(); x++) for (int z = 0; z < volume.sizeZ(); z++) {
                         int sourceX = volume.blockX(x), sourceZ = volume.blockZ(z);
                         int mappedX = coordinates.noiseX(sourceX, sourceZ), mappedZ = coordinates.noiseZ(sourceX, sourceZ);
                         if (columns != null) {
                             index = columns.write(context, output, index, volume, mappedX, mappedZ);
+                            continue;
+                        }
+                        int slot = sharedEdges ? RingTerrainColumns.slot(sourceX, sourceZ) : -1;
+                        if (slot >= 0) {
+                            index = edges.write(context, output, index, volume, mappedX, mappedZ, slot);
                             continue;
                         }
                         for (int y = 0; y < volume.sizeY(); y++)

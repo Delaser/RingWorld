@@ -14,8 +14,12 @@ final class RingAtlasPregenerationBatch<T> {
     private int nextCompletedSlot;
 
     RingAtlasPregenerationBatch(RingTerrainAtlas atlas, int capacity) {
+        this(new RingAtlasPregenerationCursor(atlas.geometry(), atlas), capacity);
+    }
+
+    RingAtlasPregenerationBatch(RingAtlasPregenerationCursor cursor, int capacity) {
         if (capacity < 1 || capacity > MAX_REQUESTS) throw new IllegalArgumentException("Atlas concurrency must be 1..8");
-        cursor = new RingAtlasPregenerationCursor(atlas.geometry(), atlas);
+        this.cursor = cursor;
         totalChunks = cursor.totalChunks();
         var entries = new ArrayList<Slot<T>>(capacity);
         for (int i = 0; i < capacity; i++) entries.add(new Slot<>(cursor));

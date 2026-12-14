@@ -1,5 +1,6 @@
 package dev.ringworld.server;
 
+import dev.ringworld.world.RingAtlasPregenerationCursor;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.world.AtlasPregenerationOptions;
@@ -40,6 +41,19 @@ class RingAtlasPregenerationBatchTest {
         assertEquals(8, other.selection.select().orElseThrow().index());
         assertEquals(1, failed.selection.retryAttempt());
         assertEquals(0, other.selection.retryAttempt());
+    }
+
+    @Test void nearbySelectionsKeepRetriesIndependentAndPreserveCanonicalIndices() {
+        var cursor = RingAtlasPregenerationCursor.nearby(atlas);
+        var batch = new RingAtlasPregenerationBatch<String>(cursor, 8);
+        var expected = java.util.List.of(0L, 16L, 32L, 48L, 49L, 33L, 17L, 1L);
+        assertEquals(expected, batch.slots.stream()
+                .map(slot -> slot.selection.select().orElseThrow().index()).toList());
+        var failed = batch.slots.get(1);
+        assertTrue(failed.selection.failed(7, 3));
+        for (var slot : batch.slots) if (slot != failed) slot.selection.captured();
+        assertEquals(2, batch.slots.get(0).selection.select().orElseThrow().index());
+        assertEquals(16, failed.selection.select().orElseThrow().index());
     }
 
     @Test void laterCompletionDoesNotWaitOnAnEarlierSlowRequestAndReadySlotsRotate() {

@@ -29,14 +29,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Bound ordinary RingWorld chunk snapshot work; explicit save/flush paths stay vanilla. */
 @Mixin(ChunkMap.class)
-abstract class ChunkMapMaintenanceMixin {
+abstract class ChunkMapMaintenanceMixin implements RingChunkMaintenanceBudget.WritePressure {
     @Shadow @Final private ServerLevel level;
     @Shadow private volatile Long2ObjectLinkedOpenHashMap<ChunkHolder> visibleChunkMap;
+    @Shadow @Final private Long2ObjectLinkedOpenHashMap<ChunkHolder> pendingUnloads;
     @Shadow @Final private Long2LongMap nextChunkSaveTime;
     @Shadow @Final private AtomicInteger activeChunkWrites;
     @Shadow @Final private LongSet toDrop;
     @Shadow @Final private Queue<Runnable> unloadQueue;
     @Shadow private boolean saveChunkIfNeeded(ChunkHolder holder, long now) { throw new AssertionError(); }
+    @Unique private long ringworld$pressure;
     @Unique private long[] ringworld$saveKeys;
     @Unique private int ringworld$saveCursor;
     @Unique private boolean ringworld$saveAgain;
@@ -77,7 +79,10 @@ abstract class ChunkMapMaintenanceMixin {
         ringworld$tasks = 0;
         ringworld$saves = 0;
         Runtime runtime = Runtime.getRuntime();
-        ringworld$budget = RingChunkMaintenanceBudget.select((long) toDrop.size() + unloadQueue.size(),
+        int drops = toDrop.size();
+        int callbacks = unloadQueue.size();
+        ringworld$pressure = RingChunkMaintenanceBudget.unloadPressure(drops, pendingUnloads.size(), callbacks);
+        ringworld$budget = RingChunkMaintenanceBudget.select((long) drops + callbacks,
                 Math.max(0, runtime.totalMemory() - runtime.freeMemory()), runtime.maxMemory());
         // Reserve a little progress for the sweep, then share the remainder with unload/eager work.
         int examined = 0;
@@ -113,9 +118,13 @@ abstract class ChunkMapMaintenanceMixin {
         ringworld$ordinaryTick = false;
     }
 
+    @Override public long ringworld$unloadPressure() { return ringworld$pressure; }
+
+    @Override public int ringworld$activeWrites() { return activeChunkWrites.get(); }
+
     @Unique private boolean ringworld$allowsWork() {
         return ringworld$saves < ringworld$budget.saves() && ringworld$tasks < ringworld$budget.tasks()
-                && activeChunkWrites.get() < 128
+                && RingChunkMaintenanceBudget.acceptsWork(activeChunkWrites.get())
                 && (ringworld$tasks == 0 || System.nanoTime() - ringworld$start < ringworld$budget.nanos());
     }
 

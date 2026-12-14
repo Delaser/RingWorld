@@ -1024,3 +1024,132 @@ session was automatic and completed all 262,144 cells. Both 26.4
 loader builds passed 688 tests. The first attempt to start the earlier
 review-55 lifecycle script omitted a positional profiling argument and
 exited before starting Java. Its corrected run also passed.
+
+## Region scans and the slow-disk save failure
+
+On a second local volume using parity storage, review 53 finished the
+16,384-chunk ring's Atlas after 1,299.843 s. The following explicit
+`save-all flush` hit the normal 60 s watchdog. Every Atlas sample was
+present, but offline inspection found only 16,084 fully lit chunks.
+The last region column held 124 missing and 176 unfinished chunks.
+A smaller reproduction on that drive finished the Atlas after 71.734 s
+and hit the same watchdog with 10 of 1,024 chunks still incomplete.
+Both failures and their crash reports are retained. The earlier medium
+test driver queued stop when its observation window ran out after 35 s.
+The smaller reproduction waited through the watchdog without queuing stop.
+Neither test generated a successful flush or an orderly server shutdown.
+
+### Two different waits
+
+During generation the medium control had 30 long stalls at regular
+intervals. Three samples of the waiting threads showed terrain workers
+in `IOWorker.isOldChunkAround`, region scanning tasks waiting for
+individual reads and the storage worker inside a file write. A scan
+fetches the two age fields from 1,024 chunk records. Joining each read
+before issuing the next let a synchronous region write get in between.
+The original area cache, classifier, executor and storage queue now
+serve a sliding window of up to 16 reads. Each visitor belongs to one
+position. One background task owns the bit set and collects results in
+coordinate order. Only the RingWorld Overworld's vanilla chunk store
+opts in. A real region with current, old and blending data matched the
+vanilla lookup at all 1,024 positions after reopen. Unit cases also
+cover reversed completions and thrown or asynchronously failed reads.
+
+At final save the server instead had to wait for outstanding writes.
+An active-write count of 128 is a limit on ordinary work. It says
+nothing about how much older terrain is still waiting for that work.
+In one measurement 515 pending holders coincided with over 5,700
+unload callbacks. Many callbacks can refer to the same holder or
+be obsolete. The reused counter alone was also too aggressive on a
+fast disk where brief spikes are routine.
+
+The new gate checks for at least 96 active writes together with an
+unload pressure score of at least 384. For this gate alone, add the
+number of scheduled drops to the larger of the pending holder count
+and the callback count divided by eight. The callback weight bounds
+old tasks without treating every callback as a distinct write.
+The ordinary cleanup budgets still use the full unweighted queue.
+While the gate is closed a running, incomplete job holds its existing
+bounded requests. Closing all of them at once repeatedly evicted and
+regenerated the surrounding terrain. Player captures retain priority.
+Pausing, cancellation, completion and teardown drain as before.
+No new tickets, changes to world data, relaxed write policy or
+watchdog changes are involved.
+
+### Comparing the alternatives
+
+These are individual exploratory runs on the slower volume. Every
+successful row includes checked game files for all 1,024 chunks. The
+first two columns measure ready to reported completion and the
+following explicit flush. Total also includes start and normal exit.
+
+| Experiment | Generation | Flush | Total |
+| --- | ---: | ---: | ---: |
+| Original review 53 | 71.73 s | Watchdog | Failed |
+| Stop new loads at 128 writes | 159.67 s | 7.03 s | 182.41 s |
+| Also check 384 queued drops and callbacks | 157.78 s | 4.02 s | 176.61 s |
+| Hold leases and wait at 768 drops and callbacks | 130.14 s | 7.03 s | 151.91 s |
+| Hold leases and wait at 512 pending holders plus drops | 108.97 s | 22.05 s | 146.88 s |
+| Four-column traversal with the 768 callback gate | 145.72 s | 23.03 s | 183.59 s |
+| Four-column traversal with the two pressure signals | 118.34 s | 17.05 s | 150.00 s |
+
+The shortest generation time alone left more work for the explicit
+flush. The selected combination keeps both a holder and a callback
+bound and improves locality on faster storage. This protects the
+measured case. An explicit flush still has to wait on the underlying
+device, including unrelated writes.
+
+## Request locality and shared noise samples
+
+Automatic jobs visit nearby rows in bands four chunks long. The direction
+alternates at each row and each band, which reduces travel between
+successive requests. Every coordinate keeps its original X-major index.
+On reopen, scan from the start of the first band containing a gap and
+skip every already captured chunk. Jobs started at fixed one retain
+the original serial order. Rate changes leave the job's cursor and
+leases intact. Tests include rectangular worlds, split rim chunks,
+one to three columns in a final band, holes in reversed rows, completion
+during traversal, independent retries and a fully complete journal.
+
+With the same 1,024-chunk SSD workload, a single-column alternating pass
+took 23.797 s. Four-column tests took 21.828, 23.093 and 21.813 s before
+combining with the final pressure policy and noise change. Review 56
+had taken a median 24.781 s.
+
+The volume sampler used by 26.3 and 26.4 can share immutable boundary
+columns for aligned 5 by 49 by 5 volumes. The table belongs to a compiled
+vanilla Perlin or fixed blended sampler and has 384 slots. Source edges
+select a candidate slot. Mapped X and Z and the vertical origin must
+match exactly. Collisions resample and a per-slot release/acquire
+publication prevents partially written values. Generic, shifted and
+replacement functions, other shapes, scalar calls, previews and the
+experimental Nether keep their existing paths. Earlier versions do
+not use this volume API.
+
+In an isolated test over 256 chunks, five rounds and widths 8, 16 and
+32 chunks, scalar Perlin medians of 88–90 ms fell to 58–59 ms.
+Blended medians of 278–281 ms fell to 184–188 ms. All six output
+hashes matched. The tradeoff was roughly 0.47 MiB of additional short
+lived allocation per 256 chunks per sampler. These are isolated costs.
+They exclude lighting, decorations, saving and other work.
+
+### Combined build, review 58
+
+On 26.4 NeoForge the same three fresh SSD runs took 22.000, 21.938
+and 21.875 seconds. The median fell from 34.125 seconds in review 53
+to 21.938 seconds, a 35.7% reduction. Effective throughput rose from
+30.0 to 46.7 chunks per second. The launch-to-exit median fell from
+50.016 to 37.828 seconds. These are measurements of the combination.
+The isolated noise result did not translate into a measurable further
+saving over the nearby traversal alone in this small test.
+
+The server used idle time for 2,311 of 3,072 captures. No idle overrun
+or pre-flush tick at the 100 ms diagnostic threshold was recorded.
+The longest idle pass took 14.63 ms. Offline checks found all 1,024
+full, lit chunks in each world, matching biomes and structure start keys.
+The instrumented comparison again matched all 262,144 column heights
+and 100,663,296 block state IDs before decoration. Its combined digest
+was `bf63cbcadd4d80e8d46cd869d387099c5e549ca9f4f85a0257124c7cd5f15cb7`.
+The pause and live rate test stopped partway at fixed two, recovered
+exactly 120,064 saved cells in automatic mode and finished all 262,144.
+Both 26.4 loaders passed 701 tests. The 26 source checks also passed.
