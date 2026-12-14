@@ -176,7 +176,8 @@ public final class RingSurfaceTextureRenderer {
             int segments = layerOffsets.length - 1;
             double step = (double)geometry.circumferenceBlocks() / segments;
             int centre = (int)(geometry.wrapX(camera.x) / step);
-            int radius = 1 + (int)Math.ceil(client.options.getEffectiveRenderDistance() * 48.0 / step);
+            double range = dev.ringworld.world.RingLayerBand.drawRangeBlocks(client.options.getEffectiveRenderDistance());
+            int radius = 1 + (int)Math.ceil(range / step);
             if (2L * radius + 1 < segments && geometry.physicalRadiusAt(world.getMaxY()) > 0) {
                 first = Math.floorMod(centre - radius, segments);
                 end = Math.floorMod(centre + radius + 1, segments);

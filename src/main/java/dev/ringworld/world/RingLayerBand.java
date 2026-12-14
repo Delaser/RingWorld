@@ -25,6 +25,13 @@ public final class RingLayerBand {
     private static float bandWidth = DEFAULT_BAND;
     public static float bandWidth() { return bandWidth; }
 
+    /** Conservative CPU bound for ring_layer_weight, including the minimum
+     * 96-block span at short distances. The shader applies the current width. */
+    public static double drawRangeBlocks(int viewChunks) {
+        double view = viewChunks * 16.0;
+        return Math.max(3.0 * view, RingRenderProfile.PROXY_FADE_START_FACTOR * view + MAX_BAND * 96.0);
+    }
+
     public static void setBandWidth(float width) {
         if (!Float.isFinite(width) || width < MIN_BAND || width > MAX_BAND)
             throw new IllegalArgumentException("Layer band width out of range");

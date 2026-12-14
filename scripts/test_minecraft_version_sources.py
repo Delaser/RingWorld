@@ -281,6 +281,7 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         material = (include / "material.glsl").read_text()
         self.assertRegex(material, r"proxyReveal = smoothstep\(\s*RingWorldHandoff.x,\s*RingWorldHandoff.y,")
         layers = (include / "surface_layers.glsl").read_text()
+        self.assertIn("float span = max(96.0, RingWorldHandoff.y * 1.4 - start)", layers)
         self.assertIn("float outerRamp = 0.25 * (end - start)", layers)
         self.assertIn("smoothstep(end - outerRamp, end, distanceToEye)", layers)
         for resources in (ROOT / "src/client/resources", VERSION_ROOT / "26.3/client/resources"):

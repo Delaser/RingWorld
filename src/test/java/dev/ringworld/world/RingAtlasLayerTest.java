@@ -106,6 +106,57 @@ class RingAtlasLayerTest {
         }
     }
 
+    @Test void stackedCapsKeepTheirOwnHeightsAndOnlyExposeOpenSidesAtWrap() {
+        assertSides(80, 84, 80, 84);
+        assertSides(80, 84, 80, 82, "82-84");
+        assertSides(80, 88, 82, 85, "80-82", "85-88");
+        assertSides(80, 84, 82, 86, "80-82", "84-86");
+        assertSides(80, 82, 88, 92, "80-82", "88-92");
+    }
+
+    private void assertSides(int westLow, int westHigh, int eastLow, int eastHigh, String... exposed) {
+        var atlas = new RingTerrainAtlas(geometry, 92, 2);
+        // Two neighbouring owners at the last and first X segments, centre band.
+        int last = atlas.columns() - 1;
+        atlas.putCell(last - 2, 31, westHigh, 0x226622, 0, 0x226622, 0,
+                0x0206 | ((westHigh - westLow - 1) << 5));
+        atlas.putCell(last, 31, eastHigh, 0x336633, 0, 0x336633, 0,
+                0x0206 | ((eastHigh - eastLow - 1) << 5));
+        var mesh = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 0,
+                RingWallStyle.DEFAULT, 0L, RingLodQuality.MEDIUM.profile(geometry, 64), true);
+        int[] heights = new int[6], count = {0};
+        boolean[] seam = {true};
+        var sides = new java.util.ArrayList<String>();
+        var levels = new java.util.ArrayList<Integer>();
+        mesh.emitTriangles((x, y, z, u, v) -> {
+            if (u != RingLayerBand.CAP) return;
+            int k = count[0]++ % 6;
+            heights[k] = (int)Math.round(geometry.physicalCenterY() - Math.hypot(x, y));
+            if (x != 0f) seam[0] = false;
+            if (k == 5) {
+                java.util.Arrays.sort(heights);
+                if (heights[0] == heights[5]) levels.add(heights[0]);
+                if (seam[0]) sides.add(heights[0] + "-" + heights[5]);
+                seam[0] = true;
+            }
+        });
+        java.util.Collections.sort(sides);
+        assertEquals(java.util.List.of(exposed), sides);
+        assertEquals(java.util.List.of(eastHigh, eastLow, westHigh, westLow), levels);
+        assertEquals((10 + exposed.length) * 6, count[0]);
+        assertEquals(mesh.vertexCount(), mesh.layerOffsets()[mesh.segments()]);
+        assertEquals(count[0], mesh.vertexCount() - mesh.layerOffsets()[0]);
+    }
+
+    @Test void cpuDrawsAllVisibleLayerFacesAtEveryStandardViewDistance() {
+        for (int chunks = 2; chunks <= 32; chunks++) {
+            var profile = RingLodQuality.MEDIUM.profile(geometry, chunks * 16);
+            double start = profile.proxyFadeStartBlocks();
+            double span = Math.max(96.0, profile.liveFadeEndBlocks() * 1.4 - start);
+            assertTrue(start + span * RingLayerBand.MAX_BAND <= RingLayerBand.drawRangeBlocks(chunks));
+        }
+    }
+
     @Test void concealedGroundOnlyCorrectsRawVegetationSwatches() {
         assertEquals(RingSurfaceLod.applyTextureLuminance(MapColor.GRASS.col, 147.0 / 255),
                 RingSurfaceMesh.floorMapColor(MapColor.GRASS.col));

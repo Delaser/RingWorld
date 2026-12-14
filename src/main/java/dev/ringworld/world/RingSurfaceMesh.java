@@ -491,8 +491,8 @@ public final class RingSurfaceMesh {
                     surfaceV(point, color));
         }
 
-        /** Ground uses the original lattice where the two surfaces meet. Adjacent canopy
-         * quads share roof vertices and only exposed edges need a vertical face. */
+        /** Ground uses the original lattice where the two surfaces meet. Each layer
+         * retains its sampled height and draws only the exposed parts of its sides. */
         private final class Layers {
             final short[] spans;
             final short[] stored;
@@ -522,62 +522,80 @@ public final class RingSurfaceMesh {
                 return top(i) - thickness(i) - (spans[i] & 31);
             }
             void classify() {
-                for (int x = 0; x < segments; x++) for (int z = 0; z < bands; z++) {
-                    // Only roofs need extra geometry. Ground is the permanent terrain lattice.
-                    if (spans[index(x, z)] != 0) {
+                for (int x = 0; x < segments; x++) for (int z = 1; z < bands; z++) {
+                    int i = index(x, z);
+                    if (spans[i] != 0) {
                         caps.set(x * bands + z);
-                        faces += 2;
+                        faces += cap(null, i);
                     }
                 }
-                for (int q = caps.nextSetBit(0); q >= 0; q = caps.nextSetBit(q + 1)) {
-                    for (int edge = 0; edge < 4; edge++) if (!neighbour(q, edge)) faces++;
-                }
-            }
-            boolean neighbour(int q, int edge) {
-                return switch (edge) {
-                    case 0 -> q % bands != 0 && caps.get(q - 1);
-                    case 1 -> caps.get((q + bands) % (segments * bands));
-                    case 2 -> q % bands < bands - 1 && caps.get(q + 1);
-                    default -> caps.get(Math.floorMod(q - bands, segments * bands));
-                };
-            }
-            // A boundary vertex can belong to two different caps. Resolve its height once
-            // from incident owners in canonical order, including across the periodic seam.
-            int capSource(int i) {
-                if (spans[i] != 0) return i;
-                int x = i % columns;
-                int left = x == 0 ? i + segments - 1 : i - 1;
-                if (spans[left] != 0) return left;
-                if (i >= columns && spans[i - columns] != 0) return i - columns;
-                return left - columns;
             }
 
-            void point(VertexConsumer out, int i, int face) {
-                int source = capSource(i);
-                float y = top(source) - (face == 2 ? thickness(source) : 0);
-                boolean deck = spans[source] < 0;
-                out.sideColor(deck ? other(source) : rgb[source]);
+            // The samples describe occupied vertical intervals. Joining unequal
+            // heights at a shared corner makes a ramp between independent trees.
+            // Count and emit the same faces, with no overlapping internal walls.
+            private int cap(VertexConsumer out, int a) {
+                int b = a + 1, d = a + columns, c = d + 1;
+                int left = a % columns == 0 ? a + segments - 1 : a - 1;
+                int high = top(a), low = high - thickness(a);
+                boolean deck = spans[a] < 0;
+                if (out != null) {
+                    out.sideColor(deck ? other(a) : rgb[a]);
+                    quad(out, a, b, c, d, high, high, deck, false, false);
+                    quad(out, d, c, b, a, low, low, deck, true, true);
+                }
+                // The duplicated last X column is the canonical first sample.
+                // Both rim rows always have zero spans.
+                return 2 + side(out, a - columns, b, a, low, high, deck)
+                        + side(out, b, c, b, low, high, deck)
+                        + side(out, d, d, c, low, high, deck)
+                        + side(out, left, a, d, low, high, deck);
+            }
+
+            private int side(VertexConsumer out, int neighbour, int a, int b, int low, int high, boolean deck) {
+                if (spans[neighbour] != 0) {
+                    int ceiling = top(neighbour);
+                    int base = ceiling - thickness(neighbour);
+                    if (base < high && ceiling > low) {
+                        int count = 0;
+                        if (ceiling < high) {
+                            if (out != null) quad(out, a, b, b, a, high, ceiling, deck, false, true);
+                            count++;
+                        }
+                        if (base > low) {
+                            if (out != null) quad(out, a, b, b, a, base, low, deck, false, true);
+                            count++;
+                        }
+                        return count;
+                    }
+                }
+                if (out != null) quad(out, a, b, b, a, high, low, deck, false, true);
+                return 1;
+            }
+
+            private void point(VertexConsumer out, int i, int y, boolean deck, boolean underside) {
                 int column = i % columns;
                 emitBridgeVertex(out, column, y, positionsZ[i / columns], RingLayerBand.CAP,
-                        RingLayerBand.capV(textureU[column], deck, face == 2));
+                        RingLayerBand.capV(textureU[column], deck, underside));
             }
-            void quad(VertexConsumer out, int a, int b, int c, int d, int f, int g) {
-                point(out, a, f); point(out, b, f); point(out, c, g);
-                point(out, a, f); point(out, c, g); point(out, d, g);
+
+            private void quad(VertexConsumer out, int a, int b, int c, int d, int high, int low,
+                              boolean deck, boolean firstUnder, boolean lastUnder) {
+                point(out, a, high, deck, firstUnder);
+                point(out, b, high, deck, firstUnder);
+                point(out, c, low, deck, lastUnder);
+                point(out, a, high, deck, firstUnder);
+                point(out, c, low, deck, lastUnder);
+                point(out, d, low, deck, lastUnder);
             }
+
             void emit(VertexConsumer out) {
                 int nextSegment = 0;
                 int position = vertexCount() - faces * 6;
                 for (int q = caps.nextSetBit(0); q >= 0; q = caps.nextSetBit(q + 1)) {
-                    int a = index(q / bands, q % bands), b = a + 1, d = a + columns, c = d + 1;
-                    while (nextSegment <= q / bands) offsets[nextSegment++] = position;
-                    position += 12;
-                    quad(out, a, b, c, d, 1, 1);
-                    quad(out, d, c, b, a, 2, 2);
-                    if (!neighbour(q, 0)) { quad(out, b, a, a, b, 1, 2); position += 6; }
-                    if (!neighbour(q, 1)) { quad(out, c, b, b, c, 1, 2); position += 6; }
-                    if (!neighbour(q, 2)) { quad(out, d, c, c, d, 1, 2); position += 6; }
-                    if (!neighbour(q, 3)) { quad(out, a, d, d, a, 1, 2); position += 6; }
+                    int x = q / bands;
+                    while (nextSegment <= x) offsets[nextSegment++] = position;
+                    position += 6 * cap(out, index(x, q % bands));
                 }
                 while (nextSegment <= segments) offsets[nextSegment++] = position;
             }
