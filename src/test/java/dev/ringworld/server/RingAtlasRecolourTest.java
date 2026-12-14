@@ -2,6 +2,7 @@ package dev.ringworld.server;
 
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.world.level.ChunkPos;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -14,6 +15,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingAtlasRecolourTest {
     private static final RingGeometry RING = new RingGeometry(128, 1024);
+
+    @BeforeAll
+    static void bootstrapChunkStatus() {
+        // On 26.1.x, constructing a ChunkPos also initializes the status registry.
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+    }
 
     @Test
     void startsTheNextReadWithoutApplyingTwoChunksOrSkippingARowBoundary() {
