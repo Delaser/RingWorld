@@ -6,7 +6,7 @@ import com.google.common.hash.Hashing;
 
 /** Identity of the bytes actually sent to both GPU buffers for one mesh page.
  * The padding after a compacted page is intentionally ignored. */
-record RingSurfacePageKey(int count, int unique, int stride, HashCode hash) {
+record RingSurfacePageKey(int count, int unique, int stride, HashCode hash, RingSurfacePageBounds bounds) {
     static RingSurfacePageKey[] compute(ByteBuffer data, int vertices, int[] uniqueCounts) {
         int pageSize = RingSurfacePageIndices.PAGE_VERTICES;
         if (vertices <= 0 || data.remaining() % vertices != 0
@@ -22,7 +22,9 @@ record RingSurfacePageKey(int count, int unique, int stride, HashCode hash) {
             int unique = uniqueCounts[page];
             int length = unique == 0 ? count * stride : unique * stride + count * Short.BYTES;
             var hash = hasher.hashBytes(data.slice(data.position() + first * stride, length));
-            keys[page] = new RingSurfacePageKey(count, unique, stride, hash);
+            var bounds = RingSurfacePageBounds.read(data.slice(data.position() + first * stride, length),
+                    unique == 0 ? count : unique, stride);
+            keys[page] = new RingSurfacePageKey(count, unique, stride, hash, bounds);
         }
         return keys;
     }

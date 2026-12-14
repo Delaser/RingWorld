@@ -152,6 +152,12 @@ public final class RingSurfaceTextureRenderer {
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
         modelView.pushMatrix();
         modelView.mul(matrices.last().pose());
+        boolean deferred = RingSurfaceGpu.useDeferredAtlas(client, target);
+        // Only the primary perspective pass has the standard negative-Z eye plane.
+        long hidden = view.primary() && !deferred
+                && RenderSystem.getProjectionType() == com.mojang.blaze3d.ProjectionType.PERSPECTIVE
+                ? vertexBuffer.behindEye(modelView, geometry, camera, world.getMinY() + world.getHeight(),
+                        dev.ringworld.client.RingDistortionTuning.enabled()) : 0L;
         // Model vertices use global ring coordinates. Rotate the entire static
         // object into the camera's tangent frame, then move its centre to the
         // same local point used by curved real chunk vertices.
@@ -159,7 +165,6 @@ public final class RingSurfaceTextureRenderer {
             modelView.translate(0.0F, (float)cameraRadius, (float)-camera.z);
             modelView.rotateZ((float)-cameraAngle);
         }
-        boolean deferred = RingSurfaceGpu.useDeferredAtlas(client, target);
         GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(
                 modelView,
                 new Vector4f(dev.ringworld.world.RingLayerBand.bandWidth(),
@@ -185,7 +190,7 @@ public final class RingSurfaceTextureRenderer {
         }
         var alternateUniforms = view.primary() ? null
                 : ((RingRenderUniforms.SkyViewSource)client.gameRenderer).ringworld$skyViewBuffer(world, view);
-        RingSurfaceGpu.draw(client, target, vertexBuffer, vertexCount, layerOffsets, first, end, surfaceTextureView,
+        RingSurfaceGpu.draw(client, target, vertexBuffer, hidden, vertexCount, layerOffsets, first, end, surfaceTextureView,
                 textureMorph >= 1.0f || previousSurfaceTextureView == null ? surfaceTextureView : previousSurfaceTextureView,
                 wallTextureView, transforms, alternateUniforms, deferred);
         modelView.popMatrix();

@@ -145,7 +145,7 @@ public final class RingSurfaceGpu {
                 && dev.ringworld.client.RingShaderSupport.useDeferredAtlas();
     }
 
-    public static java.util.function.Consumer<RenderPass> prepare(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, int vertexCount, int[] offsets, int first, int end,
+    public static java.util.function.Consumer<RenderPass> prepare(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, long hidden, int vertexCount, int[] offsets, int first, int end,
                             GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred) {
         java.util.function.Consumer<RenderPass> draw = pass -> {
             pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE, pass.activeSubpass())); RenderSystem.bindDefaultUniforms(pass); pass.setUniform("DynamicTransforms", transforms);
@@ -155,13 +155,13 @@ public final class RingSurfaceGpu {
             pass.setUniform("Sampler2", client.gameRenderer.levelLightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.setUniform("Sampler3", walls, RenderSystem.getSamplerCache().getSampler(AddressMode.REPEAT, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, true));
             if (offsets == null || first == end) {
-                drawRange(pass, mesh, 0, vertexCount);
+                drawRange(pass, mesh, hidden, 0, vertexCount);
             } else if (first < end) {
-                drawRange(pass, mesh, 0, offsets[0]);
-                drawRange(pass, mesh, offsets[first], offsets[end]);
+                drawRange(pass, mesh, hidden, 0, offsets[0]);
+                drawRange(pass, mesh, hidden, offsets[first], offsets[end]);
             } else {
-                drawRange(pass, mesh, 0, offsets[end]);
-                drawRange(pass, mesh, offsets[first], vertexCount);
+                drawRange(pass, mesh, hidden, 0, offsets[end]);
+                drawRange(pass, mesh, hidden, offsets[first], vertexCount);
             }
         };
         if (!deferred) return draw;
@@ -175,11 +175,16 @@ public final class RingSurfaceGpu {
             encoder.submit();
         });
     }
-    private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, int first, int end) {
+    private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, long hidden, int first, int end) {
         while (first < end) {
             int local = first % RingSurfaceBuffers.PAGE_VERTICES;
             int count = Math.min(end - first, RingSurfaceBuffers.PAGE_VERTICES - local);
-            var page = mesh.pages[first / RingSurfaceBuffers.PAGE_VERTICES];
+            int index = first / RingSurfaceBuffers.PAGE_VERTICES;
+            if (index < Long.SIZE && (hidden & 1L << index) != 0) {
+                first += count;
+                continue;
+            }
+            var page = mesh.pages[index];
             pass.setVertexBuffer(0, page.buffer().slice());
             if (page.indices() == null) {
                 pass.draw(count, 1, local, 0);

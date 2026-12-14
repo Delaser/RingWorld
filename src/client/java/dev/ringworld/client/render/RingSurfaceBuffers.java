@@ -1,5 +1,9 @@
 package dev.ringworld.client.render;
 
+import dev.ringworld.world.RingGeometry;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4fc;
+
 import java.nio.ByteBuffer;
 
 /** Each upload allocates just its own triangles. Some drivers commit the entire allocation on first write. */
@@ -12,6 +16,10 @@ final class RingSurfaceBuffers implements AutoCloseable {
     RingSurfaceBuffers(RingSurfacePageKey[] keys) {
         this.keys = keys;
         pages = new RingSurfaceGpu.MeshPage[keys.length];
+    }
+
+    long behindEye(Matrix4fc view, RingGeometry geometry, Vec3 eye, int worldTop, boolean correction) {
+        return RingSurfacePageBounds.behindEye(keys, view, geometry, eye, worldTop, correction);
     }
 
     /** Leave identical pages in the displayed mesh until the entire build can publish. */
