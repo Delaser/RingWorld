@@ -80,6 +80,11 @@ void main() {
     vec2 wallDx = dFdx(wallUv);
     vec2 wallDy = dFdy(wallUv);
 
+    // Camera-relative X is continuous through the seam on the near arc.
+    vec3 surfacePoint = vec3(chartOffset.x, RingWorldVertical.w - intrinsicHeight, intrinsicWidth);
+    vec3 pointDx = dFdx(surfacePoint);
+    vec3 pointDy = dFdy(surfacePoint);
+
     // Real chunks are the local surface within horizontal AND vertical range.
     // Cross-fade the visual proxy
     // beneath the outer live-chunk band, but do not make it fully opaque until
@@ -137,6 +142,10 @@ void main() {
             sampled = vec4(vertexColor.rgb * shade, 0.0);
         } else if (side) sampled.rgb = vertexColor.rgb * 0.85;
         else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
+    }
+
+    if (!water && !rimBridge && (!replacement || vertexColor.a > 0.0) && handoffDistance < 480.0) {
+        sampled.rgb *= ring_surface_shade(surfacePoint, pointDx, pointDy, handoffDistance);
     }
 
     // A nearly transparent proxy must not occlude fully visible live terrain.

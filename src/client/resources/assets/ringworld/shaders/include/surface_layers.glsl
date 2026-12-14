@@ -21,3 +21,40 @@ vec2 ring_surface_filter(vec2 uv, vec2 dimensions, vec2 footprint) {
     vec2 filtered = (local - clamp(local, -centre, centre)) / span;
     return uv + (filtered - local) * 0.9 / dimensions;
 }
+
+// Keep small changes in tone tied to the block grid. Disable each scale
+// before its features become subpixel during motion.
+float ring_block_tone(vec2 coord) {
+    uvec2 cell = uvec2(ivec2(floor(coord)));
+    uint h = cell.x * 1597334677u + cell.y * 3812015801u;
+    h = (h ^ (h >> 16u)) * 2246822519u;
+    return float(h >> 24u) * (1.0 / 255.0) - 0.5;
+}
+
+// Preserve the two directions with the most area. This gives steep cliffs
+// vertical detail even when all three vertices use a constant texel.
+float ring_surface_shade(vec3 surfacePoint, vec3 pointDx, vec3 pointDy, float distanceToEye) {
+    float nearSurface = 1.0 - smoothstep(128.0, 480.0, distanceToEye);
+    vec3 n = abs(cross(pointDx, pointDy));
+    vec3 weights = (n * n) / max(dot(n, n), 1e-14);
+    float slope = dot(weights, vec3(0.20, 0.0, 0.12));
+    // Restore the canonical block coordinate after measuring the footprint.
+    // The camera angle stays bounded even on a long trip around the ring.
+    float period = float(RingWorldLayout.y);
+    surfacePoint.x = mod(surfacePoint.x + ModelOffset.x * (period / 6.28318530718), period);
+    vec2 face = surfacePoint.xz;
+    vec3 footprint3 = abs(pointDx) + abs(pointDy);
+    vec2 size = footprint3.xz;
+    if (n.x > max(n.y, n.z)) {
+        face = surfacePoint.zy;
+        size = footprint3.zy;
+    } else if (n.z > n.y) {
+        face = surfacePoint.xy;
+        size = footprint3.xy;
+    }
+    float span = max(size.x, size.y);
+    vec2 visible = 1.0 - smoothstep(vec2(0.20), vec2(0.72), vec2(1.0, 3.0) * span);
+    float tone = visible.x * 0.18 * ring_block_tone(face)
+               + visible.y * 0.36 * ring_block_tone(face * 3.0);
+    return 1.0 + nearSurface * (tone - slope);
+}
