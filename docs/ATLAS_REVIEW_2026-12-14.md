@@ -726,3 +726,30 @@ again, with the same vertex counts as before compaction. Both loader
 suites passed 678 cases each. The 820-frame High flight reached a
 maximum of 23.33 ms. The first large live edit still changed enough
 intervals to require 1,287,060 new vertices out of 14,853,012.
+
+## Wall detail and the LOD command (profile 24)
+
+The LOD command and renderer now share one rule for separate trees and
+decks. Both Medium and High support the band. The command distinguishes
+target sample and mesh spacing from the actual source spacing.
+
+The four wall strips now keep a magnified block centre in focus. A
+quarter-block texture varies across each face and the top, fading before
+it goes subpixel. The shader still repeats U, clamps each strip separately
+at each mip and uses the original mip coordinates at one texel per pixel
+and above. No extra texture fetch is needed. The pointed stone forms at
+X 897 and 888 on the short test ring coincide with generated industrial
+supports. The Atlas still approximates their stepped sides with slopes.
+Removing their heights would also remove real blocks.
+
+On High at four chunks a fixed 62 by 68 wall patch at pixel (250, 235)
+in the 1,280 by 720 handoff capture moved from 96.57 to 96.69 in mean
+luma. The RMS difference between horizontal neighbours rose from 4.00
+to 6.35. The opposite patch at (996, 300), 92 by 70, rose from 3.23 to
+5.52. Live trees and clouds can move between captures.
+
+In a separate A/B shader replay with a synthetic wall pattern, 48 views
+of 2,048 by 1,536 matched every depth and coverage pixel. The mean of
+the per-view GPU timer medians rose from 0.191 to 0.196 ms. The Medium
+flight at four chunks recorded 820 motion frames, maximum 18.25 ms.
+Both loader suites passed 679 cases each and both GPU sweeps passed.

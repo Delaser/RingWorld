@@ -312,6 +312,20 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertEqual(1, proxy.count("textureGrad(Sampler1, previousUv, dx, dy)"))
             self.assertIn("mix(previous, sampled, max(ColorModulator.z, 0.0))", proxy)
 
+    def test_rim_filter_retains_mips_and_strip_clamps(self):
+        for resources in (ROOT / "src/client/resources", VERSION_ROOT / "26.3/client/resources"):
+            shader = (resources / "assets/ringworld/shaders/core/ring_surface.fsh").read_text()
+            wall = shader[shader.index("vec4 wallMip"):shader.index("void main()")].strip()
+            self.assertIn("uv.y = clamp(uv.y, strip * 0.25 + halfTexel", wall)
+            self.assertIn("(strip + 1.0) * 0.25 - halfTexel", wall)
+            self.assertNotIn("fract(uv", wall)
+            self.assertIn("if (footprint2 <= 1.0)", wall)
+            self.assertIn("vec2(sqrt(footprint2)) / size", wall)
+            self.assertIn("wallMip(ring_surface_filter(uv, size, span), strip, 0.0)", wall)
+            self.assertIn("wallMip(uv, strip, low), wallMip(uv, strip, high)", wall)
+            self.assertIn("crest ? surfacePoint.z : surfacePoint.y", shader)
+            self.assertIn("max(width, crest ? span.z : span.y)", shader)
+
     def test_atlas_fragment_implementations_agree_after_abi_declarations(self):
         # Resource selection replaces the complete fragment shader on 26.3+.
         # Compare helpers and main, keeping ABI-specific bindings independent.

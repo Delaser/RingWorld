@@ -39,10 +39,16 @@ vec4 wallMip(vec2 uv, float strip, float level) {
 
 vec4 filteredWall(vec2 uv, float strip, vec2 dx, vec2 dy) {
     vec2 size = vec2(textureSize(Sampler3, 0));
-    dx *= size;
-    dy *= size;
-    float level = clamp(0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy)))),
-                        0.0, log2(size.y * 0.25));
+    vec2 sx = dx * size;
+    vec2 sy = dy * size;
+    float footprint2 = max(dot(sx, sx), dot(sy, sy));
+    // Keep block centres crisp under magnification. Widen the blend to
+    // the full texel before switching to the unmodified mip coordinates.
+    if (footprint2 <= 1.0) {
+        vec2 span = max(abs(dx) + abs(dy), vec2(sqrt(footprint2)) / size);
+        return wallMip(ring_surface_filter(uv, size, span), strip, 0.0);
+    }
+    float level = min(0.5 * log2(footprint2), log2(size.y * 0.25));
     float low = floor(level);
     float high = ceil(level);
     return mix(wallMip(uv, strip, low), wallMip(uv, strip, high), fract(level));
@@ -116,6 +122,15 @@ void main() {
     vec4 sampled;
     if (rimBridge) {
         vec4 wall = filteredWall(wallUv, strip, wallDx, wallDy);
+        // Fine surface variation follows the blocks, including the top
+        // of the rim. Retire it before the quarter-block scale aliases.
+        bool crest = texCoord0.y > 2.5;
+        float period = float(RingWorldLayout.y);
+        vec2 face = vec2(wallUv.x * period, crest ? surfacePoint.z : surfacePoint.y);
+        vec3 span = abs(pointDx) + abs(pointDy);
+        float width = (abs(wallDx.x) + abs(wallDy.x)) * period;
+        float visible = 1.0 - smoothstep(0.06, 0.20, max(width, crest ? span.z : span.y));
+        wall.rgb *= 1.0 + 0.38 * visible * ring_block_tone(face * 4.0);
         // Decay is a closed height field; never punch holes in wall faces.
         sampled = vec4(wall.rgb, 0.0);
     } else {
