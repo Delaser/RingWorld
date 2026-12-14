@@ -78,6 +78,59 @@ class RingCompiledNoiseTest {
         }
     }
 
+    private static RingCompiledSamplers samplers(DensityFunction leaf) {
+        NoiseRouter router = new NoiseRouter(leaf, leaf, leaf, leaf, leaf, leaf, leaf, leaf);
+        return new RingCompiledSamplers(new RingNoiseRouter(new RingGeometry(128, 2048),
+                RingTerrainNoiseMapping.CURRENT, RingWorldGenerationSettings.DEFAULT, 12L, 63, router));
+    }
+
+    @Test
+    void compiledResultsRequireTheSameCompilerFunctionAndMapping() {
+        var leaf = new CoordinateLeaf();
+        var cache = samplers(leaf);
+        var compiler = new DensityFunctionCompiler(null);
+        var otherCompiler = new DensityFunctionCompiler(null);
+        var mapped = cache.mapper().rewrite(leaf);
+        var compiled = mapped.compileSampler(null);
+        assertNull(cache.find(compiler, mapped));
+        cache.remember(compiler, mapped, null);
+        assertNull(cache.find(compiler, mapped));
+        cache.remember(compiler, mapped, compiled);
+        assertSame(compiled, cache.find(compiler, cache.mapper().rewrite(leaf)));
+        assertNull(cache.find(otherCompiler, mapped));
+        assertNull(cache.find(compiler, leaf));
+        assertNull(samplers(leaf).find(compiler, mapped));
+        var equalLeaf = new CoordinateLeaf();
+        assertEquals(leaf, equalLeaf);
+        cache.remember(compiler, leaf, compiled);
+        assertNull(cache.find(compiler, equalLeaf));
+    }
+
+    @Test
+    void concurrentPublicationIsBoundedAndNeverDropsAnEarlierSampler() throws Exception {
+        var leaf = new CoordinateLeaf();
+        var cache = samplers(leaf);
+        var compiler = new DensityFunctionCompiler(null);
+        var compiled = leaf.compileSampler(null);
+        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var tasks = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 80; i++) tasks.add(workers.submit(() -> {
+                cache.remember(compiler, leaf, compiled);
+                assertSame(compiled, cache.find(compiler, leaf));
+            }));
+            for (var task : tasks) task.get();
+        }
+        for (int i = 1; i < 32; i++) {
+            var another = new CoordinateLeaf();
+            cache.remember(compiler, another, compiled);
+            assertSame(compiled, cache.find(compiler, another));
+        }
+        var over = new CoordinateLeaf(true);
+        cache.remember(compiler, over, compiled);
+        assertNull(cache.find(compiler, over));
+        assertSame(compiled, cache.find(compiler, leaf));
+    }
+
     record CoordinateLeaf(boolean useZ) implements DensityFunction, RingCoordinateDensityFunction {
         CoordinateLeaf() { this(false); }
         static float value(int x, int y, int z) { return x * 0.0002f + y * 0.001f + z * 0.0005f; }

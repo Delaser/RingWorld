@@ -773,3 +773,29 @@ took 3.51 and 3.33 s. The sparse Current and High stages skip the cache.
 The four encoded previews matched all four original SHA-256 values each
 time. These are worker timings for this ring and seed. Wider spacing on
 a larger ring may skip reuse entirely. Both builds passed 682 cases.
+
+## Avoiding repeated hashes of compiled noise graphs
+
+The 26.3 and 26.4 terrain APIs use structural hashes to find a compiled
+sampler. In a staged 26.4 preview, the aquifer went through that lookup
+for every sampled column. Sampling showed repeated deep spline hashes
+and temporary arrays. One RingWorld mapping now retains up to 32 actual
+samplers by compiler and rewritten function identity. It only records
+successful vanilla lookups. A new mapping gets a new directory.
+Misses call the existing compiler outside the lock. The coordinate
+rewrite stays in place if a replacement compiler skips this lookup.
+
+On the same short ring Ultra heights took 11.35 s unprofiled and
+11.78 s with CPU and allocation sampling. The four original encoded
+hashes matched. The paired recordings, before both noise changes and
+after both, estimated 2.61 GB and 0.81 GB of allocation on the preview
+worker over all four stages. JFR allocation samples are estimates.
+Neither recording selected heap statistics or forced collections.
+
+Both versions passed the Medium-to-Small world-switch regression on
+both loaders. Small Current arrived after 764 and 779 ms on 26.4
+Fabric and NeoForge, and 876 and 866 ms on 26.3. The first standalone
+26.3 Fabric launch omitted the Atlas UI activation flag and stayed on
+the title screen. It was closed before a world opened. The repeated
+run used both flags from Gradle and the unchanged JAR. The 26.3 suites
+passed 673 cases per loader. The 26.4 suites passed 684 each.
