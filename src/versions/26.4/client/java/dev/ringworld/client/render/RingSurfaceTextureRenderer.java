@@ -311,8 +311,7 @@ public final class RingSurfaceTextureRenderer {
                         profile.textureRows());
         var frame = work.prepare(source, quality, targetColumns, targetRows, preview);
         if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
-        RingSurfaceBuildSnapshot displaySnapshot = new RingSurfaceBuildSnapshot(frame.display(), sourceSnapshot.renderRevision());
-        RingSurfaceBuildSnapshot preparedSnapshot = displaySnapshot.resolveDetailedHeightFingerprint(
+        RingSurfaceBuildSnapshot preparedSnapshot = work.prepareMeshSnapshot(frame, sourceSnapshot.renderRevision(),
                 inputs.wallHeightBlocks() > 0 ? inputs.savedStyle().thicknessBlocks() : 0);
         RingTerrainAtlas atlas = preparedSnapshot.atlas();
         long meshStarted = System.nanoTime();

@@ -14,11 +14,24 @@ public final class RingSurfaceWork {
     private static final long MAX_CELLS = Math.min(8_388_608L, Runtime.getRuntime().maxMemory() / 512);
     private RingTerrainAtlas previousSource;
     private Prepared previous;
+    private RingTerrainAtlas.SurfaceKeys meshKeys;
     private RingLodQuality previousQuality;
     private RingTerrainPreview previousPreview;
 
     /** Read-only results. No native image or mutable world is held by the worker. */
     public record Prepared(RingTerrainAtlas display, int[] pixels, int updatedTexels) { }
+
+    /** Resolve geometry only for complete images. Retain page keys under the
+     * same memory and layout limits as the incremental pixel work. */
+    public RingSurfaceBuildSnapshot prepareMeshSnapshot(Prepared frame, int revision, int rimThickness) {
+        var snapshot = new RingSurfaceBuildSnapshot(frame.display(), revision);
+        if (frame != previous || !frame.display().isComplete()) {
+            meshKeys = null;
+            return snapshot.resolveDetailedHeightFingerprint(rimThickness);
+        }
+        if (meshKeys == null) meshKeys = new RingTerrainAtlas.SurfaceKeys();
+        return snapshot.resolveDetailedHeightFingerprint(() -> meshKeys.resolve(frame.display(), rimThickness));
+    }
 
     public Prepared prepare(RingTerrainAtlas source, RingLodQuality quality, int width, int height,
                             RingTerrainPreview preview) {
@@ -47,6 +60,7 @@ public final class RingSurfaceWork {
                 }
             }
         }
+        meshKeys = null;
         previous = null;
         previousSource = null;
         previousPreview = null;

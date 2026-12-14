@@ -33,6 +33,40 @@ class RingAtlasSideColorTest {
         assertNotEquals(original, atlas.surfaceHeightFingerprint());
     }
 
+    @Test void aLayerHashCannotMaskNewShorelineOrFullWaterCoverage() {
+        var grid = new RingTerrainAtlas(GEOMETRY, 12, 2);
+        // The hash for this canopy already sets the old shoreline flag.
+        int color = 0x345138;
+        var cache = new RingTerrainAtlas.SurfaceKeys();
+        long[] keys = new long[4];
+        int i = 0;
+        for (int water : new int[]{0, 3, 15, 0}) {
+            grid.putCell(16, 23, 85, color, 0, color, water, 0x0223);
+            keys[i] = cache.resolve(grid, 5);
+            assertEquals(grid.surfaceHeightFingerprint(5), keys[i++]);
+        }
+        assertNotEquals(keys[0], keys[1]);
+        assertNotEquals(keys[1], keys[2]);
+        assertEquals(keys[0], keys[3]);
+    }
+
+    @Test void changingRimsReclassifiesUnchangedPagesIncludingIrregularLastRow() {
+        var grid = new RingTerrainAtlas(new RingGeometry(144, 1040), 12, 2);
+        grid.putCell(519, 71, 64, 0x553322);
+        grid.putCell(2, 1, 84, 0x227722);
+        var cache = new RingTerrainAtlas.SurfaceKeys();
+        long original = cache.resolve(grid, 1);
+        assertEquals(grid.surfaceHeightFingerprint(1), original);
+        long widened = cache.resolve(grid, 16);
+        assertNotEquals(original, widened);
+        assertEquals(grid.surfaceHeightFingerprint(16), widened);
+        var old = grid.snapshot();
+        grid.invalidateCell(519, 71);
+        assertNotEquals(widened, cache.resolve(grid, 16));
+        assertEquals(widened, cache.resolve(old, 16));
+        assertEquals(original, cache.resolve(old, 1));
+    }
+
     @Test void matchingTopAndSideColourOnEitherInnerRimRequiresMeshRefresh() {
         for (int thickness : new int[]{1, 5, 16}) {
             var atlas = new RingTerrainAtlas(GEOMETRY, 12, 1);

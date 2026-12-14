@@ -174,38 +174,85 @@ public final class RingTerrainAtlas {
     }
 
     public long surfaceHeightFingerprint(int rimThickness) {
+        return surfaceHeightFingerprint(rimThickness, null, null);
+    }
+
+    /** Serial texture worker only. Retain the same immutable pages as the display
+     * snapshot, never a cache on a shared page or a reference to a live world. */
+    static final class SurfaceKeys {
+        private RingTerrainAtlas prior;
+        private long[] keys;
+        private int rim;
+
+        long resolve(RingTerrainAtlas atlas, int rimThickness) {
+            RingTerrainAtlas before = prior;
+            if (before == null || rim != rimThickness || before.sampleStep != atlas.sampleStep
+                    || before.worldHash != atlas.worldHash || !before.geometry.equals(atlas.geometry)) {
+                before = null;
+                keys = new long[atlas.pages.length];
+            }
+            // An interrupted calculation must never pair partially updated keys
+            // with an earlier snapshot. Detach on any subsequent edit, too.
+            prior = null;
+            long result = atlas.surfaceHeightFingerprint(rimThickness, before, keys);
+            prior = atlas.snapshot();
+            rim = rimThickness;
+            return result;
+        }
+    }
+
+    private long surfaceHeightFingerprint(int rimThickness, RingTerrainAtlas before, long[] keys) {
         // The rim closure bakes the highest of the two neighbouring rows' side colours even when it equals the top.
         double innerWidth = geometry.widthBlocks() - 2.0 * rimThickness;
         double inset = rimThickness + Math.min(sampleStep, innerWidth);
         int lowRow = (int)Math.floor(sampleCoordinate(inset));
         int highRow = (int)Math.floor(sampleCoordinate(geometry.widthBlocks() - inset));
         long fingerprint = 0xCBF29CE484222325L;
-        for (int index = 0; index < cellCount; index++) {
-            Page page = pages[index >>> PAGE_SHIFT];
-            long sample = page.present[index & PAGE_MASK]
-                    ? 0x1_0000L | Short.toUnsignedLong(page.heights[index & PAGE_MASK])
-                    : 0L;
-            if (sample != 0 && ((page.blockLights[index & PAGE_MASK] & 255) >>> 4) == 15) {
-                sample |= 1L << 49;
+        boolean medium = sampleStep == RingLodQuality.MEDIUM.sampleStep();
+        for (int p = 0; p < pages.length; p++) {
+            Page page = pages[p];
+            long key;
+            if (before != null && page == before.pages[p]) {
+                key = keys[p];
+            } else {
+                int first = p << PAGE_SHIFT;
+                int length = Math.min(PAGE_SIZE, cellCount - first);
+                key = 0xCBF29CE484222325L;
+                for (int i = 0; i < length;) {
+                    int row = (first + i) / columns;
+                    int end = Math.min(length, (row + 1) * columns - first);
+                    boolean rim = rimThickness > 0
+                            && (row == lowRow || row == lowRow + 1 || row == highRow || row == highRow + 1);
+                    for (; i < end; i++) {
+                        key ^= surfaceSample(page, i, medium, rim);
+                        key *= 0x100000001B3L;
+                    }
+                }
+                if (keys != null) keys[p] = key;
             }
-            int row = index / columns;
-            boolean rim = rimThickness > 0 && (row == lowRow || row == lowRow + 1 || row == highRow || row == highRow + 1);
-            int side = page.sideColors[index & PAGE_MASK];
-            int top = page.colors[index & PAGE_MASK];
-            boolean distinct = ((side ^ top) & 0xffffff) != 0;
-            if (sample != 0 && layer(top, side) != 0) {
-                sample ^= RingLayoutFingerprint.mix((long)layer(top, side) << 24 | (top & 0xffffff));
-            }
-            if (sampleStep == RingLodQuality.MEDIUM.sampleStep() && sample != 0 && shoreline(page, index & PAGE_MASK)) {
-                sample |= 1L << 48;
-            }
-            fingerprint ^= sample ^ (page.present[index & PAGE_MASK] && (rim || distinct)
-                    ? ((distinct ? 0x1000000L : 0x2000000L) | (side & 0xffffff)) << 17 : 0L);
+            fingerprint ^= RingLayoutFingerprint.mix(key);
             fingerprint *= 0x100000001B3L;
         }
         fingerprint ^= Integer.toUnsignedLong(columns);
         fingerprint *= 0x100000001B3L;
         return fingerprint ^ Integer.toUnsignedLong(rows);
+    }
+
+    private static long surfaceSample(Page page, int i, boolean medium, boolean rim) {
+        if (!page.present[i]) return 0L;
+        int side = page.sideColors[i], top = page.colors[i];
+        boolean distinct = ((side ^ top) & 0xffffff) != 0;
+        long sample = 0x1_0000L | Short.toUnsignedLong(page.heights[i]);
+        if (rim || distinct) {
+            sample |= ((distinct ? 0x1000000L : 0x2000000L) | (side & 0xffffff)) << 17;
+        }
+        if ((page.blockLights[i] & 0xf0) == 0xf0) sample |= 1L << 49;
+        if (medium && shoreline(page, i)) sample |= 1L << 48;
+        // Set flags before mixing the layer. Its hash can already have bit 48
+        // set, which would otherwise mask a dry-to-shoreline change.
+        int span = layer(top, side);
+        if (span != 0) sample ^= RingLayoutFingerprint.mix((long)span << 24 | (top & 0xffffff));
+        return RingLayoutFingerprint.mix(sample);
     }
 
     /**

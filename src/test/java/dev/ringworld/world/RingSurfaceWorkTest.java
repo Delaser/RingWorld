@@ -19,7 +19,10 @@ class RingSurfaceWorkTest {
         var actual = work.prepare(a.snapshot(), quality, a.columns(), a.rows(), null);
         var display = quality.displaySnapshot(a);
         var reference = quality == RingLodQuality.HIGH ? a : display;
-        assertEquals(reference.surfaceHeightFingerprint(), actual.display().surfaceHeightFingerprint());
+        var prepared = work.prepareMeshSnapshot(actual, 7, RingWallStyle.DEFAULT.thicknessBlocks());
+        assertEquals(7, prepared.renderRevision());
+        assertSame(actual.display(), prepared.atlas());
+        assertEquals(reference.surfaceHeightFingerprint(), prepared.heightFingerprint());
         assertEquals(reference.contentFingerprint(), actual.display().contentFingerprint());
         assertArrayEquals(RingSurfacePixels.build(reference, a, a.columns(), a.rows(), null), actual.pixels());
         return actual;
@@ -76,6 +79,8 @@ class RingSurfaceWorkTest {
         partial.putCell(19, 3, 65, 0x111212);
         var progress = work.prepare(partial.snapshot(), quality, w, h, null);
         assertEquals(w * h, progress.updatedTexels());
+        assertEquals(RingSurfaceBuildSnapshot.NO_DETAILED_HEIGHT_FINGERPRINT,
+                work.prepareMeshSnapshot(progress, 29, 1).heightFingerprint());
         assertArrayEquals(RingSurfacePixels.build(partial, partial, w, h, null), progress.pixels());
         assertEquals(w * h, compare(work, a, quality).updatedTexels());
     }
