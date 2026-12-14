@@ -505,3 +505,28 @@ brightness difference at two-pixel spacing went from 3.53 to 4.61.
 Full chunks remained more detailed at 7.71. The measured four-chunk
 flight recorded 818 motion frames, averaging 10.07 ms with a maximum
 of 22.29 ms. The closer view still shows simplified tree shapes.
+
+## Map controls and status updates
+
+The running and paused screens at a scaled 320 by 240 overlapped the Stop
+button by seven pixels. The detail toggle overlapped Return to game by
+three pixels, and its explanatory text extended beyond the window. Their
+original overlap was reproduced in a live job on a copy of the forest
+world. The new layout pairs the actions when vertical room is limited,
+switches the two lines of help in place, and fits every technical stage.
+The text panels use a translucent backing for contrast against the sky.
+
+The screen now formats each immutable progress snapshot once and keeps
+control widgets while their action, permission and world remain current.
+Opening the screen requests a fresh snapshot. Only an absent initial
+status needs a retry, at most once per 20 client ticks. Tab changes and
+ordinary progress updates no longer send status requests. The server
+still makes every permission decision.
+
+The layout test covers every scaled height from 240 through 1080 at six
+widths including odd values. Two muted NeoForge 26.4 sessions captured
+nine states each at scaled 320 by 240 and 640 by 360. Both had zero
+button overlaps or out-of-bounds controls. The normal Atlas UI fixture
+also passed on Fabric and NeoForge 26.4 with 13 screenshots each,
+including confirmation, reopen, pause, resume, cancel, retry, completion,
+a revisioned edit and a clean disconnect.
