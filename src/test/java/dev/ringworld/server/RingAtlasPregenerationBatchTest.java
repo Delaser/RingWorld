@@ -46,7 +46,10 @@ class RingAtlasPregenerationBatchTest {
         var batch = new RingAtlasPregenerationBatch<String>(atlas, 4);
         var pending = new CompletableFuture<Void>();
         batch.slots.get(0).request = RingAtlasChunkRequest.start(() -> pending, () -> "slow", () -> {});
+        assertFalse(batch.hasReady());
         for (int i=1; i<4; i++) batch.slots.get(i).request = ready(() -> {});
+        assertTrue(batch.hasReady());
+        assertTrue(batch.hasReady());
         assertEquals(4, batch.inFlight());
         assertSame(batch.slots.get(1), batch.nextCompleted());
         batch.slots.get(1).processed = true;
@@ -55,7 +58,9 @@ class RingAtlasPregenerationBatchTest {
         assertSame(batch.slots.get(3), batch.nextCompleted());
         batch.slots.get(3).processed = true;
         assertNull(batch.nextCompleted());
+        assertFalse(batch.hasReady());
         pending.complete(null);
+        assertTrue(batch.hasReady());
         assertSame(batch.slots.get(0), batch.nextCompleted());
     }
 

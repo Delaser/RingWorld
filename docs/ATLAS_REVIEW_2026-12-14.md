@@ -817,3 +817,65 @@ bytes. Current at 512 by 16 took 5.26 then 0.51 ms to decode.
 All four patterned sizes and a full-size random input produced byte-
 identical compressed output. In-game the original four hashes matched
 again. Both 26.4 builds passed 686 tests.
+
+## Using time between ticks for fresh generation
+
+A server could have several finished chunks waiting for the end of the
+next tick while their request slots stayed occupied. During active
+pregeneration the Overworld can now consume those results and refill
+their slots just before the server would park. This runs on the server
+thread, only at the outer tick wait, after vanilla has polled its tasks.
+The hook leaves nested waits, pending server work, pauses, shutdown,
+fixed rate one and automatic slowdowns alone. It never waits on an
+unfinished chunk. The 64-task chunk queue check still runs before each
+submission. Completion and checkpoint transitions stay at tick end.
+
+The normal capture and every idle pass share one counter and one soft
+2 ms allowance. Player loads keep first claim on a slot. The cap remains
+four chunks per tick even at eight requests. Time spent asleep costs
+nothing, but the next idle pass is charged for all earlier work including
+ticket maintenance. The first idle pass needs 6 ms left and submissions
+stop inside a 4 ms reserve. An indivisible operation can still overrun.
+The existing optional capture log now records idle counts, longest pass
+and deadline overruns, including a partial window on shutdown.
+
+### Fresh 2,048 by 128 ring
+
+On a dedicated 26.4 NeoForge server with 4 GiB maximum heap, automatic
+rate, no players and seed `-2162056627494116761`, each run created a new
+world, waited for the server ready message, polled once a second until
+the completed checkpoint, then flushed, stopped and checked the file.
+These are unprofiled runs. The generation interval includes the first
+reported completion, so allow about a second of sampling uncertainty.
+
+| Median of three | Before, review 53 | After, review 56 |
+| --- | ---: | ---: |
+| Ready through completion | 34.13 s | 24.78 s |
+| 1,024 chunks divided by that interval | 30.0/s | 41.3/s |
+| Process launch through clean exit | 50.02 s | 38.77 s |
+
+Generation times were 35.156, 34.125 and 34.000 seconds, then 24.813,
+24.781 and 23.828. The median fell 27.4%. Of the 3,072 new captures,
+2,587 used idle time. No recorded idle pass missed the next tick.
+The maximum idle operation was 17.11 ms including ticket work. No
+normal tick reached the 100 ms diagnostic threshold before the explicit
+flush. A repeat that tested for a completely empty server queue between
+ticket submissions took a median 32.09 seconds. The first ticket can
+enqueue server work itself. The per-ticket backlog limit and clock
+check retained the speedup without relaxing the chunk queue limit.
+
+All six worlds reopened offline with 1,024 full lit chunks and 262,144
+present format-11 cells each. Biome grids and structure start key sets
+matched at every coordinate. Instrumented copies separately hashed
+262,144 column heights and 100,663,296 block state IDs immediately
+after the terrain pass and matched all 1,024 chunks. Decoration varied
+even between unchanged controls, including tree placement. This does
+not establish byte identity of final worlds or a player FPS gain.
+
+A separate command run held steady while paused, changed rate through
+1, 2, 4, 8 and automatic, then stopped partway at fixed two. The file
+and the first status on reopen both contained 111,872 cells. The new
+session was automatic and completed all 262,144 cells. Both 26.4
+loader builds passed 688 tests. The first attempt to start the earlier
+review-55 lifecycle script omitted a positional profiling argument and
+exited before starting Java. Its corrected run also passed.

@@ -38,12 +38,18 @@ final class RingAtlasPregenerationBatch<T> {
         return false;
     }
 
+    /** Poll without moving the fairness cursor when no budget remains. */
+    boolean hasReady() {
+        for (var slot : slots) if (slot.ready()) return true;
+        return false;
+    }
+
     /** Next ready slot, fairly rotating; unfinished older loads never block ready ones. */
     Slot<T> nextCompleted() {
         for (int offset = 0; offset < slots.size(); offset++) {
             int index = (nextCompletedSlot + offset) % slots.size();
             Slot<T> slot = slots.get(index);
-            if (slot.request != null && !slot.processed && slot.request.isDone()) {
+            if (slot.ready()) {
                 nextCompletedSlot = (index + 1) % slots.size();
                 return slot;
             }
@@ -76,6 +82,7 @@ final class RingAtlasPregenerationBatch<T> {
         final RingAtlasPregenerationSelection selection;
         RingAtlasChunkRequest<T> request;
         boolean processed;
+        boolean ready() { return request != null && !processed && request.isDone(); }
         Slot(RingAtlasPregenerationCursor cursor) { selection = new RingAtlasPregenerationSelection(cursor); }
     }
 }
