@@ -799,3 +799,21 @@ Fabric and NeoForge, and 876 and 866 ms on 26.3. The first standalone
 the title screen. It was closed before a world opened. The repeated
 run used both flags from Gradle and the unchanged JAR. The 26.3 suites
 passed 673 cases per loader. The 26.4 suites passed 684 each.
+
+## Delivering a preview to the render thread
+
+The client inflated the compressed preview one byte at a time. The
+worker now writes a complete row and the decoder reads exactly one
+row at a time, keeping the original v1 big-endian height and RGB bytes.
+The public constructor still protects caller-owned arrays. Decoded and
+interpolated arrays stay private without a second copy. The decoder
+rejects extra compressed bytes after a valid frame, a case that
+previously passed, as well as truncation and damaged checksums.
+
+In seven measured pairs after two warm-ups, a patterned 4,096 by 64
+preview took 281.0 then 86.3 ms to encode, and 151.7 then 3.19 ms to
+decode. Median decode allocation dropped from 3,146,648 to 1,601,984
+bytes. Current at 512 by 16 took 5.26 then 0.51 ms to decode.
+All four patterned sizes and a full-size random input produced byte-
+identical compressed output. In-game the original four hashes matched
+again. Both 26.4 builds passed 686 tests.

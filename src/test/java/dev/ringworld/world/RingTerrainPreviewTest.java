@@ -119,6 +119,54 @@ class RingTerrainPreviewTest {
     }
 
     @Test
+    void rowCodecPreservesFormatOneAndProtectsPublicInputs() throws IOException {
+        int columns = 4096, rows = 3;
+        int[] rgb = new int[columns * rows];
+        short[] y = new short[rgb.length];
+        var random = new java.util.Random(1);
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var stream = new java.io.DataOutputStream(new java.util.zip.DeflaterOutputStream(bytes))) {
+            stream.writeByte(1);
+            stream.writeLong(457L);
+            stream.writeShort(columns);
+            stream.writeShort(rows);
+            for (int i = 0; i < rgb.length; i++) {
+                rgb[i] = random.nextInt(1 << 24);
+                y[i] = (short)random.nextInt();
+                stream.writeShort(y[i]);
+                stream.writeByte(rgb[i] >>> 16);
+                stream.writeByte(rgb[i] >>> 8);
+                stream.writeByte(rgb[i]);
+            }
+        }
+        var preview = new RingTerrainPreview(457L, columns, rows, rgb, y);
+        java.util.Arrays.fill(rgb, 0);
+        java.util.Arrays.fill(y, (short)0);
+        assertArrayEquals(bytes.toByteArray(), preview.encode());
+        var decoded = RingTerrainPreview.decode(bytes.toByteArray());
+        for (int row = 0; row < rows; row++) for (int col = 0; col < columns; col++) {
+            assertEquals(preview.color(col, row), decoded.color(col, row));
+            assertEquals(preview.height(col, row), decoded.height(col, row));
+        }
+    }
+
+    @Test
+    void rejectsTruncatedDamagedOrConcatenatedPreviews() throws IOException {
+        var preview = new RingTerrainPreview(77L, 1, 1, new int[]{0x1B6868}, new short[]{-1});
+        byte[] bytes = preview.encode();
+        assertEquals(65535f, RingTerrainPreview.decode(bytes).height(0, 0));
+        assertThrows(IOException.class, () -> RingTerrainPreview.decode(
+                java.util.Arrays.copyOf(bytes, bytes.length - 1)));
+        assertThrows(IOException.class, () -> RingTerrainPreview.decode(
+                java.util.Arrays.copyOf(bytes, bytes.length + 1)));
+        var joined = java.util.Arrays.copyOf(bytes, 2 * bytes.length);
+        System.arraycopy(bytes, 0, joined, bytes.length, bytes.length);
+        assertThrows(IOException.class, () -> RingTerrainPreview.decode(joined));
+        bytes[bytes.length - 1] ^= 1;
+        assertThrows(IOException.class, () -> RingTerrainPreview.decode(bytes));
+    }
+
+    @Test
     void rejectsEmptyOrWrongWorldPreview() throws IOException {
         RingTerrainPreview preview = new RingTerrainPreview(
                 7L, 1, 1, new int[]{0x123456}, new short[]{70});

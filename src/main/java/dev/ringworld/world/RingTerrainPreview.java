@@ -5,7 +5,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.zip.DeflaterOutputStream;
+import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
 
 /** Coarse surface colours from a seed or a completed world shown until authoritative Atlas cells arrive. */
@@ -14,6 +16,7 @@ public final class RingTerrainPreview {
     public static final int MAX_COLUMNS = 4_096;
     public static final int MAX_ROWS = 64;
     public static final int MAX_COMPRESSED_BYTES = 2 * 1_024 * 1_024;
+    private static final int CELL_BYTES = Short.BYTES + 3;
     private static final int MAX_CELLS = MAX_COLUMNS * MAX_ROWS;
 
     private final long worldHash;
@@ -24,6 +27,10 @@ public final class RingTerrainPreview {
 
     public RingTerrainPreview(long worldHash, int columns, int rows,
                               int[] colors, short[] heights) {
+        this(worldHash, columns, rows, colors, heights, true);
+    }
+
+    private RingTerrainPreview(long worldHash, int columns, int rows, int[] colors, short[] heights, boolean copy) {
         if (columns <= 0 || rows <= 0 || columns > MAX_COLUMNS || rows > MAX_ROWS) {
             throw new IllegalArgumentException("invalid terrain-preview dimensions");
         }
@@ -34,8 +41,8 @@ public final class RingTerrainPreview {
         this.worldHash = worldHash;
         this.columns = columns;
         this.rows = rows;
-        this.colors = colors.clone();
-        this.heights = heights.clone();
+        this.colors = copy ? colors.clone() : colors;
+        this.heights = copy ? heights.clone() : heights;
     }
 
     /**
@@ -73,7 +80,7 @@ public final class RingTerrainPreview {
                 elevation[i] = (short)Math.max(0, (y + 8) >> 4);
             }
         }
-        return new RingTerrainPreview(snapshot.worldHash(), width, height, rgb, elevation);
+        return new RingTerrainPreview(snapshot.worldHash(), width, height, rgb, elevation, false);
     }
 
     /**
@@ -109,7 +116,7 @@ public final class RingTerrainPreview {
                         heights[c] & 65535, heights[d] & 65535, fx, fz);
             }
         }
-        return new RingTerrainPreview(worldHash, w, h, rgb, y);
+        return new RingTerrainPreview(worldHash, w, h, rgb, y, false);
     }
 
     private int channel(int a, int b, int c, int d, double fx, double fz, int shift) {
@@ -168,11 +175,15 @@ public final class RingTerrainPreview {
             output.writeLong(worldHash);
             output.writeShort(columns);
             output.writeShort(rows);
-            for (int index = 0; index < colors.length; index++) {
-                output.writeShort(heights[index]);
-                output.writeByte(colors[index] >> 16);
-                output.writeByte(colors[index] >> 8);
-                output.writeByte(colors[index]);
+            // One call to zlib per row. Keep the v1 big-endian height and RGB.
+            ByteBuffer row = ByteBuffer.allocate(columns * CELL_BYTES);
+            for (int start = 0; start < colors.length; start += columns) {
+                row.clear();
+                for (int i = start; i < start + columns; i++) {
+                    int rgb = colors[i];
+                    row.putShort(heights[i]).put((byte)(rgb >>> 16)).putShort((short)rgb);
+                }
+                output.write(row.array());
             }
         }
         byte[] encoded = bytes.toByteArray();
@@ -186,8 +197,9 @@ public final class RingTerrainPreview {
         if (encoded.length == 0 || encoded.length > MAX_COMPRESSED_BYTES) {
             throw new IOException("invalid terrain-preview payload size");
         }
-        try (DataInputStream input = new DataInputStream(
-                new InflaterInputStream(new ByteArrayInputStream(encoded)))) {
+        try (Inflater inflater = new Inflater();
+             DataInputStream input = new DataInputStream(
+                     new InflaterInputStream(new ByteArrayInputStream(encoded), inflater, 8192))) {
             int version = input.readUnsignedByte();
             if (version != FORMAT_VERSION) {
                 throw new IOException("unsupported terrain-preview format " + version);
@@ -201,14 +213,19 @@ public final class RingTerrainPreview {
             int cells = Math.multiplyExact(columns, rows);
             int[] colors = new int[cells];
             short[] heights = new short[cells];
-            for (int index = 0; index < cells; index++) {
-                heights[index] = input.readShort();
-                colors[index] = input.readUnsignedByte() << 16
-                        | input.readUnsignedByte() << 8
-                        | input.readUnsignedByte();
+            ByteBuffer row = ByteBuffer.allocate(columns * CELL_BYTES);
+            for (int start = 0; start < cells; start += columns) {
+                input.readFully(row.array());
+                row.clear();
+                for (int i = start; i < start + columns; i++) {
+                    heights[i] = row.getShort();
+                    colors[i] = (row.get() & 255) << 16 | (row.getShort() & 65535);
+                }
             }
-            if (input.read() != -1) throw new IOException("trailing terrain-preview data");
-            return new RingTerrainPreview(worldHash, columns, rows, colors, heights);
+            if (input.read() != -1 || !inflater.finished() || inflater.getBytesRead() != encoded.length) {
+                throw new IOException("trailing or incomplete terrain-preview data");
+            }
+            return new RingTerrainPreview(worldHash, columns, rows, colors, heights, false);
         } catch (IllegalArgumentException | ArithmeticException exception) {
             throw new IOException("malformed terrain-preview payload", exception);
         }
