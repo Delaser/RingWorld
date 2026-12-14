@@ -369,8 +369,7 @@ public final class RingAtlasPregenerationService {
                 int light = exposedBlockLight(emitted, published.getLightValue(surface), published.getLightValue(above));
                 if (atlas.updateCellLight(column, row, light)) {
                     state.checkpoints.changedCell(column, row, atlas.columns());
-                    state.dirtyTiles.publish(new TileCoordinate(column / RingTerrainAtlas.TILE_SIZE,
-                            row / RingTerrainAtlas.TILE_SIZE));
+                    state.dirtyTiles.publishCell(column, row);
                     state.revisionPending = true;
                 }
             }
@@ -588,8 +587,7 @@ public final class RingAtlasPregenerationService {
                     changed = true;
                     if (coloursOnly) state.revisionPending = true;
                     state.checkpoints.changedCell(atlasX, row, atlas.columns());
-                    state.dirtyTiles.publish(new TileCoordinate(atlasX / RingTerrainAtlas.TILE_SIZE,
-                            row / RingTerrainAtlas.TILE_SIZE));
+                    state.dirtyTiles.publishCell(atlasX, row);
                 }
             }
             if (!coloursOnly) {
@@ -736,9 +734,7 @@ public final class RingAtlasPregenerationService {
                     surfaceState.getFluidState().is(FluidTags.WATER) ? 15 : 0, RingAtlasSurfaceSampler.layer(chunk, surface))) {
             state.revisionPending = true;
             state.checkpoints.changedCell(cell.column(), cell.row(), atlas.columns());
-            state.dirtyTiles.publish(new TileCoordinate(
-                    cell.column() / RingTerrainAtlas.TILE_SIZE,
-                    cell.row() / RingTerrainAtlas.TILE_SIZE));
+            state.dirtyTiles.publishCell(cell.column(), cell.row());
         }
     }
 

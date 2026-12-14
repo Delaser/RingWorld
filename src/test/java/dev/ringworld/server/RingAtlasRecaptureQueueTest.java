@@ -129,4 +129,78 @@ class RingAtlasRecaptureQueueTest {
         queue.beginFinalDrain();
         assertFalse(queue.hasPending());
     }
+
+    @Test
+    void mixedSavesDeferralsAndWrapsFollowTheExactCellCursor() {
+        int columns = 32768;
+        int limit = columns * 512;
+        var q = new RingAtlasRecaptureQueue(columns);
+        var pending = new java.util.TreeSet<Integer>();
+        var deferred = new java.util.TreeSet<Integer>();
+        int cursor = 0;
+        var random = new java.util.Random(481);
+        for (int step = 0; step < 10000; step++) {
+            // Exercise the first and last pages as well as ranges that straddle pages.
+            int index = switch (step % 4) {
+                case 0 -> 65528 + random.nextInt(16);
+                case 1 -> limit - 16 + random.nextInt(16);
+                case 2 -> random.nextInt(16);
+                default -> random.nextInt(limit);
+            };
+            var cell = new Cell(index % columns, index / columns);
+            switch (random.nextInt(10)) {
+                case 0, 1, 2, 3 -> {
+                    q.enqueue(cell);
+                    pending.add(index);
+                }
+                case 4, 5 -> {
+                    q.defer(cell);
+                    deferred.add(index);
+                }
+                case 6 -> {
+                    int end = Math.min(index + 16, limit);
+                    q.capturedRange(index, end - index);
+                    pending.subSet(index, end).clear();
+                    deferred.subSet(index, end).clear();
+                }
+                case 7 -> {
+                    int end = Math.min(index + 16, limit);
+                    var expect = new java.util.TreeSet<>(pending.subSet(index, end));
+                    expect.addAll(deferred.subSet(index, end));
+                    var saved = new ArrayList<Integer>();
+                    q.captureOutstandingRange(index, end - index, saved::add);
+                    assertEquals(List.copyOf(expect), saved);
+                    pending.removeAll(saved);
+                    deferred.removeAll(saved);
+                }
+                case 8 -> {
+                    q.beginFinalDrain();
+                    pending.addAll(deferred);
+                    deferred.clear();
+                }
+                default -> {
+                    int maximum = 1 + random.nextInt(16);
+                    var expected = new ArrayList<Cell>();
+                    while (!pending.isEmpty() && expected.size() < maximum) {
+                        var next = pending.ceiling(cursor);
+                        if (next == null) next = pending.first();
+                        expected.add(new Cell(next % columns, next / columns));
+                        pending.remove(next);
+                        deferred.remove(next);
+                        cursor = next + 1;
+                    }
+                    assertEquals(expected, q.drain(maximum));
+                }
+            }
+            assertEquals(!pending.isEmpty(), q.hasPending());
+            assertEquals(!pending.isEmpty() || !deferred.isEmpty(), q.hasOutstanding());
+        }
+        q.beginFinalDrain();
+        pending.addAll(deferred);
+        var rest = new java.util.TreeSet<Integer>();
+        while (q.hasPending()) {
+            for (var cell : q.drain(64)) assertTrue(rest.add(cell.row() * columns + cell.column()));
+        }
+        assertEquals(pending, rest);
+    }
 }
