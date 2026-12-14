@@ -38,6 +38,74 @@ public final class RingSurfaceRowUpdates {
         return new Level(width, height, BLOCK_WIDTH, BLOCK_HEIGHT, hashes);
     }
 
+    /** A private staging chain owned by the serial worker during refresh. */
+    public interface MipPixels {
+        int get(int mip, int x, int y);
+        void set(int mip, int x, int y, int argb);
+    }
+
+    /**
+     * Refresh the actual staging pixels, independent of which GPU texture
+     * will subsequently receive them. Compare the complete source arrays so
+     * skipped or discarded frames never leave stale pixels. A null result
+     * requests a full rebuild and has not touched the staging chain.
+     */
+    public static Level[] refresh(int[] before, int[] after, Level[] levels, MipPixels target) {
+        if (levels.length == 0 || before.length != after.length) return null;
+        int width = levels[0].width, height = levels[0].height;
+        if ((long)width * height != after.length) return null;
+        for (int mip = 1; mip < levels.length; mip++) {
+            // Odd dimensions use the full area filter, not four fixed taps.
+            var parent = levels[mip - 1];
+            if (parent.width != levels[mip].width * 2 || parent.height != levels[mip].height * 2) return null;
+        }
+        if (before == after) return levels;
+        int columns = Math.ceilDiv(width, BLOCK_WIDTH);
+        var changed = new BitSet(levels[0].hashes.length);
+        for (int i = 0; i < after.length; ) {
+            int offset = Arrays.mismatch(before, i, before.length, after, i, after.length);
+            if (offset < 0) break;
+            i += offset;
+            int x = i % width;
+            changed.set(i / width / BLOCK_HEIGHT * columns + x / BLOCK_WIDTH);
+            i += Math.min(width - x, BLOCK_WIDTH - x % BLOCK_WIDTH);
+        }
+        if (changed.isEmpty()) return levels;
+        if (changed.cardinality() * 6 > levels[0].hashes.length) return null;
+
+        var result = levels.clone();
+        for (int mip = 0; mip < levels.length; mip++) {
+            var level = levels[mip];
+            columns = Math.ceilDiv(level.width, BLOCK_WIDTH);
+            int nextColumns = Math.ceilDiv(columns, 2);
+            var next = new BitSet();
+            // The displayed and spare GPU textures can still refer to the
+            // previous hash arrays, even when staging can reuse its images.
+            long[] hashes = level.hashes.clone();
+            for (int i = changed.nextSetBit(0); i >= 0; i = changed.nextSetBit(i + 1)) {
+                int row = i / columns, column = i % columns;
+                int x0 = column * BLOCK_WIDTH, x1 = Math.min(level.width, x0 + BLOCK_WIDTH);
+                int y0 = row * BLOCK_HEIGHT, y1 = Math.min(level.height, y0 + BLOCK_HEIGHT);
+                long hash = 0xCBF29CE484222325L;
+                for (int y = y0; y < y1; y++) {
+                    for (int x = x0; x < x1; x++) {
+                        int pixel = mip == 0 ? after[y * width + x]
+                                : RingSurfaceLod.averageChannels(
+                                        target.get(mip - 1, 2 * x, 2 * y), target.get(mip - 1, 2 * x + 1, 2 * y),
+                                        target.get(mip - 1, 2 * x, 2 * y + 1), target.get(mip - 1, 2 * x + 1, 2 * y + 1));
+                        target.set(mip, x, y, pixel);
+                        hash = (hash ^ pixel) * 0x100000001B3L;
+                    }
+                }
+                hashes[i] = hash;
+                next.set(row / 2 * nextColumns + column / 2);
+            }
+            result[mip] = new Level(level.width, level.height, BLOCK_WIDTH, BLOCK_HEIGHT, hashes);
+            changed = next;
+        }
+        return result;
+    }
+
     public static final class Level {
         private final int width, height, dx, dy;
         private final long[] hashes;

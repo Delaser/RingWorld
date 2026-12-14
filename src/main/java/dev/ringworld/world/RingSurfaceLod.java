@@ -226,7 +226,7 @@ public final class RingSurfaceLod {
                 | (int)((blue + colorWeight / 2) / colorWeight);
     }
 
-    private static int averageChannels(int first, int second, int third, int fourth) {
+    static int averageChannels(int first, int second, int third, int fourth) {
         // Add two independent channels per integer. Each lane needs only
         // ten bits (4 * 255 + 2), so no carry can reach the neighbouring
         // lane. Round both to nearest before dividing by four.

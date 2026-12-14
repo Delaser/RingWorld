@@ -23,6 +23,9 @@ public final class RingSurfaceWork {
     /** Read-only results. No native image or mutable world is held by the worker. */
     public record Prepared(RingTerrainAtlas display, int[] pixels, int updatedTexels) { }
 
+    /** Lets the staging cache share the same source array and memory limit. */
+    public boolean retains(Prepared frame) { return previous != null && frame == previous; }
+
     /** Resolve geometry only for complete images. Retain page keys under the
      * same memory and layout limits as the incremental pixel work. */
     public RingSurfaceBuildSnapshot prepareMeshSnapshot(Prepared frame, int revision, int rimThickness) {

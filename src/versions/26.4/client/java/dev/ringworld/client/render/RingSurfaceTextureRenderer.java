@@ -16,14 +16,12 @@ import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingGenerationBoundary;
 import dev.ringworld.world.RingLodQuality;
 import dev.ringworld.world.RingRenderProfile;
-import dev.ringworld.world.RingSurfaceLod;
 import dev.ringworld.world.RingSurfaceBuildSnapshot;
 import dev.ringworld.world.RingSurfaceMesh;
 import dev.ringworld.world.RingSurfaceMeshRefreshPolicy;
 import dev.ringworld.world.RingSurfaceGenerationFog;
 import dev.ringworld.world.RingSurfaceMorph;
 import dev.ringworld.world.RingSurfaceRowUpdates;
-import dev.ringworld.world.RingSurfaceWork;
 import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.world.RingAtlasFidelity;
 import dev.ringworld.world.RingTerrainPreview;
@@ -73,8 +71,7 @@ public final class RingSurfaceTextureRenderer {
     private static CompletableFuture<TextureBuild> pendingTextureBuild;
     private static StagedUpload stagedUpload;
     private static volatile long textureBuildGeneration;
-    // The render thread only replaces this reference. Its contents belong to the serial worker.
-    private static RingSurfaceWork surfaceWork;
+    private static RingSurfaceStaging staging;
     // Serial even across clear/reload: abandoned jobs cannot multiply peak native allocations.
     private static final java.util.concurrent.ExecutorService BUILD_WORKER =
             java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
@@ -117,6 +114,7 @@ public final class RingSurfaceTextureRenderer {
         // Distant scenery must not remain visible through underwater fog.
         // Use the render camera (also correct for third person), retain buffers
         // for resurfacing, and leave real chunks to Minecraft's normal fog.
+        if (staging != null) staging.expire(System.nanoTime());
         if (view.fluid() == FogType.WATER) return null;
         long resourceStarted = System.nanoTime();
         ensureResources(world, geometry, atlas);
@@ -288,10 +286,10 @@ public final class RingSurfaceTextureRenderer {
                 RingWallShaderStyle.paletteColors(ClientRingState.wallStyle(), world),
                 wallTextureView == null ? null : wallTextureKey);
         RingTerrainPreview preview = ClientRingState.terrainPreview();
-        if (surfaceWork == null) surfaceWork = new RingSurfaceWork();
-        RingSurfaceWork work = surfaceWork;
+        if (staging == null) staging = new RingSurfaceStaging();
+        RingSurfaceStaging workspace = staging;
         pendingTextureBuild = CompletableFuture.supplyAsync(
-                () -> buildTexture(buildSnapshot, generation, profile, quality, meshInputs, preview, work), BUILD_WORKER);
+                () -> buildTexture(buildSnapshot, generation, profile, quality, meshInputs, preview, workspace), BUILD_WORKER);
         return null;
     }
 
@@ -299,7 +297,7 @@ public final class RingSurfaceTextureRenderer {
     private static TextureBuild buildTexture(RingSurfaceBuildSnapshot sourceSnapshot,
                                              long generation, RingRenderProfile profile,
                                              RingLodQuality quality,
-                                             MeshInputs inputs, RingTerrainPreview preview, RingSurfaceWork work) {
+                                             MeshInputs inputs, RingTerrainPreview preview, RingSurfaceStaging workspace) {
         if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
         long started = System.nanoTime();
         RingTerrainAtlas source = sourceSnapshot.atlas();
@@ -315,9 +313,9 @@ public final class RingSurfaceTextureRenderer {
                 ? profile.textureRows()
                 : Math.min(Math.max(source.rows(), preview == null ? 0 : preview.rows()),
                         profile.textureRows());
-        var frame = work.prepareDisplay(source, quality, targetColumns, targetRows, preview);
+        var frame = workspace.work.prepareDisplay(source, quality, targetColumns, targetRows, preview);
         if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
-        RingSurfaceBuildSnapshot preparedSnapshot = work.prepareMeshSnapshot(frame, sourceSnapshot.renderRevision(),
+        RingSurfaceBuildSnapshot preparedSnapshot = workspace.work.prepareMeshSnapshot(frame, sourceSnapshot.renderRevision(),
                 inputs.wallHeightBlocks() > 0 ? inputs.savedStyle().thicknessBlocks() : 0);
         RingTerrainAtlas atlas = preparedSnapshot.atlas();
         long meshStarted = System.nanoTime();
@@ -351,45 +349,12 @@ public final class RingSurfaceTextureRenderer {
             if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
             return new TextureBuild(preparedSnapshot,
                     RingSurfaceGenerationFog.amount(source.completion(), preview != null),
-                    buildTexturePixels(frame.pixels(), targetColumns, targetRows, generation), packed, pageKeys,
+                    workspace.build(frame, targetColumns, targetRows, generation,
+                            () -> generation != textureBuildGeneration), packed, pageKeys,
                     wallImages, nextWallTextureKey);
         } catch (RuntimeException | Error exception) {
             if (packed != null) packed.close();
             if (wallImages != null) for (NativeImage image : wallImages) image.close();
-            throw exception;
-        }
-    }
-
-    private static TextureImages buildTexturePixels(int[] pixels, int targetColumns, int targetRows, long generation) {
-        int mipLevels = mipLevels(targetColumns, targetRows);
-        NativeImage[] images = new NativeImage[mipLevels];
-        var hashes = new RingSurfaceRowUpdates.Level[mipLevels];
-        int[] levelPixels = pixels;
-        int levelWidth = targetColumns;
-        int levelHeight = targetRows;
-        try {
-            for (int level = 0; level < mipLevels; level++) {
-                if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
-                NativeImage image = new NativeImage(levelWidth, levelHeight, false);
-                images[level] = image;
-                hashes[level] = RingSurfaceRowUpdates.hash(levelPixels, levelWidth, levelHeight);
-                for (int y = 0; y < levelHeight; y++) {
-                    for (int x = 0; x < levelWidth; x++) {
-                        image.setPixel(x, y, levelPixels[y * levelWidth + x]);
-                    }
-                }
-                if (level + 1 < mipLevels) {
-                    levelPixels = RingSurfaceLod.buildNextMipRgbLight(
-                            levelPixels, levelWidth, levelHeight);
-                    levelWidth = Math.max(1, levelWidth >> 1);
-                    levelHeight = Math.max(1, levelHeight >> 1);
-                }
-            }
-            return new TextureImages(generation, targetColumns, targetRows, images, hashes);
-        } catch (RuntimeException | Error exception) {
-            for (NativeImage image : images) {
-                if (image != null) image.close();
-            }
             throw exception;
         }
     }
@@ -408,19 +373,9 @@ public final class RingSurfaceTextureRenderer {
         return progress;
     }
 
-    private record TextureImages(long generation, int columns, int rows,
-                                 NativeImage[] levels, RingSurfaceRowUpdates.Level[] hashes) implements AutoCloseable {
-        @Override
-        public void close() {
-            for (NativeImage image : levels) {
-                if (image != null) image.close();
-            }
-        }
-    }
-
     /** Native texture images plus their immutable source content. */
     private record TextureBuild(RingSurfaceBuildSnapshot snapshot, float fog,
-                                TextureImages images, RingSurfaceGpu.PackedMesh mesh, RingSurfacePageKey[] pageKeys,
+                                RingSurfaceStaging.Images images, RingSurfaceGpu.PackedMesh mesh, RingSurfacePageKey[] pageKeys,
                                 NativeImage[] wallImages,
                                 RingWallTexture.ContentKey wallTextureKey) implements AutoCloseable {
         @Override
@@ -601,19 +556,6 @@ public final class RingSurfaceTextureRenderer {
         }
     }
 
-    private static int mipLevels(int width, int height) {
-        int levels = 1;
-        // Minecraft's GpuTexture reports raw shifted dimensions rather than
-        // clamping each axis to one. Stop before either non-square axis would
-        // become zero.
-        int smallest = Math.min(width, height);
-        while (smallest > 1) {
-            smallest >>= 1;
-            levels++;
-        }
-        return levels;
-    }
-
     /** A complete published scene, including the preceding side of its cross-fade.
      * Newer complete revisions may still be building; they do not invalidate
      * the coherent complete scene already displayed. Client-thread only. */
@@ -636,7 +578,8 @@ public final class RingSurfaceTextureRenderer {
         DhAtlasSupport.clear();
         teleportCoverage.clear();
         textureBuildGeneration++;
-        surfaceWork = null;
+        if (staging != null) staging.close();
+        staging = null;
         CompletableFuture<TextureBuild> abandonedBuild = pendingTextureBuild;
         if (abandonedBuild != null) abandonedBuild.thenAccept(TextureBuild::close);
         pendingTextureBuild = null;
@@ -664,7 +607,7 @@ public final class RingSurfaceTextureRenderer {
                 && surfaceTexture == null && surfaceTextureView == null
                 && previousSurfaceTexture == null && previousSurfaceTextureView == null
                 && bufferedGeometry == null && bufferedWorldHash == 0L
-                && pendingTextureBuild == null && stagedUpload == null && surfaceWork == null;
+                && pendingTextureBuild == null && stagedUpload == null && staging == null;
     }
 
     private static void destroySurfaceTexture() {
