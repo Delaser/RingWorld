@@ -144,7 +144,7 @@ public final class RingSurfaceGpu {
                 && dev.ringworld.client.RingShaderSupport.useDeferredAtlas();
     }
 
-    public static void draw(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, long hidden, int vertexCount, int[] offsets, int first, int end,
+    public static void draw(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
                             GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred) {
         if (deferred) {
             dev.ringworld.client.compat.IrisAtlasTarget.schedule(() ->
@@ -155,7 +155,7 @@ public final class RingSurfaceGpu {
         drawNow(client, target, mesh, hidden, vertexCount, offsets, first, end, current, previous, walls, transforms, alternateUniforms);
     }
 
-    private static void drawNow(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, long hidden, int vertexCount, int[] offsets, int first, int end,
+    private static void drawNow(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
                             GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms) {
         GpuTextureView color = target.getColorTextureView();
         GpuTextureView depth = target.getDepthTextureView();
@@ -186,12 +186,12 @@ public final class RingSurfaceGpu {
         }
         encoder.submit();
     }
-    private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, long hidden, int first, int end) {
+    private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden, int first, int end) {
         while (first < end) {
             int local = first % RingSurfaceBuffers.PAGE_VERTICES;
             int count = Math.min(end - first, RingSurfaceBuffers.PAGE_VERTICES - local);
             int index = first / RingSurfaceBuffers.PAGE_VERTICES;
-            if (index < Long.SIZE && (hidden & 1L << index) != 0) {
+            if (hidden != null && hidden.get(index)) {
                 first += count;
                 continue;
             }

@@ -21,7 +21,7 @@ final class RingSurfaceBuffers implements AutoCloseable {
         pages = new RingSurfaceGpu.MeshPage[keys.length];
     }
 
-    long behindEye(Matrix4fc view, RingGeometry geometry, Vec3 eye, int worldTop, boolean correction) {
+    java.util.BitSet behindEye(Matrix4fc view, RingGeometry geometry, Vec3 eye, int worldTop, boolean correction) {
         return RingSurfacePageBounds.behindEye(keys, view, geometry, eye, worldTop, correction);
     }
 

@@ -152,10 +152,10 @@ public final class RingSurfaceTextureRenderer {
         modelView.mul(matrices.last().pose());
         boolean deferred = RingSurfaceGpu.useDeferredAtlas(client, target);
         // Only the primary perspective pass has the standard negative-Z eye plane.
-        long hidden = view.primary() && !deferred
+        var hidden = view.primary() && !deferred
                 && RenderSystem.getProjectionType() == com.mojang.blaze3d.ProjectionType.PERSPECTIVE
                 ? vertexBuffer.behindEye(modelView, geometry, camera, world.getMinY() + world.getHeight(),
-                        dev.ringworld.client.RingDistortionTuning.enabled()) : 0L;
+                        dev.ringworld.client.RingDistortionTuning.enabled()) : null;
         // Model vertices use global ring coordinates. Rotate the entire static
         // object into the camera's tangent frame, then move its centre to the
         // same local point used by curved real chunk vertices.

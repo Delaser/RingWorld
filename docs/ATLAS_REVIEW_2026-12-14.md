@@ -66,3 +66,20 @@ A 26.4 NeoForge flight at 32 chunks used 845,718 packed vertices when
 refreshing a 2,172,822 vertex display. The camera recorded 812 motion
 frames with a maximum of 29.25 ms. A separate south-rim setup frame took
 58.47 ms. These timings describe one machine and world.
+
+## Whole-page visibility
+
+The primary perspective pass tests the conservative bound of each packed
+page against the eye plane. It keeps possibly intersecting pages, including
+the range through which split floors can move. This test is disabled for
+alternate views, deferred rendering, unsupported coordinates and uncertain
+bounds. A view-owned bit set covers large meshes beyond the former 64-page
+mask. Draw callbacks retain their own result.
+
+A GTX 1080 Ti test rendered the forest with no page rejection, the 64-page
+limit and the full mask. Color and depth matched at every pixel in 96
+1280 × 720 views per quality, including wrap, axis and correction changes.
+On Medium the old and new masks both submitted 133,991,010 vertices across
+the set. On High they submitted 935,608,320 and 771,538,944 respectively.
+Mean per-view GPU timer medians on High moved from 0.778 ms to 0.660 ms.
+The comparison covers this surface draw only.

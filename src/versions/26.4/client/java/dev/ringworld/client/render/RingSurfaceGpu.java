@@ -145,7 +145,7 @@ public final class RingSurfaceGpu {
                 && dev.ringworld.client.RingShaderSupport.useDeferredAtlas();
     }
 
-    public static java.util.function.Consumer<RenderPass> prepare(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, long hidden, int vertexCount, int[] offsets, int first, int end,
+    public static java.util.function.Consumer<RenderPass> prepare(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
                             GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred) {
         java.util.function.Consumer<RenderPass> draw = pass -> {
             pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE, pass.activeSubpass())); RenderSystem.bindDefaultUniforms(pass); pass.setUniform("DynamicTransforms", transforms);
@@ -175,12 +175,12 @@ public final class RingSurfaceGpu {
             encoder.submit();
         });
     }
-    private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, long hidden, int first, int end) {
+    private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden, int first, int end) {
         while (first < end) {
             int local = first % RingSurfaceBuffers.PAGE_VERTICES;
             int count = Math.min(end - first, RingSurfaceBuffers.PAGE_VERTICES - local);
             int index = first / RingSurfaceBuffers.PAGE_VERTICES;
-            if (index < Long.SIZE && (hidden & 1L << index) != 0) {
+            if (hidden != null && hidden.get(index)) {
                 first += count;
                 continue;
             }

@@ -6,6 +6,7 @@ import org.joml.Matrix4fc;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.BitSet;
 
 /** Conservative bounds of one complete triangle page, in the coordinates
  * of the actual position stream. Do not include its padding or index data. */
@@ -51,13 +52,16 @@ record RingSurfacePageBounds(float minX, float maxX, float minY, float maxY,
      * the far plane, which the surface vertex shader deliberately replaces.
      * The matrix is captured before the physical ring rotation/translation.
      */
-    static long behindEye(RingSurfacePageKey[] pages, Matrix4fc view, RingGeometry geometry,
+    static BitSet behindEye(RingSurfacePageKey[] pages, Matrix4fc view, RingGeometry geometry,
                           Vec3 eye, int worldTop, boolean correction) {
+        // The draw callback may run later. Its mask belongs to this view
+        // and must cover every page, including large and High meshes.
+        BitSet hidden = new BitSet(pages.length);
         double radius = geometry.radius();
         if (geometry.toroidal() || radius > 65536.0 || Math.abs(eye.x) > 1048576.0
                 || Math.abs(eye.z) > 1048576.0 || Math.abs(eye.y) > 65536.0
                 || (correction && radius < worldTop - geometry.surfaceReferenceY() + 2.0 * MAX_CORE)) {
-            return 0L;
+            return hidden;
         }
         double angle = geometry.wrapX(eye.x) / radius;
         double cos = Math.cos(angle), sin = Math.sin(angle);
@@ -66,8 +70,7 @@ record RingSurfacePageBounds(float minX, float maxX, float minY, float maxY,
         double z = view.m22();
         double shift = view.m32() + view.m12() * geometry.physicalRadiusAt(eye.y) - z * eye.z;
         double planeScale = Math.hypot(x, y);
-        long hidden = 0;
-        for (int i = 0; i < Math.min(pages.length, Long.SIZE); i++) {
+        for (int i = 0; i < pages.length; i++) {
             var b = pages[i].bounds();
             if (b == null) continue;
             double near = b.inner, far = b.outer;
@@ -88,7 +91,7 @@ record RingSurfacePageBounds(float minX, float maxX, float minY, float maxY,
             double minDepth = shift + x * (x > 0 ? b.minX : b.maxX)
                     + y * (y > 0 ? b.minY : b.maxY) + z * (z > 0 ? b.minZ : b.maxZ);
             // Allow extra room for GPU float angle recovery and wrapping.
-            if (minDepth > (move + 8.0) * planeScale + 8.0 * Math.abs(z) + 1.0) hidden |= 1L << i;
+            if (minDepth > (move + 8.0) * planeScale + 8.0 * Math.abs(z) + 1.0) hidden.set(i);
         }
         return hidden;
     }

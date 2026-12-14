@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.BitSet;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,12 +34,34 @@ class RingSurfacePageBoundsTest {
         var hide = page(g, new Vec3[]{a, a, a}, 0);
         var keys = new RingSurfacePageKey[]{hide, page(g, new Vec3[]{a, a, b}, 0), page(g, new Vec3[]{b, b, b}, 0)};
         var eye = new Vec3(0, 64, 0);
-        assertEquals(1L, RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g, eye, 320, true));
-        assertEquals(4L, RingSurfacePageBounds.behindEye(keys, new Matrix4f().rotateY((float) Math.PI), g, eye, 320, false));
+        assertEquals(BitSet.valueOf(new long[]{1}), RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g, eye, 320, true));
+        assertEquals(BitSet.valueOf(new long[]{4}), RingSurfacePageBounds.behindEye(keys, new Matrix4f().rotateY((float) Math.PI), g, eye, 320, false));
         // A non-physical radius, an unsupported layout and a nonstandard format fail open.
-        assertEquals(0L, RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g, eye, 2800, true));
-        assertEquals(0L, RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g.netherTorus(), eye, 320, false));
+        assertEquals(new BitSet(), RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g, eye, 2800, true));
+        assertEquals(new BitSet(), RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g.netherTorus(), eye, 320, false));
         assertNull(RingSurfacePageBounds.read(ByteBuffer.allocate(32), 1, 32));
+    }
+
+    @Test void wideAtlasMasksKeepAllPagesAndViewsIndependent() {
+        var g = new RingGeometry(256, 16384);
+        var eye = new Vec3(0, 64, 0);
+        var a = new Vec3(0, 64, 64);
+        var b = new Vec3(0, 64, -64);
+        var hide = page(g, new Vec3[]{a, a, a}, 0);
+        var show = page(g, new Vec3[]{b, b, b}, 0);
+        var keys = new RingSurfacePageKey[197];
+        java.util.Arrays.fill(keys, show);
+        var expected = new BitSet();
+        for (int i : new int[]{1, 63, 64, 95, 128, 196}) {
+            keys[i] = hide;
+            expected.set(i);
+        }
+        var normal = RingSurfacePageBounds.behindEye(keys, new Matrix4f(), g, eye, 320, true);
+        var reverse = RingSurfacePageBounds.behindEye(keys, new Matrix4f().rotateY((float) Math.PI),
+                g, eye, 320, true);
+        assertEquals(expected, normal);
+        expected.flip(0, keys.length);
+        assertEquals(expected, reverse);
     }
 
     @Test void crossingTheEyePlaneAtAnyLayerWeightRetainsThePage() {
@@ -47,7 +70,7 @@ class RingSurfacePageBoundsTest {
         var key = page(g, new Vec3[]{a, a, a}, 40);
         var view = new Matrix4f().rotateX((float) Math.PI / 2);
         var eye = new Vec3(0, 60, 0);
-        assertEquals(0L, RingSurfacePageBounds.behindEye(new RingSurfacePageKey[]{key}, view, g, eye, 320, true));
+        assertEquals(new BitSet(), RingSurfacePageBounds.behindEye(new RingSurfacePageKey[]{key}, view, g, eye, 320, true));
     }
 
     @Test void cullingContainsProjectedVerticesAcrossWrapRollAndBothHeightExtremes() {
@@ -69,7 +92,7 @@ class RingSurfacePageBoundsTest {
                         ? g.physicalCenterY() : random.nextDouble(-64, 400), random.nextDouble(-192, 192));
                 for (int chunks : new int[]{0, 1, 4, 8}) {
                     if (RingSurfacePageBounds.behindEye(new RingSurfacePageKey[]{key}, view, g, eye,
-                            320, chunks != 0) == 0) continue;
+                            320, chunks != 0).isEmpty()) continue;
                     hidden++;
                     var correction = chunks == 0 ? null : RingNearbyProjection.create(g, eye.y, 320, chunks);
                     for (var point : points) for (double offset : new double[]{0, 0.43 * drop, drop}) {
