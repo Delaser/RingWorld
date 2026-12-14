@@ -130,6 +130,42 @@ class RingAtlasLayerTest {
         assertEquals(java.util.Set.of(centre - half, centre + half), zs);
     }
 
+    @Test void shadeCountsOnlyNearbyOccupiedHeightsAcrossTheWrapAndPreservesDecks() {
+        int[] open = firstCapColors(0, false);
+        int[] screened = firstCapColors(84, false);
+        int[] detached = firstCapColors(94, false);
+        assertEquals(RingSurfaceLod.applyTextureLuminance(0x609060, 0.95), open[0]);
+        assertTrue(open[0] > screened[0]);
+        assertArrayEquals(open, detached);
+        assertEquals(RingSurfaceLod.applyTextureLuminance(0x609060, 0.54), open[6]);
+        for (int i = 6; i < open.length; i++) assertEquals(open[6], open[i]);
+        for (int color : firstCapColors(84, true)) assertEquals(MapColor.GRASS.col, color);
+        assertEquals(0x264075, RingSurfaceMesh.coveredFloorColor(MapColor.WATER.col));
+        assertEquals(RingSurfaceLod.applyTextureLuminance(MapColor.STONE.col, 0.52),
+                RingSurfaceMesh.coveredFloorColor(MapColor.STONE.col));
+    }
+
+    private int[] firstCapColors(int westHigh, boolean deck) {
+        var atlas = new RingTerrainAtlas(geometry, 92, 2);
+        int last = atlas.columns() - 1;
+        if (westHigh > 0) atlas.putCell(last - 2, 31, westHigh, 0x445566, 0, 0x445566, 0,
+                0x0206 | (3 << 5));
+        atlas.putCell(last, 31, deck ? 73 : 80, 0x609060, 0, 0x609060, 0,
+                (deck ? 0x8000 : 0) | (MapColor.GRASS.id << 9) | 6);
+        var mesh = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 0,
+                RingWallStyle.DEFAULT, 0L, RingLodQuality.MEDIUM.profile(geometry, 64), true);
+        int[] colors = new int[36];
+        mesh.emitTriangles(new RingSurfaceMesh.VertexConsumer() {
+            int color = -1;
+            int index;
+            @Override public void sideColor(int rgb) { color = rgb; }
+            @Override public void vertex(float x, float y, float z, float u, float v) {
+                if (u == RingLayerBand.CAP && index < colors.length) colors[index++] = color;
+            }
+        });
+        return colors;
+    }
+
     @Test void stackedCapsKeepTheirOwnHeightsAndOnlyExposeOpenSidesAtWrap() {
         assertSides(80, 84, 80, 84);
         assertSides(80, 84, 80, 82, "82-84");

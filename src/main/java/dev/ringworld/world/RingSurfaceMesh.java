@@ -483,7 +483,7 @@ public final class RingSurfaceMesh {
             // the lower sand/water back into that face. Gentle slopes retain UVs.
             int side = color < 0 ? -1 : upperSideColor[color];
             if (side < 0 && layers != null && layers.spans[point] != 0) {
-                side = layers.spans[point] < 0 ? layers.rgb[point] : floorMapColor(layers.other(point));
+                side = layers.spans[point] < 0 ? layers.rgb[point] : coveredFloorColor(layers.other(point));
             }
             consumer.sideColor(side);
             consumer.vertex(positionsX[point], positionsY[point], positionsZ[point / columns],
@@ -521,6 +521,16 @@ public final class RingSurfaceMesh {
                 stored[i] = (short)y;
                 rgb[i] = color;
             }
+            // A neighbouring crown screens the sky only where it actually
+            // occupies the first four blocks above this face. A detached
+            // platform higher up should not leave a dark outline below.
+            private int screened(int neighbour, int y) {
+                if (spans[neighbour] == 0) return 0;
+                int highest = top(neighbour);
+                return Math.max(0, Math.min(highest, y + 4)
+                        - Math.max(highest - thickness(neighbour), y));
+            }
+
             int top(int i) {
                 int span = spans[i] & 65535;
                 return stored[i] + ((span & 0x8000) == 0 ? 0 : thickness(i) + (span & 31));
@@ -551,8 +561,17 @@ public final class RingSurfaceMesh {
                 int high = top(a), low = high - thickness(a);
                 boolean deck = spans[a] < 0;
                 if (out != null) {
-                    out.sideColor(deck ? other(a) : rgb[a]);
+                    if (deck) {
+                        out.sideColor(other(a));
+                    } else {
+                        int shade = screened(left, high) + screened(b, high)
+                                + screened(a - columns, high) + screened(d, high);
+                        out.sideColor(RingSurfaceLod.applyTextureLuminance(rgb[a], 0.95 - shade * 0.028));
+                    }
                     quad(out, a, b, c, d, high, high, deck, false, false);
+                    // The exposed sides and base receive less sky than the
+                    // top. Keep the saved material of elevated decks intact.
+                    if (!deck) out.sideColor(RingSurfaceLod.applyTextureLuminance(rgb[a], 0.54));
                     quad(out, d, c, b, a, low, low, deck, true, true);
                 }
                 // The duplicated last X column is the canonical first sample.
@@ -627,6 +646,11 @@ public final class RingSurfaceMesh {
     // captured floors and all sampled biome water retain their own RGB.
     private static final int COVERED_WATER = RingWaterColor.tint(
             RingSurfaceLod.applyTextureLuminance(0x3f76e4, 0.58), 1.0);
+    static int coveredFloorColor(int rgb) {
+        if (rgb == MapColor.WATER.col) return COVERED_WATER;
+        return RingSurfaceLod.applyTextureLuminance(floorMapColor(rgb), 0.52);
+    }
+
     static int floorMapColor(int rgb) {
         if (rgb == MapColor.WATER.col) return COVERED_WATER;
         if (rgb == MapColor.GRASS.col) return RingSurfaceLod.applyTextureLuminance(rgb, 147.0 / 255.0);
