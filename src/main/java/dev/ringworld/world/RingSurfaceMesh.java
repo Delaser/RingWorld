@@ -68,7 +68,7 @@ public final class RingSurfaceMesh {
         return 36 + 12 * Math.min(4, style.thicknessBlocks());
     }
 
-    /** A patch may leave entire displayed ground and rim pages in place. */
+    /** A patch may leave entire displayed pages in place. */
     public static Mesh build(RingGeometry geometry, RingTerrainAtlas atlas,
                              boolean detailed, double referenceHeight, double wallTopHeight,
                              int wallHeightBlocks, RingWallStyle style, long seed, RingRenderProfile profile,
@@ -91,9 +91,7 @@ public final class RingSurfaceMesh {
         int segments = Math.min(atlas.columns(), profile.circumferenceSegments());
         int bands = Math.min(atlas.rows(), profile.widthBands());
         return new Mesh(geometry, atlas, detailed, referenceHeight, wallTopHeight,
-                innerFaces, segments, bands, wallHeightBlocks, style, seed, mediumDetail,
-                RingSurfacePatch.plan(input, atlas, segments, bands, detailed, mediumDetail, referenceHeight,
-                        wallTopHeight, wallHeightBlocks, style, seed));
+                innerFaces, segments, bands, wallHeightBlocks, style, seed, mediumDetail, input);
     }
 
     /** A consumer of the exact float vertex values written to the GPU buffer. */
@@ -144,8 +142,9 @@ public final class RingSurfaceMesh {
                      double referenceHeight, double wallTopHeight,
                      RingCloudBounds innerFaces, int segments, int bands,
                      int wallHeightBlocks, RingWallStyle style, long seed, boolean mediumDetail,
-                     RingSurfacePatch patch) {
-            this.patch = patch;
+                     RingSurfacePatch.Input input) {
+            RingSurfacePatch patch = RingSurfacePatch.plan(input, atlas, segments, bands, detailed,
+                    mediumDetail, referenceHeight, wallTopHeight, wallHeightBlocks, style, seed);
             this.geometry = geometry;
             this.segments = segments;
             this.bands = bands;
@@ -216,7 +215,7 @@ public final class RingSurfaceMesh {
             sine = new double[columns];
             cosine = new double[columns];
             layers = detailed && mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
-                    ? new Layers(lattice) : null;
+                    ? new Layers(lattice, patch) : null;
             double[] sampleX = new double[columns];
             for (int segment = 0; segment <= segments; segment++) {
                 double canonicalX = (double)segment * geometry.circumferenceBlocks() / segments;
@@ -247,9 +246,10 @@ public final class RingSurfaceMesh {
                     int point = band * columns + segment;
                     int edge = !rim ? -1 : band == 0 ? segment : columns + segment;
                     double ax = sampleX[segment];
-                    // Rims and crowns are rebuilt independently. Shared page
+                    // Rims and crowns are planned independently. Shared page
                     // boundaries are needed by either adjacent ground segment.
-                    if (!rim && layers != null) {
+                    if (!rim && layers != null
+                            && (layers.emitCaps || columnSlots == null || columnSlots[segment] >= 0)) {
                         int col = (int)Math.round(ax), row = (int)Math.round(az);
                         int span = atlas.cellLayer(col, row);
                         if (span != 0) layers.set(point, span, atlas.cellHeight(col, row), atlas.cellColor(col, row));
@@ -273,7 +273,8 @@ public final class RingSurfaceMesh {
                     heights[i] = (float)y;
                 }
             }
-            if (layers != null) layers.classify();
+            if (layers != null) layers.classify(patch);
+            this.patch = layers == null ? patch : patch.withLayers(layers.offsets);
             if (detailed) {
                 classifyFootprints(atlas, mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep());
             }
@@ -405,7 +406,7 @@ public final class RingSurfaceMesh {
             if (bridgeRims) {
                 int ground = segments * bands * 6;
                 for (int segment = 0; segment < segments; segment++) {
-                    var rim = patch.wallConsumer(consumer, ground + segment * wallStride, wallStride);
+                    var rim = patch.rangeConsumer(consumer, ground + segment * wallStride, wallStride);
                     if (rim == null) continue;
                     emitVerticalBridgeQuad(rim, segment, bridgeMinimumZ,
                             MINIMUM_BRIDGE_TEXTURE_V, false);
@@ -577,15 +578,23 @@ public final class RingSurfaceMesh {
             final short[] stored;
             final int[] rgb;
             final BitSet caps = new BitSet();
-            final int[] offsets = new int[segments + 1];
+            final int[] offsets;
+            final boolean emitCaps, reuse;
             final double[] capSin = new double[columns], capCos = new double[columns];
             final float[] capU = new float[columns];
             int faces;
-            Layers(int size) {
+            Layers(int size, RingSurfacePatch plan) {
+                int[] previous = plan.reusableOffsets();
+                reuse = previous != null;
+                offsets = reuse ? previous : new int[segments + 1];
+                emitCaps = !reuse || !plan.skipsLayer(offsets[0]);
+                if (reuse) faces = (offsets[segments] - offsets[0]) / 6;
                 // A layer is sampled at a lattice point. Centre its footprint
                 // on that point rather than extending it one quad to the east
                 // and south. Evaluate the shared wrap edge only once.
-                for (int x = 0; x <= segments; x++) {
+                // A mixed page still needs the first crowns and their
+                // neighbours. A fully retained suffix needs no cap geometry.
+                if (emitCaps) for (int x = 0; x <= segments; x++) {
                     double u = (x - 0.5) / segments;
                     capU[x] = (float)u;
                     capSin[x] = x == segments ? capSin[0] : Math.sin(u * 2 * Math.PI);
@@ -621,14 +630,21 @@ public final class RingSurfaceMesh {
             int floor(int i) {
                 return top(i) - thickness(i) - (spans[i] & 31);
             }
-            void classify() {
-                for (int x = 0; x < segments; x++) for (int z = 1; z < bands; z++) {
-                    int i = z * columns + x;
-                    if (spans[i] != 0) {
-                        caps.set(x * bands + z);
-                        faces += cap(null, i);
+            void classify(RingSurfacePatch plan) {
+                if (!emitCaps) return;
+                int start = reuse ? offsets[0] : vertexCount();
+                for (int x = 0; x < segments; x++) {
+                    if (reuse && plan.skipsLayer(offsets[x])) break;
+                    if (!reuse) offsets[x] = start + faces * 6;
+                    for (int z = 1; z < bands; z++) {
+                        int i = z * columns + x;
+                        if (spans[i] != 0) {
+                            caps.set(x * bands + z);
+                            if (!reuse) faces += cap(null, i);
+                        }
                     }
                 }
+                if (!reuse) offsets[segments] = start + faces * 6;
             }
 
             // The samples describe occupied vertical intervals. Joining unequal
@@ -704,14 +720,16 @@ public final class RingSurfaceMesh {
             }
 
             void emit(VertexConsumer out) {
-                int nextSegment = 0;
-                int position = vertexCount() - faces * 6;
-                for (int q = caps.nextSetBit(0); q >= 0; q = caps.nextSetBit(q + 1)) {
+                for (int q = caps.nextSetBit(0); q >= 0; ) {
                     int x = q / bands;
-                    while (nextSegment <= x) offsets[nextSegment++] = position;
-                    position += 6 * cap(out, (q % bands) * columns + x);
+                    var segment = patch.rangeConsumer(out, offsets[x], offsets[x + 1] - offsets[x]);
+                    int end = (x + 1) * bands;
+                    if (segment == null) return; // the entire remaining suffix is retained
+                    do {
+                        cap(segment, (q % bands) * columns + x);
+                        q = caps.nextSetBit(q + 1);
+                    } while (q >= 0 && q < end);
                 }
-                while (nextSegment <= segments) offsets[nextSegment++] = position;
             }
         }
 

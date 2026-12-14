@@ -43,8 +43,9 @@ record RingSurfacePageKey(int count, int unique, int stride, HashCode hash, Ring
             for (int page = 0; page < keys.length; page++) {
                 if (patch.skipsPage(page)) {
                     if (displayed == null || page >= displayed.keys.length
-                            || displayed.keys[page].count != RingSurfacePageIndices.PAGE_VERTICES) {
-                        throw new IllegalStateException("missing displayed ground page");
+                            || displayed.keys[page].count != Math.min(RingSurfacePageIndices.PAGE_VERTICES,
+                                    mesh.vertexCount() - page * RingSurfacePageIndices.PAGE_VERTICES)) {
+                        throw new IllegalStateException("missing displayed surface page");
                     }
                     keys[page] = displayed.keys[page];
                 } else {

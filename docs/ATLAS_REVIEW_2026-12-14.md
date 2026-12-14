@@ -441,3 +441,41 @@ startup. Both clients and the server exited normally in both sessions.
 The tests used external drivers, muted clients and isolated saves. They
 cover the experimental Nether on NeoForge 26.4. They do not qualify a
 release or establish support for this feature on other versions.
+
+## Reusing untouched crowns and decks
+
+An edit to ordinary ground need not repack the rest of the forest.
+The incremental worker gives the split surface a new identity on any
+added, removed or altered layer or change to its height or colour.
+It compares against the mesh actually on display, including through
+abandoned intermediate jobs. Matching geometry, wall parameters and
+layer identity let the renderer keep all pages that contain only split
+faces, including the partially occupied final page. The prefix of a
+mixed page is rebuilt along with its wall. The adapter receives separate
+draw offsets and never receives the worker's saved copy.
+
+The first scheme used the affected ground pages to decide which crown
+pages could remain. It saved less than a millisecond on the forest
+replay. Tracking the actual layer inputs made a larger difference.
+The following times cover creating, packing, indexing and hashing the
+mesh on one worker. All paired runs compared every meaningful byte of
+the indexed pages, their bounds and every layer offset to a full rebuild.
+
+| Forest replay | Previous sparse median | With layer reuse | Full reference |
+| --- | ---: | ---: | ---: |
+| Two cells by the wrap | 33.24 ms | 21.21 ms | 103.33 ms |
+| 96 by 64 area, leaving layer samples intact | 34.01 ms | 21.47 ms | 102.99 ms |
+| Wrap, mixed wall and layer page | 28.99 ms | 23.59 ms | 100.17 ms |
+| Area, mixed wall and layer page | 29.48 ms | 23.66 ms | 99.51 ms |
+
+Each row had three warm-ups and eleven measured pairs for the default
+style or nine pairs for the mixed-page style. A separate 24-pair run
+included layer changes and intermediate edits never published to the
+GPU. The two 26.4 loaders passed 662 tests each, including regressions
+for a changed crown, removal, conversion to a deck and a consumer that
+modifies its own draw-offset array.
+
+In a separate 26.4 flight at twelve chunks, the first local update
+retained 11 of 15 GPU pages. That edit changed split geometry and
+packed 548,838 vertices. The camera recorded 819 motion frames with
+an average of 10.06 ms and a maximum of 24.26 ms.

@@ -6,10 +6,11 @@ import java.util.BitSet;
 /**
  * Ground and wall triangles are ordered along the ring. An unchanged whole page
  * can stay on the GPU if the input columns that feed it are unchanged.
- * The final page and variable-length layers are always built.
+ * Split faces can share the final pages when every input to their
+ * variable-length geometry still matches the displayed snapshot.
  */
 public final class RingSurfacePatch {
-    static final RingSurfacePatch FULL = new RingSurfacePatch(null, null, 0, new BitSet());
+    static final RingSurfacePatch FULL = new RingSurfacePatch(null, null, 0, new BitSet(), null);
     private static final int GROUP = 16;
 
     /** One identity per 16 one-block source columns. Advancing a worker
@@ -17,16 +18,21 @@ public final class RingSurfacePatch {
      * identities, even after skipped revisions or an abandoned upload. */
     static final class Columns {
         private final Object[] groups;
+        private final Object layerStamp;
 
         Columns(int width) {
             if (width <= 0 || width % GROUP != 0) throw new IllegalArgumentException("source width");
             groups = new Object[width / GROUP];
             Arrays.fill(groups, new Object());
+            layerStamp = new Object();
         }
 
-        private Columns(Object[] groups) { this.groups = groups; }
+        private Columns(Object[] groups, Object layerStamp) {
+            this.groups = groups;
+            this.layerStamp = layerStamp;
+        }
 
-        Columns advance(BitSet changes) {
+        Columns advance(BitSet changes, BitSet samples, RingTerrainAtlas before, RingTerrainAtlas after) {
             if (changes.isEmpty()) return this;
             var next = groups.clone();
             Object stamp = new Object();
@@ -34,7 +40,20 @@ public final class RingSurfacePatch {
             for (int i = changes.nextSetBit(0); i >= 0; i = changes.nextSetBit(i + 1)) {
                 next[(i % width) / GROUP] = stamp;
             }
-            return new Columns(next);
+            // A changed colour or height matters to split faces only where
+            // there is a saved vertical interval. Check both ends of a removal.
+            if (after.sampleStep() == RingLodQuality.MEDIUM.sampleStep()) {
+                for (int i = samples.nextSetBit(0); i >= 0; i = samples.nextSetBit(i + 1)) {
+                    int x = i % after.columns(), z = i / after.columns();
+                    int layer = after.cellLayer(x, z);
+                    boolean changedFace = layer != 0 && (before.cellHeight(x, z) != after.cellHeight(x, z)
+                            || before.cellColor(x, z) != after.cellColor(x, z));
+                    if (changedFace || layer != before.cellLayer(x, z)) {
+                        return new Columns(next, stamp);
+                    }
+                }
+            }
+            return new Columns(next, layerStamp);
         }
     }
 
@@ -63,12 +82,14 @@ public final class RingSurfacePatch {
     private final Layout layout;
     private final int segmentsPerPage;
     private final BitSet skipped;
+    private final int[] layerOffsets;
 
-    private RingSurfacePatch(Columns columns, Layout layout, int segmentsPerPage, BitSet skipped) {
+    private RingSurfacePatch(Columns columns, Layout layout, int segmentsPerPage, BitSet skipped, int[] layerOffsets) {
         this.columns = columns;
         this.layout = layout;
         this.segmentsPerPage = segmentsPerPage;
         this.skipped = skipped;
+        this.layerOffsets = layerOffsets;
     }
 
     static RingSurfacePatch plan(Input input, RingTerrainAtlas atlas, int segments, int bands,
@@ -84,11 +105,11 @@ public final class RingSurfacePatch {
         BitSet skip = new BitSet();
         Object[] current = input.columns.groups;
         if (prior != null && layout.equals(prior.layout) && current.length == prior.columns.groups.length) {
-            // Always pack a nonempty tail, including meshes without walls.
+            // Complete fixed pages can remain in place even at the last crest.
             int ground = Math.multiplyExact(segments, bands * 6);
             int wallStride = wallHeight > 0 ? RingSurfaceMesh.wallVerticesPerSegment(style) : 0;
             int fixed = Math.addExact(ground, Math.multiplyExact(segments, wallStride));
-            skip.set(0, (fixed - 1) / input.pageSize);
+            skip.set(0, fixed / input.pageSize);
             for (int group = 0; group < current.length && !skip.isEmpty(); group++) {
                 if (current[group] == prior.columns.groups[group]) continue;
                 // Mesh segments are at least one display cell wide. Two
@@ -107,8 +128,33 @@ public final class RingSurfacePatch {
                     }
                 }
             }
+            // The allocator needs at least one packed page. Leave the final
+            // fixed page when nothing else changed and there is no mixed page.
+            if (skip.cardinality() * input.pageSize == fixed) skip.clear(fixed / input.pageSize - 1);
+            // A stable stamp proves even the variable-length split surfaces
+            // and their side occlusion are unchanged. Keep only the pure suffix.
+            if (prior.layerOffsets != null && prior.columns.layerStamp == input.columns.layerStamp) {
+                int first = Math.ceilDiv(fixed, input.pageSize);
+                int end = Math.ceilDiv(prior.layerOffsets[segments], input.pageSize);
+                if (end > first) {
+                    skip.set(first, end);
+                    return new RingSurfacePatch(input.columns, layout, perPage, skip, prior.layerOffsets);
+                }
+            }
         }
-        return new RingSurfacePatch(input.columns, layout, perPage, skip);
+        return new RingSurfacePatch(input.columns, layout, perPage, skip, null);
+    }
+
+    /** Keep prefix sums independently of the array handed to the adapter. */
+    RingSurfacePatch withLayers(int[] offsets) {
+        if (layout == null || layerOffsets != null) return this;
+        return new RingSurfacePatch(columns, layout, segmentsPerPage, skipped, offsets.clone());
+    }
+
+    int[] reusableOffsets() { return layerOffsets == null ? null : layerOffsets.clone(); }
+
+    boolean skipsLayer(int start) {
+        return layerOffsets != null && skipped.get(start / layout.pageSize());
     }
 
     boolean skipsSegment(int segment) {
@@ -128,8 +174,8 @@ public final class RingSurfacePatch {
         return skipped.nextClearBit(start / layout.pageSize()) > (end - 1) / layout.pageSize();
     }
 
-    /** A boundary segment may contribute to two pages with different owners. */
-    RingSurfaceMesh.VertexConsumer wallConsumer(RingSurfaceMesh.VertexConsumer out, int start, int count) {
+    /** A wall or crown segment may contribute to pages with different owners. */
+    RingSurfaceMesh.VertexConsumer rangeConsumer(RingSurfaceMesh.VertexConsumer out, int start, int count) {
         if (skipped.isEmpty()) return out;
         int page = layout.pageSize();
         int first = start / page, last = (start + count - 1) / page;
@@ -147,5 +193,13 @@ public final class RingSurfacePatch {
 
     public boolean skipsPage(int page) { return skipped.get(page); }
     public int skippedPages() { return skipped.cardinality(); }
-    int skippedVertices() { return layout == null ? 0 : skippedPages() * layout.pageSize(); }
+    int skippedVertices() {
+        if (layout == null) return 0;
+        int page = layout.pageSize(), count = skippedPages() * page;
+        if (layerOffsets != null) {
+            int end = layerOffsets[layout.segments()];
+            if (skipsLayer(end - 1)) count -= (page - end % page) % page;
+        }
+        return count;
+    }
 }

@@ -34,6 +34,64 @@ class RingSurfacePatchTest {
         check(geometry, RingLodQuality.MEDIUM);
     }
 
+    @Test void splitLayersRetainAWholePageAndShortTail() {
+        checkLayers(32);
+    }
+
+    @Test void mixedWallAndLayerPageIsAlwaysPacked() {
+        checkLayers(30);
+    }
+
+    private static void checkLayers(int segmentsPerPage) {
+        var atlas = new RingTerrainAtlas(RING, 79);
+        var quality = RingLodQuality.MEDIUM;
+        var profile = quality.profile(RING, 128);
+        int page = profile.widthBands() * 6 * segmentsPerPage;
+        for (int z = 0; z < atlas.rows(); z++) for (int x = 0; x < atlas.columns(); x++) {
+            boolean crown = (x & z & 1) != 0 && z > 52 && z < 72;
+            atlas.putCell(x, z, crown ? 78 + (x / 8) % 3 : 64,
+                    0x325626, 0, 0x325626, 0, crown ? 0x0267 : 0);
+        }
+        var work = new RingSurfaceWork();
+        var first = work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
+        var original = mesh(first, profile, quality, work.meshInput(first, page, ARGB, null));
+        int[] old = reconstruct(original, page, new int[0]);
+        int start = original.layerOffsets()[0];
+        int firstPure = Math.ceilDiv(start, page);
+        int last = (original.vertexCount() - 1) / page;
+        assertTrue(last > firstPure);
+        assertEquals(segmentsPerPage == 32, start % page == 0);
+
+        // A consumer of the draw offsets must not be able to corrupt the retained plan.
+        Arrays.fill(original.layerOffsets(), -1);
+        atlas.putCell(1, 21, 95, 0x884433);
+        var next = work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
+        var retained = mesh(next, profile, quality, work.meshInput(next, page, ARGB, original.patch()));
+        for (int p = firstPure; p <= last; p++) assertTrue(retained.patch().skipsPage(p));
+        if (start % page != 0) assertFalse(retained.patch().skipsPage(start / page));
+        var all = mesh(next, profile, quality, null);
+        int[] displayed = reconstruct(retained, page, old);
+        assertArrayEquals(all.layerOffsets(), retained.layerOffsets());
+        assertEquals(-1, Arrays.mismatch(reconstruct(all, page, new int[0]), displayed));
+
+        // A change across X zero can affect the colour, occupancy, or
+        // shading of either adjacent column. No intermediate publication.
+        for (int change = 0; change < 4; change++) {
+            atlas.putCell(2047, 63, change == 1 ? 103 : 78 + (2047 / 8) % 3,
+                    change == 0 ? 0xDDEEFF : 0x325626, 0, 0x325626, 0,
+                    change == 2 ? 0 : change == 3 ? 0x8247 : 0x0267);
+            work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
+            atlas.putCell(1097, 25, 65 + change, 0x305544);
+            var revised = work.prepare(atlas.snapshot(), quality, atlas.columns(), atlas.rows(), null);
+            var dirty = mesh(revised, profile, quality, work.meshInput(revised, page, ARGB, retained.patch()));
+            assertFalse(dirty.patch().skipsPage(firstPure));
+            var rebuilt = mesh(revised, profile, quality, null);
+            assertEquals(-1, Arrays.mismatch(reconstruct(rebuilt, page, new int[0]),
+                    reconstruct(dirty, page, displayed)));
+            assertArrayEquals(rebuilt.layerOffsets(), dirty.layerOffsets());
+        }
+    }
+
     private static void check(RingGeometry geometry, RingLodQuality quality) {
         var atlas = new RingTerrainAtlas(geometry, 51);
         for (int z = 0; z < atlas.rows(); z++) for (int x = 0; x < atlas.columns(); x++) {
@@ -125,6 +183,10 @@ class RingSurfacePatchTest {
                 seen[1]++;
             }
         });
+        // The entire suffix may already be on the GPU, including a short final page.
+        while (seen[0] < mesh.vertexCount() && mesh.patch().skipsPage(seen[0] / page)) {
+            seen[0] = Math.min(mesh.vertexCount(), seen[0] + page);
+        }
         assertEquals(mesh.vertexCount(), seen[0]);
         assertEquals(mesh.packedVertexCount(), seen[1]);
         return output;

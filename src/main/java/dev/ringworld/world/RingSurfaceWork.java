@@ -91,7 +91,7 @@ public final class RingSurfaceWork {
                     var pixels = direct
                             ? RingSurfacePixels.refresh(display, source, previous.pixels(), affected, fallback, pairs)
                             : RingSurfacePixels.resample(display, source, previous.pixels(), affected, fallback, width, height);
-                    if (columns != null) columns = columns.advance(changed);
+                    if (columns != null) columns = columns.advance(changed, samples, old, display);
                     previousSource = source.snapshot();
                     previous = new Prepared(display, pixels, count);
                     return previous;
