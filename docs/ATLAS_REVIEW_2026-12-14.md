@@ -1153,3 +1153,79 @@ was `bf63cbcadd4d80e8d46cd869d387099c5e549ca9f4f85a0257124c7cd5f15cb7`.
 The pause and live rate test stopped partway at fixed two, recovered
 exactly 120,064 saved cells in automatic mode and finished all 262,144.
 Both 26.4 loaders passed 701 tests. The 26 source checks also passed.
+
+### Medium world and save verification
+
+A separate 16,384 by 256 ring used the same seed, JVM, synchronous
+writes, automatic rate and server settings as the small runs. The
+SSD comparison is one fresh run per build. The generation interval
+includes delivery of the completed Atlas status. The process interval
+includes startup, explicit flush and normal shutdown.
+
+| SSD measure | Review 53 | Review 58 |
+| --- | ---: | ---: |
+| Generation | 468.828 s | 269.484 s |
+| Full chunks per second | 34.95 | 60.80 |
+| Explicit flush | 1.016 s | 1.016 s |
+| Launch to clean exit | 482.563 s | 283.218 s |
+
+Generation took 42.5% less time and the full process took 41.3% less
+time. Review 58 used idle periods for 13,776 captures. No idle overrun
+or pre-flush tick above the 100 ms diagnostic threshold was observed
+on the revised SSD run. The longest idle pass took 16.47 ms.
+
+On the slow parity drive review 58 took 1,645.906 s for the Atlas,
+24.109 s for the explicit flush and 1,691.922 s from launch to clean
+exit. The Atlas itself took about 5 min 46 s longer than the failed
+control. The disk pressure condition held on 27,906 ticks. There were
+five pre-flush ticks of 300–448 ms at scheduled autosaves. No idle
+overrun was recorded. The 68 region scans took a median 44.0 ms and a
+maximum 198.1 ms. The longest repeated progress reading fell from
+32 polling intervals to 16. These figures do not guarantee that any
+drive can flush all pending work within 60 s.
+
+All three successful saves contained 4,194,304 present Atlas cells
+and 16,384 full, lit chunks. The decoded biome grids and structure
+start key sets agreed across the two SSD worlds and revised parity
+world. The coordinate-ordered SHA-256 digests were
+`1fba22aaa658aa2be318f7b389642ac10fed3a5e7f84fdf4c6a21da7712b2de2`
+and `1dc43d6305f4f1b4f10388ac7b6b0d27d0ca4f0364dd6670cc0b372e15298ba2`.
+
+### Development matrix at `131b4b9`
+
+The paired development builds passed 8,190 tests across 12 combinations.
+Each JAR also passed an isolated OpenGL comparison with 377 views,
+including render distances 2 through 32. The 4,524 scanned views had no
+detected gaps within the test region. This is a geometric check with a
+fixed driver and scene, independent of in-game visual review.
+
+Each loader also generated a new 2,048 by 128 ring. The times below
+are the headless server's own reported elapsed time, one world per
+combination. They exclude startup and shutdown. The large SSD
+comparison above used a separate packaged server and status polling.
+
+| Minecraft | Tests per loader | Fabric | NeoForge |
+| --- | ---: | ---: | ---: |
+| 26.1 | 676 | 36.805 s | 35.593 s |
+| 26.1.1 | 676 | 36.632 s | 35.495 s |
+| 26.1.2 | 676 | 35.442 s | 36.222 s |
+| 26.2 | 676 | 34.909 s | 34.909 s |
+| 26.3 | 690 | 24.240 s | 24.703 s |
+| 26.4 | 701 | 22.867 s | 22.266 s |
+
+All 12 reported complete Atlas identity, 262,144 cells, 1,024 chunks,
+12 region lookups, idle captures and at most four captures per tick.
+A separate offline check of each Atlas SHA-256 and all 12,288 on-disk
+positions found full, lit chunks at every coordinate. These are development
+checks on the local prototype. They do not qualify a replacement release.
+
+The Python suite ran 529 cases, with four skipped and no failures.
+On 26.4, both muted clients completed a 12-chunk projection run at
+noon, dusk, in rain and at night, with 12 screenshots apiece.
+Additional NeoForge flights at four chunks and at 32 chunks with
+improved fog on and off each produced four crossing and rim captures.
+At four chunks the simplified crowns are still visibly coarser at the
+transition. The first 32-chunk flight on parity storage also took about
+two minutes to save the Overworld at exit. The new gate controls
+speculative Atlas generation. It cannot accelerate every vanilla
+player load or synchronous save. No release uploads were performed.
