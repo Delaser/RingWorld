@@ -1,5 +1,6 @@
 # RingWorld documentation
 
+- [Atlas rendering and generation review, 14 December 2026](ATLAS_REVIEW_2026-12-14.md)
 - [RingWorld 1.4 publication, files and qualification](RELEASE_1_4_PUBLICATION_2026-10-14.md)
 - [RingWorld 1.4 final grouped patch notes](RELEASE_1_4_PATCH_NOTES.md)
 

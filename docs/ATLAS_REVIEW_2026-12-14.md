@@ -3,6 +3,151 @@
 This work is on the local Nether prototype branch. Measurements come from
 one Windows desktop with Java 25. Release qualification is separate.
 
+## Preparing and uploading the initial Atlas
+
+The wall painter now computes a panel layout once, reuses repeated rows
+and builds both rims together. It streams two rows at a time through the
+smaller texture levels. The original and revised implementations produced
+the same combined mip hash `39c976c00b06e3f9` over 180 inputs. In a
+standalone worker measurement the wall pass went from about 1.74 s and
+90.8 MiB allocated to 228 ms and 4.0 MiB. Uploads are divided into 8 MiB
+batches. A matched flight reduced the largest observed wall upload from
+20.86 ms to 2.84 ms. A driver allocation can still exceed the target.
+
+The first mesh simplification combined height and upper-material work
+using short-lived column and band arrays. It matched 20,923,920 vertices
+across 240 cases, including UVs, colors and layer placement. This check
+preceded the intentional changes to canopy shape and shading below.
+GPU pages now use a compact key over the actual visible bytes and page
+shape. Ownership moves only on successful publication.
+
+For edits the worker can update just the relevant cells, material
+neighborhood and reduced texture levels. The renderer compares 64 by 8
+texture blocks against the specific reusable GPU target, even after
+skipped revisions. Dense edits, incompatible sizes and first builds
+retain the full path. In a recorded flight this changed the upload from
+5,592,384 to 317,504 texels. Two seam edits needed 2,560 texels instead
+of 31,744. Those counts measure upload volume. Transfer time depends on the driver.
+
+| Worker preparation on the same saved forest | Full | Incremental |
+| --- | ---: | ---: |
+| Two seam samples, Medium | 334.73 ms | 3.55 ms |
+| Structure, Medium | 330.87 ms | 6.04 ms |
+| Flight changes, Medium | 334.56 ms | 56.91 ms |
+| Day cycle, Medium | 330.34 ms | 29.39 ms |
+| Structure, High | 219.10 ms | 3.60 ms |
+
+Seven measured pairs followed two warm-ups. Output pixels, heights and
+hashes matched. In a separate live transfer the median preparation of
+100 progressive revisions fell from 233.61 to 6.39 ms. The same 16,384
+tiles still took about 102 seconds to arrive at the normal rate.
+
+For a 32,768 by 512 source the horizontal reduction now works directly
+from pairs of samples, preserving coverage, lighting, color and height.
+A full comparison of all 8,388,608 output pixels matched, with median
+preparation falling from 1,856 to 743 ms. An edit affecting 266 output
+texels took 6.43 ms. The wide incremental path needs at least 4 GiB
+maximum heap. The texture and source snapshots cost additional memory.
+
+## Joining, loading and reconnecting
+
+On an in-process connection a client may request an immutable snapshot
+from the owning server thread. It must identify the same complete world,
+grid, geometry, revision and fingerprint. The request times out after a
+second. Disk and network fallbacks remain available. On a stale-cache
+26.4 NeoForge flight the interval between a ready server and detailed
+client terrain fell from 104 seconds to 2 seconds. A separate Fabric
+check took 3 seconds. These timings exclude generating a fresh world.
+
+A long, cold network join gets a small overview first. The server
+samples the complete Atlas into the existing preview format. The
+client smooths the overview across the X seam, clamps the width and
+keeps each texture's haze during the crossfade. Detail nearest the join
+arrives first. The overview never counts toward completion. A forced
+cold transfer received about 22 KiB of preview in the first second.
+All 16,384 detail tiles still took 103 to 104 seconds. Waiting for an
+ordered commit before saving the initial full download reduced the
+observed client cache writes from fourteen to two. Interrupted partial
+worlds, disconnects and later edits keep their save paths.
+
+For recently disconnected users the server keeps up to 32 revisions
+and 64 distinct changed tiles. Repair happens privately and requires
+the complete fingerprint before publication. In a two-client test a
+recent stale copy needed five tiles. After a server restart, without
+history, the same old cache needed a full download. An exact reconnect
+needed no initial tiles. In each case edits and undo on both sides of
+the seam reached both clients and all three saved cache hashes agreed
+within that run. A first test incorrectly expected a fixed revision
+despite unrelated natural updates. The corrected probe checks the
+committed data and actual revision. The later large-edit test is below.
+
+## File integrity and local editing
+
+The cache and tile readers now check the entire input before installing
+an update. A truncated tile previously changed 255 cells before failing.
+It now changes zero. Invalid presence flags previously inserted two
+cells. They now fail before changing either one. A step-eight grid
+presented to a step-two load is rejected for both current and legacy
+paths. The Python recovery reader uses the same presence rules.
+Format 11 and the v4 tile layout are unchanged.
+
+| Operation | Previous | Revised |
+| --- | ---: | ---: |
+| Read complete file | 527 ms | 146 ms |
+| Write complete file | 976 ms | 661 ms |
+| Encode 16,384 tiles | 355 ms | 44 ms |
+| Apply all tiles | 475 ms | 106 ms |
+| Apply unchanged tiles | 407 ms | 40 ms |
+
+Seven measured rounds produced byte-identical complete files and
+tiles. Encoding allocations fell from 97.5 MiB to 49.25 MiB. Separately,
+reusing immutable data brought the median cost of a full-density
+snapshot from 58.5 to 29.2 microseconds.
+
+The dirty-cell queue now allocates by affected page and batches tile
+publication. In eleven-round standalone measurements 600 scattered
+edits fell from 105.6 to 1.32 ms and publishing 4,194,304 samples fell
+from 36.7 to 11.9 ms. Publication allocation dropped from 102.2 MB to
+1.94 MB. The tradeoff was a slower synthetic burst of 100,000 unrelated
+cells, 6.13 to 7.47 ms. Deferred work and the selection order remain
+covered by a mixed-operation reference test.
+
+## Terrain detail, shorelines and drawing
+
+* The old surface fingerprint missed 17 of 30 shoreline changes when
+  the upper-layer hash had already set the water bit. The updated
+  fingerprint caught all 30. Tracking changes by immutable page reduced
+  one-cell fingerprint time from 8.64 to 0.083 ms at Medium and from
+  30.52 to 0.056 ms at High in the standalone forest test.
+* The client can keep one worker staging allocation up to 4,194,304
+  texels for up to 14 seconds. This costs up to 21.34 MiB of native
+  memory. In 1,044 comparisons of texture levels, small edits gave the
+  same bytes in 2.19 ms compared with 16.30 ms for a full rebuild.
+  A 46,080-texel burst took 2.22 ms compared with 16.03 ms. Cancellation
+  and concurrent shutdown were exercised with live native allocations.
+* The shader now calculates the correct three-dimensional fog distance,
+  uses the actual texture dimensions during crossfades and preserves
+  sharp texel centers when magnified. It computes derivatives before
+  discarding hidden fragments and skips unused material lookups. The
+  change to sample placement in the shader saved about 0.038 ms in an
+  isolated 48-view test. Coverage and depth matched. Four pixels changed
+  by at most five color levels. Later detail changes have their own costs.
+* The first visibility filter skipped whole pages safely behind the
+  camera. In 96 OpenGL views color and depth matched exactly, with
+  submitted vertices falling from 186.7 million to 134.0 million.
+  The mean of the per-view GPU timer medians fell from 0.192 to
+  0.157 ms. These timings describe one render pass on a GTX 1080 Ti.
+* Close trees now have level crowns with shaded sides and visible ground
+  below. Bright raw grass and plant swatches beneath leaves follow the
+  texture brightness. Water visible through gaps in foliage has a
+  consistent deep-water color. The crown centers line up with floor
+  samples across the seam. Against independent intermediate samples in
+  the saved forest, crown footprint intersection over union rose from
+  0.367 to 0.549 and mean height error in overlapping cells fell from
+  1.49 to 0.68 blocks. The first split increased vertices about 3%.
+  Distant crowns are still an approximation, especially at short view
+  distances. See the later per-quality refinements below.
+
 ## Short-distance forest shading
 
 Visual profile 17 uses the four neighboring vertical intervals of a Medium
