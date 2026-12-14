@@ -1,5 +1,7 @@
 package dev.ringworld.client.render;
 
+import dev.ringworld.world.RingSurfaceMesh;
+import dev.ringworld.world.RingSurfacePatch;
 import java.nio.ByteBuffer;
 import com.google.common.hash.HashCode;
 import com.google.common.hash.Hashing;
@@ -27,6 +29,30 @@ record RingSurfacePageKey(int count, int unique, int stride, HashCode hash, Ring
             keys[page] = new RingSurfacePageKey(count, unique, stride, hash, bounds);
         }
         return keys;
+    }
+
+    /** Published identities in logical draw order. Only packed pages
+     * occupy space in the worker's temporary vertex buffer. */
+    record Layout(RingSurfacePatch patch, RingSurfacePageKey[] keys, int vertexCount) {
+        static Layout resolve(RingSurfaceMesh.Mesh mesh, RingSurfacePageKey[] packed, Layout displayed) {
+            var patch = mesh.patch();
+            int retained = patch.skippedPages();
+            if (retained == 0) return new Layout(patch, packed, mesh.vertexCount());
+            var keys = new RingSurfacePageKey[packed.length + retained];
+            int src = 0;
+            for (int page = 0; page < keys.length; page++) {
+                if (patch.skipsPage(page)) {
+                    if (displayed == null || page >= displayed.keys.length
+                            || displayed.keys[page].count != RingSurfacePageIndices.PAGE_VERTICES) {
+                        throw new IllegalStateException("missing displayed ground page");
+                    }
+                    keys[page] = displayed.keys[page];
+                } else {
+                    keys[page] = packed[src++];
+                }
+            }
+            return new Layout(patch, keys, mesh.vertexCount());
+        }
     }
 
     /** Unchanged pages belong to the displayed mesh until the instant of publication.

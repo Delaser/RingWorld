@@ -15,6 +15,7 @@ public final class RingSurfaceWork {
     private RingTerrainAtlas previousSource;
     private Prepared previous;
     private RingTerrainAtlas.SurfaceKeys meshKeys;
+    private RingSurfacePatch.Columns columns;
     private RingLodQuality previousQuality;
     private RingTerrainPreview previousPreview;
     private RingTerrainPreview rawPreview;
@@ -25,6 +26,13 @@ public final class RingSurfaceWork {
 
     /** Lets the staging cache share the same source array and memory limit. */
     public boolean retains(Prepared frame) { return previous != null && frame == previous; }
+
+    /** Page identities exist only for complete, incrementally tracked displays. */
+    public RingSurfacePatch.Input meshInput(Prepared frame, int pageSize, int vertexArgb,
+                                            RingSurfacePatch displayed) {
+        return columns == null || !retains(frame) ? null
+                : new RingSurfacePatch.Input(frame.display(), columns, pageSize, vertexArgb, displayed);
+    }
 
     /** Resolve geometry only for complete images. Retain page keys under the
      * same memory and layout limits as the incremental pixel work. */
@@ -71,6 +79,7 @@ public final class RingSurfaceWork {
                 if (count < cells / 6) {
                     var display = medium ? quality.refresh(source, previous.display(), changed) : source;
                     var pixels = RingSurfacePixels.refresh(display, source, previous.pixels(), affected, fallback, pairs);
+                    if (columns != null) columns = columns.advance(changed);
                     previousSource = source.snapshot();
                     previous = new Prepared(display, pixels, count);
                     return previous;
@@ -80,11 +89,13 @@ public final class RingSurfaceWork {
         meshKeys = null;
         previous = null;
         previousSource = null;
+        columns = null;
         previousPreview = null;
         var display = quality != null && source.isComplete() && quality.sampleStep() > source.sampleStep()
                 ? quality.displaySnapshot(source) : source;
         var result = new Prepared(display, RingSurfacePixels.build(display, source, width, height, preview), cells);
         if (eligible) {
+            if (source.isComplete()) columns = new RingSurfacePatch.Columns(source.columns());
             previousSource = source.snapshot();
             previousQuality = quality;
             previousPreview = fallback;

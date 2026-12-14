@@ -62,7 +62,7 @@ public final class RingSurfaceGpu {
     public static PackedMesh packMesh(RingSurfaceMesh.Mesh mesh, int vertexArgb) {
         VertexFormat format = DefaultVertexFormat.POSITION_TEX_COLOR;
         ByteBufferBuilder allocator = ByteBufferBuilder.exactlySized(
-                Math.multiplyExact(mesh.vertexCount(), format.getVertexSize()));
+                Math.multiplyExact(mesh.packedVertexCount(), format.getVertexSize()));
         try {
             BufferBuilder builder = new BufferBuilder(allocator, PrimitiveTopology.TRIANGLES, format);
             mesh.emitTriangles(new RingSurfaceMesh.VertexConsumer() {
@@ -74,8 +74,8 @@ public final class RingSurfaceGpu {
             });
             var data = builder.buildOrThrow();
             try {
-                int[] unique = RingSurfacePageIndices.pack(data.vertexBuffer(), mesh.vertexCount(), format.getVertexSize());
-                return new PackedMesh(allocator, data, mesh.vertexCount(), mesh.layerOffsets(), unique);
+                int[] unique = RingSurfacePageIndices.pack(data.vertexBuffer(), mesh.packedVertexCount(), format.getVertexSize());
+                return new PackedMesh(allocator, data, mesh.packedVertexCount(), mesh.layerOffsets(), unique);
             } catch (RuntimeException | Error ex) {
                 data.close();
                 throw ex;

@@ -59,6 +59,15 @@ public final class RingSurfaceMesh {
                              boolean detailed, double referenceHeight, double wallTopHeight,
                              int wallHeightBlocks, RingWallStyle style, long seed, RingRenderProfile profile,
                              boolean mediumDetail) {
+        return build(geometry, atlas, detailed, referenceHeight, wallTopHeight, wallHeightBlocks,
+                style, seed, profile, mediumDetail, null);
+    }
+
+    /** A patch may leave entire displayed ground pages in place. */
+    public static Mesh build(RingGeometry geometry, RingTerrainAtlas atlas,
+                             boolean detailed, double referenceHeight, double wallTopHeight,
+                             int wallHeightBlocks, RingWallStyle style, long seed, RingRenderProfile profile,
+                             boolean mediumDetail, RingSurfacePatch.Input input) {
         Objects.requireNonNull(geometry, "geometry");
         Objects.requireNonNull(atlas, "atlas");
         if (!geometry.equals(atlas.geometry())) {
@@ -77,7 +86,9 @@ public final class RingSurfaceMesh {
         int segments = Math.min(atlas.columns(), profile.circumferenceSegments());
         int bands = Math.min(atlas.rows(), profile.widthBands());
         return new Mesh(geometry, atlas, detailed, referenceHeight, wallTopHeight,
-                innerFaces, segments, bands, wallHeightBlocks, style, seed, mediumDetail);
+                innerFaces, segments, bands, wallHeightBlocks, style, seed, mediumDetail,
+                RingSurfacePatch.plan(input, atlas, segments, bands, detailed, mediumDetail, referenceHeight,
+                        wallHeightBlocks > 0, style.thicknessBlocks()));
     }
 
     /** A consumer of the exact float vertex values written to the GPU buffer. */
@@ -113,6 +124,7 @@ public final class RingSurfaceMesh {
         private final float[][] wallTops;
         private final int[] edgeColors;
         private final Layers layers;
+        private final RingSurfacePatch patch;
         private final double[] sine;
         private final double[] cosine;
         private final float bridgeMinimumZ;
@@ -123,7 +135,9 @@ public final class RingSurfaceMesh {
         private Mesh(RingGeometry geometry, RingTerrainAtlas atlas, boolean detailed,
                      double referenceHeight, double wallTopHeight,
                      RingCloudBounds innerFaces, int segments, int bands,
-                     int wallHeightBlocks, RingWallStyle style, long seed, boolean mediumDetail) {
+                     int wallHeightBlocks, RingWallStyle style, long seed, boolean mediumDetail,
+                     RingSurfacePatch patch) {
+            this.patch = patch;
             this.geometry = geometry;
             this.segments = segments;
             this.bands = bands;
@@ -180,6 +194,7 @@ public final class RingSurfaceMesh {
             layers = detailed && mediumDetail && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
                     ? new Layers(vertices) : null;
             double[] sampleX = new double[columns];
+            boolean[] skipInterior = new boolean[columns];
             for (int segment = 0; segment <= segments; segment++) {
                 double canonicalX = (double)segment * geometry.circumferenceBlocks() / segments;
                 // Close the X seam exactly. U still runs all the way to one.
@@ -189,6 +204,7 @@ public final class RingSurfaceMesh {
                 cosine[segment] = Math.cos(angle);
                 textureU[segment] = (float)(canonicalX / geometry.circumferenceBlocks());
                 sampleX[segment] = atlas.sampleCoordinate(geometry.wrapX(canonicalX));
+                skipInterior[segment] = patch.skipsInterior(segment, segments);
             }
             double minZ = bridgeRims ? innerFaces.minimumZ() - RIM_SURFACE_OVERLAP_BLOCKS : geometry.minWidthZ();
             double maxZ = bridgeRims ? innerFaces.maximumZ() + RIM_SURFACE_OVERLAP_BLOCKS : geometry.maxWidthZ();
@@ -209,6 +225,14 @@ public final class RingSurfaceMesh {
                     int i = index(segment, band);
                     int edge = !rim ? -1 : band == 0 ? segment : columns + segment;
                     double ax = sampleX[segment];
+                    // Rims and crowns are rebuilt independently. Shared page
+                    // boundaries are needed by either adjacent ground segment.
+                    if (!rim && layers != null) {
+                        int col = (int)Math.round(ax), row = (int)Math.round(az);
+                        int span = atlas.cellLayer(col, row);
+                        if (span != 0) layers.set(i, span, atlas.cellHeight(col, row), atlas.cellColor(col, row));
+                    }
+                    if (!rim && skipInterior[segment]) continue;
                     upperU[i] = textureU[segment];
                     upperV[i] = v;
                     double y = detailed ? sampleHeight(atlas, i, edge, ax, az) : referenceHeight;
@@ -219,10 +243,6 @@ public final class RingSurfaceMesh {
                         }
                         float[] bottom = band == 0 ? minimumRimBottom : maximumRimBottom;
                         bottom[segment] = (float)(Math.min(referenceHeight, y) - 2.0);
-                    } else if (layers != null) {
-                        int col = (int)Math.round(ax), row = (int)Math.round(az);
-                        int span = atlas.cellLayer(col, row);
-                        if (span != 0) layers.set(i, span, atlas.cellHeight(col, row), atlas.cellColor(col, row));
                     }
                     double radius = geometry.physicalRadiusAt(y);
                     positionsX[i] = (float)(radius * sine[segment]);
@@ -274,6 +294,7 @@ public final class RingSurfaceMesh {
 
         private void classifyFootprints(RingTerrainAtlas atlas, boolean mediumDetail) {
             for (int segment = 0; segment < segments; segment++) {
+                if (patch.skipsSegment(segment)) continue;
                 // Inspect the entire footprint including its bilinear texture neighbours, across the X seam.
                 int left = (int)Math.floor((double)segment * atlas.columns() / segments - atlas.sampleCenterInCells());
                 int right = (int)Math.ceil((double)(segment + 1) * atlas.columns() / segments - atlas.sampleCenterInCells());
@@ -316,6 +337,11 @@ public final class RingSurfaceMesh {
 
         public int segments() { return segments; }
         public int bands() { return bands; }
+        public RingSurfacePatch patch() { return patch; }
+
+        /** Compact upload length. Layer offsets still address the full draw. */
+        public int packedVertexCount() { return vertexCount() - patch.skippedVertices(); }
+
         public int vertexCount() {
             int surface = Math.multiplyExact(Math.multiplyExact(segments, bands), 6);
             if (layers != null) surface = Math.addExact(surface, layers.faces * 6);
@@ -328,10 +354,11 @@ public final class RingSurfaceMesh {
             return layers == null || layers.faces == 0 ? null : layers.offsets;
         }
 
-        /** Emits the two consistently wound triangles for every finite quad. */
+        /** Emits consistently wound triangles, excluding any retained whole pages. */
         public void emitTriangles(VertexConsumer consumer) {
             Objects.requireNonNull(consumer, "consumer");
             for (int segment = 0; segment < segments; segment++) {
+                if (patch.skipsSegment(segment)) continue;
                 for (int band = 0; band < bands; band++) {
                     int a = index(segment, band), b = index(segment + 1, band);
                     int c = index(segment + 1, band + 1), d = index(segment, band + 1);
@@ -433,6 +460,7 @@ public final class RingSurfaceMesh {
             if (segment < 0 || segment >= segments || band < 0 || band >= bands) {
                 throw new IndexOutOfBoundsException("mesh cell outside surface lattice");
             }
+            if (patch.skipsSegment(segment)) throw new IllegalStateException("ground page retained on GPU");
             if (vertex < 0 || vertex >= 6) {
                 throw new IndexOutOfBoundsException("triangle vertex must be in [0, 6)");
             }

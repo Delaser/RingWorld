@@ -283,7 +283,8 @@ public final class RingSurfaceTextureRenderer {
                 vertexBuffer != null, bufferedMeshDetailed, bufferedMeshHeightFingerprint,
                 ClientRingState.wallStyle(), ClientRingState.generatorSeed(), worldBottomY,
                 RingWallShaderStyle.paletteColors(ClientRingState.wallStyle(), world),
-                wallTextureView == null ? null : wallTextureKey);
+                wallTextureView == null ? null : wallTextureKey,
+                vertexBuffer == null ? null : vertexBuffer.layout);
         RingTerrainPreview preview = ClientRingState.terrainPreview();
         if (staging == null) staging = new RingSurfaceStaging();
         RingSurfaceStaging workspace = staging;
@@ -319,17 +320,20 @@ public final class RingSurfaceTextureRenderer {
         RingTerrainAtlas atlas = preparedSnapshot.atlas();
         long meshStarted = System.nanoTime();
         RingSurfaceGpu.PackedMesh packed = null;
-        RingSurfacePageKey[] pageKeys = null;
+        RingSurfacePageKey.Layout layout = null;
         NativeImage[] wallImages = null;
         RingWallTexture.ContentKey nextWallTextureKey = null;
         try {
             if (RingSurfaceMeshRefreshPolicy.shouldRebuild(inputs.sameAtlas(), inputs.hasMesh(),
                     atlas.isComplete(), inputs.detailed(), preparedSnapshot.heightFingerprint(), inputs.fingerprint())) {
+                var patch = workspace.work.meshInput(frame, RingSurfaceBuffers.PAGE_VERTICES, inputs.vertexColor(),
+                        inputs.displayed() == null ? null : inputs.displayed().patch());
                 RingSurfaceMesh.Mesh mesh = RingSurfaceMesh.build(atlas.geometry(), atlas, atlas.isComplete(),
                         inputs.referenceY(), inputs.wallTopY(), inputs.wallHeightBlocks(),
-                        inputs.savedStyle(), inputs.seed(), profile, quality == RingLodQuality.MEDIUM);
+                        inputs.savedStyle(), inputs.seed(), profile, quality == RingLodQuality.MEDIUM, patch);
                 packed = RingSurfaceGpu.packMesh(mesh, inputs.vertexColor());
-                pageKeys = RingSurfacePageKey.compute(packed.data().vertexBuffer(), packed.vertexCount(), packed.uniqueCounts());
+                var keys = RingSurfacePageKey.compute(packed.data().vertexBuffer(), packed.vertexCount(), packed.uniqueCounts());
+                layout = RingSurfacePageKey.Layout.resolve(mesh, keys, inputs.displayed());
                 int wallColumns = Math.min(16384, profile.textureColumns());
                 nextWallTextureKey = RingWallTexture.contentKey(atlas, inputs.savedStyle(), inputs.seed(),
                         inputs.bottomY(), inputs.wallTopY(), wallColumns, inputs.palette());
@@ -349,7 +353,7 @@ public final class RingSurfaceTextureRenderer {
             return new TextureBuild(preparedSnapshot,
                     RingSurfaceGenerationFog.amount(source.completion(), preview != null),
                     workspace.build(frame, targetColumns, targetRows, generation,
-                            () -> generation != textureBuildGeneration), packed, pageKeys,
+                            () -> generation != textureBuildGeneration), packed, layout,
                     wallImages, nextWallTextureKey);
         } catch (RuntimeException | Error exception) {
             if (packed != null) packed.close();
@@ -374,7 +378,7 @@ public final class RingSurfaceTextureRenderer {
 
     /** Native texture images plus their immutable source content. */
     private record TextureBuild(RingSurfaceBuildSnapshot snapshot, float fog,
-                                RingSurfaceStaging.Images images, RingSurfaceGpu.PackedMesh mesh, RingSurfacePageKey[] pageKeys,
+                                RingSurfaceStaging.Images images, RingSurfaceGpu.PackedMesh mesh, RingSurfacePageKey.Layout layout,
                                 NativeImage[] wallImages,
                                 RingWallTexture.ContentKey wallTextureKey) implements AutoCloseable {
         @Override
@@ -405,7 +409,7 @@ public final class RingSurfaceTextureRenderer {
             boolean uploadedPage = false;
             if (build.mesh() != null) {
                 var packed = build.mesh();
-                if (mesh == null) mesh = new RingSurfaceBuffers(build.pageKeys());
+                if (mesh == null) mesh = new RingSurfaceBuffers(build.layout());
                 long started = System.nanoTime();
                 uploadedPage = mesh.uploadNext(packed.data().vertexBuffer(), vertexBuffer);
                 if (uploadedPage) {
@@ -507,7 +511,7 @@ public final class RingSurfaceTextureRenderer {
                 RingSurfaceBuffers retired = vertexBuffer;
                 vertexBuffer = mesh;
                 mesh = null;
-                vertexCount = build.mesh().vertexCount();
+                vertexCount = build.layout().vertexCount();
                 layerOffsets = build.mesh().layerOffsets();
                 bufferedMeshDetailed = build.snapshot().atlas().isComplete();
                 bufferedMeshHeightFingerprint = build.snapshot().heightFingerprint();
@@ -542,7 +546,8 @@ public final class RingSurfaceTextureRenderer {
                               int vertexColor, boolean sameAtlas,
                               boolean hasMesh, boolean detailed, long fingerprint,
                               dev.ringworld.world.RingWallStyle savedStyle, long seed, int bottomY,
-                              int[] palette, RingWallTexture.ContentKey wallTextureKey) { }
+                              int[] palette, RingWallTexture.ContentKey wallTextureKey,
+                              RingSurfacePageKey.Layout displayed) { }
 
     private static void flagRenderStall(String operation, long started) {
         long elapsed = System.nanoTime() - started;

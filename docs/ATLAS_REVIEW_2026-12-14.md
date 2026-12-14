@@ -28,3 +28,41 @@ Each comparison sampled every second pixel, using RGB weights 0.2126,
 0.7152 and 0.0722 on the encoded 8-bit values. The test measures one
 forest in daylight. Wind, canopy shape, other biomes and pack lighting
 are outside this comparison.
+
+## Reusing the displayed ground mesh
+
+The serial surface worker keeps an identity per 16 columns of its canonical
+one-block source when it can track incremental edits. A changed column gives
+its group a new identity. The comparison is against the displayed mesh.
+If an intermediate job is abandoned, its edits remain visible to the next
+comparison. A fresh worker or a full texture rebuild starts a new set.
+
+When a whole ground page maps to unchanged segments, including a two-segment
+sampling margin on either side, the renderer can retain the displayed page.
+The first and last segment are neighbors. Every rim and split layer is
+evaluated on each geometry rebuild. The worker emits only the remaining
+pages into a dense buffer, preserving the original draw order and logical
+layer offsets. A packed page occupies space in that buffer even when the
+render thread subsequently identifies its content as identical. The old
+GPU pages belong to the displayed mesh until the staged upload publishes.
+A changed layout, size, color, incompatible page stride or untracked grid
+falls back to the full worker path.
+
+On the 16,384 by 256 forest, Java 25 paired 24 Medium and 20 High builds.
+The compressed vertex and index data, page bounds and layer offsets matched
+a full build throughout. The timed interval includes mesh creation, emission,
+compaction and key construction, excluding Atlas sampling and GPU upload.
+Each case used three warm-up pairs then nine measured pairs on Medium and
+seven on High. Some rounds also included an unpublished earlier edit.
+
+| Worker median | Full | Incremental |
+| --- | ---: | ---: |
+| Medium, two cells | 126.0 ms | 44.8 ms |
+| Medium, 96 by 64 edits | 126.1 ms | 45.4 ms |
+| High, two cells | 767.1 ms | 67.9 ms |
+| High, 96 by 64 edits | 783.3 ms | 74.2 ms |
+
+A 26.4 NeoForge flight at 32 chunks used 845,718 packed vertices when
+refreshing a 2,172,822 vertex display. The camera recorded 812 motion
+frames with a maximum of 29.25 ms. A separate south-rim setup frame took
+58.47 ms. These timings describe one machine and world.
