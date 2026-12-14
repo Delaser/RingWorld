@@ -27,7 +27,7 @@ tasks.register('preparePreviewHandoffRun') {
         delete(handoffRun)
         def configFile = new File(handoffRun, 'config/ringworld.properties')
         configFile.parentFile.mkdirs()
-        configFile.text = 'testMode=false\npregenerateTerrainAtlas=true\ncircumferenceBlocks=16384\nwidthBlocks=256\nwallHeightBlocks=160\natlasFidelity=VERY_HIGH\n'
+        configFile.text = 'testMode=false\npregenerateTerrainAtlas=true\ncircumferenceBlocks=16384\nwidthBlocks=256\nwallHeightBlocks=160\natlasFidelity=FULL\n'
         new File(handoffRun, 'options.txt').text = 'soundCategory_master:0.0\nonboardAccessibility:false\nguiScale:2\nrenderDistance:6\nsimulationDistance:6\nmaxFps:60\npauseOnLostFocus:false\n'
         if (project != rootProject) new File(handoffRun, 'config/fml.toml').text = 'earlyWindowControl=false\n'
     }

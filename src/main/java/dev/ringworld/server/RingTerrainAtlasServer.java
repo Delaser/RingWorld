@@ -327,21 +327,22 @@ public final class RingTerrainAtlasServer {
     }
 
     private static void startPreviewJob(ServerLevel world, RingTerrainAtlas atlas, PreviewJob job) {
+        var server = world.getServer();
+        var generator = RingTerrainPreviewGenerator.capture(world, atlas.worldHash(), atlas.geometry());
         job.start(PREVIEW_EXECUTOR, () -> {
             try {
                 for (RingTerrainPreviewStage stage : RingTerrainPreviewStage.values()) {
                     if (job.cancelled) return;
                     RingWorldMod.LOGGER.debug("Starting RingWorld {} seed preview for {}",
-                            stage.logLabel(), atlas.worldHash());
-                    RingTerrainPreview preview = RingTerrainPreviewGenerator.generate(
-                            world, atlas.worldHash(), atlas.geometry(), stage);
+                            stage.logLabel(), job.worldHash);
+                    RingTerrainPreview preview = generator.generate(stage);
                     if (preview == null || job.cancelled) return;
                     byte[] encoded = preview.encode();
                     if (job.cancelled) return;
-                    world.getServer().execute(() -> publishPreview(world, atlas, job, stage, encoded));
+                    server.execute(() -> publishPreview(world, job, stage, encoded));
                 }
             } catch (CancellationException ignored) {
-                RingWorldMod.LOGGER.info("Cancelled staged RingWorld seed preview for {}", atlas.worldHash());
+                RingWorldMod.LOGGER.info("Cancelled staged RingWorld seed preview for {}", job.worldHash);
             } catch (IOException | RuntimeException exception) {
                 RingWorldMod.LOGGER.warn(
                         "Could not build staged RingWorld terrain preview; retaining the last available stage",
@@ -350,14 +351,13 @@ public final class RingTerrainAtlasServer {
         });
     }
 
-    private static void publishPreview(ServerLevel world, RingTerrainAtlas sourceAtlas,
-                                       PreviewJob job, RingTerrainPreviewStage stage,
+    private static void publishPreview(ServerLevel world, PreviewJob job, RingTerrainPreviewStage stage,
                                        byte[] encoded) {
         if (job.cancelled || PREVIEW_JOBS.get(world) != job) return;
         RingTerrainAtlas current;
         try { current = RingAtlasPregenerationService.atlas(world); }
         catch (IllegalStateException ignored) { job.cancel(); return; }
-        if (current.worldHash() != sourceAtlas.worldHash() || current.isComplete()) {
+        if (current.worldHash() != job.worldHash || current.isComplete()) {
             job.cancel();
             return;
         }
@@ -631,6 +631,12 @@ public final class RingTerrainAtlasServer {
         RingTerrainAtlas atlas;
         try { atlas = RingAtlasPregenerationService.atlas(world); }
         catch (IllegalStateException ignored) { return; }
+        // A stage can take tens of seconds. Stop its own future as soon
+        // as the live Atlas is complete, even without players or a callback.
+        PreviewJob preview = PREVIEW_JOBS.get(world);
+        if (preview != null && preview.retireIfObsolete(atlas.worldHash(), atlas.isComplete())) {
+            PREVIEW_JOBS.remove(world, preview);
+        }
         TileBatch batch = null;
         for (ServerPlayer player : world.players()) {
             ClientStream stream = STREAMS.get(player.getUUID());
@@ -766,6 +772,14 @@ public final class RingTerrainAtlasServer {
             this.worldHash = worldHash;
             this.overview = overview;
             this.fingerprint = fingerprint;
+        }
+
+        /** Seed stages belong to incomplete worlds. A cold download's
+         * overview instead belongs to a complete Atlas. */
+        boolean retireIfObsolete(long currentHash, boolean complete) {
+            if (!cancelled && currentHash == worldHash && complete == overview) return false;
+            cancel();
+            return true;
         }
 
         boolean reusableOverview(RingTerrainAtlas atlas) {

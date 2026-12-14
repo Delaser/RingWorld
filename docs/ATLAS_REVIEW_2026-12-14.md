@@ -591,3 +591,31 @@ in both colour and depth, including seam, axis, distortion and short
 layer intervals. The unit suite also checks rolled eye planes. Separate real
 Medium four-chunk and High eight-chunk flights each ran 820 motion frames.
 Their maximum frame times were 17.80 and 19.54 ms.
+
+## Seed previews and rapid world switches
+
+A seed preview continued to compute its Ultra stage after the server
+had a complete Atlas. The owner tick now retires a seed job as soon as
+the Atlas finishes. The low bandwidth overview for joining a complete
+server follows the opposite rule. Both follow world identity and cancel
+only the future submitted for that job. The worker receives a fixed
+height range, generator and random state from the owning thread.
+
+The two biome API adapters now share the same sampling grid. The worker
+checks cancellation at most 16 terrain queries apart, uses the same
+pixel centres as before and reuses a noise biome within one quart cell.
+The grass tint still depends on the exact block. All four encoded stages
+on a 2,048 by 128 ring matched their original SHA-256 values. On this
+pair of runs the Ultra biome queries took 752 and 246 ms respectively.
+The Ultra heights alone still took about 26 to 27 seconds. Cancelling
+an unnecessary stage matters much more than the biome saving here.
+
+The first live handoff test failed because it still required a legacy
+two-block sample interval on a full-resolution world. Its setup now
+requests Full and checks both dimensions and a one-block interval.
+The original Very High cancellation point, 15-second deadline, screenshot
+and disconnect checks remain. A second world received the Current stage
+in 964 ms on Fabric and 987 ms on NeoForge in the same process as the
+discarded world. Both separate map tests logged preview cancellation
+at or just before the client announced a complete Atlas, then saved
+and disconnected normally.
