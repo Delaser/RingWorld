@@ -324,6 +324,8 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertLess(threshold, 7.99999)
             self.assertIn("replacement ? ring_layer_weight(handoffDistance) : 1.0", fragment)
             self.assertIn("texCoord0 = vec2(8.0 + u, clamp(v, 0.0, 1.0))", vertex)
+            self.assertIn("bool deck = UV0.y < -0.5", vertex)
+            self.assertIn("float strength = replacement ? min(1.0, vertexColor.a) : 1.0", fragment)
             self.assertIn("vertexColor.a = underside ? -1.0 : deck ? 0.0 : 1.0", vertex)
             self.assertIn("dot(sampled.rgb, luma)", fragment)
             self.assertIn("vec4(vertexColor.rgb * shade, 0.0)", fragment)

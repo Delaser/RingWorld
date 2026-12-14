@@ -89,10 +89,14 @@ class RingAtlasLayerTest {
                 assertTrue(Math.abs(v) < 4f);
                 boolean underside = v > 1.5f;
                 ends.add(underside);
-                if (!underside) assertEquals(deck, v < 0);
-                float uv = v + (underside ? -2f : v < 0 ? 2f : 0f);
-                assertTrue(uv >= 0f && uv <= 1f);
-                if (x == 0f) seam.add(uv);
+                if (!underside) assertEquals(deck, v < -0.5f);
+                float uv = v + (underside ? -2f : v < -0.5f ? 2f : 0f);
+                float start = -0.5f / mesh.segments();
+                assertTrue(uv >= start && uv <= 1f + start);
+                double angle = Math.atan2(x, -y);
+                double unwrapped = angle / (2 * Math.PI) + Math.rint(uv - angle / (2 * Math.PI));
+                assertEquals(uv, unwrapped, 1.0e-6);
+                if (Math.abs(angle + Math.PI / mesh.segments()) < 1e-6) seam.add(uv);
                 int i = n[0]++ % 3;
                 triangle[i] = uv;
                 if (i == 2) {
@@ -102,8 +106,28 @@ class RingAtlasLayerTest {
                 }
             });
             assertEquals(java.util.Set.of(true, false), ends);
-            assertEquals(java.util.Set.of(0f, 1f), seam);
+            float start = -0.5f / mesh.segments();
+            assertEquals(java.util.Set.of(start, 1f + start), seam);
         }
+    }
+
+    @Test void singleCrownStraddlesItsOwnGroundAnchorAcrossTheSeam() {
+        var atlas = new RingTerrainAtlas(geometry, 92, 2);
+        // The odd X sample closest to zero is in the last column.
+        atlas.putCell(atlas.columns() - 1, 31, 80, 0x226622, 0, 0x226622, 0, 0x0206);
+        var mesh = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 0,
+                RingWallStyle.DEFAULT, 0L, RingLodQuality.MEDIUM.profile(geometry, 64), true);
+        var xs = new java.util.HashSet<Integer>();
+        var zs = new java.util.HashSet<Float>();
+        mesh.emitTriangles((x, y, z, u, v) -> {
+            if (u != RingLayerBand.CAP) return;
+            xs.add((int)Math.round(Math.atan2(x, -y) * geometry.radius()));
+            zs.add(z);
+        });
+        assertEquals(java.util.Set.of(-2, 2), xs);
+        float centre = (geometry.minWidthZ() + geometry.maxWidthZ()) * 0.5f;
+        float half = (geometry.maxWidthZ() - geometry.minWidthZ()) * 0.5f / mesh.bands();
+        assertEquals(java.util.Set.of(centre - half, centre + half), zs);
     }
 
     @Test void stackedCapsKeepTheirOwnHeightsAndOnlyExposeOpenSidesAtWrap() {
@@ -132,7 +156,7 @@ class RingAtlasLayerTest {
             if (u != RingLayerBand.CAP) return;
             int k = count[0]++ % 6;
             heights[k] = (int)Math.round(geometry.physicalCenterY() - Math.hypot(x, y));
-            if (x != 0f) seam[0] = false;
+            if (Math.abs(Math.atan2(x, -y) + Math.PI / mesh.segments()) > 1e-6) seam[0] = false;
             if (k == 5) {
                 java.util.Arrays.sort(heights);
                 if (heights[0] == heights[5]) levels.add(heights[0]);
@@ -157,12 +181,13 @@ class RingAtlasLayerTest {
         }
     }
 
-    @Test void concealedGroundOnlyCorrectsRawVegetationSwatches() {
+    @Test void concealedGroundCorrectsVegetationAndWaterButKeepsSolidSwatches() {
         assertEquals(RingSurfaceLod.applyTextureLuminance(MapColor.GRASS.col, 147.0 / 255),
                 RingSurfaceMesh.floorMapColor(MapColor.GRASS.col));
         assertEquals(RingSurfaceLod.applyTextureLuminance(MapColor.PLANT.col, 144.0 / 255),
                 RingSurfaceMesh.floorMapColor(MapColor.PLANT.col));
-        for (var material : new MapColor[]{MapColor.STONE, MapColor.SAND, MapColor.WATER, MapColor.WOOD}) {
+        assertEquals(0x264075, RingSurfaceMesh.floorMapColor(MapColor.WATER.col));
+        for (var material : new MapColor[]{MapColor.STONE, MapColor.SAND, MapColor.WOOD}) {
             assertEquals(material.col, RingSurfaceMesh.floorMapColor(material.col));
         }
     }

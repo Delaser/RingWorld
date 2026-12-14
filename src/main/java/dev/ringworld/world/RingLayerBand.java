@@ -4,9 +4,9 @@ package dev.ringworld.world;
 public final class RingLayerBand {
     static final float CAP = 8f;
 
-    // Cap U is the existing material tag. Carry the true U in V so the
-    // vertex shader can differentiate roofs, raised decks and undersides
-    // without an extra attribute. Decode only on cap vertices.
+    // Cap U is the material tag. V encodes unwrapped U for each cap
+    // vertex. A centred crown starts half a step before zero. Its marker
+    // stays above -0.5, clear of the deck interval below -1.
     static float capV(float u, boolean deck, boolean underside) {
         return u + (underside ? 2f : deck ? -2f : 0f);
     }

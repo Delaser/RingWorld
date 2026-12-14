@@ -49,11 +49,12 @@ void main() {
     texCoord0 = UV0;
     vertexColor = vec4(Color.rgb, 0.0);
     if (UV0.x > 7.5) {
-        // RingLayerBand.capV carries unwrapped U. At X zero the last
-        // triangle ends at one and its neighbour begins at zero. Recover
+        // RingLayerBand.capV carries unwrapped U across X zero. Recover
         // the width coordinate before the fragment tests for a wall strip.
         bool underside = UV0.y > 1.5;
-        bool deck = UV0.y < 0.0;
+        // The first crown is centred over X = 0 and begins at a
+        // small negative U. Only a value in the deck range is a deck.
+        bool deck = UV0.y < -0.5;
         float u = UV0.y + (underside ? -2.0 : deck ? 2.0 : 0.0);
         float v = (Position.z - RingWorldRender.x) / float(RingWorldLayout.z);
         texCoord0 = vec2(8.0 + u, clamp(v, 0.0, 1.0));

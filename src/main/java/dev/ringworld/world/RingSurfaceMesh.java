@@ -499,8 +499,19 @@ public final class RingSurfaceMesh {
             final int[] rgb;
             final BitSet caps = new BitSet();
             final int[] offsets = new int[segments + 1];
+            final double[] capSin = new double[columns], capCos = new double[columns];
+            final float[] capU = new float[columns];
             int faces;
             Layers(int size) {
+                // A layer is sampled at a lattice point. Centre its footprint
+                // on that point rather than extending it one quad to the east
+                // and south. Evaluate the shared wrap edge only once.
+                for (int x = 0; x <= segments; x++) {
+                    double u = (x - 0.5) / segments;
+                    capU[x] = (float)u;
+                    capSin[x] = x == segments ? capSin[0] : Math.sin(u * 2 * Math.PI);
+                    capCos[x] = x == segments ? capCos[0] : Math.cos(u * 2 * Math.PI);
+                }
                 spans = new short[size];
                 stored = new short[size];
                 rgb = new int[size];
@@ -575,8 +586,13 @@ public final class RingSurfaceMesh {
 
             private void point(VertexConsumer out, int i, int y, boolean deck, boolean underside) {
                 int column = i % columns;
-                emitBridgeVertex(out, column, y, positionsZ[i / columns], RingLayerBand.CAP,
-                        RingLayerBand.capV(textureU[column], deck, underside));
+                // The first and last Z rows are always clear. Each edge
+                // therefore has a real preceding band, including the rims.
+                int row = i / columns;
+                float z = 0.5f * (positionsZ[row] + positionsZ[row - 1]);
+                double radius = geometry.physicalRadiusAt(y);
+                out.vertex((float)(radius * capSin[column]), (float)(-radius * capCos[column]), z,
+                        RingLayerBand.CAP, RingLayerBand.capV(capU[column], deck, underside));
             }
 
             private void quad(VertexConsumer out, int a, int b, int c, int d, int high, int low,
@@ -606,11 +622,13 @@ public final class RingSurfaceMesh {
         }
     }
 
-    // A concealed floor stores a palette colour rather than a sampled
-    // surface. Grass and plants are untinted map swatches here. Apply the
-    // same texture luminance as exposed vegetation. Deck colours and an
-    // already sampled floor bypass this correction.
+    // A concealed floor stores only a map palette index. Use vegetation
+    // luminance and the deep-water fallback for those swatches. Decks,
+    // captured floors and all sampled biome water retain their own RGB.
+    private static final int COVERED_WATER = RingWaterColor.tint(
+            RingSurfaceLod.applyTextureLuminance(0x3f76e4, 0.58), 1.0);
     static int floorMapColor(int rgb) {
+        if (rgb == MapColor.WATER.col) return COVERED_WATER;
         if (rgb == MapColor.GRASS.col) return RingSurfaceLod.applyTextureLuminance(rgb, 147.0 / 255.0);
         if (rgb == MapColor.PLANT.col) return RingSurfaceLod.applyTextureLuminance(rgb, 144.0 / 255.0);
         return rgb;
