@@ -53,7 +53,7 @@ final class RingAtlasSurfaceSampler implements IntFunction<RingAtlasColumnSurfac
         return selected;
     }
 
-    /** One sample per 2x2 Medium footprint, using only this already loaded chunk. */
+    /** One sample per 2x2 footprint for Medium and High, using only this loaded chunk. */
     int layer() {
         if ((probe.getX() & 1) == 0 || (probe.getZ() & 1) == 0) return 0;
         int minimum = chunk.getMinY();

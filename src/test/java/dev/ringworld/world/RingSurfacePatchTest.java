@@ -163,7 +163,7 @@ class RingSurfacePatchTest {
             var revised = RingSurfaceMesh.build(geometry, next.display(), true, 64,
                     changed == 0 ? 97 : 96, changed == 1 ? 161 : 160,
                     changed == 2 ? RingWallStyle.LEGACY : RingWallStyle.DEFAULT,
-                    changed == 3 ? 8 : 7, profile, quality != RingLodQuality.LOW, input);
+                    changed == 3 ? 8 : 7, profile, quality.usesSplitSurface(), input);
             assertEquals(0, revised.patch().skippedPages());
         }
 
@@ -184,7 +184,7 @@ class RingSurfacePatchTest {
     private static RingSurfaceMesh.Mesh mesh(RingSurfaceWork.Prepared frame, RingRenderProfile profile,
                                               RingLodQuality quality, RingSurfacePatch.Input input) {
         return RingSurfaceMesh.build(frame.display().geometry(), frame.display(), true, 64, 96, 160, RingWallStyle.DEFAULT, 7,
-                profile, quality != RingLodQuality.LOW, input);
+                profile, quality.usesSplitSurface(), input);
     }
 
     private static int[] reconstruct(RingSurfaceMesh.Mesh mesh, int page, int[] old) {

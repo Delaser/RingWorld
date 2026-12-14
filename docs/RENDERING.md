@@ -1069,12 +1069,15 @@ older-version runtime verification.
 
 ## Ground below tree crowns and bridge decks
 
-Medium LOD draws a second surface in the transition to the distant Atlas. At 12
-chunks on a Large ring the default 2× band extends from about 131 to 418 blocks.
-`/ringworld lod band` reports the current setting. A width from 0.5 to 2 changes
-the outer edge live. Low and High retain their existing single-surface meshes.
+Medium and High draw tree crowns and decks separately from the ground
+during the transition to the distant Atlas. Low uses a single surface.
+At 12 chunks on a Large ring the default 2x band starts at about 131
+blocks and ends at about 707 blocks. The last quarter fades back into
+the distant surface. `/ringworld lod band` reports the current setting.
+Setting a width from 0.5 to 2 moves the outer edge without rebuilding
+the mesh.
 
-During normal capture the server checks the Medium sample columns for leaves,
+The server checks one column per two-by-two footprint for leaves,
 logs, or a manufactured roof above 2–31 blocks of air. It stores one roof up to
 16 blocks thick, the gap, the complementary map colour and which surface the
 ordinary Atlas selected. Deeper gaps, multiple stacked decks and natural cave
@@ -1085,6 +1088,12 @@ Zero is the original single-surface representation.
 On an older save, visiting chunks fills in this detail. To refresh unvisited
 saved terrain, an operator can run `/ringworld atlas recolour`. New worlds
 collect it during Atlas generation.
+
+Medium samples the upper intervals at the terrain vertices. High uses
+an independent grid, bounded to 8,192 columns by 128 rows, so neighbouring
+ground vertices can share a recorded interval. Both layers close across
+the ring. The [development review](ATLAS_REVIEW_2026-12-14.md) includes
+the cost of this detail and the limits of older saves.
 
 The client always draws one connected terrain lattice. A split vertex carries
 its integer floor height alongside texture V in disjoint two-unit intervals

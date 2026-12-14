@@ -19,6 +19,7 @@ public enum RingLodQuality {
     public RingLodQuality next() { return values()[(ordinal() + 1) % values().length]; }
     public int sampleStep() { return sampleStep; }
     public int meshStep() { return meshStep; }
+    public boolean usesSplitSurface() { return this == MEDIUM || this == HIGH; }
     public RingRenderProfile profile(RingGeometry geometry, double distance) {
         return profile(geometry, distance, Integer.MAX_VALUE);
     }

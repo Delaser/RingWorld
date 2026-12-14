@@ -332,7 +332,7 @@ public final class RingSurfaceTextureRenderer {
                         inputs.displayed() == null ? null : inputs.displayed().patch());
                 RingSurfaceMesh.Mesh mesh = RingSurfaceMesh.build(atlas.geometry(), atlas, atlas.isComplete(),
                         inputs.referenceY(), inputs.wallTopY(), inputs.wallHeightBlocks(),
-                        inputs.savedStyle(), inputs.seed(), profile, quality != RingLodQuality.LOW, patch);
+                        inputs.savedStyle(), inputs.seed(), profile, quality.usesSplitSurface(), patch);
                 packed = RingSurfaceGpu.packMesh(mesh, inputs.vertexColor());
                 var keys = RingSurfacePageKey.compute(packed.data().vertexBuffer(), packed.vertexCount(), packed.uniqueCounts());
                 layout = RingSurfacePageKey.Layout.resolve(mesh, keys, inputs.displayed());

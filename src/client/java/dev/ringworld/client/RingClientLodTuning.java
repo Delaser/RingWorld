@@ -21,8 +21,8 @@ public final class RingClientLodTuning {
     }
     public static String band(Float width) {
         if (width != null) RingLayerBand.setBandWidth(width);
-        return "Two-layer Atlas band: " + RingLayerBand.bandWidth() + "x"
-                + (quality == RingLodQuality.MEDIUM ? "" : " (select Medium LOD to see it)");
+        return "Two-layer Atlas band " + RingLayerBand.bandWidth() + "x"
+                + (quality.usesSplitSurface() ? "" : " (select Medium or High to see it)");
     }
     public static RingRenderProfile profile(RingGeometry geometry, double distance) {
         int limit = RingMinecraftClientAccess.maxTextureSize();
@@ -30,10 +30,11 @@ public final class RingClientLodTuning {
     }
     public static String summary() {
         var atlas = ClientRingState.terrainAtlas();
-        return "Ring LOD: " + quality.command()
-                + " (source target " + quality.sampleStep() + ", mesh " + quality.meshStep() + " blocks)"
-                + (atlas == null ? "" : "; server source " + atlas.sampleStep() + " blocks")
-                + (atlas != null && atlas.sampleStep() > quality.sampleStep()
-                    ? "; finer source detail unavailable" : "");
+        String target = quality.label() + " Atlas detail targets " + quality.sampleStep()
+                + "-block samples and a " + quality.meshStep() + "-block mesh.";
+        if (atlas == null) return target;
+        String spacing = atlas.sampleStep() == 1 ? "one block" : atlas.sampleStep() + " blocks";
+        return target + " Server sample spacing is " + spacing + "."
+                + (atlas.sampleStep() > quality.sampleStep() ? " Finer source detail is unavailable." : "");
     }
 }

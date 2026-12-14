@@ -4,6 +4,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingLodQualityTest {
+    @Test void detailAndBandCommandsShareTheRendererLayerPolicy() {
+        assertFalse(RingLodQuality.LOW.usesSplitSurface());
+        assertTrue(RingLodQuality.MEDIUM.usesSplitSurface());
+        assertTrue(RingLodQuality.HIGH.usesSplitSurface());
+    }
+
     @Test void exposesOnlyTheThreeAgreedBudgets() {
         assertArrayEquals(new String[]{"low", "medium", "high"},
                 java.util.Arrays.stream(RingLodQuality.values()).map(RingLodQuality::command).toArray(String[]::new));
