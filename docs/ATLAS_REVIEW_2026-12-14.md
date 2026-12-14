@@ -194,3 +194,36 @@ background CPU times. Rendering remains asynchronous.
 
 The 26.4 four-chunk control crossed the seam and captured both rims.
 It measured 821 motion frames, averaging 10.05 ms with a 20.44 ms peak.
+
+## Scaled and Low textures
+
+The worker maps changed source blocks to unique display samples before
+averaging water coverage. A Low sample covers up to 64 source blocks.
+For a rescaled texture, mark the bilinear footprint of each sample and
+one more texel for neighbor shading, wrapping X and clamping Z. Partial
+images still use the same nearest known sample or preview, with the
+original water and light interpolation. Width changes invalidate the
+previous frame even when its total pixel count is unchanged.
+
+This path only retains a source up to twice the worker's existing output
+pixel limit. A dense edit, world change, preview change or switch to a
+complete Atlas uses a full pass. Tests cover all three qualities, source
+steps from 1 to 16, both rims, both ends of X and irregular texture sizes.
+
+The 16,384 by 256 source used a 4,096 by 256 Low texture in this comparison.
+After two warm-ups the following medians cover seven alternating full and
+incremental pairs. Every pixel, display fingerprint, height fingerprint
+and return to the original matched.
+
+| Change | Updated texels | Full worker | Incremental worker |
+| --- | ---: | ---: | ---: |
+| Two blocks at the wrap | 344 | 175.63 ms | 1.12 ms |
+| 88 by 78 structure | 2,670 | 171.19 ms | 3.25 ms |
+| Saved flight changes | 12,858 | 176.30 ms | 34.65 ms |
+| 128 incoming tiles | 9,288 | 48.29 ms | 4.59 ms |
+| Two blocks with a texture-limited Medium display | 52 | 276.66 ms | 0.85 ms |
+
+The muted 26.4 Low flight measured 820 motion frames with a maximum
+of 21.61 ms. Its two live updates prepared 5,020 and 564 texels in
+15.17 and 3.26 ms, respectively. Earlier Low flights rebuilt the full
+texture on each revision. Native world updates vary between runs.

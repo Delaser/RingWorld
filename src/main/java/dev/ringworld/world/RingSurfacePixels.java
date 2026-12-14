@@ -51,14 +51,8 @@ public final class RingSurfacePixels {
                     int i = row * width + col;
                     RingTerrainAtlas.SurfaceSample sample = atlas.sample((col + 0.5) * dx, z);
                     if (complete) heights[i] = (float)sample.height();
-                    int rgb = RingSurfaceLod.displayColor(complete ? sample.color() : pixels[i], sample.waterCoverage());
-                    if (complete && source != atlas) {
-                        boolean material = medium || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);
-                        pixels[i] = RingSurfaceLod.detailTexel(source, col, row, width, height, rgb, material);
-                    } else {
-                        int light = Math.clamp(Math.round(sample.blockLight() * 255.0 / 15.0), 0, 255);
-                        pixels[i] = light << 24 | rgb;
-                    }
+                    pixels[i] = sampledTexel(atlas, source, sample, col, row, width, height,
+                            complete ? sample.color() : pixels[i]);
                 }
             }
         }
@@ -80,6 +74,89 @@ public final class RingSurfacePixels {
             }
         }
         return pixels;
+    }
+
+    private static int sampledTexel(RingTerrainAtlas atlas, RingTerrainAtlas source,
+                                    RingTerrainAtlas.SurfaceSample sample, int x, int z,
+                                    int width, int height, int color) {
+        int rgb = RingSurfaceLod.displayColor(color, sample.waterCoverage());
+        if (atlas.isComplete() && source != atlas) {
+            boolean material = atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
+                    || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);
+            return RingSurfaceLod.detailTexel(source, x, z, width, height, rgb, material);
+        }
+        int light = Math.clamp(Math.round(sample.blockLight() * 255.0 / 15.0), 0, 255);
+        return light << 24 | rgb;
+    }
+
+    /** Each changed display sample can feed its own cell and the adjacent
+     * cells through bilinear interpolation. Extend the projected interval by
+     * a texel for the shading stencil. X wraps across the seam, Z stops. */
+    static BitSet resampledArea(BitSet samples, int columns, int rows, int width, int height) {
+        var result = new BitSet();
+        for (int i = samples.nextSetBit(0); i >= 0; i = samples.nextSetBit(i + 1)) {
+            int x = i % columns, z = i / columns;
+            int left = (int)Math.floorDiv((long)(x - 1) * width, columns) - 1;
+            int right = (int)Math.ceilDiv((long)(x + 2) * width, columns) + 1;
+            int bottom = Math.max(0, (int)Math.floorDiv((long)(z - 1) * height, rows) - 1);
+            int top = Math.min(height, (int)Math.ceilDiv((long)(z + 2) * height, rows) + 1);
+            for (int row = bottom; row < top; row++) {
+                int start = row * width;
+                if (right - left >= width) {
+                    result.set(start, start + width);
+                    continue;
+                }
+                result.set(start + Math.max(0, left), start + Math.min(width, right));
+                if (left < 0) result.set(start + width + left, start + width);
+                if (right > width) result.set(start, start + right - width);
+            }
+        }
+        return result;
+    }
+
+    /** Sparse counterpart of the general sampler. Keep the same half-texel
+     * coordinates, preview selection and float rounding as the full pass. */
+    static int[] resample(RingTerrainAtlas atlas, RingTerrainAtlas source, int[] previous,
+                          BitSet affected, RingTerrainPreview preview, int width, int height) {
+        if (affected.isEmpty()) return previous;
+        int[] pixels = previous.clone();
+        double dx = (double)atlas.geometry().circumferenceBlocks() / width;
+        double dz = (double)atlas.geometry().widthBlocks() / height;
+        var grid = new Grid(atlas, preview, width, height, dx, dz);
+        for (int i = affected.nextSetBit(0); i >= 0; i = affected.nextSetBit(i + 1)) {
+            int x = i % width, z = i / width;
+            var sample = grid.sample(x, z);
+            int color = atlas.isComplete() ? sample.color() : grid.placeholder(x, z);
+            int pixel = sampledTexel(atlas, source, sample, x, z, width, height, color);
+            float center = atlas.isComplete() ? (float)sample.height() : grid.y(x, z);
+            int shaded = RingSurfaceLod.shadeSurfaceColor(pixel & 0xFFFFFF, center,
+                    grid.y(x == 0 ? width - 1 : x - 1, z), grid.y(x + 1 == width ? 0 : x + 1, z),
+                    grid.y(x, Math.max(0, z - 1)), grid.y(x, Math.min(height - 1, z + 1)), dx, dz);
+            pixels[i] = (pixel & 0xFF000000) | shaded;
+        }
+        return pixels;
+    }
+
+    private record Grid(RingTerrainAtlas atlas, RingTerrainPreview preview, int width, int height,
+                        double dx, double dz) {
+        RingTerrainAtlas.SurfaceSample sample(int x, int z) {
+            return atlas.sample((x + 0.5) * dx, atlas.geometry().minWidthZ() + (z + 0.5) * dz);
+        }
+
+        int placeholder(int x, int z) {
+            int color = atlas.cellColor(RingSurfacePlaceholder.sampleIndex(x, width, atlas.columns()),
+                    RingSurfacePlaceholder.sampleIndex(z, height, atlas.rows()));
+            if (color >= 0) return color;
+            return preview == null ? RingSurfacePlaceholder.NEUTRAL_GREY : preview.sampleColor(x, z, width, height);
+        }
+
+        float y(int x, int z) {
+            if (atlas.isComplete()) return (float)sample(x, z).height();
+            int col = RingSurfacePlaceholder.sampleIndex(x, width, atlas.columns());
+            int row = RingSurfacePlaceholder.sampleIndex(z, height, atlas.rows());
+            if (preview != null && !atlas.hasCell(col, row)) return preview.sampleHeight(x, z, width, height);
+            return atlas.cellHeight(col, row);
+        }
     }
 
     // A one-block source drives colour, water and light directly. High needs

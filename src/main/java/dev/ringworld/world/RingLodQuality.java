@@ -36,15 +36,25 @@ public enum RingLodQuality {
         return result;
     }
 
-    /** Re-sample the whole coarse footprint even for a change away from its height anchor. */
-    RingTerrainAtlas refresh(RingTerrainAtlas source, RingTerrainAtlas previous, BitSet changes) {
-        if (changes.isEmpty()) return previous;
-        var result = previous.snapshot();
-        int scale = sampleStep / source.sampleStep();
+    /** A single changed block anywhere in the footprint can alter water
+     * coverage. Deduplicate coarse samples before visiting their source blocks. */
+    BitSet changedSamples(RingTerrainAtlas source, RingTerrainAtlas display, BitSet changes) {
+        int scale = display.sampleStep() / source.sampleStep();
+        if (scale == 1) return changes;
+        var samples = new BitSet();
         for (int i = changes.nextSetBit(0); i >= 0; i = changes.nextSetBit(i + 1)) {
             int col = (i % source.columns()) / scale;
             int row = (i / source.columns()) / scale;
-            copySample(source, result, col, row);
+            samples.set(row * display.columns() + col);
+        }
+        return samples;
+    }
+
+    RingTerrainAtlas refreshSamples(RingTerrainAtlas source, RingTerrainAtlas previous, BitSet samples) {
+        if (samples.isEmpty()) return previous;
+        var result = previous.snapshot();
+        for (int i = samples.nextSetBit(0); i >= 0; i = samples.nextSetBit(i + 1)) {
+            copySample(source, result, i % result.columns(), i / result.columns());
         }
         return result;
     }

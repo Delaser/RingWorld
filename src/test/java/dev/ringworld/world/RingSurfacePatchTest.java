@@ -9,6 +9,10 @@ class RingSurfacePatchTest {
     private static final RingGeometry RING = new RingGeometry(128, 2048);
     private static final int ARGB = 0xff324455;
 
+    @Test void lowPatchRetainsUnchangedPagesThroughSkippedRevisions() {
+        check(RING, RingLodQuality.LOW);
+    }
+
     @Test void mediumPatchRetainsUnchangedPagesThroughSkippedRevisions() {
         check(RING, RingLodQuality.MEDIUM);
     }

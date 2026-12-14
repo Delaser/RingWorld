@@ -147,4 +147,56 @@ class RingSurfaceWorkTest {
             }
         }
     }
+
+    @Test
+    void lowAndIrregularGridsMatchFullSamplingAtBothRimsAndAcrossTheWrap() {
+        var g = new RingGeometry(144, 1040);
+        var seed = new RingTerrainPreview(99, 2, 2, new int[]{0x994411, 0x443399, 0x234567, 0x125599},
+                new short[]{-16, 20, 92, 178});
+        for (int step : new int[]{1, 2, 4, 8, 16}) {
+            var a = new RingTerrainAtlas(g, 99, step);
+            for (int z = 0; z < a.rows(); z++) for (int x = 0; x < a.columns(); x++)
+                a.putCell(x, z, 63 + (x * 3 - z) % 23, 0x248136 + 197 * z, x & 15, 0x663344, z & 15);
+            for (var quality : RingLodQuality.values()) {
+                var work = new RingSurfaceWork();
+                int w = 283, h = 107;
+                for (boolean partial : new boolean[]{false, true}) {
+                    if (partial) a.invalidateCell(1, 2);
+                    var preview = partial ? seed : null;
+                    var first = work.prepare(a.snapshot(), quality, w, h, preview);
+                    assertEquals(w * h, first.updatedTexels());
+                    int[] retained = first.pixels().clone();
+                    for (int i = 0; i < 3; i++) {
+                        int x = i == 0 ? 0 : i == 1 ? a.columns() - 1 : a.columns() / 2;
+                        int z = i == 0 ? 0 : i == 1 ? a.rows() - 1 : a.rows() / 2;
+                        if (partial && i != 2) a.invalidateCell(x, z);
+                        else a.putCell(x, z, i * 19 - 37, 0x643517 + quality.ordinal() + (partial ? 16 : 0),
+                                i + 3, 0x789888, 14 - i, 0x0207);
+                        var actual = work.prepare(a.snapshot(), quality, w, h, preview);
+                        assertTrue(actual.updatedTexels() > 0 && actual.updatedTexels() < w * h);
+                        var display = !partial && quality.sampleStep() > step ? quality.displaySnapshot(a) : a;
+                        assertEquals(display.contentFingerprint(), actual.display().contentFingerprint());
+                        assertArrayEquals(RingSurfacePixels.build(display, a, w, h, preview), actual.pixels(),
+                                quality + " step " + step + ", partial " + partial + ", edit " + i);
+                    }
+                    assertArrayEquals(retained, first.pixels());
+                    assertEquals(0, work.prepare(a.snapshot(), quality, w, h, preview).updatedTexels());
+                    a.putCell(1, 2, 64, 0x224411);
+                    a.putCell(0, 0, 50, 0x0000aa);
+                    a.putCell(a.columns() - 1, a.rows() - 1, 48, 0xaaaa00);
+                }
+            }
+        }
+    }
+
+    @Test
+    void equalLengthTexturesWithDifferentShapesStartFresh() {
+        var a = terrain(101);
+        var work = new RingSurfaceWork();
+        var low = RingLodQuality.LOW;
+        work.prepare(a.snapshot(), low, 256, 128, null);
+        var resized = work.prepare(a.snapshot(), low, 512, 64, null);
+        assertEquals(512 * 64, resized.updatedTexels());
+        assertArrayEquals(RingSurfacePixels.build(low.displaySnapshot(a), a, 512, 64, null), resized.pixels());
+    }
 }
