@@ -84,6 +84,24 @@ class RingTerrainAtlasWaterTest {
         assertNotEquals(RingWaterColor.overBed(water, sand, 1), RingWaterColor.overBed(water, stone, 1));
     }
 
+    @Test void lookupMatchesTheOriginalCurveForEveryChannelAndPeak() {
+        for (int peak = 0; peak < 256; peak++) {
+            for (int v = 0; v <= peak; v++) {
+                int rgb = peak << 16 | v << 8 | (peak - v);
+                for (int n = 0; n <= 16; n++) {
+                    double coverage = n / 15.0;
+                    int expected = 0;
+                    for (int shift = 0; shift <= 16; shift += 8) {
+                        int value = rgb >>> shift & 255;
+                        double target = (value * 0.94 + peak * 0.06) * 0.89;
+                        expected |= (int)Math.round(value + (target - value) * Math.min(1.0, coverage)) << shift;
+                    }
+                    assertEquals(expected, RingWaterColor.tint(rgb, coverage));
+                }
+            }
+        }
+    }
+
     @Test void matchedTintAppliesToAnyBiomeColourWithBoundedChannels() {
         assertEquals(0x264075, RingWaterColor.tint(0x254484, 1));
         assertEquals(0xE3E3E3, RingWaterColor.tint(0xFFFFFF, 1));

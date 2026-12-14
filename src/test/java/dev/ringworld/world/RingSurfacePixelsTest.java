@@ -57,6 +57,23 @@ class RingSurfacePixelsTest {
     }
 
     @Test
+    void boundedTerrainShadingMatchesRoundedReferenceAcrossChannelAndReliefExtremes() {
+        for (int channel = 0; channel < 256; channel++) {
+            int rgb = channel << 16 | (255 - channel) << 8 | (channel ^ 0x55);
+            for (int d = -48; d <= 48; d++) {
+                double left = 64 + d * 1.25, right = 64 - d * 0.5;
+                double lower = 64 - d, upper = 64 - d * 1.5;
+                double gx = (right - left) / 2.0, gz = (upper - lower) / 2.0;
+                double normal = 1.0 / Math.sqrt(1.0 + gx * gx + gz * gz);
+                double relief = Math.clamp((64 - (left + right + lower + upper) * 0.25) / 12.0, -1.0, 1.0);
+                double factor = Math.clamp(0.82 + 0.18 * normal + 0.045 * relief, 0.72, 1.04);
+                assertEquals(RingSurfaceLod.applyTextureLuminance(rgb, factor),
+                        RingSurfaceLod.shadeSurfaceColor(rgb, 64, left, right, lower, upper, 1, 1));
+            }
+        }
+    }
+
+    @Test
     void missingSamplesKeepPreviewAndNeverInheritOpaqueAlphaAsLight() {
         var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
         var preview = new RingTerrainPreview(17, 1, 1, new int[]{0x124891}, new short[]{64});
@@ -101,7 +118,7 @@ class RingSurfacePixelsTest {
     void lowResolvesRealShoreColourAndReliefAcrossWrapAndBothRims() {
         var source = terrain();
         var display = RingLodQuality.LOW.displaySnapshot(source);
-        for (int width : new int[]{1024, 512, 256, 128, 237}) {
+        for (int width : new int[]{1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 237}) {
             int[] pixels = RingSurfacePixels.build(display, source, width, 128, null);
             double dx = 1024.0 / width;
             for (int z : new int[]{0, 1, 63, 64, 126, 127}) {

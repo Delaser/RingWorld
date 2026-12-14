@@ -132,7 +132,12 @@ public final class RingSurfaceLod {
         double neighbourMean = (leftHeight + rightHeight + lowerHeight + upperHeight) * 0.25;
         double localRelief = clamp((centerHeight - neighbourMean) / 12.0, -1.0, 1.0);
         double brightness = clamp(0.82 + 0.18 * normalY + 0.045 * localRelief, 0.72, 1.04);
-        return scaleRgb(rgb, brightness);
+        // Each nonzero channel is at least 0.72 here, so adding half
+        // before truncation is exact at every possible rounding boundary.
+        int r = Math.min(255, (int)((rgb >>> 16 & 255) * brightness + 0.5));
+        int g = Math.min(255, (int)((rgb >>> 8 & 255) * brightness + 0.5));
+        int b = Math.min(255, (int)((rgb & 255) * brightness + 0.5));
+        return r << 16 | g << 8 | b;
     }
 
     /**

@@ -34,6 +34,7 @@ public final class RingSurfacePixels {
             // At integral scale the texel centre falls on one block or
             // exactly halfway between two. No four-tap material sample needed.
             int span = source.columns() / width;
+            int shift = span <= 256 && Integer.bitCount(span) == 1 ? Integer.numberOfTrailingZeros(span) : -1;
             for (int row = 0; row < height; row++) {
                 for (int col = 0; col < width; col++) {
                     int i = row * width + col;
@@ -42,6 +43,7 @@ public final class RingSurfacePixels {
                     if ((span & 1) == 0) h = (h + source.cellHeight(mid - 1, row)) * 0.5f;
                     heights[i] = h;
                     pixels[i] = span == 1 ? source.surfaceTexel(i, 0)
+                            : shift > 0 ? stripTexel(source, i, shift)
                             : RingSurfaceLod.detailRegion(source, left, row, left + span, row + 1, 0, true);
                 }
             }
@@ -254,6 +256,23 @@ public final class RingSurfacePixels {
         if (z == 0 || (z & 1) != 0) return sum * 0.25f;
         sum += 3 * atlas.cellHeight(x, row - 1) + atlas.cellHeight(x - 1, row - 1);
         return sum * 0.125f;
+    }
+
+    // At Low detail the usual footprint is a row of four or eight blocks.
+    // The channel totals fit in 16 bits through 256 samples. For powers of
+    // two the RGB floors and the rounded peak/mean light are exact shifts.
+    private static int stripTexel(RingTerrainAtlas source, int index, int shift) {
+        int start = index << shift;
+        int rb = 0, green = 0, light = 0, peak = 0;
+        for (int i = start, end = start + (1 << shift); i < end; i++) {
+            int sample = source.surfaceTexel(i, 0);
+            rb += sample & 0xFF00FF;
+            green += sample & 0xFF00;
+            light += sample >>> 24;
+            peak = Math.max(peak, sample >>> 24);
+        }
+        int alpha = ((peak << shift) + light + (1 << shift)) >>> (shift + 1);
+        return (alpha << 24) | (rb >>> shift & 0xFF00FF) | (green >>> shift & 0xFF00);
     }
 
     private static int pairTexel(RingTerrainAtlas source, int index) {

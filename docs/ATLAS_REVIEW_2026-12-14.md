@@ -351,3 +351,20 @@ The 26.1.2 Fabric test run initially failed while constructing a chunk
 position before registry bootstrap in the new recolour test. Explicit
 test setup fixed the error. Both loaders passed the repeat. This did not
 require changing the runtime scan.
+
+## Exact color preparation
+
+One 64 KiB channel table stores the existing curved water tint at complete
+coverage. Other coverage values still use the original formula. The tests
+exercise every possible channel and peak pair and the 16 atlas water levels.
+Bounded terrain shading rounds the scaled channels directly. Low textures
+resolve integral power-of-two strips of up to 256 samples using separate
+16-bit channel sums. Other shapes keep the general resampler.
+
+A replay of the same saved flight with no new lighting compared seven
+full and incremental worker passes per level after two warm-ups. The
+full preparation medians were 113.40 → 77.81 ms at Low, 255.94 → 232.42 ms
+at Medium and 164.61 → 142.31 ms at High. The complete texture checksums
+matched at all three settings. Each sparse result and its reverse matched
+the corresponding complete rebuild pixel for pixel. These measurements
+exclude the mesh, memory transfers and frame rendering.
