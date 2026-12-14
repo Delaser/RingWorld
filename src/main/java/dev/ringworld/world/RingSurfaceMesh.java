@@ -63,7 +63,12 @@ public final class RingSurfaceMesh {
                 style, seed, profile, mediumDetail, null);
     }
 
-    /** A patch may leave entire displayed ground pages in place. */
+    static int wallVerticesPerSegment(RingWallStyle style) {
+        // Four vertical faces, a crest on either side and two terrain edges.
+        return 36 + 12 * Math.min(4, style.thicknessBlocks());
+    }
+
+    /** A patch may leave entire displayed ground and rim pages in place. */
     public static Mesh build(RingGeometry geometry, RingTerrainAtlas atlas,
                              boolean detailed, double referenceHeight, double wallTopHeight,
                              int wallHeightBlocks, RingWallStyle style, long seed, RingRenderProfile profile,
@@ -88,7 +93,7 @@ public final class RingSurfaceMesh {
         return new Mesh(geometry, atlas, detailed, referenceHeight, wallTopHeight,
                 innerFaces, segments, bands, wallHeightBlocks, style, seed, mediumDetail,
                 RingSurfacePatch.plan(input, atlas, segments, bands, detailed, mediumDetail, referenceHeight,
-                        wallHeightBlocks > 0, style.thicknessBlocks()));
+                        wallTopHeight, wallHeightBlocks, style, seed));
     }
 
     /** A consumer of the exact float vertex values written to the GPU buffer. */
@@ -125,6 +130,7 @@ public final class RingSurfaceMesh {
         private final int[] edgeColors;
         private final Layers layers;
         private final RingSurfacePatch patch;
+        private final int wallStride;
         private final int[] columnSlots;
         private final int interiorColumns;
         private final int[] latticePoints;
@@ -150,6 +156,7 @@ public final class RingSurfaceMesh {
             // Atlas completes. Keep the style-derived closed rim at every Atlas
             // stage and terminate terrain at its inner faces instead.
             bridgeRims = wallHeightBlocks > 0;
+            wallStride = wallVerticesPerSegment(style);
             minimumRimBottom = new float[segments + 1];
             maximumRimBottom = new float[segments + 1];
             // The nominal top is the alignment plane. The saved height controls
@@ -159,12 +166,13 @@ public final class RingSurfaceMesh {
             // belongs to geometry rather than transparent holes in flat curtains.
             capBands = Math.min(4, style.thicknessBlocks());
             wallTops = new float[capBands + 1][segments + 1];
-            for (int depthBand = 0; depthBand <= capBands; depthBand++) {
-                int depth = Math.min(style.thicknessBlocks() - 1,
-                        depthBand * style.thicknessBlocks() / capBands);
-                for (int segment = 0; segment <= segments; segment++) {
-                    int x = segment == segments ? 0
-                            : (int)((long)segment * geometry.circumferenceBlocks() / segments);
+            if (bridgeRims) for (int segment = 0; segment <= segments; segment++) {
+                if (patch.skipsCrest(segment, segments, wallStride)) continue;
+                int x = segment == segments ? 0
+                        : (int)((long)segment * geometry.circumferenceBlocks() / segments);
+                for (int depthBand = 0; depthBand <= capBands; depthBand++) {
+                    int depth = Math.min(style.thicknessBlocks() - 1,
+                            depthBand * style.thicknessBlocks() / capBands);
                     wallTops[depthBand][segment] = Math.max(wallBottomY,
                             (float)wallTopHeight - RingWallPattern.topCollapseDepth(
                                     style, x, depth, geometry.circumferenceBlocks(), seed));
@@ -365,9 +373,7 @@ public final class RingSurfaceMesh {
         public int vertexCount() {
             int surface = Math.multiplyExact(Math.multiplyExact(segments, bands), 6);
             if (layers != null) surface = Math.addExact(surface, layers.faces * 6);
-            // Four wall faces, bounded cap bands on both rims, two terrain edges.
-            return bridgeRims ? Math.addExact(surface,
-                    Math.multiplyExact(segments, 36 + 12 * capBands)) : surface;
+            return bridgeRims ? Math.addExact(surface, Math.multiplyExact(segments, wallStride)) : surface;
         }
 
         public int[] layerOffsets() {
@@ -390,21 +396,24 @@ public final class RingSurfaceMesh {
             }
             consumer.sideColor(-1);
             if (bridgeRims) {
+                int ground = segments * bands * 6;
                 for (int segment = 0; segment < segments; segment++) {
-                    emitVerticalBridgeQuad(consumer, segment, bridgeMinimumZ,
+                    var rim = patch.wallConsumer(consumer, ground + segment * wallStride, wallStride);
+                    if (rim == null) continue;
+                    emitVerticalBridgeQuad(rim, segment, bridgeMinimumZ,
                             MINIMUM_BRIDGE_TEXTURE_V, false);
-                    emitVerticalBridgeQuad(consumer, segment, bridgeMaximumZ,
+                    emitVerticalBridgeQuad(rim, segment, bridgeMaximumZ,
                             MAXIMUM_BRIDGE_TEXTURE_V, false);
-                    emitVerticalBridgeQuad(consumer, segment, outerMinimumZ,
+                    emitVerticalBridgeQuad(rim, segment, outerMinimumZ,
                             OUTER_BRIDGE_TEXTURE_V, true);
-                    emitVerticalBridgeQuad(consumer, segment, outerMaximumZ,
+                    emitVerticalBridgeQuad(rim, segment, outerMaximumZ,
                             OUTER_BRIDGE_TEXTURE_V, true);
                     for (int depth = 0; depth < capBands; depth++) {
-                        emitTopBridgeQuad(consumer, segment, depth, outerMinimumZ, bridgeMinimumZ);
-                        emitTopBridgeQuad(consumer, segment, depth, outerMaximumZ, bridgeMaximumZ);
+                        emitTopBridgeQuad(rim, segment, depth, outerMinimumZ, bridgeMinimumZ);
+                        emitTopBridgeQuad(rim, segment, depth, outerMaximumZ, bridgeMaximumZ);
                     }
-                    emitTerrainEdge(consumer, segment, 0);
-                    emitTerrainEdge(consumer, segment, bands);
+                    emitTerrainEdge(rim, segment, 0);
+                    emitTerrainEdge(rim, segment, bands);
                     consumer.sideColor(-1);
                 }
             }

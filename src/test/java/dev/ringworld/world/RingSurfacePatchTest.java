@@ -56,11 +56,25 @@ class RingSurfacePatchTest {
         var sparse = mesh(next, profile, quality, work.meshInput(next, pageSize, ARGB, original.patch()));
         assertTrue(sparse.patch().skippedPages() > 0);
         assertFalse(sparse.patch().skipsPage(0));
+        int wallStart = Math.ceilDiv(sparse.segments() * sparse.bands() * 6, pageSize);
+        int fixedPages = sparse.segments() * (sparse.bands() * 6
+                + RingSurfaceMesh.wallVerticesPerSegment(RingWallStyle.DEFAULT)) / pageSize;
+        assertTrue(java.util.stream.IntStream.range(wallStart, fixedPages).anyMatch(sparse.patch()::skipsPage));
         assertEquals(sparse.vertexCount(), sparse.packedVertexCount() + pageSize * sparse.patch().skippedPages());
         var full = mesh(next, profile, quality, null);
         assertEquals(-1, Arrays.mismatch(reconstruct(full, pageSize, new int[0]),
                 reconstruct(sparse, pageSize, old)));
         assertArrayEquals(full.layerOffsets(), sparse.layerOffsets());
+
+        // Wall vertices also depend on saved height, seed and the entire style.
+        var input = work.meshInput(next, pageSize, ARGB, original.patch());
+        for (int changed = 0; changed < 4; changed++) {
+            var revised = RingSurfaceMesh.build(geometry, next.display(), true, 64,
+                    changed == 0 ? 97 : 96, changed == 1 ? 161 : 160,
+                    changed == 2 ? RingWallStyle.LEGACY : RingWallStyle.DEFAULT,
+                    changed == 3 ? 8 : 7, profile, quality == RingLodQuality.MEDIUM, input);
+            assertEquals(0, revised.patch().skippedPages());
+        }
 
         // A changed packed color, nonaligned page, fresh worker or different
         // grid cannot borrow geometry from the displayed mesh.

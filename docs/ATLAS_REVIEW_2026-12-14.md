@@ -39,8 +39,9 @@ comparison. A fresh worker or a full texture rebuild starts a new set.
 
 When a whole ground page maps to unchanged segments, including a two-segment
 sampling margin on either side, the renderer can retain the displayed page.
-The first and last segment are neighbors. Every rim and split layer is
-evaluated on each geometry rebuild. The worker emits only the remaining
+The first and last segment are neighbors. The first trial rebuilt the rims and split
+layers on every geometry change. The later rim optimization below keeps
+unaffected wall pages as well. The worker emits only the remaining
 pages into a dense buffer, preserving the original draw order and logical
 layer offsets. A packed page occupies space in that buffer even when the
 render thread subsequently identifies its content as identical. The old
@@ -66,6 +67,33 @@ A 26.4 NeoForge flight at 32 chunks used 845,718 packed vertices when
 refreshing a 2,172,822 vertex display. The camera recorded 812 motion
 frames with a maximum of 29.25 ms. A separate south-rim setup frame took
 58.47 ms. These timings describe one machine and world.
+
+## Retaining unchanged rim sections
+
+Each wall segment includes both rims, crest quads and the terrain edge
+below them. A page boundary can pass through that sequence. The worker
+keeps the original order, emits only the required part of a crossing
+segment and skips a crest point only when both incident segments are
+retained. A mixed ground and wall page is rebuilt if either part changes.
+Wall height, alignment plane, seed and full saved style must also match.
+The last page and variable-length split layers remain on the full path.
+
+On the same forest, another 20 paired runs per quality checked every
+compacted page and layer offset. Seven measured pairs per edit pattern
+followed three warm-ups. Median worker times in milliseconds were
+
+| Edit | Full | Ground and rim reuse |
+| --- | ---: | ---: |
+| Medium, two cells | 116.63 | 35.46 |
+| Medium, 96 by 64 cells | 117.38 | 35.79 |
+| High, two cells | 697.60 | 22.40 |
+| High, 96 by 64 cells | 706.35 | 21.93 |
+
+In a muted 26.4 flight at High and view distance eight, the first
+local revision packed 393,216 vertices for a 13,959,168 vertex display.
+The GPU retained 93 of 95 pages. Motion took 10.05 ms on average, with
+18.76 ms maximum over 820 frames. The native run and synthetic timing
+pairs have different changes and warm-up conditions.
 
 ## Whole-page visibility
 

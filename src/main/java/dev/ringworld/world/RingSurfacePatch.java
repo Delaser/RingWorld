@@ -4,9 +4,9 @@ import java.util.Arrays;
 import java.util.BitSet;
 
 /**
- * Ground triangles are ordered along the ring. An unchanged whole page
+ * Ground and wall triangles are ordered along the ring. An unchanged whole page
  * can stay on the GPU if the input columns that feed it are unchanged.
- * The final ground page, rims and variable-length layers are always built.
+ * The final page and variable-length layers are always built.
  */
 public final class RingSurfacePatch {
     static final RingSurfacePatch FULL = new RingSurfacePatch(null, null, 0, new BitSet());
@@ -56,7 +56,8 @@ public final class RingSurfacePatch {
     }
 
     private record Layout(int segments, int bands, int step, boolean medium, double referenceY,
-                          boolean bridge, int rimThickness, int vertexArgb, int pageSize) { }
+                          double wallTop, int wallHeight, RingWallStyle style, long seed,
+                          int vertexArgb, int pageSize) { }
 
     private final Columns columns;
     private final Layout layout;
@@ -71,19 +72,23 @@ public final class RingSurfacePatch {
     }
 
     static RingSurfacePatch plan(Input input, RingTerrainAtlas atlas, int segments, int bands,
-                                 boolean detailed, boolean medium, double referenceY, boolean bridge, int rimThickness) {
+                                 boolean detailed, boolean medium, double referenceY,
+                                 double wallTop, int wallHeight, RingWallStyle style, long seed) {
         if (input == null || input.atlas != atlas || !detailed || !atlas.isComplete()
                 || input.pageSize <= 0 || input.pageSize % (bands * 6) != 0) return FULL;
         int perPage = input.pageSize / (bands * 6);
         if (segments <= perPage) return FULL;
         Layout layout = new Layout(segments, bands, atlas.sampleStep(), medium,
-                referenceY, bridge, rimThickness, input.color, input.pageSize);
+                referenceY, wallTop, wallHeight, style, seed, input.color, input.pageSize);
         RingSurfacePatch prior = input.displayed;
         BitSet skip = new BitSet();
         Object[] current = input.columns.groups;
         if (prior != null && layout.equals(prior.layout) && current.length == prior.columns.groups.length) {
             // Always pack a nonempty tail, including meshes without walls.
-            skip.set(0, (segments - 1) / perPage);
+            int ground = Math.multiplyExact(segments, bands * 6);
+            int wallStride = wallHeight > 0 ? RingSurfaceMesh.wallVerticesPerSegment(style) : 0;
+            int fixed = Math.addExact(ground, Math.multiplyExact(segments, wallStride));
+            skip.set(0, (fixed - 1) / input.pageSize);
             for (int group = 0; group < current.length && !skip.isEmpty(); group++) {
                 if (current[group] == prior.columns.groups[group]) continue;
                 // Mesh segments are at least one display cell wide. Two
@@ -92,7 +97,14 @@ public final class RingSurfacePatch {
                 int start = (int)((long)group * segments / current.length);
                 int end = (int)(((long)(group + 1) * segments - 1) / current.length);
                 for (int s = start - 2; s <= end + 2; s++) {
-                    skip.clear(Math.floorMod(s, segments) / perPage);
+                    int segment = Math.floorMod(s, segments);
+                    skip.clear(segment / perPage);
+                    if (wallStride != 0) {
+                        // Each rim segment includes both terrain edges. A page
+                        // boundary can pass through its sequence of quads.
+                        int offset = ground + segment * wallStride;
+                        skip.clear(offset / input.pageSize, (offset + wallStride - 1) / input.pageSize + 1);
+                    }
                 }
             }
         }
@@ -105,6 +117,32 @@ public final class RingSurfacePatch {
 
     boolean skipsInterior(int column, int segments) {
         return column > 0 && column < segments && skipsSegment(column - 1) && skipsSegment(column);
+    }
+
+    /** Both bridge segments that share a crest point must be wholly retained. */
+    boolean skipsCrest(int column, int segments, int stride) {
+        if (skipped.isEmpty()) return false;
+        int ground = segments * layout.bands() * 6;
+        int start = ground + Math.max(0, column - 1) * stride;
+        int end = ground + Math.min(segments, column + 1) * stride;
+        return skipped.nextClearBit(start / layout.pageSize()) > (end - 1) / layout.pageSize();
+    }
+
+    /** A boundary segment may contribute to two pages with different owners. */
+    RingSurfaceMesh.VertexConsumer wallConsumer(RingSurfaceMesh.VertexConsumer out, int start, int count) {
+        if (skipped.isEmpty()) return out;
+        int page = layout.pageSize();
+        int first = start / page, last = (start + count - 1) / page;
+        if (first == last) return skipped.get(first) ? null : out;
+        if (skipped.nextClearBit(first) > last) return null;
+        return new RingSurfaceMesh.VertexConsumer() {
+            private int index = start;
+
+            @Override public void sideColor(int rgb) { out.sideColor(rgb); }
+            @Override public void vertex(float x, float y, float z, float u, float v) {
+                if (!skipped.get(index++ / page)) out.vertex(x, y, z, u, v);
+            }
+        };
     }
 
     public boolean skipsPage(int page) { return skipped.get(page); }
