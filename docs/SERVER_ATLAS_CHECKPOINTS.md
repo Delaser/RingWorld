@@ -13,7 +13,21 @@ client applies any cells it checks the exact byte length and both dimensions
 against the expected tile, including shortened edge tiles. A truncated
 full tile previously changed the first 255 cells before throwing an error.
 The repaired reader rejects it without changing any cells or fingerprint.
-Missing samples still preserve more complete client data.
+Missing samples still preserve more complete client data. Both readers
+require a presence byte of zero or one, matching the recovery inspector.
+All flags in a tile are checked before the first edit.
+
+The server supplies the required grid spacing when loading the current
+or legacy file. A mismatch rejects that file before allocating cell pages.
+An invalid current file still prevents migration from an older root copy.
+Readers without an expected spacing can inspect any valid grid. Clients
+check the received dimensions, spacing, completion and counts before
+replacing their session state. Cache lookup skips wrong-grid bodies even
+when the world hash and revision match.
+
+An in-memory snapshot clones the page directory and coverage counters
+directly. Both sides detach edited pages on the first write. This avoids
+building an empty grid and immediately overwriting it.
 
 On the same local Java 25 host, a replay of a complete 16,384 by 256 Atlas
 gave these medians over seven rounds following two warm-ups. Each tile

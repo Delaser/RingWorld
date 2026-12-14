@@ -254,13 +254,12 @@ public final class ClientRingState {
     public static void installTerrainAtlas(RingTerrainAtlasMetadataPayload metadata,
                                            java.util.function.Consumer<RingTerrainAtlasRequestPayload> requestTiles) {
         RingGeometry current = geometry;
-        if (current == null || metadata.tileSize() != RingTerrainAtlas.TILE_SIZE
-                || metadata.revision() < 0L) return;
-        var empty = new RingTerrainAtlas(current, metadata.worldHash(), metadata.sampleStep());
-        if (empty.columns() != metadata.columns() || empty.rows() != metadata.rows()) {
-            RingWorldMod.LOGGER.warn("Server RingWorld terrain atlas dimensions do not match ring geometry");
+        if (current == null) return;
+        if (!metadata.matches(current)) {
+            RingWorldMod.LOGGER.warn("Ignoring inconsistent RingWorld terrain atlas metadata");
             return;
         }
+        var empty = new RingTerrainAtlas(current, metadata.worldHash(), metadata.sampleStep());
         Path cache = cacheDirectory.resolve(
                 "terrain-" + Long.toUnsignedString(metadata.worldHash(), 16) + ".rwat.gz");
         terrainAtlas = null;

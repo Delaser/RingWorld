@@ -121,6 +121,14 @@ public final class RingTerrainAtlas {
         Arrays.fill(pages, EMPTY);
     }
 
+    /** Validate a received grid before allocating pages or coverage counters. */
+    public static boolean matchesGrid(RingGeometry geometry, int step, int columns, int rows) {
+        return step > 0 && 16 % step == 0
+                && columns == divideCeil(geometry.circumferenceBlocks(), step)
+                && rows == divideCeil(geometry.widthBlocks(), step)
+                && (long)columns * rows <= RingDimensionReport.MAX_ATLAS_CELLS;
+    }
+
     public static long worldHash(RingWorldSettings settings) {
         long value = RingLayoutFingerprint.compute(settings);
         value = RingLayoutFingerprint.mix(value ^ ((long)FORMAT_VERSION << 32));
@@ -264,17 +272,27 @@ public final class RingTerrainAtlas {
      * mutate the live atlas without racing consumers of this snapshot.
      */
     public RingTerrainAtlas snapshot() {
-        RingTerrainAtlas copy = new RingTerrainAtlas(geometry, worldHash, sampleStep);
-        System.arraycopy(pages, 0, copy.pages, 0, pages.length);
-        writable.clear();
-        System.arraycopy(missingByChunk, 0, copy.missingByChunk, 0, missingByChunk.length);
-        System.arraycopy(samplesByTile, 0, copy.samplesByTile, 0, samplesByTile.length);
-        copy.populatedTiles.or(populatedTiles);
-        copy.contentFingerprint = contentFingerprint;
-        copy.completeChunks = completeChunks;
-        copy.presentCount = presentCount;
-        copy.revision = revision;
-        return copy;
+        return new RingTerrainAtlas(this);
+    }
+
+    // Clone the current coverage directly. Building an empty grid first would
+    // fill every chunk, tile and page slot just to overwrite those arrays.
+    private RingTerrainAtlas(RingTerrainAtlas source) {
+        geometry = source.geometry;
+        worldHash = source.worldHash;
+        sampleStep = source.sampleStep;
+        columns = source.columns;
+        rows = source.rows;
+        cellCount = source.cellCount;
+        pages = source.pages.clone();
+        missingByChunk = source.missingByChunk.clone();
+        samplesByTile = source.samplesByTile.clone();
+        populatedTiles.or(source.populatedTiles);
+        contentFingerprint = source.contentFingerprint;
+        completeChunks = source.completeChunks;
+        presentCount = source.presentCount;
+        revision = source.revision;
+        source.writable.clear();
     }
 
     /** Owner-thread local join. Only a complete, exact cache hit can replace a tile download. */
@@ -629,6 +647,11 @@ public final class RingTerrainAtlas {
         if (input.get() != width || input.get() != height) {
             throw new IOException("terrain atlas tile dimensions do not match metadata");
         }
+        // Check the entire tile first, including its last flag, before a
+        // single edit can reach the live atlas or a pending cache repair.
+        for (int i = 2; i < data.length; i += RECORD_BYTES) {
+            if ((data[i] & ~1) != 0) throw new IOException("invalid terrain atlas presence flag");
+        }
         boolean changed = false;
         for (int z = 0; z < height; z++) {
             for (int x = 0; x < width; x++) {
@@ -674,21 +697,22 @@ public final class RingTerrainAtlas {
 
     public static RingTerrainAtlas load(Path path, RingGeometry expectedGeometry,
                                         long expectedHash) throws IOException {
-        return readCache(path, expectedGeometry, expectedHash, -1L, -1L).orElseThrow();
+        return readCache(path, expectedGeometry, expectedHash, -1L, -1L, null).orElseThrow();
     }
 
     /** A stale client cache is a normal miss. Its body can be skipped entirely. */
     public static Optional<RingTerrainAtlas> loadIfRevisionMatches(Path path, RingGeometry geometry,
                                                                    long hash, long revision) throws IOException {
         if (revision < 0) throw new IllegalArgumentException("negative expected revision");
-        return readCache(path, geometry, hash, revision, revision);
+        return readCache(path, geometry, hash, revision, revision, null);
     }
 
     /** Equal layout and revision can also describe two independently edited copies of a save. */
     public static Optional<RingTerrainAtlas> loadMatchingCache(Path path, RingGeometry geometry, long hash,
             long revision, int step, long fingerprint) throws IOException {
-        return loadIfRevisionMatches(path, geometry, hash, revision)
-                .filter(atlas -> atlas.sampleStep == step && atlas.contentFingerprint == fingerprint);
+        if (revision < 0) throw new IllegalArgumentException("negative expected revision");
+        return readCache(path, geometry, hash, revision, revision, step)
+                .filter(atlas -> atlas.contentFingerprint == fingerprint);
     }
 
     /**
@@ -700,13 +724,13 @@ public final class RingTerrainAtlas {
             long revision, int step, long fingerprint) throws IOException {
         if (revision < 0) throw new IllegalArgumentException("negative expected revision");
         long earliest = Math.max(0, revision - MAX_REPAIR_REVISIONS);
-        return readCache(path, geometry, hash, earliest, revision)
-                .filter(atlas -> atlas.isComplete() && atlas.sampleStep == step
+        return readCache(path, geometry, hash, earliest, revision, step)
+                .filter(atlas -> atlas.isComplete()
                         && (atlas.revision < revision || atlas.contentFingerprint == fingerprint));
     }
 
     private static Optional<RingTerrainAtlas> readCache(Path path, RingGeometry geometry,
-            long expectedHash, long earliestRevision, long latestRevision) throws IOException {
+            long expectedHash, long earliestRevision, long latestRevision, Integer expectedStep) throws IOException {
         try (var file = Files.newInputStream(path);
              DataInputStream input = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file, 32 * 1024)))) {
             if (input.readInt() != MAGIC) throw new IOException("not a RingWorld terrain atlas");
@@ -716,13 +740,12 @@ public final class RingTerrainAtlas {
             int circumference = input.readInt();
             int sampleStep = input.readInt();
             if (width != geometry.widthBlocks() || circumference != geometry.circumferenceBlocks()
-                    || hash != expectedHash || sampleStep <= 0 || 16 % sampleStep != 0
-                    || input.readInt() != divideCeil(circumference, sampleStep)
-                    || input.readInt() != divideCeil(width, sampleStep)) {
+                    || hash != expectedHash || !matchesGrid(geometry, sampleStep, input.readInt(), input.readInt())) {
                 throw new IOException("terrain atlas does not match this ring world");
             }
             long revision = input.readLong();
             if (revision < 0L) throw new IOException("negative terrain atlas revision");
+            if (expectedStep != null && sampleStep != expectedStep) return Optional.empty();
             if (latestRevision >= 0 && (revision < earliestRevision || revision > latestRevision)) {
                 return Optional.empty();
             }
@@ -735,7 +758,9 @@ public final class RingTerrainAtlas {
                 input.readFully(block.array(), 0, block.limit());
                 Page page = null;
                 for (int i = 0; i < count; i++) {
-                    if (block.get() == 0) {
+                    byte flag = block.get();
+                    if ((flag & ~1) != 0) throw new IOException("invalid terrain atlas presence flag");
+                    if (flag == 0) {
                         block.position(block.position() + RECORD_BYTES - 1);
                         continue;
                     }
@@ -764,17 +789,23 @@ public final class RingTerrainAtlas {
      */
     public static StorageLoad loadStorage(Path currentPath, Path legacyPath,
                                           RingGeometry expectedGeometry, long expectedHash) {
-        return loadStorage(currentPath, legacyPath, expectedGeometry, expectedHash,
-                SAMPLE_STEP_BLOCKS);
+        return readStorage(currentPath, legacyPath, expectedGeometry, expectedHash, null);
     }
 
     public static StorageLoad loadStorage(Path currentPath, Path legacyPath,
                                           RingGeometry expectedGeometry, long expectedHash,
                                           int expectedSampleStep) {
+        return readStorage(currentPath, legacyPath, expectedGeometry, expectedHash, expectedSampleStep);
+    }
+
+    private static StorageLoad readStorage(Path currentPath, Path legacyPath,
+            RingGeometry expectedGeometry, long expectedHash, Integer requiredStep) {
+        int expectedSampleStep = requiredStep == null ? SAMPLE_STEP_BLOCKS : requiredStep;
         if (Files.exists(currentPath)) {
             try {
                 return new StorageLoad(
-                        load(currentPath, expectedGeometry, expectedHash),
+                        readCache(currentPath, expectedGeometry, expectedHash, -1L, -1L, requiredStep)
+                                .orElseThrow(() -> new IOException("wrong terrain atlas sample step")),
                         StorageStatus.CURRENT);
             } catch (IOException | IllegalArgumentException | ArithmeticException exception) {
                 return new StorageLoad(
@@ -784,7 +815,8 @@ public final class RingTerrainAtlas {
         }
         if (Files.isRegularFile(legacyPath)) {
             try {
-                RingTerrainAtlas migrated = load(legacyPath, expectedGeometry, expectedHash);
+                RingTerrainAtlas migrated = readCache(legacyPath, expectedGeometry, expectedHash, -1L, -1L, requiredStep)
+                        .orElseThrow(() -> new IOException("wrong legacy terrain atlas sample step"));
                 migrated.save(currentPath);
                 return new StorageLoad(migrated, StorageStatus.MIGRATED_LEGACY);
             } catch (IOException | IllegalArgumentException | ArithmeticException exception) {

@@ -1,6 +1,8 @@
 package dev.ringworld.net;
 
 import dev.ringworld.RingWorldMod;
+import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingTerrainAtlas;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -25,6 +27,13 @@ public record RingTerrainAtlasMetadataPayload(long worldHash, int sampleStep, in
             ByteBufCodecs.VAR_LONG, RingTerrainAtlasMetadataPayload::revision,
             ByteBufCodecs.LONG, RingTerrainAtlasMetadataPayload::contentFingerprint,
             RingTerrainAtlasMetadataPayload::new);
+
+    public boolean matches(RingGeometry geometry) {
+        if (tileSize != RingTerrainAtlas.TILE_SIZE || revision < 0
+                || !RingTerrainAtlas.matchesGrid(geometry, sampleStep, columns, rows)) return false;
+        int total = columns * rows;
+        return presentCells >= 0 && presentCells <= total && complete == (presentCells == total);
+    }
 
     @Override
     public Type<? extends CustomPacketPayload> type() { return ID; }

@@ -176,6 +176,10 @@ class RingTerrainAtlasTest {
             output.write(header);
         }
         assertTrue(RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 1).isEmpty());
+        assertTrue(RingTerrainAtlas.loadMatchingCache(cache, GEOMETRY, HASH, 0, 2, 0).isEmpty());
+        assertTrue(RingTerrainAtlas.loadJoinCandidate(cache, GEOMETRY, HASH, 1, 2, 0).isEmpty());
+        assertThrows(java.io.EOFException.class,
+                () -> RingTerrainAtlas.loadJoinCandidate(cache, GEOMETRY, HASH, 1, 8, 0));
         assertThrows(java.io.EOFException.class,
                 () -> RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 0));
     }
@@ -397,6 +401,49 @@ class RingTerrainAtlasTest {
     }
 
     @Test
+    void aWrongGridCannotReplaceTheRequestedStorageOrMigrate(@TempDir Path dir) throws Exception {
+        Path current = dir.resolve("current");
+        Path legacy = dir.resolve("legacy");
+        var wrong = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        wrong.putCell(0, 0, 66, 0x123456);
+        wrong.save(legacy);
+        var rejected = RingTerrainAtlas.loadStorage(current, legacy, GEOMETRY, HASH, 2);
+        assertEquals(RingTerrainAtlas.StorageStatus.INVALID_LEGACY, rejected.status());
+        assertEquals(2, rejected.atlas().sampleStep());
+        assertFalse(Files.exists(current));
+
+        wrong.save(current);
+        var correct = new RingTerrainAtlas(GEOMETRY, HASH, 2);
+        correct.putCell(0, 0, 77, 0xabcdef);
+        correct.save(legacy);
+        var authoritative = RingTerrainAtlas.loadStorage(current, legacy, GEOMETRY, HASH, 2);
+        assertEquals(RingTerrainAtlas.StorageStatus.INVALID_CURRENT, authoritative.status());
+        assertEquals(2, authoritative.atlas().sampleStep());
+        assertEquals(0, authoritative.atlas().presentCount());
+        assertEquals(8, RingTerrainAtlas.load(current, GEOMETRY, HASH).sampleStep());
+
+        correct.save(current);
+        var accepted = RingTerrainAtlas.loadStorage(current, legacy, GEOMETRY, HASH, 2);
+        assertEquals(RingTerrainAtlas.StorageStatus.CURRENT, accepted.status());
+        assertEquals(77, accepted.atlas().cellHeight(0, 0));
+    }
+
+    @Test
+    void diskRejectsInvalidPresenceEvenWhenTheGzipChecksumIsCorrect(@TempDir Path dir) throws Exception {
+        var path = dir.resolve("invalid.rwat.gz");
+        new RingTerrainAtlas(GEOMETRY, HASH, 8).save(path);
+        byte[] raw;
+        try (var in = new java.util.zip.GZIPInputStream(Files.newInputStream(path))) {
+            raw = in.readAllBytes();
+        }
+        raw[raw.length - 12] = 2;
+        try (var out = new GZIPOutputStream(Files.newOutputStream(path))) {
+            out.write(raw);
+        }
+        assertThrows(java.io.IOException.class, () -> RingTerrainAtlas.load(path, GEOMETRY, HASH));
+    }
+
+    @Test
     void freshStorageStartsEmptyWithoutCreatingAFile(@TempDir Path directory) {
         Path current = directory.resolve("dimension/data/ringworld/atlas.rwat.gz");
         Path legacy = directory.resolve("data/atlas.rwat.gz");
@@ -562,7 +609,9 @@ class RingTerrainAtlasTest {
             int present = target.presentCount();
             byte[] malformed = data.clone();
             malformed[0]++;
-            for (byte[] bad : new byte[][]{malformed, new byte[0], new byte[1],
+            byte[] badLastFlag = data.clone();
+            badLastFlag[data.length - 12] = (byte)0x80;
+            for (byte[] bad : new byte[][]{malformed, badLastFlag, new byte[0], new byte[1],
                     java.util.Arrays.copyOf(data, data.length - 1),
                     java.util.Arrays.copyOf(data, data.length + 1)}) {
                 assertThrows(java.io.IOException.class, () -> target.applyTile(tx, tz, bad));
