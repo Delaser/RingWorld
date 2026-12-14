@@ -631,6 +631,7 @@ public final class RingTerrainAtlasServer {
         RingTerrainAtlas atlas;
         try { atlas = RingAtlasPregenerationService.atlas(world); }
         catch (IllegalStateException ignored) { return; }
+        TileBatch batch = null;
         for (ServerPlayer player : world.players()) {
             ClientStream stream = STREAMS.get(player.getUUID());
             if (stream == null || stream.world != world || !transport.canSend(player, RingTerrainAtlasTilePayload.ID)) continue;
@@ -648,7 +649,9 @@ public final class RingTerrainAtlasServer {
             }
             for (int count = 0; count < STREAM_TILES_PER_TICK && stream.hasTiles(); count++) {
                 RingAtlasPregenerationService.TileCoordinate tile = stream.nextTile();
-                transport.send(player, new RingTerrainAtlasTilePayload(atlas.worldHash(), tile.x(), tile.z(), atlas.encodeTile(tile.x(), tile.z())));
+                if (batch == null && world.players().size() > 1) batch = new TileBatch(atlas);
+                byte[] data = batch == null ? atlas.encodeTile(tile.x(), tile.z()) : batch.data(tile);
+                transport.send(player, new RingTerrainAtlasTilePayload(atlas.worldHash(), tile.x(), tile.z(), data));
             }
             if (!stream.hasTiles() && atlas.isComplete()
                     && !RingAtlasPregenerationService.hasPendingDirtyTiles(world)) {
@@ -659,6 +662,33 @@ public final class RingTerrainAtlasServer {
                     stream.committedRevision = atlas.revision();
                 }
             }
+        }
+    }
+
+    /** One world, one server tick. The two loader transports read these bytes
+     * without mutating them. Keep at most two players' tile budgets even if
+     * everyone is streaming a different area. */
+    static final class TileBatch {
+        private final RingTerrainAtlas atlas;
+        private final Map<RingAtlasPregenerationService.TileCoordinate, byte[]> encoded = new HashMap<>();
+        private long fingerprint;
+
+        TileBatch(RingTerrainAtlas atlas) {
+            this.atlas = atlas;
+            this.fingerprint = atlas.contentFingerprint();
+        }
+
+        byte[] data(RingAtlasPregenerationService.TileCoordinate tile) {
+            // A reentrant send hook can edit the world before a revision advances.
+            if (fingerprint != atlas.contentFingerprint()) {
+                encoded.clear();
+                fingerprint = atlas.contentFingerprint();
+            }
+            byte[] data = encoded.get(tile);
+            if (data != null) return data;
+            data = atlas.encodeTile(tile.x(), tile.z());
+            if (encoded.size() < 2 * STREAM_TILES_PER_TICK) encoded.put(tile, data);
+            return data;
         }
     }
 
@@ -760,6 +790,7 @@ public final class RingTerrainAtlasServer {
     /** Narrow loader-owned payload capability and delivery adapter. */
     public interface PayloadTransport {
         boolean canSend(ServerPlayer player, CustomPacketPayload.Type<?> type);
+        /** Treat payload data as read-only, including during deferred writes. */
         void send(ServerPlayer player, CustomPacketPayload payload);
     }
 }

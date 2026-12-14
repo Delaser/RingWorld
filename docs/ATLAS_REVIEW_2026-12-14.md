@@ -252,3 +252,34 @@ at two pixels increased from 1.66 to 2.74, with High at 3.42. Open water
 These comparisons use 0.2126 R + 0.7152 G + 0.0722 B in the captured
 eight-bit image. They describe this scene only. The new flight measured
 818 motion frames, maximum 21.92 ms. Low still has visibly coarser shapes.
+
+## Multiplayer tile reuse
+
+One server tick can now reuse an encoded tile for multiple viewers in the
+same world. The cache is lazy, skips single-player worlds and holds at most
+16 distinct tiles. Reentrant editing invalidates the batch using the current
+content fingerprint, even before a revision advances. Both loader transports
+only read the payload bytes. Each player keeps their own ordering, budget
+of eight tiles per tick and final revision acknowledgement. Network traffic
+per player is unchanged.
+
+A Java 25 replay encoded eight full tiles per player per tick from the
+saved Atlas. Medians of seven alternating 128-tick runs after three warm-ups
+show the cost of the encoding loop, excluding network writes and game work.
+
+| Players | Distinct eight-tile groups | Original µs/tick | Shared µs/tick | Allocated bytes per tick before → after |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 1 | 36.30 | 19.59 | 50,816 → 26,016 |
+| 20 | 1 | 267.02 | 22.39 | 508,160 → 29,472 |
+| 20 | 2 | 262.90 | 32.61 | 508,160 → 55,088 |
+| 20 | 20 | 278.75 | 280.06 | 508,160 → 508,976 |
+| 2 | 2 | 28.56 | 28.40 | 50,816 → 51,632 |
+
+A 26.4 NeoForge dedicated server and two muted clients used a complete
+4,194,304-cell save. A late subscriber caught up from revision 822 with
+four tiles. Both peers persisted all 6,144 edits across the wrap at revision
+852 and the undo at 949. The 6,468 records including the one-block perimeter
+matched their original bytes. Seventy other cells changed as the world ran.
+All three compressed final files shared SHA-256
+`4c20c038adf5d5cac14c49a9e22fa487f247ab0e0c7996270afda88c2dee8917`.
+The two-client run checks behavior. The 20-player measurement is a replay.
