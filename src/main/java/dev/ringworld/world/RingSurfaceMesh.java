@@ -133,7 +133,6 @@ public final class RingSurfaceMesh {
         private final int wallStride;
         private final int[] columnSlots;
         private final int interiorColumns;
-        private final int[] latticePoints;
         private final double[] sine;
         private final double[] cosine;
         private final float bridgeMinimumZ;
@@ -197,11 +196,8 @@ public final class RingSurfaceMesh {
             }
             // Keep both complete rim rows. Sparse patches need positions,
             // heights and upper materials only for the remaining columns.
-            // Avoid a reverse map when it would cost more than it saves.
             interiorColumns = visible;
-            int compact = 2 * columns + (bands - 1) * visible;
-            int vertices = compact <= lattice - lattice / 4 ? compact : lattice;
-            latticePoints = vertices < lattice ? new int[vertices] : null;
+            int vertices = 2 * columns + (bands - 1) * visible;
             this.positionsX = new float[vertices];
             this.positionsY = new float[vertices];
             this.positionsZ = new float[rows];
@@ -260,7 +256,6 @@ public final class RingSurfaceMesh {
                     }
                     if (!rim && columnSlots != null && columnSlots[segment] < 0) continue;
                     int i = index(segment, band);
-                    if (latticePoints != null) latticePoints[i] = point;
                     upperU[i] = textureU[segment];
                     upperV[i] = v;
                     double y = detailed ? sampleHeight(atlas, i, edge, ax, az) : referenceHeight;
@@ -390,8 +385,20 @@ public final class RingSurfaceMesh {
                     int d = index(segment, band + 1), c = d + 1;
                     boolean dry = dryQuads.get(segment * bands + band);
                     float tag = surfaceTag(segment, band);
-                    emitTriangle(consumer, a, b, c, dry, tag);
-                    emitTriangle(consumer, a, c, d, dry, tag);
+                    // Keep the logical grid coordinates alongside compact array slots.
+                    // Both triangles can use them directly, including at a page edge.
+                    int first = triangleColorIndex(a, b, c, dry);
+                    int second = triangleColorIndex(a, c, d, dry);
+                    if (first < 0 && second < 0 && !hasLayer(segment, band)) {
+                        emitTexturedQuad(consumer, a, b, c, d, segment, band, tag);
+                        continue;
+                    }
+                    emitVertex(consumer, a, segment, band, first, tag);
+                    emitVertex(consumer, b, segment + 1, band, first, tag);
+                    emitVertex(consumer, c, segment + 1, band + 1, first, tag);
+                    emitVertex(consumer, a, segment, band, second, tag);
+                    emitVertex(consumer, c, segment + 1, band + 1, second, tag);
+                    emitVertex(consumer, d, segment, band + 1, second, tag);
                 }
             }
             consumer.sideColor(-1);
@@ -498,10 +505,10 @@ public final class RingSurfaceMesh {
             int point = switch (vertex) { case 0, 3 -> a; case 1 -> b; case 2, 4 -> c; default -> d; };
             boolean dry = dryQuads.get(segment * bands + band);
             int color = vertex < 3 ? triangleColorIndex(a, b, c, dry) : triangleColorIndex(a, c, d, dry);
-            int lattice = latticePoints == null ? point : latticePoints[point];
-            return new Vertex(positionsX[point], positionsY[point], positionsZ[lattice / columns],
-                    taggedU(surfaceTag(segment, band), color < 0 ? textureU[lattice % columns] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
-                    surfaceV(lattice, color));
+            int x = point == b || point == c ? segment + 1 : segment;
+            int z = point == c || point == d ? band + 1 : band;
+            return new Vertex(positionsX[point], positionsY[point], positionsZ[z],
+                    surfaceU(x, color, surfaceTag(segment, band)), surfaceV(z * columns + x, z, color));
         }
 
         private float surfaceTag(int segment, int band) {
@@ -510,13 +517,14 @@ public final class RingSurfaceMesh {
 
         // Every incident triangle carries the same floor, even when a steep
         // face uses a different texture coordinate from its neighbour.
-        private float surfaceV(int point, int color) {
-            float v = color < 0 ? textureV[point / columns] : upperV[color];
+        private float surfaceV(int point, int band, int color) {
+            float v = color < 0 ? textureV[band] : upperV[color];
             if (layers == null || layers.spans[point] == 0) return v;
             return RingLayerBand.groundV(layers.floor(point), v);
         }
 
-        private static float taggedU(float tag, float u) {
+        private float surfaceU(int segment, int color, float tag) {
+            float u = color < 0 ? textureU[segment] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2);
             return tag < 0f ? tag - u : tag + u;
         }
 
@@ -528,26 +536,38 @@ public final class RingSurfaceMesh {
             return heights[highest] - lowest >= steepHeightThreshold ? highest : -1;
         }
 
-        private void emitTriangle(VertexConsumer consumer, int a, int b, int c, boolean dry, float tag) {
-            int color = triangleColorIndex(a, b, c, dry);
-            emitVertex(consumer, a, color, tag);
-            emitVertex(consumer, b, color, tag);
-            emitVertex(consumer, c, color, tag);
+        private boolean hasLayer(int x, int z) {
+            if (layers == null) return false;
+            int a = z * columns + x, d = a + columns;
+            return (layers.spans[a] | layers.spans[a + 1] | layers.spans[d] | layers.spans[d + 1]) != 0;
         }
 
-        private void emitVertex(VertexConsumer consumer, int point, int color, float tag) {
+        /** Most quads use the lattice UVs and a single color on both triangles. */
+        private void emitTexturedQuad(VertexConsumer out, int a, int b, int c, int d, int x, int z, float tag) {
+            float u0 = surfaceU(x, -1, tag), u1 = surfaceU(x + 1, -1, tag);
+            float v0 = textureV[z], v1 = textureV[z + 1];
+            float z0 = positionsZ[z], z1 = positionsZ[z + 1];
+            out.sideColor(-1);
+            out.vertex(positionsX[a], positionsY[a], z0, u0, v0);
+            out.vertex(positionsX[b], positionsY[b], z0, u1, v0);
+            out.vertex(positionsX[c], positionsY[c], z1, u1, v1);
+            out.vertex(positionsX[a], positionsY[a], z0, u0, v0);
+            out.vertex(positionsX[c], positionsY[c], z1, u1, v1);
+            out.vertex(positionsX[d], positionsY[d], z1, u0, v1);
+        }
+
+        private void emitVertex(VertexConsumer consumer, int point, int segment, int band, int color, float tag) {
             // Constant texel-centre UVs on a steep face take the upper sample's
             // colour down the face. Zero UV derivatives also avoid mip filtering
             // the lower sand/water back into that face. Gentle slopes retain UVs.
             int side = color < 0 ? -1 : upperSideColor[color];
-            int lattice = latticePoints == null ? point : latticePoints[point];
+            int lattice = band * columns + segment;
             if (side < 0 && layers != null && layers.spans[lattice] != 0) {
                 side = layers.spans[lattice] < 0 ? layers.rgb[lattice] : coveredFloorColor(layers.other(lattice));
             }
             consumer.sideColor(side);
-            consumer.vertex(positionsX[point], positionsY[point], positionsZ[lattice / columns],
-                    taggedU(tag, color < 0 ? textureU[lattice % columns] : upperU[color] + (upperSideColor[color] < 0 ? 0 : 2)),
-                    surfaceV(lattice, color));
+            consumer.vertex(positionsX[point], positionsY[point], positionsZ[band],
+                    surfaceU(segment, color, tag), surfaceV(lattice, band, color));
         }
 
         /** Ground uses the original lattice where the two surfaces meet. Each layer
@@ -696,7 +716,7 @@ public final class RingSurfaceMesh {
         }
 
         private int index(int segment, int band) {
-            if (latticePoints == null) return band * columns + segment;
+            if (columnSlots == null) return band * columns + segment;
             if (band == 0) return segment;
             if (band == bands) return columns + segment;
             return 2 * columns + (band - 1) * interiorColumns + columnSlots[segment];

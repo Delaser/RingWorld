@@ -164,3 +164,33 @@ border matched the original 12 bytes per cell after removal. Seventy
 other cells changed naturally. The server and both clients stopped
 normally with identical compressed Atlas files (SHA-256
 `4196a0540457df9466d3d14906914544172c09fc950fe5cf5f260c685891a095`).
+
+## Mesh emission and indexing
+
+The emitter keeps the segment and band already used to visit each quad.
+This eliminates both the reverse array for compact pages and divisions to
+recover coordinates from a flat vertex index. Ordinary faces can share
+four UVs across both triangles. Either a distinct steep-face color or a
+floor descriptor takes the original per-vertex path.
+
+Indexing uses an unsigned 16-bit lookup table with zero reserved for an
+empty slot. Unique vertices can move forward in first-use order without
+overwriting unread input. A page that reaches the index limit or would
+grow is expanded backwards before submission. The index of an emitted
+vertex never exceeds its position, so this preserves the original
+triangle bytes. Unaligned reads and writes use a bounded Java memory
+segment over the existing buffer. No new native allocation is involved.
+
+A seven-way Java 25 comparison on the same buffers measured 11 passes
+after three warm-ups. Median indexing time fell from 27.98 to 22.37 ms
+for Medium (2,161,524 vertices), and from 203.20 to 156.94 ms for High
+(13,959,168 vertices). Both compacted buffers matched their original
+SHA-256 digests. A separate set of 16 full and incremental pairs per
+quality included updates at both ends of the ring and skipped revisions.
+Every draw page and layer offset matched the preceding implementation.
+The full High worker median for the small-edit case fell from 737.84 to
+611.23 ms and the incremental median from 23.43 to 20.82 ms. These are
+background CPU times. Rendering remains asynchronous.
+
+The 26.4 four-chunk control crossed the seam and captured both rims.
+It measured 821 motion frames, averaging 10.05 ms with a 20.44 ms peak.

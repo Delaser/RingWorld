@@ -51,6 +51,35 @@ class RingSurfacePageIndicesTest {
         assertEquals(-1L, data.getLong(0));
     }
 
+    @Test void restoresPartlyCompactedRawPagesAtAnUnalignedOffset() {
+        // The small page saves too few vertices. The long page reaches the
+        // unsigned index limit after moving many vertices over duplicates.
+        for (int count : new int[]{600, 96_000}) {
+            int length = count * RingSurfacePageIndices.STRIDE;
+            var bytes = ByteBuffer.allocateDirect(length + 14).order(ByteOrder.nativeOrder());
+            byte[] original = new byte[bytes.capacity()];
+            new java.util.Random(8206).nextBytes(original);
+            bytes.put(original).clear();
+            int period = count == 600 ? 24 : 4;
+            for (int i = 0; i < count; i++) {
+                int j = i - i / period;
+                int p = 5 + i * RingSurfacePageIndices.STRIDE;
+                bytes.putLong(p, j).putLong(p + 8, ~j).putLong(p + 16, 97L * j);
+            }
+            bytes.get(0, original);
+            bytes.position(5).limit(5 + length);
+            assertEquals(0, RingSurfacePageIndices.pack(bytes, count, 24)[0]);
+            assertEquals(5, bytes.position());
+            assertEquals(5 + length, bytes.limit());
+            assertEquals(-1, bytes.clear().mismatch(ByteBuffer.wrap(original)));
+        }
+    }
+
+    @Test void rejectsShortInputBeforeCompactionCanModifyIt() {
+        var bytes = ByteBuffer.allocate(239);
+        assertThrows(IllegalArgumentException.class, () -> RingSurfacePageIndices.pack(bytes, 10, 24));
+    }
+
     @Test void keepsRawPagesWhenIndexingWouldOverflowOrIncreaseSize() {
         for (int count : new int[]{3, 65_538}) {
             var bytes = ByteBuffer.allocate(count * RingSurfacePageIndices.STRIDE).order(ByteOrder.nativeOrder());

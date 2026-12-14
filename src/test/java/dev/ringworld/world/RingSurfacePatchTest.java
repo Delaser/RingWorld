@@ -104,7 +104,14 @@ class RingSurfacePatchTest {
             @Override public void sideColor(int rgb) { color = rgb; }
             @Override public void vertex(float x, float y, float z, float u, float v) {
                 while (mesh.patch().skipsPage(seen[0] / page)) seen[0] += page;
-                int i = seen[0]++ * 6;
+                int vertex = seen[0]++;
+                int segment = vertex / (mesh.bands() * 6);
+                int band = vertex / 6 % mesh.bands();
+                if (segment < mesh.segments() && (band == 0 || band == mesh.bands() / 2 || band == mesh.bands() - 1)) {
+                    assertEquals(mesh.triangleVertex(segment, band, vertex % 6),
+                            new RingSurfaceMesh.Vertex(x, y, z, u, v));
+                }
+                int i = vertex * 6;
                 output[i] = Float.floatToRawIntBits(x);
                 output[i + 1] = Float.floatToRawIntBits(y);
                 output[i + 2] = Float.floatToRawIntBits(z);
