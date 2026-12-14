@@ -81,6 +81,7 @@ public final class RingSurfacePixels {
                 }
             }
         }
+        var crown = CrownShade.create(atlas, source, width, height);
         // Shading reads only neighbouring heights, so light can stay in the
         // high byte throughout. No second full-size light buffer is needed.
         for (int row = 0; row < height; row++) {
@@ -95,10 +96,81 @@ public final class RingSurfacePixels {
                         heightOr(heights, col + 1 == width ? start : i + 1, center),
                         heightOr(heights, lower + col, center),
                         heightOr(heights, upper + col, center), dx, dz);
+                if (crown != null) shaded = crown.apply(col, row, shaded);
                 pixels[i] = (pixels[i] & 0xFF000000) | shaded;
             }
         }
         return pixels;
+    }
+
+    /** High and Low draw one surface where Medium resolves a separate crown.
+     * Retain some lost contrast from the saved 2x2 overhead intervals. The
+     * anchor and its immediate neighbours all fit the existing edit halo. */
+    private record CrownShade(RingTerrainAtlas source, int width, int height, int span) {
+        static CrownShade create(RingTerrainAtlas atlas, RingTerrainAtlas source, int width, int height) {
+            if (!atlas.isComplete() || source.sampleStep() != 1
+                    || atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()) return null;
+            int span = source.rows() == height && source.columns() % width == 0 ? source.columns() / width : 0;
+            return new CrownShade(source, width, height, span);
+        }
+
+        int apply(int x, int z, int rgb) {
+            int amount;
+            if (span == 1) {
+                int layer = source.cellLayer(x | 1, z | 1);
+                if (layer == 0 || (layer & 0x8000) != 0 || source.cellWaterCoverage(x, z) > 0) return rgb;
+                amount = shade(x, z, source.cellHeight(x | 1, z | 1));
+            } else if (span > 1) {
+                amount = region(x * span, (x + 1) * span, z, z + 1);
+            } else {
+                int left = (int)((long)x * source.columns() / width);
+                int right = Math.max(left + 1, (int)((long)(x + 1) * source.columns() / width));
+                int start = (int)((long)z * source.rows() / height);
+                int end = Math.max(start + 1, (int)((long)(z + 1) * source.rows() / height));
+                amount = region(left, right, start, end);
+            }
+            if (amount == 0) return rgb;
+            int light = 256 - amount;
+            // Each rounded channel fits its 16-bit lane. Leave light in alpha untouched.
+            return (((rgb & 0xFF00FF) * light + 0x800080) >>> 8 & 0xFF00FF)
+                    | (((rgb & 0xFF00) * light + 0x8000) >>> 8 & 0xFF00);
+        }
+
+        private int region(int left, int right, int start, int end) {
+            long sum = 0;
+            for (int row = start; row < end; row++) {
+                for (int col = left; col < right; ) {
+                    int anchor = col | 1;
+                    int layer = source.cellLayer(anchor, row | 1);
+                    if ((layer & 0x8000) != 0) return 0; // the texture contains a deck's floor
+                    int next = Math.min(right, anchor + 1);
+                    if (layer != 0) {
+                        int top = source.cellHeight(anchor, row | 1);
+                        for (int i = col; i < next; i++) sum += shade(i, row, top);
+                    }
+                    col = next;
+                }
+            }
+            if (sum == 0) return 0;
+            // A tint applied after footprint averaging would also darken a
+            // strip of exposed water. Leave mixed shoreline texels alone.
+            for (int row = start; row < end; row++)
+                for (int col = left; col < right; col++)
+                    if (source.cellWaterCoverage(col, row) > 0) return 0;
+            return (int)(sum / ((long)(right - left) * (end - start)));
+        }
+
+        // Recesses and steep crown sides receive less sky. Keep at least
+        // 37% of the material, including for a low roof with the same tag.
+        private int shade(int x, int z, int top) {
+            int y = source.cellHeight(x, z);
+            if (y > top + 2) return 0;
+            int covered = Math.clamp(source.cellHeight(x - 1, z) - y, 0, 4)
+                    + Math.clamp(source.cellHeight(x + 1, z) - y, 0, 4)
+                    + Math.clamp(source.cellHeight(x, Math.max(0, z - 1)) - y, 0, 4)
+                    + Math.clamp(source.cellHeight(x, Math.min(source.rows() - 1, z + 1)) - y, 0, 4);
+            return Math.min(161, 79 + 9 * covered + 6 * Math.clamp(top - y, 0, 6));
+        }
     }
 
     private static int sampledTexel(RingTerrainAtlas atlas, RingTerrainAtlas source,
@@ -149,6 +221,7 @@ public final class RingSurfacePixels {
         double dx = (double)atlas.geometry().circumferenceBlocks() / width;
         double dz = (double)atlas.geometry().widthBlocks() / height;
         var grid = new Grid(sourceRelief(atlas, source) ? source : atlas, preview, width, height, dx, dz);
+        var crown = CrownShade.create(atlas, source, width, height);
         for (int i = affected.nextSetBit(0); i >= 0; i = affected.nextSetBit(i + 1)) {
             int x = i % width, z = i / width;
             var sample = grid.sample(x, z);
@@ -158,6 +231,7 @@ public final class RingSurfacePixels {
             int shaded = RingSurfaceLod.shadeSurfaceColor(pixel & 0xFFFFFF, center,
                     grid.y(x == 0 ? width - 1 : x - 1, z), grid.y(x + 1 == width ? 0 : x + 1, z),
                     grid.y(x, Math.max(0, z - 1)), grid.y(x, Math.min(height - 1, z + 1)), dx, dz);
+            if (crown != null) shaded = crown.apply(x, z, shaded);
             pixels[i] = (pixel & 0xFF000000) | shaded;
         }
         return pixels;
@@ -214,6 +288,7 @@ public final class RingSurfacePixels {
         int width = pairs ? source.columns() / 2 : source.columns(), height = source.rows();
         boolean medium = source != atlas;
         boolean partial = !source.isComplete();
+        var crown = CrownShade.create(atlas, source, width, height);
         for (int i = affected.nextSetBit(0); i >= 0; i = affected.nextSetBit(i + 1)) {
             int x = i % width, z = i / width;
             int pixel;
@@ -232,6 +307,7 @@ public final class RingSurfacePixels {
                     height(atlas, medium, preview, pairs, x + 1 == width ? 0 : x + 1, z),
                     height(atlas, medium, preview, pairs, x, Math.max(0, z - 1)),
                     height(atlas, medium, preview, pairs, x, Math.min(height - 1, z + 1)), pairs ? 2.0 : 1.0, 1.0);
+            if (crown != null) shaded = crown.apply(x, z, shaded);
             pixels[i] = (pixel & 0xFF000000) | shaded;
         }
         return pixels;

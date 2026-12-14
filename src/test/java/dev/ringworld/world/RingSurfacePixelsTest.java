@@ -50,10 +50,60 @@ class RingSurfacePixelsTest {
                             grid.sample(u - 1, v).height(), grid.sample(u + 1, v).height(),
                             grid.sample(u, Math.max(-63.5, v - 1)).height(),
                             grid.sample(u, Math.min(63.5, v + 1)).height(), 1, 1);
+                    if (grid == source) shaded = crownReference(source, x, z, 1024, shaded);
                     assertEquals(((x & 15) * 17 << 24) | shaded, pixels[z * 1024 + x]);
                 }
             }
         }
+    }
+
+    // Independently visit every source block, without paired anchors or
+    // packed multiplies. These fixtures have one source row per output row.
+    private static int crownReference(RingTerrainAtlas a, int x, int z, int width, int rgb) {
+        int left = x * a.columns() / width;
+        int right = (x + 1) * a.columns() / width;
+        int sum = 0;
+        for (int col = left; col < right; col++) {
+            int anchor = col / 2 * 2 + 1, row = z / 2 * 2 + 1;
+            int layer = a.cellLayer(anchor, row);
+            if (layer >= 32768 || a.cellWaterCoverage(col, z) > 0) return rgb;
+            if (layer == 0) continue;
+            int y = a.cellHeight(col, z), top = a.cellHeight(anchor, row);
+            if (y > top + 2) continue;
+            int occlusion = 0;
+            for (int h : new int[]{a.cellHeight(col - 1, z), a.cellHeight(col + 1, z),
+                    a.cellHeight(col, Math.max(0, z - 1)), a.cellHeight(col, Math.min(a.rows() - 1, z + 1))}) {
+                occlusion += Math.max(0, Math.min(4, h - y));
+            }
+            sum += Math.min(161, 79 + occlusion * 9 + Math.max(0, Math.min(6, top - y)) * 6);
+        }
+        int strength = sum / (right - left);
+        return RingSurfaceLod.applyTextureLuminance(rgb, 1.0 - strength / 256.0);
+    }
+
+    @Test
+    void savedCrownsShadeTheirFootprintAndKeepLampDeckAndMixedWaterIntact() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        for (int z = 0; z < a.rows(); z++)
+            for (int x = 0; x < a.columns(); x++) a.putCell(x, z, 64, 0x4080C0, 7);
+        int color = 0x774080C0;
+        int layer = (3 << 5) | 4;
+        a.putCell(1, 1, 64, 0x4080C0, 7, 0x4080C0, 0, layer);
+        a.putCell(5, 1, 64, 0x4080C0, 7, 0x4080C0, 0, 0x8000 | layer);
+        int[] high = RingSurfacePixels.build(a, a, 1024, 128, null);
+        assertEquals(0x77000000 | RingSurfaceLod.applyTextureLuminance(color, 177.0 / 256), high[0]);
+        assertEquals(high[0], high[1025]);
+        for (int x : new int[]{2, 4, 5, 1023}) assertEquals(color, high[x]);
+        var medium = RingLodQuality.MEDIUM.displaySnapshot(a);
+        assertEquals(color, RingSurfacePixels.build(medium, a, 1024, 128, null)[0]);
+        a.putCell(3, 0, 64, 0x234567, 7, 0x234567, 15);
+        var low = RingLodQuality.LOW.displaySnapshot(a);
+        int[] strip = RingSurfacePixels.build(low, a, 256, 128, null);
+        assertEquals(RingSurfaceLod.detailTexel(a, 0, 0, 256, 128, 0, true), strip[0]);
+        assertEquals(0x77, strip[256] >>> 24);
+        assertEquals(0x77000000 | RingSurfaceLod.applyTextureLuminance(color, 217.0 / 256), strip[256]);
+        assertEquals(color, strip[257]);
+        assertEquals(color, a.surfaceTexel(0, 0));
     }
 
     @Test
@@ -130,7 +180,8 @@ class RingSurfacePixelsTest {
                             (float)source.sample(u - dx, v).height(), (float)source.sample(u + dx, v).height(),
                             (float)source.sample(u, Math.max(-63.5, v - 1)).height(),
                             (float)source.sample(u, Math.min(63.5, v + 1)).height(), dx, 1);
-                    assertEquals((texel & 0xFF000000) | shaded, pixels[z * width + x]);
+                    int expected = crownReference(source, x, z, width, shaded);
+                    assertEquals((texel & 0xFF000000) | expected, pixels[z * width + x]);
                 }
             }
         }

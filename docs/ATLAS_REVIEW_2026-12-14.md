@@ -368,3 +368,19 @@ at Medium and 164.61 → 142.31 ms at High. The complete texture checksums
 matched at all three settings. Each sparse result and its reverse matched
 the corresponding complete rebuild pixel for pixel. These measurements
 exclude the mesh, memory transfers and frame rendering.
+
+## High and Low forest light (profile 19)
+
+High and Low collapse the sampled canopy onto a single surface. The
+worker now shades its dry recesses and steep edges using the nearest
+recorded crown and neighbouring heights. At least 37% of the material
+colour survives even in a deep recess. A mixed footprint containing
+water or a raised deck bypasses the extra shading. Emissive light stays
+in alpha. Medium keeps its separate crown geometry and shading.
+
+The two 26.4 builds passed 660 cases each. Against the saved flight,
+incremental and full preparations matched exactly at each level, both
+on edits across the wrap and on the larger flight update. That update
+took 25.82, 26.85 and 22.53 ms on the worker at Low, Medium and High,
+compared with 103.69, 237.36 and 156.42 ms for the full computations.
+The extra shading costs some of the previous full-pass savings.

@@ -190,6 +190,31 @@ class RingSurfaceWorkTest {
     }
 
     @Test
+    void crownEditsAtTheRimRefreshAcrossWrapAndReturnToPlainColor() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 19, 1);
+        for (int z = 0; z < a.rows(); z++)
+            for (int x = 0; x < a.columns(); x++) a.putCell(x, z, 64, 0x80A0C0, 9);
+        for (var quality : new RingLodQuality[]{RingLodQuality.HIGH, RingLodQuality.LOW}) {
+            for (int[] shape : new int[][]{{1024,128}, {256,128}, {237,97}}) {
+                int w = shape[0], h = shape[1];
+                var work = new RingSurfaceWork();
+                var plain = work.prepare(a.snapshot(), quality, w, h, null);
+                for (int step = 0; step < 4; step++) {
+                    int layer = step == 0 || step == 1 ? 0x0244 : 0;
+                    a.putCell(1023, 127, 64, 0x80A0C0, 9, 0x80A0C0, 0, layer);
+                    a.putCell(0, 127, step == 1 ? 68 : 64, 0x80A0C0, 9);
+                    var next = work.prepare(a.snapshot(), quality, w, h, null);
+                    assertTrue(next.updatedTexels() < w * h);
+                    var grid = quality == RingLodQuality.HIGH ? a : quality.displaySnapshot(a);
+                    assertArrayEquals(RingSurfacePixels.build(grid, a, w, h, null), next.pixels());
+                    if (step == 0) assertNotEquals(plain.pixels()[w * h - 1], next.pixels()[w * h - 1]);
+                    if (step >= 2) assertArrayEquals(plain.pixels(), next.pixels());
+                }
+            }
+        }
+    }
+
+    @Test
     void equalLengthTexturesWithDifferentShapesStartFresh() {
         var a = terrain(101);
         var work = new RingSurfaceWork();
