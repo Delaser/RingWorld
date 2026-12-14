@@ -215,15 +215,14 @@ public final class RingSurfaceLod {
     }
 
     private static int averageChannels(int first, int second, int third, int fourth) {
-        int alpha = ((first >>> 24) + (second >>> 24)
-                + (third >>> 24) + (fourth >>> 24) + 2) >> 2;
-        int red = ((first >> 16 & 0xFF) + (second >> 16 & 0xFF)
-                + (third >> 16 & 0xFF) + (fourth >> 16 & 0xFF) + 2) >> 2;
-        int green = ((first >> 8 & 0xFF) + (second >> 8 & 0xFF)
-                + (third >> 8 & 0xFF) + (fourth >> 8 & 0xFF) + 2) >> 2;
-        int blue = ((first & 0xFF) + (second & 0xFF)
-                + (third & 0xFF) + (fourth & 0xFF) + 2) >> 2;
-        return alpha << 24 | red << 16 | green << 8 | blue;
+        // Add two independent channels per integer. Each lane needs only
+        // ten bits (4 * 255 + 2), so no carry can reach the neighbouring
+        // lane. Round both to nearest before dividing by four.
+        final int lanes = 0x00ff00ff;
+        int rb = (first & lanes) + (second & lanes) + (third & lanes) + (fourth & lanes) + 0x00020002;
+        int ag = ((first >>> 8) & lanes) + ((second >>> 8) & lanes)
+                + ((third >>> 8) & lanes) + ((fourth >>> 8) & lanes) + 0x00020002;
+        return (rb >>> 2 & lanes) | (ag << 6 & 0xff00ff00);
     }
 
     private static int averageArgb(int first, int second, int third, int fourth) {
