@@ -1,22 +1,21 @@
 package dev.ringworld.mixin;
 
-import com.llamalad7.mixinextras.sugar.Local;
-import dev.ringworld.server.RingAtlasPregenerationService;
+import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingChunkLevelContext;
 import dev.ringworld.world.RingGeometry;
-import net.minecraft.core.SectionPos;
+import dev.ringworld.world.RingTicketStorageAccess;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.DistanceManager;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LightLayer;
-import dev.ringworld.server.RingWorldServer;
+import net.minecraft.world.level.TicketStorage;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -26,19 +25,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * dependencies, and worldgen neighbour reads use the same ring topology.
  */
 @Mixin(ServerChunkCache.class)
-abstract class ServerChunkManagerMixin {
-    @ModifyArg(method = "onLightUpdate", index = 0, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ServerChunkCache$MainThreadExecutor;execute(Ljava/lang/Runnable;)V"))
-    private Runnable ringworld$notifyAtlasLight(Runnable original, @Local(argsOnly = true) LightLayer layer,
-                                                @Local(argsOnly = true) SectionPos section) {
-        if (layer != LightLayer.BLOCK) return original;
-        return () -> {
-            original.run();
-            if (((ServerChunkCache)(Object)this).getLevel() instanceof ServerLevel world
-                    && world.dimension() == Level.OVERWORLD) {
-                RingAtlasPregenerationService.blockLightPublished(world, section.x(), section.z());
-            }
-        };
+abstract class ServerChunkManagerMixin implements RingTicketStorageAccess {
+    @Shadow @Final private TicketStorage ticketStorage;
+
+    @Override public void ringworld$bindTickets(RingGeometry geometry) {
+        ((RingTicketStorageAccess) ticketStorage).ringworld$bindTickets(geometry);
     }
 
     @ModifyVariable(
@@ -102,7 +93,8 @@ abstract class ServerChunkManagerMixin {
                                                        ChunkMap loadingManager) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
         if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
-            return manager.runAllUpdates(loadingManager);
+            if (RingChunkLevelContext.activeGeometry() == null) return manager.runAllUpdates(loadingManager);
+            return RingChunkLevelContext.run(null, () -> manager.runAllUpdates(loadingManager));
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
         return RingChunkLevelContext.run(geometry, () -> manager.runAllUpdates(loadingManager));

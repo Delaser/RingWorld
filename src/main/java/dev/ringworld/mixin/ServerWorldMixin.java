@@ -6,6 +6,7 @@ import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingRaidSupport;
 import dev.ringworld.world.RingTickSchedulerAccess;
+import dev.ringworld.world.RingTicketStorageAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Position;
 import net.minecraft.server.level.DistanceManager;
@@ -43,6 +44,7 @@ abstract class ServerWorldMixin {
                 ? RingWorldServer.attachTickSchedulerGeometry(world)
                 : dev.ringworld.server.RingNether.attach(world);
         if (geometry == null) return;
+        ((RingTicketStorageAccess) world.getChunkSource()).ringworld$bindTickets(geometry);
         ((RingEntityManagerAccess) entityManager).ringworld$setGeometry(geometry);
         ((RingTickSchedulerAccess) blockTicks).ringworld$setGeometry(geometry);
         ((RingTickSchedulerAccess) fluidTicks).ringworld$setGeometry(geometry);
