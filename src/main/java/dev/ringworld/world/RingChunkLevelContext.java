@@ -10,7 +10,7 @@ public final class RingChunkLevelContext {
 
     private RingChunkLevelContext() { }
 
-    public static boolean run(RingGeometry geometry, BooleanSupplier operation) {
+    public static boolean run(@Nullable RingGeometry geometry, BooleanSupplier operation) {
         RingGeometry previous = ACTIVE.get();
         ACTIVE.set(geometry);
         try {
@@ -24,5 +24,27 @@ public final class RingChunkLevelContext {
     @Nullable
     public static RingGeometry activeGeometry() {
         return ACTIVE.get();
+    }
+
+    /**
+     * Ticket withdrawal can recompute neighbours outside runAllUpdates, including
+     * during shutdown. A tracker belongs to one dimension for its lifetime.
+     * Remember its first propagation scope, including a non-periodic one.
+     */
+    public static final class Tracker {
+        private boolean bound;
+        @Nullable private RingGeometry owner;
+
+        public void onPropagation() {
+            if (!bound) {
+                owner = activeGeometry();
+                bound = true;
+            }
+        }
+
+        @Nullable
+        public RingGeometry geometry() {
+            return bound ? owner : activeGeometry();
+        }
     }
 }
