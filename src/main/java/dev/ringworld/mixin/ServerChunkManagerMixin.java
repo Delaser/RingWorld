@@ -1,24 +1,19 @@
 package dev.ringworld.mixin;
 
-import dev.ringworld.server.RingAtlasPregenerationService;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingChunkLevelContext;
 import dev.ringworld.world.RingGeometry;
-import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.DistanceManager;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LightLayer;
 import dev.ringworld.server.RingWorldServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Makes every server chunk acquisition use the canonical circumference chunk.
@@ -27,6 +22,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerChunkCache.class)
 abstract class ServerChunkManagerMixin {
+    @org.spongepowered.asm.mixin.Shadow @org.spongepowered.asm.mixin.Final private DistanceManager distanceManager;
+
+    @org.spongepowered.asm.mixin.injection.Inject(method = "<init>", at = @At("RETURN"))
+    private void ringworld$attachTickets(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (((ServerChunkCache) (Object) this).getLevel() instanceof ServerLevel level) {
+            ((dev.ringworld.world.RingTicketSpace) distanceManager).ringworld$bindTicketWorld(level);
+        }
+    }
+
     @ModifyVariable(
             method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
             at = @At("HEAD"), argsOnly = true, ordinal = 0)
@@ -49,18 +53,6 @@ abstract class ServerChunkManagerMixin {
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
         return geometry.wrapChunkZ(chunkZ);
-    }
-
-    /** Vanilla schedules this notification on the chunk owner's executor. */
-    // Mixin's annotation processor does not remap this synthetic method name.
-    // These are the named, intermediary and SRG names of the same 1.20.1 callback.
-    @Inject(method = {"lambda$onLightUpdate$6", "method_14118", "m_184023_"},
-            at = @At("RETURN"), remap = false, require = 1, allow = 1)
-    private void ringworld$notifyAtlasLight(SectionPos section, LightLayer layer, CallbackInfo ci) {
-        if (layer == LightLayer.BLOCK && ((ServerChunkCache)(Object) this).getLevel() instanceof ServerLevel world
-                && world.dimension() == Level.OVERWORLD) {
-            RingAtlasPregenerationService.blockLightPublished(world, section.x(), section.z());
-        }
     }
 
     /** Canonicalize world-facing holder lookups without touching generation's internal holder graph. */
