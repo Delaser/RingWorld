@@ -3,9 +3,6 @@ package dev.ringworld.mixin;
 import dev.ringworld.server.RingRegionGrowth;
 import dev.ringworld.server.RingRegionUpgradeScan;
 import java.util.BitSet;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
-import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.chunk.storage.ChunkScanAccess;
 import net.minecraft.world.level.chunk.storage.IOWorker;
@@ -15,7 +12,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Preserve vanilla's worker pool, region cache, pending writes and version-specific classifier. */
 @Mixin(IOWorker.class)
@@ -31,14 +29,16 @@ abstract class RegionUpgradeScanMixin implements RingRegionUpgradeScan.Control, 
             control.ringworld$enableGrowth();
     }
 
-    @Redirect(method = "createOldDataForRegion", require = 0, at = @At(value = "INVOKE",
-            target = "Ljava/util/concurrent/CompletableFuture;supplyAsync(Ljava/util/function/Supplier;"
-                    + "Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"))
-    private CompletableFuture<BitSet> ringworld$queueRegionReads(
-            Supplier<BitSet> task, Executor executor,
-            int regionX, int regionZ) {
-        if (!ringworld$regionReads) return CompletableFuture.supplyAsync(task, executor);
-        Supplier<BitSet> batched = () -> RingRegionUpgradeScan.read(this, regionX, regionZ, this::isOldChunk);
-        return CompletableFuture.supplyAsync(batched, executor);
+    // Only batch reads inside the vanilla supplier. A replacement chunk store
+    // may own the entire scheduling method and must keep its own async scan.
+    // If a future version changes the supplier, keep its original behaviour.
+    // Synthetic supplier names are not remapped by the annotation processor.
+    @Inject(method = {"lambda$createOldDataForRegion$1(II)Ljava/util/BitSet;",
+            "method_42334(II)Ljava/util/BitSet;"}, remap = false, allow = 1,
+            at = @At("HEAD"), cancellable = true, require = 0)
+    private void ringworld$batchVanillaReads(int regionX, int regionZ, CallbackInfoReturnable<BitSet> ci) {
+        if (ringworld$regionReads) {
+            ci.setReturnValue(RingRegionUpgradeScan.read(this, regionX, regionZ, this::isOldChunk));
+        }
     }
 }

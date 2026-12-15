@@ -25,6 +25,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -128,10 +129,12 @@ abstract class ChunkMapMaintenanceMixin implements RingChunkMaintenanceBudget.Wr
                 && (ringworld$tasks == 0 || System.nanoTime() - ringworld$start < ringworld$budget.nanos());
     }
 
-    @Redirect(method = "processUnloads", at = @At(value = "INVOKE", target = "Ljava/util/Queue;size()I"))
-    private int ringworld$boundedMandatoryDrain(Queue<Runnable> queue) {
-        int size = queue.size();
-        return ringworld$ordinaryTick ? Math.min(size, 2000) : size;
+    // Vanilla computes max(0, queueSize - 2000). Limit only that extra work
+    // during ordinary ticks. Other schedulers may own the queue size query.
+    @ModifyArg(method = "processUnloads", index = 1, at = @At(value = "INVOKE",
+            target = "Ljava/lang/Math;max(II)I", remap = false))
+    private int ringworld$boundedMandatoryDrain(int excess) {
+        return ringworld$ordinaryTick ? 0 : excess;
     }
 
     @Redirect(method = "processUnloads", at = @At(value = "INVOKE", target = "Lit/unimi/dsi/fastutil/longs/LongIterator;hasNext()Z", remap = false))

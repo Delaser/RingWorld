@@ -34,6 +34,11 @@ class RingCompatibilityContractTest {
     }
 
     @Test
+    void chunkSchedulersAreNotRejectedByName() {
+        assertTrue(RingCompatibilityContract.findLoadedConflicts(List.of("ringworld", "c2me")).isEmpty());
+    }
+
+    @Test
     void publishedInventoryCannotBeMutatedByCallers() {
         assertThrows(UnsupportedOperationException.class,
                 () -> RingCompatibilityContract.knownConflicts().clear());

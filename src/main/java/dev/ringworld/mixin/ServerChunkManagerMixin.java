@@ -1,11 +1,7 @@
 package dev.ringworld.mixin;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import dev.ringworld.server.RingAtlasPregenerationService;
 import dev.ringworld.world.RingChunkCoordinates;
-import net.minecraft.core.SectionPos;
-import net.minecraft.world.level.LightLayer;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import dev.ringworld.world.RingChunkLevelContext;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.server.level.ChunkMap;
@@ -60,21 +56,6 @@ abstract class ServerChunkManagerMixin {
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
         return geometry.wrapChunkZ(chunkZ);
-    }
-
-    /** Process block-light publications with vanilla's owner-thread notification. */
-    @ModifyArg(method = "onLightUpdate", index = 0, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ServerChunkCache$MainThreadExecutor;execute(Ljava/lang/Runnable;)V"))
-    private Runnable ringworld$notifyAtlasLight(Runnable original, @Local(argsOnly = true) LightLayer layer,
-                                                @Local(argsOnly = true) SectionPos section) {
-        if (layer != LightLayer.BLOCK) return original;
-        return () -> {
-            original.run();
-            if (((ServerChunkCache)(Object)this).getLevel() instanceof ServerLevel world
-                    && world.dimension() == Level.OVERWORLD) {
-                RingAtlasPregenerationService.blockLightPublished(world, section.x(), section.z());
-            }
-        };
     }
 
     /** Canonicalize world-facing holder lookups without touching generation's internal holder graph. */

@@ -20,6 +20,7 @@ abstract class TickingTrackerTicketMixin implements RingTicketSpace {
     // Keep the original ticket identity and priority. Both edges of the
     // lifecycle must address the same key before any graph work is queued.
     @ModifyVariable(method = {"addTicket(JLnet/minecraft/server/level/Ticket;)V",
+            "getTickets(J)Lnet/minecraft/util/SortedArraySet;", "getTicketDebugString(J)Ljava/lang/String;",
             "removeTicket(JLnet/minecraft/server/level/Ticket;)V"}, at = @At("HEAD"), argsOnly = true)
     private long ringworld$ticketKey(long packed) {
         return RingTicketSpace.canonical(ringworld$ticketWorld, packed);
