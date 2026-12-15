@@ -14,6 +14,17 @@ import net.minecraft.world.phys.Vec3;
  */
 public record RingObjectTransform(Vec3 cameraLocalPosition, double tangentAngleRadians,
                                   double tangentScale) {
+    /** Express this independently moving pose in a rigid parent's tangent frame.
+     * Both poses must use the same camera. Neither pose applies terrain stretch. */
+    public RingObjectTransform rigidRelativeTo(RingObjectTransform parent) {
+        Vec3 delta = cameraLocalPosition.subtract(parent.cameraLocalPosition);
+        double angle = (float) parent.tangentAngleRadians;
+        double cos = Math.cos(angle);
+        double sin = Math.sin(angle);
+        return new RingObjectTransform(new Vec3(cos * delta.x + sin * delta.y,
+                cos * delta.y - sin * delta.x, delta.z), tangentAngleRadians - angle, 1.0);
+    }
+
     /** Camera-local endpoint fixed to an owner, even when the two positions use different X images. */
     public Vec3 rigidAttachment(RingGeometry geometry, Vec3 owner, Vec3 attachment) {
         double x = geometry.shortestCircumferenceDelta(owner.x, attachment.x);

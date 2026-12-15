@@ -22,7 +22,7 @@ public final class RingClientLodTuning {
     public static String band(Float width) {
         if (width != null) RingLayerBand.setBandWidth(width);
         return "Two-layer Atlas band: " + RingLayerBand.bandWidth() + "x"
-                + (quality == RingLodQuality.MEDIUM ? "" : " (select Medium LOD to see it)");
+                + (quality.usesSplitSurface() ? "" : " (select Medium or High LOD to see it)");
     }
     public static RingRenderProfile profile(RingGeometry geometry, double distance) {
         int limit = com.mojang.blaze3d.systems.RenderSystem.maxSupportedTextureSize();

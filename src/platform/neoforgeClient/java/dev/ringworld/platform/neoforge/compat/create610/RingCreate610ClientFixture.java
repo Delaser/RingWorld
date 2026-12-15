@@ -215,7 +215,7 @@ public final class RingCreate610ClientFixture {
             if (stageTicks < 80 || !client.levelRenderer.hasRenderedAllSections()) return true;
             if (BackendManager.isBackendOn()) return finish(client, false, "OFF launch selected a live backend");
             if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
-                    || RingCreate610MixinPlugin.machineClientMixinCount() != 8) {
+                    || RingCreate610MixinPlugin.machineClientMixinCount() != RingCreate610MixinPlugin.expectedMachineClientMixinCount()) {
                 return finish(client, false, "OFF mixin-counts server="
                         + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
                         + RingCreate610MixinPlugin.machineClientMixinCount());
@@ -632,7 +632,7 @@ public final class RingCreate610ClientFixture {
                 "durable-controller", "none", "low", "durable+gameplay");
         restorePlayerView(client);
         if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
-                || RingCreate610MixinPlugin.machineClientMixinCount() != 8) {
+                || RingCreate610MixinPlugin.machineClientMixinCount() != RingCreate610MixinPlugin.expectedMachineClientMixinCount()) {
             finish(client, false, "mixin-counts server="
                     + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
                     + RingCreate610MixinPlugin.machineClientMixinCount());

@@ -36,6 +36,7 @@ public final class RingSurfacePlaceholder {
             Arrays.fill(heights, (float)RingGeometry.SURFACE_Y);
             return new Surface(targetColumns, targetRows, argb, heights);
         }
+
         for (int row = 0; row < targetRows; row++) {
             int atlasRow = sampleIndex(row, targetRows, atlas.rows());
             for (int column = 0; column < targetColumns; column++) {
@@ -49,8 +50,8 @@ public final class RingSurfacePlaceholder {
                     argb[targetIndex] = 0xFF000000 | NEUTRAL_GREY;
                     heights[targetIndex] = (float)RingGeometry.SURFACE_Y;
                 } else {
-                    // Sample directly at GPU resolution so a higher-resolution
-                    // preview is not first collapsed through the Atlas grid.
+                    // Sample directly at GPU resolution so the 4096x64 stage
+                    // is not first collapsed through the 2048x32 Atlas grid.
                     argb[targetIndex] = 0xFF000000
                             | preview.sampleColor(column, row, targetColumns, targetRows);
                     heights[targetIndex] = preview.sampleHeight(
@@ -61,7 +62,7 @@ public final class RingSurfacePlaceholder {
         return new Surface(targetColumns, targetRows, argb, heights);
     }
 
-    private static int sampleIndex(int targetIndex, int targetSize, int sourceSize) {
+    static int sampleIndex(int targetIndex, int targetSize, int sourceSize) {
         return Math.min(sourceSize - 1,
                 (int)(((long)targetIndex * 2L + 1L) * sourceSize / (targetSize * 2L)));
     }

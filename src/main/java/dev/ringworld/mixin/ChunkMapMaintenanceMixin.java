@@ -31,12 +31,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Bound ordinary RingWorld chunk snapshot work; explicit save/flush paths stay vanilla. */
 @Mixin(ChunkMap.class)
-abstract class ChunkMapMaintenanceMixin {
+abstract class ChunkMapMaintenanceMixin implements RingChunkMaintenanceBudget.WritePressure {
     @Shadow @Final private ServerLevel level;
     @Shadow private volatile Long2ObjectLinkedOpenHashMap<ChunkHolder> visibleChunkMap;
     @Shadow @Final private Long2LongMap chunkSaveCooldowns;
     @Unique private final RingChunkWriteTracker ringworld$writes = new RingChunkWriteTracker();
     @Shadow @Final private LongSet toDrop;
+    @Shadow @Final private Long2ObjectLinkedOpenHashMap<ChunkHolder> pendingUnloads;
+
+    @Override public int ringworld$activeWrites() { return ringworld$writes.active(); }
+    @Override public long ringworld$unloadPressure() {
+        return RingChunkMaintenanceBudget.unloadPressure(toDrop.size(), pendingUnloads.size(), unloadQueue.size());
+    }
+
     @Shadow @Final private Queue<Runnable> unloadQueue;
     @Shadow private boolean saveChunkIfNeeded(ChunkHolder holder) { throw new AssertionError(); }
     @Unique private long[] ringworld$saveKeys;

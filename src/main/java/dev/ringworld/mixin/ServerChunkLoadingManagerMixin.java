@@ -193,6 +193,9 @@ abstract class ServerChunkLoadingManagerMixin {
 
     private static boolean isCanonicalTrackEdge(ServerPlayer player, int chunkX, int chunkZ,
                                                 RingGeometry geometry) {
+        // The finite rim is also a light propagation boundary even when
+        // the watch window extends into the empty exterior.
+        if (!geometry.toroidal() && (chunkZ == geometry.minChunkZ() || chunkZ == geometry.maxChunkZ())) return true;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 int neighborX = RingChunkCoordinates.wrapChunkX(chunkX + dx, geometry);

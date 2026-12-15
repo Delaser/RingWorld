@@ -567,7 +567,7 @@ public final class RingCreate610LinearContraptionFixture {
             return;
         }
         if (RingCreate610MixinPlugin.machineServerMixinCount() != 3
-                || RingCreate610MixinPlugin.machineClientMixinCount() != 8) {
+                || RingCreate610MixinPlugin.machineClientMixinCount() != RingCreate610MixinPlugin.expectedMachineClientMixinCount()) {
             finish(client, false, "mixin count changed server="
                     + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
                     + RingCreate610MixinPlugin.machineClientMixinCount());

@@ -1139,9 +1139,10 @@ public final class RingCreate610TrainTargetingClientFixture {
                 || Navigation.class.getName().isEmpty()) {
             throw new IllegalStateException("strict common target resolution failed");
         }
+        RingCreate610BootFixture.ensureAllStrictCommonTargetsTransformed();
         int commonMixins = RingCreate610MixinPlugin.appliedServerMixinCount();
         int clientListMixins = RingCreate610MixinPlugin.appliedClientMixinCount();
-        if (commonMixins != 20 || clientListMixins != 17) {
+        if (commonMixins != RingCreate610MixinPlugin.expectedServerMixinCount() || clientListMixins != RingCreate610MixinPlugin.expectedClientMixinCount()) {
             throw new IllegalStateException("unexpected exact-tuple activation common="
                     + commonMixins + " clientList=" + clientListMixins);
         }

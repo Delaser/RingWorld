@@ -4,6 +4,11 @@
   "plugin": "dev.ringworld.platform.neoforge.compat.create610.mixin.RingCreate610MixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ContraptionActorMotionMixin",
+    "PortableInterfaceMovementMixin",
+    "RotationPropagatorMixin",
+    "ChainConveyorBlockEntityMixin",
+    "ChainConveyorPacketMixin",
     "BeltBlockEntityMixin",
     "BeltConnectorItemMixin",
     "BeltInventoryMixin",
@@ -31,6 +36,9 @@
   ],
   "client": [
     "BeltConnectorHandlerMixin",
+    "ArmSelectionMixin",
+    "ArmPointOffsetMixin",
+    "BeltCargoPoseMixin",
     "BeltBlockEntityClientMixin",
     "FluidTankBlockEntityClientMixin",
     "ContraptionVisualMixin",

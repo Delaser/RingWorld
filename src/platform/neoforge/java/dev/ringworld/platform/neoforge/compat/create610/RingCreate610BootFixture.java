@@ -1,12 +1,5 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
-import com.simibubi.create.content.trains.entity.Navigation;
-import com.simibubi.create.content.trains.entity.Carriage;
-import com.simibubi.create.content.trains.entity.CarriageBogey;
-import com.simibubi.create.content.trains.entity.Train;
-import com.simibubi.create.content.trains.graph.TrackGraphHelper;
-import com.simibubi.create.content.trains.track.CurvedTrackSelectionPacket;
-import com.simibubi.create.content.trains.track.TrackTargetingBlockItem;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.platform.neoforge.compat.create610.mixin.RingCreate610MixinPlugin;
 import java.util.Optional;
@@ -75,7 +68,8 @@ public final class RingCreate610BootFixture {
         if (RingCreate610TrainGraphFixture.requested()) {
             ensureAllStrictCommonTargetsTransformed();
         }
-        int expectedServerMixins = RingCreate610TrainGraphFixture.requested() ? 20 : 4;
+        int expectedServerMixins = RingCreate610TrainGraphFixture.requested()
+                ? RingCreate610MixinPlugin.expectedServerMixinCount() : 4;
         if (RingCreate610TrainGraphFixture.requested()
                 && !RingCreate610TrainGraphFixture.passed()) {
             throw new IllegalStateException("native Create train graph fixture failed");
@@ -90,20 +84,14 @@ public final class RingCreate610BootFixture {
         }
     }
 
-    /**
-     * Resolves the two C3 targets not naturally used by the C2 graph fixture so
-     * the exact-tuple activation gate proves that all strict common targets
-     * transform. Real helper and navigation behavior remains qualified by C3.
-     */
+    /** Force resolution of lazy targets only for the explicit compatibility checks. */
     public static void ensureAllStrictCommonTargetsTransformed() {
-        if (TrackGraphHelper.class.getName().isEmpty() || Navigation.class.getName().isEmpty()
-                || Carriage.class.getName().isEmpty()
-                || CarriageBogey.class.getName().isEmpty()
-                || Carriage.DimensionalCarriageEntity.class.getName().isEmpty()
-                || Train.class.getName().isEmpty()
-                || TrackTargetingBlockItem.class.getName().isEmpty()
-                || CurvedTrackSelectionPacket.class.getName().isEmpty()) {
-            throw new IllegalStateException("Create train graph target resolution failed");
+        for (String target : RingCreate610MixinPlugin.commonTargetNames()) {
+            try {
+                Class.forName(target, false, RingCreate610BootFixture.class.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException("Missing Create target " + target, e);
+            }
         }
     }
 

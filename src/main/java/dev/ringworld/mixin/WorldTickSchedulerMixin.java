@@ -14,6 +14,13 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(LevelTicks.class)
 abstract class WorldTickSchedulerMixin<T> implements RingTickSchedulerAccess {
     @Unique private RingGeometry ringworld$geometry;
+    @Unique private net.minecraft.world.level.Level ringworld$owner;
+
+    @Override
+    public void ringworld$setLevel(net.minecraft.world.level.Level level, RingGeometry geometry) {
+        ringworld$owner = level;
+        ringworld$geometry = geometry;
+    }
 
     @Override
     public void ringworld$setGeometry(RingGeometry geometry) {
@@ -27,7 +34,8 @@ abstract class WorldTickSchedulerMixin<T> implements RingTickSchedulerAccess {
 
     @Unique
     private BlockPos ringworld$wrapTickPosition(BlockPos pos) {
-        return ringworld$geometry == null ? pos
+        return ringworld$geometry == null || dev.ringworld.world.ExternalChunkSpace.owns(
+                ringworld$owner, ringworld$geometry, pos.getX() >> 4, pos.getZ() >> 4) ? pos
                 : dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, ringworld$geometry);
     }
 

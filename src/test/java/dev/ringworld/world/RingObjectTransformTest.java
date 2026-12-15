@@ -10,6 +10,26 @@ final class RingObjectTransformTest {
     private static final double EPSILON = 1.0e-9;
 
     @Test
+    void movingAttachmentTracksItsOwnTangentAcrossEitherSeamImage() {
+        RingGeometry geometry = new RingGeometry(416, 2048);
+        for (int sign : new int[]{-1, 1}) {
+            Vec3 eye = new Vec3(2048, 147, 3);
+            RingObjectTransform parent = RingObjectTransform.fromCameraRelative(
+                    geometry, eye, -5 * sign, -3, -3);
+            for (double t : new double[]{0, 0.125, 4.99, 5, 5.01, 9.875, 10}) {
+                RingObjectTransform target = RingObjectTransform.fromCameraRelative(
+                        geometry, eye, sign * (t - 5) - 2048, -2.0625, -2.5);
+                RingObjectTransform child = target.rigidRelativeTo(parent);
+                assertEquals(1.0, child.tangentScale(), EPSILON);
+                assertEquals(target.tangentAngleRadians(),
+                        (float) parent.tangentAngleRadians() + child.tangentAngleRadians(), EPSILON);
+                Vec3 position = parent.rigidAttachment(geometry, Vec3.ZERO, child.cameraLocalPosition());
+                assertEquals(0, target.cameraLocalPosition().distanceTo(position), EPSILON);
+            }
+        }
+    }
+
+    @Test
     void rigidAttachmentUsesOwnerFrameAcrossTheSeamWithoutScalingTheOffset() {
         RingGeometry geometry = new RingGeometry(416, 2048);
         Vec3 owner = new Vec3(4.5, 121, 72.5);

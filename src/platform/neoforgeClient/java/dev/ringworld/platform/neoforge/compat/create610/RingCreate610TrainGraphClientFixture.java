@@ -271,8 +271,8 @@ public final class RingCreate610TrainGraphClientFixture {
             finish(client, false, "targeting client target resolution failed");
             return;
         }
-        if (RingCreate610MixinPlugin.appliedServerMixinCount() != 20
-                || RingCreate610MixinPlugin.appliedClientMixinCount() != 17) {
+        if (RingCreate610MixinPlugin.appliedServerMixinCount() != RingCreate610MixinPlugin.expectedServerMixinCount()
+                || RingCreate610MixinPlugin.appliedClientMixinCount() != RingCreate610MixinPlugin.expectedClientMixinCount()) {
             finish(client, false, "mixin-counts common="
                     + RingCreate610MixinPlugin.appliedServerMixinCount() + " client-list="
                     + RingCreate610MixinPlugin.appliedClientMixinCount());
@@ -281,7 +281,9 @@ public final class RingCreate610TrainGraphClientFixture {
         RingWorldMod.LOGGER.info(
                 "[create-train-graph-c2-client] PASS full+incremental=atomic "
                         + "before+after-geometry=true reconnect=clean delete-schema=true "
-                        + "commonMixins=20 clientListMixins=17 totalPhysicalClientMixins=37 diagnostics={}",
+                        + "commonMixins={} clientListMixins={} totalPhysicalClientMixins={} diagnostics={}",
+                RingCreate610MixinPlugin.appliedServerMixinCount(), RingCreate610MixinPlugin.appliedClientMixinCount(),
+                RingCreate610MixinPlugin.appliedServerMixinCount() + RingCreate610MixinPlugin.appliedClientMixinCount(),
                 diagnostics);
         finish(client, true, "C2 client graph lifecycle complete");
     }

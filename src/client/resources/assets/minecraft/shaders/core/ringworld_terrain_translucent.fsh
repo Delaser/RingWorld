@@ -28,7 +28,10 @@ void main() {
         coverageFade = ringLiveCoverageFade(ringHandoffDistance);
         if (RingWorldLegacyProxyDrawn > 0.5 && (ringWaterSprite(texCoord0, RingWorldWaterStill)
                 || ringWaterSprite(texCoord0, RingWorldWaterFlow))) {
-            float matchWater = ringSmootherstep(RingWorldHandoff.z, RingWorldHandoff.x, ringHandoffDistance);
+            // The Atlas reaches surface depth at handoff.z. Finish matching
+            // colour before that point, while both surfaces are still visible.
+            float ramp = max(0.0, 2.0 * RingWorldHandoff.z - RingWorldHandoff.x);
+            float matchWater = ringSmootherstep(ramp, mix(ramp, RingWorldHandoff.z, 0.90), ringHandoffDistance);
             if (RingWorldWaterReady > 0.5) {
                 float grazing = smoothstep(0.70, 0.97, ringIntrinsicDistance / max(0.001, ringHandoffDistance));
                 matchWater = mix(matchWater, matchWater * matchWater * matchWater, grazing);

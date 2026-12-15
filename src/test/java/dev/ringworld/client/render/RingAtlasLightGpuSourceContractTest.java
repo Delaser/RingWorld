@@ -18,10 +18,13 @@ class RingAtlasLightGpuSourceContractTest {
         String renderer = read(
                 "src/client/java/dev/ringworld/client/render/RingSurfaceTextureRenderer.java");
 
-        assertTrue(renderer.contains("RingSurfaceLod.blockLightAlpha(sample.blockLight())"));
-        assertTrue(renderer.contains("sample.present()"));
-        assertTrue(renderer.contains("pixels[index] = blockLights[index] << 24 | shaded"));
-        assertTrue(renderer.contains("RingSurfaceLod.buildNextMipRgbLight("));
+        String pixels = read("src/main/java/dev/ringworld/world/RingSurfacePixels.java");
+        String staging = read("src/client/java/dev/ringworld/client/render/RingSurfaceStaging.java");
+        assertTrue(renderer.contains("owner.work.prepareDisplay("));
+        assertTrue(pixels.contains("sample.blockLight() * 255.0 / 15.0"));
+        assertTrue(pixels.contains("return light << 24 | rgb"));
+        assertTrue(staging.contains("RingSurfaceLod.buildNextMipRgbLight("));
+        assertTrue(staging.contains("RingSurfaceLod.swapRedBlue("));
     }
 
     @Test
@@ -41,8 +44,9 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(shader.contains("float coverageAlpha = waterBacking ? 1.0 : fillAlpha"));
         assertTrue(shader.contains("if (waterBacking || fillAlpha > proxyAlpha)"));
         assertTrue(shader.contains("if (rimBridge && handoffDistance < RingWorldHandoff.y)"));
-        assertTrue(shader.contains("mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.8)"));
-        assertTrue(shader.contains("smoothstep(restoreStart, RingWorldHandoff.z, handoffDistance)"));
+        assertTrue(shader.contains("mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.35)"));
+        assertTrue(shader.contains("mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.70)"));
+        assertTrue(shader.contains("smoothstep(restoreStart, restoreEnd, handoffDistance)"));
         assertTrue(shader.contains("mix(edgeColor, litTerrain, reveal), coverageAlpha)"));
         assertFalse(shader.contains("if (sampled.a == 0.0) discard"));
         assertFalse(shader.contains("proxyAlpha * sampled.a"));
@@ -56,7 +60,7 @@ class RingAtlasLightGpuSourceContractTest {
         String shader = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.fsh");
         // U varies through a whole texture width. Test both sides of each gap,
         // including the observed round-down of the constant replacement tag.
-        for (int tag : new int[]{2, 4, 8}) {
+        for (int tag : new int[]{2, 8}) {
             float cutoff = tag - 0.5f;
             assertTrue(shader.contains("surfaceUv.x >= " + cutoff));
             assertTrue(Math.nextDown((float) tag) > cutoff);
@@ -77,5 +81,14 @@ class RingAtlasLightGpuSourceContractTest {
             candidate = candidate.getParent();
         }
         throw new IllegalStateException("RingWorld project root is unavailable");
+    }
+
+    @Test
+    void waterColourConvergesBeforeTheUnderlayTakesDepth() throws IOException {
+        String live = read("src/client/resources/assets/minecraft/shaders/core/ringworld_terrain_translucent.fsh");
+        assertTrue(live.contains("float ramp = max(0.0, 2.0 * RingWorldHandoff.z - RingWorldHandoff.x)"));
+        assertTrue(live.contains("ringSmootherstep(ramp, mix(ramp, RingWorldHandoff.z, 0.90), ringHandoffDistance)"));
+        assertTrue(live.contains("RingWorldLegacyProxyDrawn > 0.5"));
+        assertFalse(live.contains("ringSmootherstep(RingWorldHandoff.z, RingWorldHandoff.x, ringHandoffDistance)"));
     }
 }

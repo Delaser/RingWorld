@@ -2,6 +2,7 @@ package dev.ringworld.server;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingWorldConfig;
+import dev.ringworld.world.RingBlockCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingGenerationBoundary;
 import dev.ringworld.world.RingWorldGeneratorAccess;
@@ -69,6 +70,23 @@ public final class RingWorldServer {
 
     private record TestProgress(int stage, int ticks) { }
     private RingWorldServer() { }
+
+    /** Local position for comparing consecutive samples or a pair of interacting points. */
+    public static Vec3 nearestServerPosition(Level level, Vec3 point, Vec3 reference) {
+        if (reference == null || !(level instanceof ServerLevel server)
+                || !RingNether.periodic(level.dimension())) return point;
+        var ring = geometryFor(server);
+        double x = ring.nearestImageX(point.x, reference.x);
+        double z = ring.nearestImageZ(point.z, reference.z);
+        return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
+    }
+
+    /** Shortest signed offset between two positions, without changing either storage address. */
+    public static BlockPos localDisplacement(Level level, BlockPos delta) {
+        if (!(level instanceof ServerLevel server)
+                || !RingNether.periodic(level.dimension())) return delta;
+        return RingBlockCoordinates.nearestImageBlockPos(delta, 0, 0, geometryFor(server));
+    }
 
     /** Installs the loader-owned headless-startup evidence hook. */
     public static void configurePreLoadRejectionHandler(

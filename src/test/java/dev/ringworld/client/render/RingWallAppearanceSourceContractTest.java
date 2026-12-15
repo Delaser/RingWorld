@@ -20,7 +20,7 @@ class RingWallAppearanceSourceContractTest {
 
         assertTrue(gpu.contains("DefaultVertexFormat.POSITION_TEX_COLOR"));
         assertTrue(gpu.contains("int color = sideColor < 0 ? vertexArgb : 0xFF000000 | sideColor;"));
-        assertTrue(gpu.contains(".setColor((color & 0xFFFFFF) | ((255 - drop) << 24))"));
+        assertTrue(gpu.contains(".put((byte)(color >>> 8)).put((byte)color).put((byte)(255 - drop))"));
         assertTrue(renderer.contains("RingWallShaderStyle.encode("));
         assertTrue(renderer.contains("RingSurfaceGpu.packMesh("));
         assertTrue(renderer.contains("inputs.wallStyle()"));
@@ -34,6 +34,15 @@ class RingWallAppearanceSourceContractTest {
         String fragment = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.fsh");
         String descriptor = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.json");
 
+        assertTrue(vertex.contains("max(intrinsicDistance, abs(Position.y - RingWorldCamera.y))"));
+        String drop = "point.y -= round((1.0 - Color.a) * 255.0);";
+        assertTrue(vertex.contains(drop));
+        assertTrue(vertex.indexOf(drop) == vertex.lastIndexOf(drop));
+        assertTrue(vertex.indexOf(drop) < vertex.indexOf("point.y = mix(point.y, floorY, weight)"));
+        assertTrue(fragment.contains("textureSize(Sampler1, 0)"));
+        assertTrue(fragment.contains("textureGrad(Sampler0"));
+        assertTrue(fragment.indexOf("dFdx(surfacePoint)") >= 0
+                && fragment.indexOf("dFdx(surfacePoint)") < fragment.indexOf("discard;"));
         assertTrue(vertex.contains("intrinsicWidth = Position.z"));
         assertTrue(fragment.contains("uniform sampler2D Sampler3"));
         assertTrue(fragment.contains("uniform vec4 RingWorldVertical"));
@@ -41,7 +50,8 @@ class RingWallAppearanceSourceContractTest {
         assertTrue(fragment.contains("vec4 wall = filteredWall("));
         assertFalse(fragment.contains("weather * 0.35"),
                 "rim palette colours must not receive an extra green decay tint");
-        assertTrue(fragment.contains("if (side || replacement) sampled.rgb = vertexColor.rgb * (replacement ? 1.0 : 0.85)"));
+        assertTrue(fragment.contains("sampled = vec4(vertexColor.rgb * shade, 0.0);"));
+        assertTrue(fragment.contains("if (side) sampled.rgb = vertexColor.rgb * 0.85;"));
         assertFalse(fragment.contains("* vertexColor;"),
                 "ordinary terrain must not be tinted by packed wall metadata");
         assertTrue(descriptor.contains("\"Sampler3\""));

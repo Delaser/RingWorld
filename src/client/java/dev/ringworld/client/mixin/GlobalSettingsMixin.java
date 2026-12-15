@@ -62,7 +62,7 @@ abstract class GlobalSettingsMixin implements RingSectionShader {
         set(shader, "RingWorldLayout", posedBuffer ? 0 : active, circumference, ringWidth, wallHeight);
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
         set(shader, "RingWorldCamera", (float)camera.x, (float)camera.y,
-                (float)camera.z, 0.0F);
+                (float)camera.z, dev.ringworld.client.RingDistortionTuning.axisBlend(geometry, camera));
         var correction = geometry == null ? null
                 : dev.ringworld.client.RingDistortionTuning.projection(geometry, camera);
         set(shader, "RingWorldDistortion",

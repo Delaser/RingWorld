@@ -43,7 +43,12 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
         firstGoodZ = lastGoodZ = player.getZ();
     }
 
-    @ModifyVariable(method = "handleMovePlayer", at = @At("HEAD"), argsOnly = true)
+    // Work on the main thread after the thread handoff and original validation.
+    // Moving frames decode their local coordinates at the handoff. Wrapping a
+    // raw local X alone there would make Z and X refer to different spaces.
+    @ModifyVariable(method = "handleMovePlayer", argsOnly = true, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;serverLevel()Lnet/minecraft/server/level/ServerLevel;",
+            ordinal = 1))
     private ServerboundMovePlayerPacket ringworld$projectPlayerMovement(ServerboundMovePlayerPacket packet) {
         ServerLevel world = player.serverLevel();
         if (!packet.hasPosition() || !RingWorldServer.periodic(world)) return packet;

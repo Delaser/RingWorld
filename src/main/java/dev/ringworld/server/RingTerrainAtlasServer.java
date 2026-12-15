@@ -440,7 +440,9 @@ public final class RingTerrainAtlasServer {
                 && dev.ringworld.world.RingAtlasCacheIdentity.matches(atlas.revision(), atlas.contentFingerprint(),
                         clientRevision, clientContentFingerprint);
         ClientStream stream = new ClientStream(overworld, atlas,
-                exactCompleteCache ? clientRevision : -1L);
+                exactCompleteCache ? clientRevision : -1L,
+                !exactCompleteCache && atlas.isComplete()
+                        ? RingAtlasTileOrder.around(atlas, player.getX(), player.getZ()) : null);
         STREAMS.put(player.getUUID(), stream);
         if (!exactCompleteCache) {
             RingWorldMod.LOGGER.info("Streaming {} populated RingWorld terrain atlas tiles to {}",
@@ -671,12 +673,15 @@ public final class RingTerrainAtlasServer {
         RingTerrainAtlas atlas;
         try { atlas = RingAtlasPregenerationService.atlas(world); }
         catch (IllegalStateException ignored) { return; }
+        TileBatch batch = null;
         for (ServerPlayer player : world.players()) {
             ClientStream stream = STREAMS.get(player.getUUID());
             if (stream == null || stream.world != world || !transport.canSend(player, RingTerrainAtlasTilePayload.ID)) continue;
             for (int count = 0; count < STREAM_TILES_PER_TICK && stream.hasTiles(); count++) {
                 RingAtlasPregenerationService.TileCoordinate tile = stream.nextTile();
-                transport.send(player, new RingTerrainAtlasTilePayload(atlas.worldHash(), tile.x(), tile.z(), atlas.encodeTile(tile.x(), tile.z())));
+                if (batch == null && world.players().size() > 1) batch = new TileBatch(atlas);
+                byte[] data = batch == null ? atlas.encodeTile(tile.x(), tile.z()) : batch.data(tile);
+                transport.send(player, new RingTerrainAtlasTilePayload(atlas.worldHash(), tile.x(), tile.z(), data));
             }
             if (!stream.hasTiles() && atlas.isComplete()
                     && !RingAtlasPregenerationService.hasPendingDirtyTiles(world)) {
@@ -690,20 +695,54 @@ public final class RingTerrainAtlasServer {
         }
     }
 
+    /** One world, one server tick. The two loader transports read these bytes
+     * without mutating them. Keep at most two players' tile budgets even if
+     * everyone is streaming a different area. */
+    static final class TileBatch {
+        private final RingTerrainAtlas atlas;
+        private final Map<RingAtlasPregenerationService.TileCoordinate, byte[]> encoded = new HashMap<>();
+        private long fingerprint;
+
+        TileBatch(RingTerrainAtlas atlas) {
+            this.atlas = atlas;
+            this.fingerprint = atlas.contentFingerprint();
+        }
+
+        byte[] data(RingAtlasPregenerationService.TileCoordinate tile) {
+            // A reentrant send hook can edit the world before a revision advances.
+            if (fingerprint != atlas.contentFingerprint()) {
+                encoded.clear();
+                fingerprint = atlas.contentFingerprint();
+            }
+            byte[] data = encoded.get(tile);
+            if (data != null) return data;
+            data = atlas.encodeTile(tile.x(), tile.z());
+            if (encoded.size() < 2 * STREAM_TILES_PER_TICK) encoded.put(tile, data);
+            return data;
+        }
+    }
+
     static final class ClientStream {
         private final ServerLevel world;
         private final int columns;
         private final java.util.BitSet initialTiles;
+        private final RingAtlasTileOrder order;
+        private int initialOrdinal;
         private int nextInitialTile;
         private boolean lastWasChange;
         private final LinkedHashSet<RingAtlasPregenerationService.TileCoordinate> changes = new LinkedHashSet<>();
         private long committedRevision;
 
         ClientStream(ServerLevel world, RingTerrainAtlas atlas, long committedRevision) {
+            this(world, atlas, committedRevision, null);
+        }
+
+        ClientStream(ServerLevel world, RingTerrainAtlas atlas, long committedRevision, RingAtlasTileOrder order) {
             this.world = world;
             this.columns = atlas.tileColumns();
             this.initialTiles = committedRevision >= 0 ? new java.util.BitSet() : atlas.populatedTiles();
-            this.nextInitialTile = initialTiles.nextSetBit(0);
+            this.order = committedRevision < 0 && atlas.isComplete() ? order : null;
+            nextInitialTile = this.order == null ? initialTiles.nextSetBit(0) : this.order.index(0);
             this.committedRevision = committedRevision;
         }
 
@@ -724,7 +763,7 @@ public final class RingTerrainAtlasServer {
             lastWasChange = false;
             int index = nextInitialTile;
             initialTiles.clear(index);
-            nextInitialTile = initialTiles.nextSetBit(index + 1);
+            nextInitialTile = order == null ? initialTiles.nextSetBit(index + 1) : order.index(++initialOrdinal);
             return new RingAtlasPregenerationService.TileCoordinate(index % columns, index / columns);
         }
     }

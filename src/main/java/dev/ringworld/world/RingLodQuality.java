@@ -1,5 +1,7 @@
 package dev.ringworld.world;
 
+import java.util.BitSet;
+
 /** Local display choices. These IDs are not saved generation settings or network values. */
 public enum RingLodQuality {
     LOW("low", 8, 4096, 1024, 8),
@@ -17,6 +19,7 @@ public enum RingLodQuality {
     public RingLodQuality next() { return values()[(ordinal() + 1) % values().length]; }
     public int sampleStep() { return sampleStep; }
     public int meshStep() { return meshStep; }
+    public boolean usesSplitSurface() { return this == MEDIUM || this == HIGH; }
     public RingRenderProfile profile(RingGeometry geometry, double distance) {
         return profile(geometry, distance, Integer.MAX_VALUE);
     }
@@ -29,15 +32,40 @@ public enum RingLodQuality {
         if (!source.isComplete() || sampleStep <= source.sampleStep()) return source.snapshot();
         var result = new RingTerrainAtlas(source.geometry(), source.worldHash(), sampleStep);
         for (int row = 0; row < result.rows(); row++) {
-            int sourceRow = Math.min(source.rows() - 1, (row * sampleStep + sampleStep / 2) / source.sampleStep());
-            for (int col = 0; col < result.columns(); col++) {
-                int sourceCol = Math.min(source.columns() - 1, (col * sampleStep + sampleStep / 2) / source.sampleStep());
-                result.putCell(col, row, source.cellHeight(sourceCol, sourceRow),
-                        source.cellColor(sourceCol, sourceRow), source.cellBlockLight(sourceCol, sourceRow),
-                        source.cellSideColor(sourceCol, sourceRow), waterCoverage(source, col, row), source.cellLayer(sourceCol, sourceRow));
-            }
+            for (int col = 0; col < result.columns(); col++) copySample(source, result, col, row);
         }
         return result;
+    }
+
+    /** A single changed block anywhere in the footprint can alter water
+     * coverage. Deduplicate coarse samples before visiting their source blocks. */
+    BitSet changedSamples(RingTerrainAtlas source, RingTerrainAtlas display, BitSet changes) {
+        int scale = display.sampleStep() / source.sampleStep();
+        if (scale == 1) return changes;
+        var samples = new BitSet();
+        for (int i = changes.nextSetBit(0); i >= 0; i = changes.nextSetBit(i + 1)) {
+            int col = (i % source.columns()) / scale;
+            int row = (i / source.columns()) / scale;
+            samples.set(row * display.columns() + col);
+        }
+        return samples;
+    }
+
+    RingTerrainAtlas refreshSamples(RingTerrainAtlas source, RingTerrainAtlas previous, BitSet samples) {
+        if (samples.isEmpty()) return previous;
+        var result = previous.snapshot();
+        for (int i = samples.nextSetBit(0); i >= 0; i = samples.nextSetBit(i + 1)) {
+            copySample(source, result, i % result.columns(), i / result.columns());
+        }
+        return result;
+    }
+
+    private void copySample(RingTerrainAtlas source, RingTerrainAtlas result, int col, int row) {
+        int sourceRow = Math.min(source.rows() - 1, (row * sampleStep + sampleStep / 2) / source.sampleStep());
+        int sourceCol = Math.min(source.columns() - 1, (col * sampleStep + sampleStep / 2) / source.sampleStep());
+        result.putCell(col, row, source.cellHeight(sourceCol, sourceRow),
+                source.cellColor(sourceCol, sourceRow), source.cellBlockLight(sourceCol, sourceRow),
+                source.cellSideColor(sourceCol, sourceRow), waterCoverage(source, col, row), source.cellLayer(sourceCol, sourceRow));
     }
 
     private int waterCoverage(RingTerrainAtlas source, int column, int row) {
@@ -53,7 +81,6 @@ public enum RingLodQuality {
         // Keep even a single wet or dry block distinguishable at Low.
         return Math.clamp((int)Math.round((double)sum / count), 1, 14);
     }
-
     /** Replaces an exclusively owned complete display buffer; never share it with an active build. */
     public void copyDisplaySnapshotTo(RingTerrainAtlas source, RingTerrainAtlas destination) {
         if (!source.isComplete() || sampleStep <= source.sampleStep() || source == destination

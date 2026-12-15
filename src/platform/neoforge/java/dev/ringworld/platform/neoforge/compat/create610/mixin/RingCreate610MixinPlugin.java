@@ -25,6 +25,12 @@ import org.spongepowered.asm.service.MixinService;
 /** Enables the strict adapter only for the one qualified NeoForge/Create ABI. */
 public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
     private static final List<String> SERVER_TARGETS = List.of(
+            "com.simibubi.create.content.contraptions.AbstractContraptionEntity",
+            "com.simibubi.create.content.contraptions.glue.SuperGlueEntity",
+            "com.simibubi.create.content.contraptions.actors.psi.PortableStorageInterfaceMovement",
+            "com.simibubi.create.content.kinetics.RotationPropagator",
+            "com.simibubi.create.content.kinetics.chainConveyor.ChainConveyorBlockEntity",
+            "com.simibubi.create.content.kinetics.chainConveyor.ChainConveyorConnectionPacket",
             "com.simibubi.create.content.kinetics.belt.transport.BeltInventory",
             "com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler",
             "com.simibubi.create.content.kinetics.belt.BeltBlockEntity",
@@ -49,8 +55,11 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
             "com.simibubi.create.content.trains.entity.Carriage$DimensionalCarriageEntity",
             "com.simibubi.create.content.trains.entity.Train");
     private static final List<String> CLIENT_TARGETS = List.of(
+            "com.simibubi.create.content.kinetics.mechanicalArm.ArmInteractionPointHandler",
+            "com.simibubi.create.content.kinetics.mechanicalArm.ArmInteractionPoint",
             "com.simibubi.create.content.kinetics.belt.item.BeltConnectorHandler",
             "com.simibubi.create.content.kinetics.belt.BeltBlockEntity",
+            "com.simibubi.create.content.kinetics.belt.BeltRenderer",
             "com.simibubi.create.content.fluids.tank.FluidTankBlockEntity",
             "com.simibubi.create.content.logistics.vault.ItemVaultBlockEntity",
             "com.simibubi.create.content.contraptions.render.ContraptionVisual",
@@ -77,8 +86,10 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
             "dev.engine_room.flywheel.lib.visual.SimpleDynamicVisual",
             "dev.engine_room.flywheel.lib.instance.TransformedInstance");
     private static final Set<String> CLIENT_MIXINS = Set.of(
+            "ArmSelectionMixin", "ArmPointOffsetMixin",
             "BeltConnectorHandlerMixin",
             "BeltBlockEntityClientMixin",
+            "BeltCargoPoseMixin",
             "FluidTankBlockEntityClientMixin",
             "ContraptionVisualMixin",
             "CarriageContraptionVisualMixin",
@@ -97,8 +108,10 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
             "TrackTargetingClientMixin");
     // Machinery fixtures predate the optional railway targets, which load lazily.
     private static final Set<String> MACHINE_MIXINS = Set.of(
+            "ArmSelectionMixin", "ArmPointOffsetMixin",
             "BeltBlockEntityMixin", "BeltConnectorItemMixin", "ConnectivityHandlerMixin",
             "FluidTankBlockEntityMixin", "BeltConnectorHandlerMixin", "BeltBlockEntityClientMixin",
+            "BeltCargoPoseMixin",
             "FluidTankBlockEntityClientMixin", "ContraptionVisualMixin", "StorageKineticEmbeddingMixin",
             "VisualizationManagerKineticEmbeddingMixin", "GantryContraptionEntityMixin",
             "ContraptionEntityRendererMixin");
@@ -131,7 +144,7 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
         if (!decision.enabled() && UNQUALIFIED_WARNING_EMITTED.compareAndSet(false, true)) {
             RingWorldMod.LOGGER.warn(
                     "Create compatibility adapter disabled for unqualified tuple {}; exact support requires "
-                            + "Minecraft 1.21.1, NeoForge 21.1.239, Create 6.0.10, Flywheel 1.0.6",
+                            + "Minecraft 1.21.1, NeoForge 21.1.239 or 21.1.247, Create 6.0.10, Flywheel 1.0.6",
                     decision.observedTuple());
         }
         if (!decision.enabled()) {
@@ -160,7 +173,7 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
         enabled = true;
         exactTupleEnabled = true;
         RingWorldMod.LOGGER.info(
-                "Create compatibility adapter enabled for Minecraft 1.21.1 / NeoForge 21.1.239 / "
+                "Create compatibility adapter enabled for Minecraft 1.21.1 / NeoForge " + versionInfo.neoForgeVersion() + " / "
                         + "Create 6.0.10 / Flywheel 1.0.6");
     }
 
@@ -1319,6 +1332,24 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
 
     public static boolean exactTupleEnabled() {
         return exactTupleEnabled;
+    }
+
+    /** Keep client fixture expectations in sync with the registered renderer set. */
+    public static int expectedClientMixinCount() {
+        return CLIENT_MIXINS.size();
+    }
+
+    public static int expectedMachineClientMixinCount() {
+        return (int) CLIENT_MIXINS.stream().filter(MACHINE_MIXINS::contains).count();
+    }
+
+    /** The multiblock adapter handles both tanks and vaults, with one additional tank adapter. */
+    public static int expectedServerMixinCount() {
+        return SERVER_TARGETS.size();
+    }
+
+    public static List<String> commonTargetNames() {
+        return SERVER_TARGETS;
     }
 
     public static int appliedServerMixinCount() {

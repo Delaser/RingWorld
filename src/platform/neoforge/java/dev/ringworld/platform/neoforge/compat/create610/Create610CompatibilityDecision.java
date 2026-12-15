@@ -12,7 +12,7 @@ public final class Create610CompatibilityDecision {
     private Create610CompatibilityDecision() { }
 
     public static boolean matchesFlywheel(String minecraft, String neoForge, String flywheel) {
-        return MINECRAFT_VERSION.equals(minecraft) && NEOFORGE_VERSION.equals(neoForge)
+        return MINECRAFT_VERSION.equals(minecraft) && (NEOFORGE_VERSION.equals(neoForge) || "21.1.247".equals(neoForge))
                 && FLYWHEEL_VERSION.equals(flywheel);
     }
 

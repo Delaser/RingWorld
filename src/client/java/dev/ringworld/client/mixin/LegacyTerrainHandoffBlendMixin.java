@@ -64,6 +64,22 @@ abstract class LegacyTerrainHandoffBlendMixin {
         ringworld$terrainHandoffBlendActive = true;
     }
 
+    // A renderer may append local meshes with the still-bound section program.
+    // End the intrinsic terrain projection at the final chunk-offset reset,
+    // before callbacks at clear(). Each layer republishes it at apply().
+    @Inject(method = "renderSectionLayer", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/shaders/Uniform;set(FFF)V",
+            ordinal = 1, shift = At.Shift.AFTER))
+    private void ringworld$endSectionProjection(CallbackInfo ci,
+            @com.llamalad7.mixinextras.sugar.Local ShaderInstance shader) {
+        if (ClientRingState.terrainGeometry() == null) return;
+        var layout = shader.getUniform("RingWorldLayout");
+        if (layout != null) {
+            layout.set(0, 0, 0, 0);
+            layout.upload();
+        }
+    }
+
     // Restore before ShaderInstance.clear(). NeoForge dispatches its
     // after-layer render-stage callback later in this method but before
     // RenderType.clearRenderState(), and that callback must not inherit blend.

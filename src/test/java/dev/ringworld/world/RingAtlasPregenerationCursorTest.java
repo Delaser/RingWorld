@@ -26,7 +26,7 @@ class RingAtlasPregenerationCursorTest {
 
         assertEquals(geometry.circumferenceChunks() * geometry.widthChunks(), chunks.size());
         assertEquals(new RingAtlasPregenerationCursor.Chunk(0, 0, 0, geometry.minChunkZ()),
-                chunks.getFirst());
+                chunks.get(0));
         assertEquals(new RingAtlasPregenerationCursor.Chunk(1, 0, 1, geometry.minChunkZ() + 1),
                 chunks.get(1));
         assertEquals(new RingAtlasPregenerationCursor.Chunk(16, 1, 0, geometry.minChunkZ()),
@@ -87,6 +87,49 @@ class RingAtlasPregenerationCursorTest {
         assertEquals(2, cursor.nextChunk().orElseThrow().index());
         completeChunk(atlas, 0, 4);
         assertEquals(5, cursor.nextChunk().orElseThrow().index());
+    }
+
+    @Test
+    void nearbyVisitsEveryCanonicalChunkIncludingBothRimsAndShortFinalBands() {
+        for (int length : List.of(64, 65, 66, 67, 68)) {
+            var geometry = new RingGeometry(144, length * 16);
+            var atlas = new RingTerrainAtlas(geometry, HASH);
+            var cursor = RingAtlasPregenerationCursor.nearby(atlas);
+            var all = drain(cursor);
+            assertEquals(cursor.totalChunks(), all.size());
+            var indices = new HashSet<Long>();
+            for (var chunk : all) {
+                assertTrue(indices.add(chunk.index()));
+                assertEquals(cursor.coordinateAt(chunk.index()), chunk);
+                assertEquals(geometry.minChunkZ() + chunk.chunkRow(), chunk.chunkZ());
+            }
+            assertEquals(List.of(0, 1, 2, 3, 3, 2, 1, 0),
+                    all.stream().limit(8).map(RingAtlasPregenerationCursor.Chunk::chunkX).toList());
+            int band = 4 * geometry.widthChunks();
+            assertEquals(geometry.maxChunkZ(), all.get(band).chunkZ());
+            assertEquals(geometry.minChunkZ(), all.get(band * 2).chunkZ());
+        }
+    }
+
+    @Test
+    void nearbyRestartsAtEveryHoleEvenWhereTraversalIsReversed() {
+        var geometry = new RingGeometry(128, 1_072);
+        var atlas = new RingTerrainAtlas(geometry, HASH);
+        var gaps = Set.of(43L, 50L, 63L, 64L, 534L, 535L);
+        for (var chunk : drain(new RingAtlasPregenerationCursor(geometry, atlas))) {
+            if (!gaps.contains(chunk.index())) completeChunk(atlas, chunk.chunkX(), chunk.chunkRow());
+        }
+        var cursor = RingAtlasPregenerationCursor.nearby(atlas);
+        assertEquals(32, cursor.nextIndex());
+        var missing = drain(cursor);
+        assertEquals(gaps.size(), missing.size());
+        for (var chunk : missing) assertTrue(gaps.contains(chunk.index()));
+        cursor = RingAtlasPregenerationCursor.nearby(atlas);
+        for (var chunk : missing) completeChunk(atlas, chunk.chunkX(), chunk.chunkRow());
+        assertTrue(cursor.nextChunk().isEmpty());
+        cursor = RingAtlasPregenerationCursor.nearby(atlas);
+        assertEquals(cursor.totalChunks(), cursor.nextIndex());
+        assertTrue(cursor.nextChunk().isEmpty());
     }
 
     @Test

@@ -1,7 +1,9 @@
 {
   "required": true,
   "package": "dev.ringworld.platform.neoforge.mixin",
+  "plugin": "dev.ringworld.platform.neoforge.mixin.PhysicsSelectorPlugin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["NeoForgePlayerListMixin"],
+  "mixins": ["NeoForgePlayerListMixin", "PhysicsTrackingMixin", "PhysicsDeckMixin", "PhysicsPassengerMixin"],
+  "client": ["PhysicsSampleMixin"],
   "injectors": {"defaultRequire": 1}
 }

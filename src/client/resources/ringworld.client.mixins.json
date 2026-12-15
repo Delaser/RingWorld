@@ -4,6 +4,9 @@
   "package": "dev.ringworld.client.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "AxisFlightPlayerMixin",
+    "AxisFlightCameraMixin",
+    "AxisFlightMouseMixin",
     "CompassAngleStateFixtureAccessor",
     "CompassAngleStateMixin",
     "CreateWorldScreenInvoker",
@@ -42,6 +45,7 @@
     "MinecraftMixin",
     "PlayerPositionDebugHudEntryMixin",
     "SkyRenderingMixin",
+    "ClientLightPublicationMixin",
     "ExteriorSkyLightMixin",
     "ClientBlockItemMixin",
     "ClientBucketItemMixin"

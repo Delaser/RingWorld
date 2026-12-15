@@ -51,7 +51,7 @@ void main() {
         float visibility = 1.0 - smoothstep(
             RingWorldAtmosphere.w, RingWorldAtmosphere2.x,
             length(flatPos.xz));
-        vertexColor.a *= visibility;
+        vertexColor.a *= visibility * (1.0 - RingWorldCamera.w);
     }
 
     gl_Position = ProjMat * ModelViewMat * vec4(shaderPosition, 1.0);

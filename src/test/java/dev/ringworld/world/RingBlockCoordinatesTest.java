@@ -55,6 +55,48 @@ class RingBlockCoordinatesTest {
     }
 
     @Test
+    void relativeTargetsUseTheOwnersChartWithoutChangingReach() {
+        BlockPos low = new BlockPos(0, 144, -2);
+        BlockPos high = new BlockPos(2047, 144, 2);
+        // Incoming picks can be in a different presentation lap from the server's owner.
+        BlockPos west = RingBlockCoordinates.nearestImageBlockPos(new BlockPos(2046, 144, -3), low.getX(), GEOMETRY);
+        BlockPos east = RingBlockCoordinates.nearestImageBlockPos(new BlockPos(1, 144, 3), high.getX(), GEOMETRY);
+        assertEquals(new BlockPos(-2, 0, -1), west.subtract(low));
+        assertEquals(new BlockPos(2, 0, 1), east.subtract(high));
+        assertEquals(east, RingBlockCoordinates.nearestImageBlockPos(new BlockPos(-2047, 144, 3), high.getX(), GEOMETRY));
+        BlockPos distant = RingBlockCoordinates.nearestImageBlockPos(new BlockPos(31, 144, 2), high.getX(), GEOMETRY);
+        assertEquals(32, distant.getX() - high.getX());
+    }
+
+    @Test
+    void consecutiveSamplesKeepSubBlockTravelDirection() {
+        var torus = GEOMETRY.netherTorus();
+        for (int direction : new int[]{-1, 1}) {
+            double previous = direction > 0 ? 2_047.9375 : 0.0625;
+            double current = 2_048 - previous;
+            assertEquals(direction * 0.125, GEOMETRY.nearestImageX(current, previous) - previous);
+            assertEquals(direction * 0.125, torus.nearestImageZ(current, previous) - previous);
+            assertEquals(current, GEOMETRY.nearestImageZ(current, previous));
+        }
+    }
+
+    @Test
+    void relativeOffsetsPreserveDirectionAndHeight() {
+        for (int direction : new int[]{-1, 1}) {
+            for (int span : new int[]{1, 9}) {
+                int dx = direction * (span - 2_048);
+                BlockPos raw = new BlockPos(dx, -3, -dx);
+                assertEquals(new BlockPos(direction * span, -3, -dx),
+                        RingBlockCoordinates.nearestImageBlockPos(raw, 0, 0, GEOMETRY));
+                assertEquals(new BlockPos(direction * span, -3, -direction * span),
+                        RingBlockCoordinates.nearestImageBlockPos(raw, 0, 0, GEOMETRY.netherTorus()));
+            }
+        }
+        BlockPos nearby = new BlockPos(-9, 5, 1);
+        assertSame(nearby, RingBlockCoordinates.nearestImageBlockPos(nearby, 0, 0, GEOMETRY.netherTorus()));
+    }
+
+    @Test
     void unchangedPositionsRetainIdentity() {
         BlockPos position = new BlockPos(24, 80, 7);
 

@@ -1081,7 +1081,7 @@ public final class RingCreate610BearingFixture {
             return;
         }
         if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
-                || RingCreate610MixinPlugin.machineClientMixinCount() != 8) {
+                || RingCreate610MixinPlugin.machineClientMixinCount() != RingCreate610MixinPlugin.expectedMachineClientMixinCount()) {
             finish(client, false, "mixin counts changed server="
                     + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
                     + RingCreate610MixinPlugin.machineClientMixinCount());
