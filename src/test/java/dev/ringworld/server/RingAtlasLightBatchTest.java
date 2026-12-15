@@ -8,6 +8,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingAtlasLightBatchTest {
+    @Test void shutdownNeverDispatchesOnThePublisherAndLateWorkCannotLeakAcrossReload() throws Exception {
+        var mailbox = new RingAtlasLightBatch.Mailbox();
+        var seen = new ArrayList<Thread>();
+        var batch = new RingAtlasLightBatch(mailbox, (x, z) -> seen.add(Thread.currentThread()));
+        mailbox.open();
+        var writer = new Thread(() -> {
+            batch.add(127, 0);
+            batch.add(127, 0);
+            batch.publish();
+        });
+        writer.start();
+        writer.join();
+        assertTrue(seen.isEmpty());
+        mailbox.drain(true);
+        assertEquals(List.of(Thread.currentThread()), seen);
+        batch.add(0, 0);
+        batch.publish();
+        mailbox.open();
+        mailbox.drain(false);
+        assertEquals(1, seen.size());
+        batch.add(0, 0);
+        batch.publish();
+        mailbox.drain(false);
+        assertEquals(2, seen.size());
+    }
+
     @Test void delayedOwnerSeesDistinctColumnsFromEachPublishedMap() {
         var tasks = new ArrayDeque<Runnable>();
         var seen = new ArrayList<String>();

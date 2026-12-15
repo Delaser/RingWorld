@@ -120,6 +120,7 @@ public final class RingAtlasPregenerationService {
                         || storage.status() == RingTerrainAtlas.StorageStatus.INVALID_LEGACY);
         RingRegionUpgradeScan.enable(world.getChunkSource().chunkMap.chunkScanner());
         WORLDS.put(world, state);
+        ((RingAtlasLightBatch.Owner) world).ringworld$lightMailbox().open();
         if (allowBackgroundAutostart && RingWorldConfig.load().pregenerateTerrainAtlas()) {
             pregenerate(world, AtlasPregenerationOptions.backgroundDefaults(), NOOP_LISTENER);
         } else {
@@ -279,6 +280,7 @@ public final class RingAtlasPregenerationService {
             state.captureNanos += elapsed;
             state.maxCaptureNanos = Math.max(state.maxCaptureNanos, elapsed);
         }
+        ((RingAtlasLightBatch.Owner) world).ringworld$lightMailbox().drain(false);
         refreshPublishedLight(world, state, 4);
         processRecaptures(world, state);
         if (!state.stopping && state.recolour != null && !state.recolour.complete()) {
@@ -346,6 +348,7 @@ public final class RingAtlasPregenerationService {
     }
 
     private static void drainBeforeStop(ServerLevel world, WorldState state) {
+        ((RingAtlasLightBatch.Owner) world).ringworld$lightMailbox().drain(true);
         state.stopping = true;
         refreshPublishedLight(world, state, state.lightChunks.size());
         drainLoadedCaptures(world, state);
