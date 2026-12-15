@@ -6,6 +6,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingChunkTrackerContextTest {
+    @Test void featureNotificationFindsTheLocalImageOnBothEdges() {
+        var ring = new RingGeometry(128, 2048);
+        for (int center : new int[]{-1, 0, 127, 128}) {
+            for (int x = center - 1; x <= center + 1; ++x) {
+                int canonical = RingChunkCoordinates.wrapChunkX(x, ring);
+                assertEquals(x, RingChunkCoordinates.nearestImageChunkX(canonical, center, ring));
+            }
+        }
+    }
+
     @Test void withdrawalOutsideThePropagationPassUsesTheSameNeighboursAtBothSeamEdges() {
         var ring = new RingGeometry(128, 2048);
         var tracker = new RingChunkLevelContext.Tracker();

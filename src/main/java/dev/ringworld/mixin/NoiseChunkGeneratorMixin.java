@@ -4,6 +4,7 @@ import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingClimateSampler;
 import dev.ringworld.world.RingGenerationBoundary;
 import dev.ringworld.world.RingNoiseRouter;
+import dev.ringworld.world.RingSeededRouter;
 import dev.ringworld.world.RingNoiseSamplingContext;
 import dev.ringworld.world.RingTerrainNoiseMapping;
 import dev.ringworld.world.RingSurfaceSamplingContext;
@@ -255,8 +256,11 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess, dev
     private synchronized NoiseRouter ringworld$getOrCreatePeriodicRouter(RandomState noiseConfig, NoiseRouter vanilla) {
         if (ringworld$cachedNoiseConfig != noiseConfig || ringworld$cachedRouter == null) {
             ringworld$cachedNoiseConfig = noiseConfig;
+            // The ring must map individual noise leaves, never a compiled cache
+            // wrapper. Ordinary dimensions still use the installed router directly.
+            NoiseRouter seeded = ((RingSeededRouter) (Object) noiseConfig).ringworld$seededRouter();
             ringworld$cachedRouter = RingNoiseRouter.wrap(
-                    vanilla, ringworld$nether != null ? ringworld$nether : ringworld$geometry, ringworld$terrainNoiseMapping,
+                    seeded != null ? seeded : vanilla, ringworld$nether != null ? ringworld$nether : ringworld$geometry, ringworld$terrainNoiseMapping,
                     ringworld$generationSettings, ringworld$generatorSeed, settings.value().seaLevel());
             ringworld$cachedClimateNoiseConfig = null;
             ringworld$cachedClimateSampler = null;

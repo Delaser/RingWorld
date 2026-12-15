@@ -99,8 +99,13 @@ abstract class ChunkRegionMixin {
             at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private int ringworld$localChunkX(int x) {
         RingGeometry ring = geometry();
-        return ring == null || !ring.toroidal() ? x
-                : dev.ringworld.world.RingChunkCoordinates.nearestImageChunkX(x, center.getPos().x, ring);
+        if (ring == null) return x;
+        // Notification listeners may look the canonical block back up in this
+        // region after a write. Re-enter through the same local X image even
+        // when a replacement scheduler built the cache outside our scope.
+        int reference = center.getPos().x;
+        return Math.abs((long) x - reference) * 2 < ring.circumferenceChunks() ? x
+                : dev.ringworld.world.RingChunkCoordinates.nearestImageChunkX(x, reference, ring);
     }
 
     @ModifyVariable(method = {"getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;", "hasChunk"},

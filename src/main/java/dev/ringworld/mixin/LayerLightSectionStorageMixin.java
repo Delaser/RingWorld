@@ -30,7 +30,8 @@ abstract class LayerLightSectionStorageMixin {
         if (serverOverworld) {
             ServerLevel level = (ServerLevel) chunks.getLevel();
             if (layer == LightLayer.BLOCK) {
-                ringworld$blockUpdates = new RingAtlasLightBatch(level.getServer(),
+                ringworld$blockUpdates = new RingAtlasLightBatch(
+                        task -> ((RingAtlasLightBatch.Owner) level).ringworld$lightMailbox().execute(task),
                         (x, z) -> RingAtlasPregenerationService.blockLightPublished(level, x, z));
             }
             // Opt in before the first snapshot is published or any lighting tasks can run.

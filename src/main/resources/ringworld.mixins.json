@@ -32,6 +32,7 @@
     "MapItemSavedDataMixin",
     "MinecraftServerMixin",
     "MultiTickSchedulerMixin",
+    "SeededRouterMixin",
     "NoiseChunkGeneratorMixin",
     "OceanMonumentStructureMixin",
     "PathfindToRaidGoalMixin",

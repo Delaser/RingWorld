@@ -1,5 +1,8 @@
 package dev.ringworld.mixin;
 
+import dev.ringworld.server.RingAtlasLightBatch;
+import org.spongepowered.asm.mixin.Unique;
+
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkCoordinates;
@@ -31,7 +34,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Canonicalizes world-facing loaded-chunk checks such as spawn preparation. */
 @Mixin(ServerLevel.class)
-abstract class ServerWorldMixin {
+abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
+    @Unique private final RingAtlasLightBatch.Mailbox ringworld$publishedLight = new RingAtlasLightBatch.Mailbox();
+
+    @Override public RingAtlasLightBatch.Mailbox ringworld$lightMailbox() {
+        return ringworld$publishedLight;
+    }
+
     @Shadow @Final private LevelTicks<Block> blockTicks;
     @Shadow @Final private LevelTicks<Fluid> fluidTicks;
     @Shadow @Final private PersistentEntitySectionManager<Entity> entityManager;
