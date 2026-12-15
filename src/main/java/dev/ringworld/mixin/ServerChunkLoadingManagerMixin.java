@@ -142,6 +142,9 @@ abstract class ServerChunkLoadingManagerMixin {
 
     @Unique
     private static boolean ringworld$isBorder(RingChunkFilter filter, ChunkPos pos) {
+        // The finite rim is also a light propagation boundary even when
+        // the watch window extends into the empty exterior.
+        if (!filter.toroidal() && (pos.z == filter.minChunkZ() || pos.z == filter.maxChunkZ())) return true;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 if (!filter.contains(pos.x + dx, pos.z + dz, true)) return true;

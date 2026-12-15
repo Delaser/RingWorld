@@ -5,6 +5,10 @@
   "compatibilityLevel": "JAVA_17",
   "plugin": "dev.ringworld.client.compat.RingOptionalRenderMixins",
   "client": [
+    "AxisFlightPlayerMixin",
+    "AxisFlightCameraMixin",
+    "AxisFlightMouseMixin",
+    "AxisFlightViewMixin",
     "compat.TrainCourseMixin",
     "CompassAngleStateFixtureAccessor",
     "CompassAngleStateMixin",
@@ -60,6 +64,7 @@
     "MinecraftPauseAccessor",
     "PlayerPositionDebugHudEntryMixin",
     "SkyRenderingMixin",
+    "ClientLightPublicationMixin",
     "ExteriorSkyLightMixin",
     "ClientBlockItemMixin",
     "ClientBucketItemMixin"

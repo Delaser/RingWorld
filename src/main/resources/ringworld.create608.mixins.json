@@ -6,6 +6,11 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "ringworld.create608.refmap.json",
   "mixins": [
+    "ContraptionActorMotionMixin",
+    "PortableInterfaceMovementMixin",
+    "RotationPropagatorMixin",
+    "ChainConveyorBlockEntityMixin",
+    "ChainConveyorPacketMixin",
     "BeltConnectorItemMixin",
     "BeltInventoryMixin",
     "CarriageBogeyMixin",
@@ -31,6 +36,9 @@
   ],
   "client": [
     "BeltConnectorHandlerMixin",
+    "ArmSelectionMixin",
+    "ArmPointOffsetMixin",
+    "BeltCargoPoseMixin",
     "CarriageCouplingRendererMixin",
     "ClientRingStateTrackGraphMixin",
     "GantryContraptionEntityMixin",

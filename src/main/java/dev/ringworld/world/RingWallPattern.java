@@ -1,5 +1,7 @@
 package dev.ringworld.world;
 
+import java.util.function.IntUnaryOperator;
+
 /** Pure deterministic sampling for periodic rim materials and top-edge decay. */
 public final class RingWallPattern {
     private static final long MATERIAL_SALT = 0x52494D5F4D41544CL;
@@ -22,6 +24,8 @@ public final class RingWallPattern {
         // Retaining this exact coordinate hash preserves format-1--3 rims.
         return Long.remainderUnsigned(hash, 10L) < 3L ? 55 : 0;
     }
+
+
 
     /** Returns a stable value in [0, 99] interpreted by the selected palette. */
     public static int materialRoll(RingWallStyle style, int x, int y, int depth,
@@ -64,6 +68,8 @@ public final class RingWallPattern {
             case ENGINEERED -> throw new AssertionError("handled before legacy sampling");
             case PANELS -> panelRoll(style, canonicalX, y, depth, worldSeed, fine);
             case GRADIENT -> {
+                // Keep a broad bottom-to-top bias, but let irregular stone-scale noise
+                // dominate. Unlike the old y%128 ramp this never visibly restarts.
                 int vertical = clamp((y + 64) * 100 / 224);
                 int grain = blend(coarse, fine, 46);
                 yield clamp((vertical * 28 + grain * 72) / 100);
@@ -79,6 +85,11 @@ public final class RingWallPattern {
         };
     }
 
+    /**
+     * Returns a stable rare-accent decision at per-mille precision. This is
+     * separate from the 100-value palette roll so genuinely sparse details do
+     * not have to occupy a full one percent of a wall.
+     */
     public static boolean rareAccent(RingWallStyle style, int x, int y, int depth,
                                      int circumference, long worldSeed,
                                      int frequencyPerThousand) {
@@ -98,11 +109,17 @@ public final class RingWallPattern {
         return unsignedMod(mix(value), 1_000) < frequencyPerThousand;
     }
 
+    /** Number of blocks removed downward from the wall top at this longitude. */
     public static int topCollapseDepth(RingWallStyle style, int x, int circumference,
                                        long worldSeed) {
         return topCollapseDepth(style, x, 0, circumference, worldSeed);
     }
 
+    /**
+     * Number of blocks removed downward from one column of the wall top.
+     * Depth is measured inward from the outer face, allowing the broken edge
+     * to vary across a thick rim instead of cutting identical slots through it.
+     */
     public static int topCollapseDepth(RingWallStyle style, int x, int depth,
                                        int circumference, long worldSeed) {
         requireCircumference(circumference);
@@ -112,6 +129,8 @@ public final class RingWallPattern {
         }
         if (style.decayPercent() == 0) return 0;
         int canonicalX = Math.floorMod(x, circumference);
+        // Collapse follows correlated structural weakness, not independent block
+        // rolls: broad failed bays contain smaller fractures and chipped edges.
         double coarse = smoothNoise2d(worldSeed ^ 0x434F415253455F44L,
                 canonicalX, depth, 32, 8, circumference);
         double medium = smoothNoise2d(worldSeed ^ 0x4D454449554D5F44L,
@@ -154,7 +173,13 @@ public final class RingWallPattern {
         return (value >>> 11) * 0x1.0p-53;
     }
 
-    /** Interpolated scalar noise whose X axis closes exactly at the ring seam. */
+    /**
+     * Interpolated scalar noise whose X axis closes exactly at the ring seam.
+     * For a circumference divisible by {@code xScale}, this retains the
+     * established fixed-width sampling. Otherwise, ceiling cell count spreads
+     * the final partial interval across the complete circumference instead of
+     * introducing a second, discontinuous wrap within it.
+     */
     static double smoothNoise2d(long seed, int x, int depth,
                                 int xScale, int depthScale, int circumference) {
         int canonicalX = Math.floorMod(x, circumference);
@@ -194,6 +219,25 @@ public final class RingWallPattern {
 
     private static int panelRoll(RingWallStyle style, int canonicalX, int y, int depth,
                                  long worldSeed, int fine) {
+        return panelRoll(style, canonicalX, y, depth, worldSeed, fine, panel(style, canonicalX, depth, worldSeed));
+    }
+
+    /** Reuse the horizontal panel layout when a texture samples a full column. */
+    public static IntUnaryOperator materialColumn(RingWallStyle style, int x, int depth,
+                                                     int circumference, long seed) {
+        requireCircumference(circumference);
+        int canonicalX = Math.floorMod(x, circumference);
+        if (style.pattern() != RingWallStyle.Pattern.PANELS && style.pattern() != RingWallStyle.Pattern.ENGINEERED) {
+            return y -> materialRoll(style, canonicalX, y, depth, circumference, seed);
+        }
+        Panel layout = panel(style, canonicalX, depth, seed);
+        return y -> panelRoll(style, canonicalX, y, depth, seed,
+                materialNoise(seed, MATERIAL_FINE_SALT, canonicalX, y, depth, style.palette().id()), layout);
+    }
+
+    private record Panel(int index, int position, int width, int courseHeight, int yOffset) { }
+
+    private static Panel panel(RingWallStyle style, int canonicalX, int depth, long worldSeed) {
         int region = Math.floorDiv(canonicalX, 67);
         int panelWidth = 11 + materialNoise(worldSeed, MATERIAL_COARSE_SALT,
                 region, depth, 3, style.palette().id()) % 13;
@@ -205,6 +249,16 @@ public final class RingWallPattern {
                 panel, depth, 5, style.palette().id()) % 11;
         int yOffset = materialNoise(worldSeed, MATERIAL_SALT,
                 panel, depth, 6, style.palette().id()) % courseHeight;
+        return new Panel(panel, panelX, panelWidth, courseHeight, yOffset);
+    }
+
+    private static int panelRoll(RingWallStyle style, int canonicalX, int y, int depth,
+                                 long worldSeed, int fine, Panel layout) {
+        int panel = layout.index();
+        int panelX = layout.position();
+        int panelWidth = layout.width();
+        int courseHeight = layout.courseHeight();
+        int yOffset = layout.yOffset();
         boolean rib = panelX == 0 || (panelX == panelWidth - 1
                 && materialNoise(worldSeed, MATERIAL_FINE_SALT,
                 panel, Math.floorDiv(y, 5), depth, style.palette().id()) < 74)
@@ -230,6 +284,7 @@ public final class RingWallPattern {
         return unsignedMod(mix(value), 100);
     }
 
+    /** Coarse weight is expressed as a percentage; fine noise breaks its edges. */
     private static int blend(int coarse, int fine, int coarseWeight) {
         return clamp((coarse * coarseWeight + fine * (100 - coarseWeight)) / 100);
     }

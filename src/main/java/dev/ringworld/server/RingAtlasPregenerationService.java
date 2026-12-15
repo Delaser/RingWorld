@@ -118,6 +118,7 @@ public final class RingAtlasPregenerationService {
         WorldState state = new WorldState(atlas, path,
                 storage.status() == RingTerrainAtlas.StorageStatus.INVALID_CURRENT
                         || storage.status() == RingTerrainAtlas.StorageStatus.INVALID_LEGACY);
+        RingRegionUpgradeScan.enable(world.getChunkSource().chunkMap.chunkScanner());
         WORLDS.put(world, state);
         if (allowBackgroundAutostart && RingWorldConfig.load().pregenerateTerrainAtlas()) {
             pregenerate(world, AtlasPregenerationOptions.backgroundDefaults(), NOOP_LISTENER);
@@ -207,6 +208,51 @@ public final class RingAtlasPregenerationService {
         return requireState(world).atlas;
     }
 
+    /** Bound by the actual outer tick wait, in the engine's own clock domain. */
+    public interface IdleWindow {
+        long ringworld$remainingNanos();
+    }
+
+    public static void consumeWhileIdle(MinecraftServer server, IdleWindow window) {
+        if (!server.isSameThread() || !server.isRunning() || server.getPendingTasksCount() != 0) return;
+        ServerLevel world = server.getLevel(Level.OVERWORLD);
+        WorldState state = WORLDS.get(world);
+        if (state == null || state.stopping) return;
+        Job job = state.job;
+        if (job == null || job.cancelRequested || job.state != AtlasPregenerationState.RUNNING
+                || state.atlas.isComplete() || job.requestLimit() == 1
+                || (job.adaptive.automatic() && job.requestLimit() < RingAtlasCaptureBudget.MAX_CHUNKS)
+                || world.getChunkSource().getPendingTasksCount() >= job.options.pendingTaskSoftLimit()
+                || !job.requests.hasReady() || job.waitForWrites()) return;
+        RingAtlasCaptureBudget budget = state.captureBudget;
+        long remaining = window.ringworld$remainingNanos();
+        if (!budget.enterIdle(server.getTickCount(), job.requestLimit(), remaining)) return;
+
+        int previous = budget.captured();
+        int captured = previous;
+        long start = System.nanoTime();
+        try {
+            // Charge active time only. Reserve the first slot for player loads even if they
+            // arrived between the end-of-tick capture and the completion of a requested chunk.
+            long accountingStart = start - budget.spent();
+            if (captured == 0) captured = processLoadedCaptures(world, state, accountingStart, 0, 1);
+            captured = consumeFuture(world, state, accountingStart, captured);
+            if (!state.stopping && !state.atlas.isComplete()) job.admitRequests(window);
+        } finally {
+            long cost = System.nanoTime() - start;
+            budget.leaveIdle(captured, cost);
+            if (Boolean.getBoolean("ringworld.atlasCaptureTimings")) {
+                state.captureChunks += captured - previous;
+                state.maxCaptureChunks = Math.max(state.maxCaptureChunks, captured);
+                state.captureNanos += cost;
+                state.maxCaptureNanos = Math.max(state.maxCaptureNanos, budget.spent());
+                state.idleCaptures += captured - previous;
+                state.maxIdleNanos = Math.max(state.maxIdleNanos, cost);
+                if (cost >= remaining) state.idleOverruns++;
+            }
+        }
+    }
+
     /** Called from the normal end-level tick on the owning server thread. */
     public static void tick(ServerLevel world) {
         requireServerThread(world);
@@ -225,8 +271,9 @@ public final class RingAtlasPregenerationService {
         if (!state.stopping) {
             captured = processLoadedCaptures(world, state, captureStart, captured, RingAtlasCaptureBudget.MAX_CHUNKS);
         }
+        long elapsed = System.nanoTime() - captureStart;
+        state.captureBudget.afterTickCapture(world.getServer().getTickCount(), captured, elapsed);
         if (Boolean.getBoolean("ringworld.atlasCaptureTimings")) {
-            long elapsed = System.nanoTime() - captureStart;
             state.captureChunks += captured;
             state.maxCaptureChunks = Math.max(state.maxCaptureChunks, captured);
             state.captureNanos += elapsed;
@@ -308,7 +355,7 @@ public final class RingAtlasPregenerationService {
     }
 
     /** Queues one potentially surface-affecting block mutation without rescanning inline. */
-    public static void blockChanged(ServerLevel world, BlockPos position) {
+    public static void blockChanged(ServerLevel world, LevelChunk chunk, BlockPos position) {
         if (world.dimension() != Level.OVERWORLD) return;
         requireServerThread(world);
         WorldState state = WORLDS.get(world);
@@ -324,6 +371,13 @@ public final class RingAtlasPregenerationService {
         int step = atlas.sampleStep();
         int sampleX = cell.column() * step + step / 2;
         int sampleZ = atlas.geometry().minWidthZ() + cell.row() * step + step / 2;
+        // The odd/odd sample owns the upper material of its two-by-two footprint.
+        // Refresh a stored deck when an adjacent thin overlay is added or removed.
+        if (step == 1 && (sampleX & sampleZ & 1) == 0) {
+            int x = cell.column() | 1, row = cell.row() | 1;
+            if (atlas.cellLayer(x, row) != 0 && position.getY() >= atlas.cellHeight(x, row))
+                state.recaptures.enqueue(new RingAtlasSurfaceInvalidation.Cell(x, row));
+        }
         boolean touchesLayer = (sampleX & sampleZ & 1) != 0 && position.getY() >= storedHeight - 48;
         if (!reachesStoredSurface && (touchesLayer || RingAtlasSurfaceInvalidation.mayAffectSide(position.getY(), storedHeight))) {
             state.recaptures.enqueue(cell);
@@ -331,7 +385,7 @@ public final class RingAtlasPregenerationService {
         // A support edit can change omission without touching the highest block.
         // Inspect only the current top here; defer the column scan to the bounded writer.
         boolean manufacturedTop = !reachesStoredSurface && RingAtlasSurfaceSampler.hasManufacturedTop(
-                world.getChunkAt(position), position.getX() & 15, position.getZ() & 15);
+                chunk, position.getX() & 15, position.getZ() & 15);
         if (RingAtlasSurfaceInvalidation.mayAffectSurface(position.getY(), storedHeight, manufacturedTop)) {
             state.recaptures.enqueue(cell);
         }
@@ -479,6 +533,8 @@ public final class RingAtlasPregenerationService {
             job.releaseOutstandingRequest(true);
             return captured;
         }
+        if (RingAtlasPregenerationSchedulingPolicy.mayHoldForStorage(job.state, state.stopping,
+                state.atlas.isComplete()) && job.waitForWrites()) return captured;
         while (!job.state.isTerminal() && !job.cancelRequested) {
             var ready = job.requests.nextCompleted();
             if (ready == null) break;
@@ -532,10 +588,13 @@ public final class RingAtlasPregenerationService {
                 "RingWorld slow server tick tick={} durationMs={} pendingLoadedChunks={}",
                 world.getServer().getTickCount() - 1, times[previous] / 1e6, state.loadedChunks.size());
         if (state.ticks % 200 != 0) return;
-        RingWorldMod.LOGGER.info("RingWorld Atlas capture window chunks={} ownerTotalMs={} ownerMaxMs={} observedTickMaxMs={} target={} maxChunksPerTick={} pendingLoadedChunks={}",
+        RingWorldMod.LOGGER.info("RingWorld Atlas capture window chunks={} ownerTotalMs={} ownerMaxMs={} observedTickMaxMs={} target={} maxChunksPerTick={} pendingLoadedChunks={} idleCaptures={} idleMaxMs={} idleOverruns={}",
                 state.captureChunks, state.captureNanos / 1e6, state.maxCaptureNanos / 1e6,
                 state.maxObservedTickNanos / 1e6, state.job == null ? 0 : state.job.requestLimit(),
-                state.maxCaptureChunks, state.loadedChunks.size());
+                state.maxCaptureChunks, state.loadedChunks.size(), state.idleCaptures,
+                state.maxIdleNanos / 1e6, state.idleOverruns);
+        state.idleCaptures = state.idleOverruns = 0;
+        state.maxIdleNanos = 0;
         state.captureChunks = 0;
         state.maxCaptureChunks = 0;
         state.captureNanos = state.maxCaptureNanos = state.maxObservedTickNanos = 0;
@@ -890,6 +949,10 @@ public final class RingAtlasPregenerationService {
         private Integer requestLimitOverride;
         private boolean revisionPending;
         private long ticks;
+        private final RingAtlasCaptureBudget captureBudget = new RingAtlasCaptureBudget();
+        private int idleCaptures;
+        private int idleOverruns;
+        private long maxIdleNanos;
         private int captureChunks;
         private int maxCaptureChunks;
         private long captureNanos;
@@ -932,13 +995,15 @@ public final class RingAtlasPregenerationService {
             this.world = world;
             this.owner = owner;
             this.options = options;
-            // Reserve bounded slots once so live increases never replace a cursor or existing lease.
-            this.requests = new RingAtlasPregenerationBatch<>(owner.atlas, RingAtlasPregenerationBatch.MAX_REQUESTS);
             this.adaptive = new RingAtlasAdaptiveConcurrency();
             if (owner.requestLimitOverride != null) setRequestLimit(owner.requestLimitOverride);
             else if (options.maxInFlightChunks() != RingAtlasAdaptiveConcurrency.MAX_REQUESTS
                     || !AtlasPregenerationOptions.isAdaptiveConcurrency(System.getProperty(
                             AtlasPregenerationOptions.CONCURRENCY_PROPERTY))) adaptive.setFixed(options.maxInFlightChunks());
+            // Choose locality once. Live rate changes must not restart the cursor or drop leases.
+            var cursor = requestLimit() > 1 ? RingAtlasPregenerationCursor.nearby(owner.atlas)
+                    : new RingAtlasPregenerationCursor(owner.atlas.geometry(), owner.atlas);
+            this.requests = new RingAtlasPregenerationBatch<>(cursor, RingAtlasPregenerationBatch.MAX_REQUESTS);
             this.startingPresentCells = owner.atlas.presentCount();
             addListener(listener);
             this.published = snapshot();
@@ -995,13 +1060,29 @@ public final class RingAtlasPregenerationService {
                 if (requests.inFlight() == 0) finish();
                 return;
             }
+            admitRequests(null);
+            if (!requests.hasWork() && state == AtlasPregenerationState.RUNNING) {
+                // Exhausting the cursor alone must never publish a partial Atlas as COMPLETE.
+                fail(new IllegalStateException("Atlas cursor exhausted with missing cells"));
+            }
+        }
+
+        private boolean waitForWrites() {
+            var writes = (RingChunkMaintenanceBudget.WritePressure) (Object) world.getChunkSource().chunkMap;
+            return !RingChunkMaintenanceBudget.canPregenerate(writes.ringworld$activeWrites(),
+                    writes.ringworld$unloadPressure());
+        }
+
+        private void admitRequests(IdleWindow window) {
             int admissionStart = nextAdmissionSlot;
             for (int offset = 0; offset < requests.slots.size(); offset++) {
                 var slot = requests.slots.get((admissionStart + offset) % requests.slots.size());
-                if (state != AtlasPregenerationState.RUNNING || requests.inFlight() >= requestLimit()) break;
+                if (state != AtlasPregenerationState.RUNNING || cancelRequested || owner.stopping
+                        || requests.inFlight() >= requestLimit()) break;
+                if (window != null && window.ringworld$remainingNanos() < RingAtlasCaptureBudget.IDLE_RESERVE) break;
                 if (slot.request != null || !slot.selection.mayRetryAt(owner.ticks)) continue;
                 // Recheck between starts so one batch cannot ignore player-queue backpressure.
-                if (world.getChunkSource().getPendingTasksCount() >= options.pendingTaskSoftLimit()) break;
+                if (world.getChunkSource().getPendingTasksCount() >= options.pendingTaskSoftLimit() || waitForWrites()) break;
                 var selected = slot.selection.select().orElse(null);
                 if (selected == null) continue;
                 try {
@@ -1031,11 +1112,8 @@ public final class RingAtlasPregenerationService {
                     recordFailure(slot, failure);
                 }
             }
-            if (!requests.hasWork() && state == AtlasPregenerationState.RUNNING) {
-                // Exhausting the cursor alone must never publish a partial Atlas as COMPLETE.
-                fail(new IllegalStateException("Atlas cursor exhausted with missing cells"));
-            }
         }
+
         private int requestLimit() { return adaptive.limit(); }
 
         private void setRequestLimit(int rate) {

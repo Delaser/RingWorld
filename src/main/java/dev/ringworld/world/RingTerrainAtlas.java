@@ -2,16 +2,16 @@ package dev.ringworld.world;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Optional;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -31,10 +31,14 @@ public final class RingTerrainAtlas {
     public static final int FORMAT_VERSION = 11;
     public static final int SAMPLE_STEP_BLOCKS = 1;
     public static final int TILE_SIZE = 16;
+    /** A recent cache can be privately repaired in at most eight normal tile batches. */
+    public static final int MAX_REPAIR_TILES = 64;
+    public static final int MAX_REPAIR_REVISIONS = 32;
     /** Short height, top and side colours, packed light/water byte, and presence accounting per cell. */
     public static final int ESTIMATED_BYTES_PER_CELL = 12;
     private static final int MAGIC = 0x52574154; // RWAT
-    private static final int MAX_TILE_BYTES = TILE_SIZE * TILE_SIZE * ESTIMATED_BYTES_PER_CELL;
+    // Both the v4 tile and format-11 disk record are fixed-width, big-endian.
+    private static final int RECORD_BYTES = 1 + Short.BYTES + Integer.BYTES + 1 + Integer.BYTES;
 
     private final RingGeometry geometry;
     private final long worldHash;
@@ -117,6 +121,14 @@ public final class RingTerrainAtlas {
         Arrays.fill(pages, EMPTY);
     }
 
+    /** Validate a received grid before allocating pages or coverage counters. */
+    public static boolean matchesGrid(RingGeometry geometry, int step, int columns, int rows) {
+        return step > 0 && 16 % step == 0
+                && columns == divideCeil(geometry.circumferenceBlocks(), step)
+                && rows == divideCeil(geometry.widthBlocks(), step)
+                && (long)columns * rows <= RingDimensionReport.MAX_ATLAS_CELLS;
+    }
+
     public static long worldHash(RingWorldSettings settings) {
         long value = RingLayoutFingerprint.compute(settings);
         value = RingLayoutFingerprint.mix(value ^ ((long)FORMAT_VERSION << 32));
@@ -156,14 +168,6 @@ public final class RingTerrainAtlas {
                 ^ Integer.toUnsignedLong(page.sideColors[offset]));
     }
 
-    public int cellCount() { return cellCount; }
-    public long estimatedMemoryBytes() {
-        return (long)cellCount * ESTIMATED_BYTES_PER_CELL;
-    }
-    public long estimatedWireBytes() {
-        return (long)cellCount * ESTIMATED_BYTES_PER_CELL
-                + (long)tileColumns() * tileRows() * 2L;
-    }
     void copyCacheImageTo(RingAtlasCacheImage destination) {
         if (!destination.matches(this)) throw new IllegalArgumentException("cache image layout differs");
         for (int first = 0; first < cellCount; first += PAGE_SIZE) {
@@ -173,6 +177,14 @@ public final class RingTerrainAtlas {
         }
     }
 
+    public int cellCount() { return cellCount; }
+    public long estimatedMemoryBytes() {
+        return (long)cellCount * ESTIMATED_BYTES_PER_CELL;
+    }
+    public long estimatedWireBytes() {
+        return (long)cellCount * ESTIMATED_BYTES_PER_CELL
+                + (long)tileColumns() * tileRows() * 2L;
+    }
     public boolean isComplete() { return presentCount == cellCount; }
     public double completion() { return cellCount == 0 ? 1.0 : (double)presentCount / cellCount; }
 
@@ -182,38 +194,85 @@ public final class RingTerrainAtlas {
     }
 
     public long surfaceHeightFingerprint(int rimThickness) {
+        return surfaceHeightFingerprint(rimThickness, null, null);
+    }
+
+    /** Serial texture worker only. Retain the same immutable pages as the display
+     * snapshot, never a cache on a shared page or a reference to a live world. */
+    static final class SurfaceKeys {
+        private RingTerrainAtlas prior;
+        private long[] keys;
+        private int rim;
+
+        long resolve(RingTerrainAtlas atlas, int rimThickness) {
+            RingTerrainAtlas before = prior;
+            if (before == null || rim != rimThickness || before.sampleStep != atlas.sampleStep
+                    || before.worldHash != atlas.worldHash || !before.geometry.equals(atlas.geometry)) {
+                before = null;
+                keys = new long[atlas.pages.length];
+            }
+            // An interrupted calculation must never pair partially updated keys
+            // with an earlier snapshot. Detach on any subsequent edit, too.
+            prior = null;
+            long result = atlas.surfaceHeightFingerprint(rimThickness, before, keys);
+            prior = atlas.snapshot();
+            rim = rimThickness;
+            return result;
+        }
+    }
+
+    private long surfaceHeightFingerprint(int rimThickness, RingTerrainAtlas before, long[] keys) {
         // The rim closure bakes the highest of the two neighbouring rows' side colours even when it equals the top.
         double innerWidth = geometry.widthBlocks() - 2.0 * rimThickness;
         double inset = rimThickness + Math.min(sampleStep, innerWidth);
         int lowRow = (int)Math.floor(sampleCoordinate(inset));
         int highRow = (int)Math.floor(sampleCoordinate(geometry.widthBlocks() - inset));
         long fingerprint = 0xCBF29CE484222325L;
-        for (int index = 0; index < cellCount; index++) {
-            Page page = pages[index >>> PAGE_SHIFT];
-            long sample = page.present[index & PAGE_MASK]
-                    ? 0x1_0000L | Short.toUnsignedLong(page.heights[index & PAGE_MASK])
-                    : 0L;
-            if (sample != 0 && ((page.blockLights[index & PAGE_MASK] & 255) >>> 4) == 15) {
-                sample |= 1L << 49;
+        boolean medium = sampleStep == RingLodQuality.MEDIUM.sampleStep();
+        for (int p = 0; p < pages.length; p++) {
+            Page page = pages[p];
+            long key;
+            if (before != null && page == before.pages[p]) {
+                key = keys[p];
+            } else {
+                int first = p << PAGE_SHIFT;
+                int length = Math.min(PAGE_SIZE, cellCount - first);
+                key = 0xCBF29CE484222325L;
+                for (int i = 0; i < length;) {
+                    int row = (first + i) / columns;
+                    int end = Math.min(length, (row + 1) * columns - first);
+                    boolean rim = rimThickness > 0
+                            && (row == lowRow || row == lowRow + 1 || row == highRow || row == highRow + 1);
+                    for (; i < end; i++) {
+                        key ^= surfaceSample(page, i, medium, rim);
+                        key *= 0x100000001B3L;
+                    }
+                }
+                if (keys != null) keys[p] = key;
             }
-            int row = index / columns;
-            boolean rim = rimThickness > 0 && (row == lowRow || row == lowRow + 1 || row == highRow || row == highRow + 1);
-            int side = page.sideColors[index & PAGE_MASK];
-            int top = page.colors[index & PAGE_MASK];
-            boolean distinct = ((side ^ top) & 0xffffff) != 0;
-            if (sample != 0 && layer(top, side) != 0) {
-                sample ^= RingLayoutFingerprint.mix((long)layer(top, side) << 24 | (top & 0xffffff));
-            }
-            if (sampleStep == RingLodQuality.MEDIUM.sampleStep() && sample != 0 && shoreline(page, index & PAGE_MASK)) {
-                sample |= 1L << 48;
-            }
-            fingerprint ^= sample ^ (page.present[index & PAGE_MASK] && (rim || distinct)
-                    ? ((distinct ? 0x1000000L : 0x2000000L) | (side & 0xffffff)) << 17 : 0L);
+            fingerprint ^= RingLayoutFingerprint.mix(key);
             fingerprint *= 0x100000001B3L;
         }
         fingerprint ^= Integer.toUnsignedLong(columns);
         fingerprint *= 0x100000001B3L;
         return fingerprint ^ Integer.toUnsignedLong(rows);
+    }
+
+    private static long surfaceSample(Page page, int i, boolean medium, boolean rim) {
+        if (!page.present[i]) return 0L;
+        int side = page.sideColors[i], top = page.colors[i];
+        boolean distinct = ((side ^ top) & 0xffffff) != 0;
+        long sample = 0x1_0000L | Short.toUnsignedLong(page.heights[i]);
+        if (rim || distinct) {
+            sample |= ((distinct ? 0x1000000L : 0x2000000L) | (side & 0xffffff)) << 17;
+        }
+        if ((page.blockLights[i] & 0xf0) == 0xf0) sample |= 1L << 49;
+        if (medium && shoreline(page, i)) sample |= 1L << 48;
+        // Set flags before mixing the layer. Its hash can already have bit 48
+        // set, which would otherwise mask a dry-to-shoreline change.
+        int span = layer(top, side);
+        if (span != 0) sample ^= RingLayoutFingerprint.mix((long)span << 24 | (top & 0xffffff));
+        return RingLayoutFingerprint.mix(sample);
     }
 
     /**
@@ -222,9 +281,27 @@ public final class RingTerrainAtlas {
      * mutate the live atlas without racing consumers of this snapshot.
      */
     public RingTerrainAtlas snapshot() {
-        RingTerrainAtlas copy = new RingTerrainAtlas(geometry, worldHash, sampleStep);
-        copySnapshotTo(copy);
-        return copy;
+        return new RingTerrainAtlas(this);
+    }
+
+    // Clone the current coverage directly. Building an empty grid first would
+    // fill every chunk, tile and page slot just to overwrite those arrays.
+    private RingTerrainAtlas(RingTerrainAtlas source) {
+        geometry = source.geometry;
+        worldHash = source.worldHash;
+        sampleStep = source.sampleStep;
+        columns = source.columns;
+        rows = source.rows;
+        cellCount = source.cellCount;
+        pages = source.pages.clone();
+        missingByChunk = source.missingByChunk.clone();
+        samplesByTile = source.samplesByTile.clone();
+        populatedTiles.or(source.populatedTiles);
+        contentFingerprint = source.contentFingerprint;
+        completeChunks = source.completeChunks;
+        presentCount = source.presentCount;
+        revision = source.revision;
+        source.writable.clear();
     }
 
     /** Replaces an exclusively owned workspace snapshot. Either owner detaches on its next edit. */
@@ -244,6 +321,41 @@ public final class RingTerrainAtlas {
         copy.revision = revision;
     }
 
+
+    /** Owner-thread local join. Only a complete, exact cache hit can replace a tile download. */
+    public Optional<RingTerrainAtlas> snapshotIfMatching(RingGeometry expected, long hash,
+            long expectedRevision, int step, long fingerprint) {
+        if (!isComplete() || worldHash != hash || !geometry.equals(expected) || sampleStep != step
+                || revision != expectedRevision || contentFingerprint != fingerprint) return Optional.empty();
+        return Optional.of(snapshot());
+    }
+
+    /**
+     * Compare two immutable worker inputs. Shared pages cannot have
+     * changed. Detached pages may include unchanged cells, including edits that
+     * were reverted between builds. A null result requests a full rebuild.
+     */
+    BitSet changesSince(RingTerrainAtlas before, int limit) {
+        if (before == null || worldHash != before.worldHash || sampleStep != before.sampleStep
+                || !geometry.equals(before.geometry) || isComplete() != before.isComplete()) return null;
+        var changed = new BitSet();
+        for (int p = 0; p < pages.length; p++) {
+            Page current = pages[p], previous = before.pages[p];
+            if (current == previous) continue;
+            int first = p << PAGE_SHIFT;
+            int length = Math.min(PAGE_SIZE, cellCount - first);
+            for (int i = 0; i < length; i++) {
+                if (current.present[i] != previous.present[i] || current.heights[i] != previous.heights[i]
+                        || current.colors[i] != previous.colors[i]
+                        || current.sideColors[i] != previous.sideColors[i] || current.blockLights[i] != previous.blockLights[i]) {
+                    if (--limit < 0) return null;
+                    changed.set(first + i);
+                }
+            }
+        }
+        return changed;
+    }
+
     /** Owner-thread checkpoint slice; destination is exclusively owned until copying finishes. */
     public void copyCheckpointCells(RingTerrainAtlas destination, int first, int count) {
         if (!geometry.equals(destination.geometry) || worldHash != destination.worldHash
@@ -255,14 +367,21 @@ public final class RingTerrainAtlas {
             Page source = pages[i >>> PAGE_SHIFT];
             if (source != destination.pages[i >>> PAGE_SHIFT]) {
                 Page target = destination.writablePage(i);
+                // Account for the destination's actual bytes, including repairs of a
+                // previously copied slice. Equal cell counts do not prove equal content.
+                long delta = 0;
                 for (int j = offset; j < offset + length; j++) {
-                    destination.contentFingerprint ^= sampleFingerprint(i + j - offset, source, j)
-                            ^ sampleFingerprint(i + j - offset, target, j);
+                    int index = i + j - offset;
                     if (source.present[j] != target.present[j]) {
-                        int index = i + j - offset;
                         destination.changePresence(index % columns, index / columns, source.present[j] ? 1 : -1);
+                    } else if (!source.present[j] || (source.heights[j] == target.heights[j]
+                            && source.colors[j] == target.colors[j] && source.sideColors[j] == target.sideColors[j]
+                            && source.blockLights[j] == target.blockLights[j])) {
+                        continue;
                     }
+                    delta ^= sampleFingerprint(index, target, j) ^ sampleFingerprint(index, source, j);
                 }
+                destination.contentFingerprint ^= delta;
                 System.arraycopy(source.heights, offset, target.heights, offset, length);
                 System.arraycopy(source.colors, offset, target.colors, offset, length);
                 System.arraycopy(source.sideColors, offset, target.sideColors, offset, length);
@@ -277,7 +396,7 @@ public final class RingTerrainAtlas {
     public void finishCheckpointCopy(RingTerrainAtlas source) {
         if (!geometry.equals(source.geometry) || worldHash != source.worldHash
                 || sampleStep != source.sampleStep || presentCount != source.presentCount
-                || completeChunks != source.completeChunks || contentFingerprint != source.contentFingerprint) {
+                || contentFingerprint != source.contentFingerprint) {
             throw new IllegalStateException("incomplete checkpoint copy");
         }
         revision = source.revision;
@@ -321,13 +440,6 @@ public final class RingTerrainAtlas {
         return putCell(column, row, surfaceY, mapColor, blockLight, sideColor, waterCoverage);
     }
 
-    /** Refresh a published block-light sample while preserving its material and layer. */
-    public boolean updateCellLight(int column, int row, int blockLight) {
-        if (!hasCell(column, row) || cellBlockLight(column, row) == blockLight) return false;
-        return putCell(column, row, cellHeight(column, row), cellColor(column, row), blockLight,
-                cellSideColor(column, row), cellWaterCoverage(column, row), cellLayer(column, row));
-    }
-
     public boolean putCell(int column, int row, int surfaceY, int mapColor) {
         return putCell(column, row, surfaceY, mapColor, 0);
     }
@@ -356,13 +468,17 @@ public final class RingTerrainAtlas {
         if (blockLight < 0 || blockLight > 15) {
             throw new IllegalArgumentException("atlas block light must be between 0 and 15");
         }
-        int index = index(column, row);
-        Page page = pages[index >>> PAGE_SHIFT];
         short clampedHeight = (short)Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, surfaceY));
         // The existing RGB fields have a spare byte each in both the cache and the network tile.
         int rgb = (mapColor & 0xffffff) | (layer >>> 8) << 24;
         int side = (sideColor & 0xffffff) | layer << 24;
         byte light = (byte)(blockLight | waterCoverage << 4);
+        return putEncoded(column, row, clampedHeight, rgb, light, side);
+    }
+
+    private boolean putEncoded(int column, int row, short clampedHeight, int rgb, byte light, int side) {
+        int index = index(column, row);
+        Page page = pages[index >>> PAGE_SHIFT];
         boolean changed = !page.present[index & PAGE_MASK] || page.heights[index & PAGE_MASK] != clampedHeight
                 || page.colors[index & PAGE_MASK] != rgb || page.blockLights[index & PAGE_MASK] != light
                 || page.sideColors[index & PAGE_MASK] != side;
@@ -384,31 +500,41 @@ public final class RingTerrainAtlas {
     /** Persist unavailable dirty samples as missing so the resume cursor revisits them. */
     public boolean invalidateCell(int column, int row) {
         if (!hasCell(column, row)) return false;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         contentFingerprint ^= sampleFingerprint(index, pages[index >>> PAGE_SHIFT], index & PAGE_MASK);
         writablePage(index).present[index & PAGE_MASK] = false;
-        changePresence(Math.floorMod(column, columns), row, -1);
+        changePresence(wrapColumn(column), row, -1);
         return true;
     }
 
     public boolean hasCell(int column, int row) {
         if (row < 0 || row >= rows) return false;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK];
+    }
+
+    /** One source cell per output texel. Keep the placeholder RGB for a missing cell. */
+    int surfaceTexel(int index, int fallback) {
+        Page page = pages[index >>> PAGE_SHIFT];
+        int offset = index & PAGE_MASK;
+        if (!page.present[offset]) return fallback & 0xFFFFFF;
+        int packed = page.blockLights[offset] & 255;
+        return ((packed & 15) * 17 << 24)
+                | RingSurfaceLod.displayColor(page.colors[offset], (packed >>> 4) / 15.0);
     }
 
     /** Raw canonical texel access for the client-side GPU surface texture. */
     public int cellColor(int column, int row) {
         if (row < 0 || row >= rows) return -1;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? page.colors[index & PAGE_MASK] & 0xffffff : -1;
     }
 
     public int cellSideColor(int column, int row) {
         if (row < 0 || row >= rows) return -1;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? page.sideColors[index & PAGE_MASK] & 0xffffff : -1;
     }
@@ -419,7 +545,7 @@ public final class RingTerrainAtlas {
 
     public int cellLayer(int column, int row) {
         if (row < 0 || row >= rows) return 0;
-        int i = index(Math.floorMod(column, columns), row);
+        int i = index(wrapColumn(column), row);
         Page page = pages[i >>> PAGE_SHIFT];
         return page.present[i & PAGE_MASK] ? layer(page.colors[i & PAGE_MASK], page.sideColors[i & PAGE_MASK]) : 0;
     }
@@ -427,15 +553,22 @@ public final class RingTerrainAtlas {
     /** Raw canonical height access for the low-detail cylindrical mesh. */
     public int cellHeight(int column, int row) {
         if (row < 0 || row >= rows) return (int)RingGeometry.SURFACE_Y;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? page.heights[index & PAGE_MASK] : (int)RingGeometry.SURFACE_Y;
+    }
+
+    /** A published lighting change preserves every material field and the presence bit. */
+    public boolean updateCellLight(int column, int row, int blockLight) {
+        if (!hasCell(column, row) || cellBlockLight(column, row) == blockLight) return false;
+        return putCell(column, row, cellHeight(column, row), cellColor(column, row), blockLight,
+                cellSideColor(column, row), cellWaterCoverage(column, row), cellLayer(column, row));
     }
 
     /** Raw exposed block-light level, from zero through vanilla's maximum fifteen. */
     public int cellBlockLight(int column, int row) {
         if (row < 0 || row >= rows) return 0;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? page.blockLights[index & PAGE_MASK] & 15 : 0;
     }
@@ -453,7 +586,7 @@ public final class RingTerrainAtlas {
 
     public int cellWaterCoverage(int column, int row) {
         if (row < 0 || row >= rows) return 0;
-        int index = index(Math.floorMod(column, columns), row);
+        int index = index(wrapColumn(column), row);
         Page page = pages[index >>> PAGE_SHIFT];
         return page.present[index & PAGE_MASK] ? (page.blockLights[index & PAGE_MASK] & 255) >>> 4 : 0;
     }
@@ -515,33 +648,29 @@ public final class RingTerrainAtlas {
                 blockLight / weightTotal, weightTotal, waterCoverage / weightTotal);
     }
 
+    private void encodeCell(ByteBuffer output, int index) {
+        Page page = pages[index >>> PAGE_SHIFT];
+        int i = index & PAGE_MASK;
+        output.put((byte)(page.present[i] ? 1 : 0));
+        output.putShort(page.heights[i]);
+        output.putInt(page.colors[i]);
+        output.put(page.blockLights[i]);
+        output.putInt(page.sideColors[i]);
+    }
+
     public byte[] encodeTile(int tileX, int tileZ) {
         checkTile(tileX, tileZ);
-        try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAX_TILE_BYTES + 2);
-            try (DataOutputStream output = new DataOutputStream(bytes)) {
-                int firstX = tileX * TILE_SIZE;
-                int firstZ = tileZ * TILE_SIZE;
-                int tileWidth = Math.min(TILE_SIZE, columns - firstX);
-                int tileHeight = Math.min(TILE_SIZE, rows - firstZ);
-                output.writeByte(tileWidth);
-                output.writeByte(tileHeight);
-                for (int z = 0; z < tileHeight; z++) {
-                    for (int x = 0; x < tileWidth; x++) {
-                        int index = index(firstX + x, firstZ + z);
-                        Page page = pages[index >>> PAGE_SHIFT];
-                        output.writeBoolean(page.present[index & PAGE_MASK]);
-                        output.writeShort(page.heights[index & PAGE_MASK]);
-                        output.writeInt(page.colors[index & PAGE_MASK]);
-                        output.writeByte(page.blockLights[index & PAGE_MASK]);
-                        output.writeInt(page.sideColors[index & PAGE_MASK]);
-                    }
-                }
-            }
-            return bytes.toByteArray();
-        } catch (IOException impossible) {
-            throw new IllegalStateException("memory-backed atlas tile encoding failed", impossible);
+        int firstX = tileX * TILE_SIZE;
+        int firstZ = tileZ * TILE_SIZE;
+        int width = Math.min(TILE_SIZE, columns - firstX);
+        int height = Math.min(TILE_SIZE, rows - firstZ);
+        var output = ByteBuffer.allocate(2 + width * height * RECORD_BYTES);
+        output.put((byte)width).put((byte)height);
+        for (int z = 0; z < height; z++) {
+            int start = index(firstX, firstZ + z);
+            for (int x = 0; x < width; x++) encodeCell(output, start + x);
         }
+        return output.array();
     }
 
     /**
@@ -551,32 +680,34 @@ public final class RingTerrainAtlas {
      */
     public boolean applyTile(int tileX, int tileZ, byte[] data) throws IOException {
         checkTile(tileX, tileZ);
-        if (data.length > MAX_TILE_BYTES + 2) throw new IOException("oversized terrain atlas tile");
+        int firstX = tileX * TILE_SIZE;
+        int firstZ = tileZ * TILE_SIZE;
+        int width = Math.min(TILE_SIZE, columns - firstX);
+        int height = Math.min(TILE_SIZE, rows - firstZ);
+        // Reject a short or trailing record before publishing any part of
+        // the tile. The fixed layout makes this check exact, including rims.
+        if (data.length != 2 + width * height * RECORD_BYTES) {
+            throw new IOException("terrain atlas tile length does not match metadata");
+        }
+        var input = ByteBuffer.wrap(data);
+        if (input.get() != width || input.get() != height) {
+            throw new IOException("terrain atlas tile dimensions do not match metadata");
+        }
+        // Check the entire tile first, including its last flag, before a
+        // single edit can reach the live atlas or a pending cache repair.
+        for (int i = 2; i < data.length; i += RECORD_BYTES) {
+            if ((data[i] & ~1) != 0) throw new IOException("invalid terrain atlas presence flag");
+        }
         boolean changed = false;
-        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(data))) {
-            int firstX = tileX * TILE_SIZE;
-            int firstZ = tileZ * TILE_SIZE;
-            int expectedWidth = Math.min(TILE_SIZE, columns - firstX);
-            int expectedHeight = Math.min(TILE_SIZE, rows - firstZ);
-            int tileWidth = input.readUnsignedByte();
-            int tileHeight = input.readUnsignedByte();
-            if (tileWidth != expectedWidth || tileHeight != expectedHeight) {
-                throw new IOException("terrain atlas tile dimensions do not match metadata");
-            }
-            for (int z = 0; z < tileHeight; z++) {
-                for (int x = 0; x < tileWidth; x++) {
-                    boolean incomingPresent = input.readBoolean();
-                    int height = input.readShort();
-                    int color = input.readInt();
-                    int blockLight = input.readUnsignedByte();
-                    int sideColor = input.readInt();
-                    if (incomingPresent) {
-                        changed |= putCell(firstX + x, firstZ + z, height, color,
-                                blockLight & 15, sideColor, blockLight >>> 4, layer(color, sideColor));
-                    }
+        for (int z = 0; z < height; z++) {
+            for (int x = 0; x < width; x++) {
+                if (input.get() == 0) {
+                    input.position(input.position() + RECORD_BYTES - 1);
+                    continue;
                 }
+                changed |= putEncoded(firstX + x, firstZ + z, input.getShort(),
+                        input.getInt(), input.get(), input.getInt());
             }
-            if (input.available() != 0) throw new IOException("trailing terrain atlas tile data");
         }
         return changed;
     }
@@ -585,7 +716,7 @@ public final class RingTerrainAtlas {
         Files.createDirectories(path.getParent());
         Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
         try (DataOutputStream output = new DataOutputStream(new BufferedOutputStream(
-                new GZIPOutputStream(new BufferedOutputStream(Files.newOutputStream(temporary)))))) {
+                new GZIPOutputStream(Files.newOutputStream(temporary), 32 * 1024)))) {
             output.writeInt(MAGIC);
             output.writeInt(FORMAT_VERSION);
             output.writeLong(worldHash);
@@ -595,13 +726,12 @@ public final class RingTerrainAtlas {
             output.writeInt(columns);
             output.writeInt(rows);
             output.writeLong(revision);
-            for (int index = 0; index < cellCount; index++) {
-                Page page = pages[index >>> PAGE_SHIFT];
-                output.writeBoolean(page.present[index & PAGE_MASK]);
-                output.writeShort(page.heights[index & PAGE_MASK]);
-                output.writeInt(page.colors[index & PAGE_MASK]);
-                output.writeByte(page.blockLights[index & PAGE_MASK]);
-                output.writeInt(page.sideColors[index & PAGE_MASK]);
+            var block = ByteBuffer.allocate(PAGE_SIZE * RECORD_BYTES);
+            for (int start = 0; start < cellCount; start += PAGE_SIZE) {
+                block.clear();
+                int end = Math.min(start + PAGE_SIZE, cellCount);
+                for (int i = start; i < end; i++) encodeCell(block, i);
+                output.write(block.array(), 0, block.position());
             }
         }
         try {
@@ -613,27 +743,42 @@ public final class RingTerrainAtlas {
 
     public static RingTerrainAtlas load(Path path, RingGeometry expectedGeometry,
                                         long expectedHash) throws IOException {
-        return readCache(path, expectedGeometry, expectedHash, -1L).orElseThrow();
+        return readCache(path, expectedGeometry, expectedHash, -1L, -1L, null).orElseThrow();
     }
 
     /** A stale client cache is a normal miss. Its body can be skipped entirely. */
     public static Optional<RingTerrainAtlas> loadIfRevisionMatches(Path path, RingGeometry geometry,
                                                                    long hash, long revision) throws IOException {
         if (revision < 0) throw new IllegalArgumentException("negative expected revision");
-        return readCache(path, geometry, hash, revision);
+        return readCache(path, geometry, hash, revision, revision, null);
     }
 
     /** Equal layout and revision can also describe two independently edited copies of a save. */
     public static Optional<RingTerrainAtlas> loadMatchingCache(Path path, RingGeometry geometry, long hash,
             long revision, int step, long fingerprint) throws IOException {
-        return loadIfRevisionMatches(path, geometry, hash, revision)
-                .filter(atlas -> atlas.sampleStep == step && atlas.contentFingerprint == fingerprint);
+        if (revision < 0) throw new IllegalArgumentException("negative expected revision");
+        return readCache(path, geometry, hash, revision, revision, step)
+                .filter(atlas -> atlas.contentFingerprint == fingerprint);
+    }
+
+    /**
+     * A recent complete file may supply a private starting point for a repair.
+     * Only a matching revision AND fingerprint qualifies for immediate use.
+     * Skip older bodies before allocation, as for the normal exact reader.
+     */
+    public static Optional<RingTerrainAtlas> loadJoinCandidate(Path path, RingGeometry geometry, long hash,
+            long revision, int step, long fingerprint) throws IOException {
+        if (revision < 0) throw new IllegalArgumentException("negative expected revision");
+        long earliest = Math.max(0, revision - MAX_REPAIR_REVISIONS);
+        return readCache(path, geometry, hash, earliest, revision, step)
+                .filter(atlas -> atlas.isComplete()
+                        && (atlas.revision < revision || atlas.contentFingerprint == fingerprint));
     }
 
     private static Optional<RingTerrainAtlas> readCache(Path path, RingGeometry geometry,
-                                                        long expectedHash, long expectedRevision) throws IOException {
+            long expectedHash, long earliestRevision, long latestRevision, Integer expectedStep) throws IOException {
         try (var file = Files.newInputStream(path);
-             DataInputStream input = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file, 8192)))) {
+             DataInputStream input = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file, 32 * 1024)))) {
             if (input.readInt() != MAGIC) throw new IOException("not a RingWorld terrain atlas");
             if (input.readInt() != FORMAT_VERSION) throw new IOException("unsupported terrain atlas version");
             long hash = input.readLong();
@@ -641,29 +786,41 @@ public final class RingTerrainAtlas {
             int circumference = input.readInt();
             int sampleStep = input.readInt();
             if (width != geometry.widthBlocks() || circumference != geometry.circumferenceBlocks()
-                    || hash != expectedHash || sampleStep <= 0 || 16 % sampleStep != 0
-                    || input.readInt() != divideCeil(circumference, sampleStep)
-                    || input.readInt() != divideCeil(width, sampleStep)) {
+                    || hash != expectedHash || !matchesGrid(geometry, sampleStep, input.readInt(), input.readInt())) {
                 throw new IOException("terrain atlas does not match this ring world");
             }
             long revision = input.readLong();
             if (revision < 0L) throw new IOException("negative terrain atlas revision");
-            if (expectedRevision >= 0 && revision != expectedRevision) return Optional.empty();
+            if (expectedStep != null && sampleStep != expectedStep) return Optional.empty();
+            if (latestRevision >= 0 && (revision < earliestRevision || revision > latestRevision)) {
+                return Optional.empty();
+            }
             RingTerrainAtlas atlas = new RingTerrainAtlas(geometry, hash, sampleStep);
             atlas.revision = revision;
-            for (int index = 0; index < atlas.cellCount; index++) {
-                if (!input.readBoolean()) {
-                    input.skipNBytes(11); // Absent samples still occupy a fixed record in existing saves.
-                    continue;
+            var block = ByteBuffer.allocate(PAGE_SIZE * RECORD_BYTES);
+            for (int start = 0; start < atlas.cellCount; start += PAGE_SIZE) {
+                int count = Math.min(PAGE_SIZE, atlas.cellCount - start);
+                block.clear().limit(count * RECORD_BYTES);
+                input.readFully(block.array(), 0, block.limit());
+                Page page = null;
+                for (int i = 0; i < count; i++) {
+                    byte flag = block.get();
+                    if ((flag & ~1) != 0) throw new IOException("invalid terrain atlas presence flag");
+                    if (flag == 0) {
+                        block.position(block.position() + RECORD_BYTES - 1);
+                        continue;
+                    }
+                    // Entirely missing pages still share the immutable empty page.
+                    if (page == null) page = atlas.writablePage(start);
+                    page.present[i] = true;
+                    page.heights[i] = block.getShort();
+                    page.colors[i] = block.getInt();
+                    page.blockLights[i] = block.get();
+                    page.sideColors[i] = block.getInt();
+                    int index = start + i;
+                    atlas.contentFingerprint ^= sampleFingerprint(index, page, i);
+                    atlas.changePresence(index % atlas.columns, index / atlas.columns, 1);
                 }
-                Page page = atlas.writablePage(index);
-                page.present[index & PAGE_MASK] = true;
-                page.heights[index & PAGE_MASK] = input.readShort();
-                page.colors[index & PAGE_MASK] = input.readInt();
-                page.blockLights[index & PAGE_MASK] = input.readByte();
-                page.sideColors[index & PAGE_MASK] = input.readInt();
-                atlas.contentFingerprint ^= sampleFingerprint(index, page, index & PAGE_MASK);
-                atlas.changePresence(index % atlas.columns, index / atlas.columns, 1);
             }
             if (input.read() != -1) throw new IOException("trailing terrain atlas data");
             return Optional.of(atlas);
@@ -678,17 +835,23 @@ public final class RingTerrainAtlas {
      */
     public static StorageLoad loadStorage(Path currentPath, Path legacyPath,
                                           RingGeometry expectedGeometry, long expectedHash) {
-        return loadStorage(currentPath, legacyPath, expectedGeometry, expectedHash,
-                SAMPLE_STEP_BLOCKS);
+        return readStorage(currentPath, legacyPath, expectedGeometry, expectedHash, null);
     }
 
     public static StorageLoad loadStorage(Path currentPath, Path legacyPath,
                                           RingGeometry expectedGeometry, long expectedHash,
                                           int expectedSampleStep) {
+        return readStorage(currentPath, legacyPath, expectedGeometry, expectedHash, expectedSampleStep);
+    }
+
+    private static StorageLoad readStorage(Path currentPath, Path legacyPath,
+            RingGeometry expectedGeometry, long expectedHash, Integer requiredStep) {
+        int expectedSampleStep = requiredStep == null ? SAMPLE_STEP_BLOCKS : requiredStep;
         if (Files.exists(currentPath)) {
             try {
                 return new StorageLoad(
-                        load(currentPath, expectedGeometry, expectedHash),
+                        readCache(currentPath, expectedGeometry, expectedHash, -1L, -1L, requiredStep)
+                                .orElseThrow(() -> new IOException("wrong terrain atlas sample step")),
                         StorageStatus.CURRENT);
             } catch (IOException | IllegalArgumentException | ArithmeticException exception) {
                 return new StorageLoad(
@@ -698,7 +861,8 @@ public final class RingTerrainAtlas {
         }
         if (Files.isRegularFile(legacyPath)) {
             try {
-                RingTerrainAtlas migrated = load(legacyPath, expectedGeometry, expectedHash);
+                RingTerrainAtlas migrated = readCache(legacyPath, expectedGeometry, expectedHash, -1L, -1L, requiredStep)
+                        .orElseThrow(() -> new IOException("wrong legacy terrain atlas sample step"));
                 migrated.save(currentPath);
                 return new StorageLoad(migrated, StorageStatus.MIGRATED_LEGACY);
             } catch (IOException | IllegalArgumentException | ArithmeticException exception) {
@@ -727,8 +891,8 @@ public final class RingTerrainAtlas {
 
     /** First Atlas row with its sample centre at or beyond this world Z boundary. */
     public int firstSampleRowAt(int blockZ) {
-        long offset = (long) blockZ - geometry.minWidthZ() - sampleStep / 2;
-        return (int) Math.max(0L, Math.min(rows, -Math.floorDiv(-offset, sampleStep)));
+        int offset = blockZ - geometry.minWidthZ() - sampleStep / 2;
+        return clampInt(ceilDiv(offset, sampleStep), 0, rows);
     }
 
     public boolean isChunkPresent(int chunkX, int chunkRow) {
@@ -773,6 +937,12 @@ public final class RingTerrainAtlas {
         populatedTiles.clear();
         Arrays.fill(samplesByTile, (short)0);
         resetCoverage();
+    }
+
+    // Most render and capture accesses are already in the canonical
+    // interval. Keep full floor-mod semantics at both sides of the wrap.
+    int wrapColumn(int column) {
+        return column >= 0 && column < columns ? column : Math.floorMod(column, columns);
     }
 
     private int index(int column, int row) { return row * columns + column; }
@@ -848,4 +1018,7 @@ public final class RingTerrainAtlas {
         INVALID_CURRENT,
         INVALID_LEGACY
     }
+
+    private static int ceilDiv(long n, int d) { return Math.toIntExact(-Math.floorDiv(-n, d)); }
+    private static int clampInt(long x, int min, int max) { return (int)Math.max(min, Math.min(max, x)); }
 }

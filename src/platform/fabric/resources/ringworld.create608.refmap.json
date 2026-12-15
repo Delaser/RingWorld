@@ -1,5 +1,30 @@
 {
   "mappings": {
+    "dev/ringworld/compat/create608/mixin/BeltCargoPoseMixin": {
+      "Ldev/engine_room/flywheel/lib/transform/TransformStack;of(Lcom/mojang/blaze3d/vertex/PoseStack;)Ldev/engine_room/flywheel/lib/transform/PoseTransformStack;": "Ldev/engine_room/flywheel/lib/transform/TransformStack;of(Lnet/minecraft/class_4587;)Ldev/engine_room/flywheel/lib/transform/PoseTransformStack;"
+    },
+    "dev/ringworld/compat/create608/mixin/PortableInterfaceMovementMixin": {
+      "Lnet/createmod/catnip/math/VecHelper;getCenterOf(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/world/phys/Vec3;": "Lnet/createmod/catnip/math/VecHelper;getCenterOf(Lnet/minecraft/class_2382;)Lnet/minecraft/class_243;"
+    },
+    "dev/ringworld/compat/create608/mixin/ArmSelectionMixin": {
+      "flushSettings(Lnet/minecraft/core/BlockPos;)V": "flushSettings(Lnet/minecraft/class_2338;)V",
+      "Lcom/simibubi/create/content/kinetics/mechanicalArm/ArmInteractionPoint;getPos()Lnet/minecraft/core/BlockPos;": "Lcom/simibubi/create/content/kinetics/mechanicalArm/ArmInteractionPoint;getPos()Lnet/minecraft/class_2338;"
+    },
+    "dev/ringworld/compat/create608/mixin/ArmPointOffsetMixin": {
+      "serialize(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/nbt/CompoundTag;": "serialize(Lnet/minecraft/class_2338;)Lnet/minecraft/class_2487;",
+      "Lcom/simibubi/create/content/kinetics/mechanicalArm/ArmInteractionPoint;pos:Lnet/minecraft/core/BlockPos;": "Lcom/simibubi/create/content/kinetics/mechanicalArm/ArmInteractionPoint;pos:Lnet/minecraft/class_2338;"
+    },
+    "dev/ringworld/compat/create608/mixin/ChainConveyorPacketMixin": {
+      "applySettings(Lnet/minecraft/server/level/ServerPlayer;Lcom/simibubi/create/content/kinetics/chainConveyor/ChainConveyorBlockEntity;)V": "applySettings(Lnet/minecraft/class_3222;Lcom/simibubi/create/content/kinetics/chainConveyor/ChainConveyorBlockEntity;)V",
+      "Lnet/minecraft/core/BlockPos;closerThan(Lnet/minecraft/core/Vec3i;D)Z": "Lnet/minecraft/class_2338;method_19771(Lnet/minecraft/class_2382;D)Z",
+      "Lnet/minecraft/core/BlockPos;subtract(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/class_2338;method_10059(Lnet/minecraft/class_2382;)Lnet/minecraft/class_2338;"
+    },
+    "dev/ringworld/compat/create608/mixin/ChainConveyorBlockEntityMixin": {
+      "Lnet/minecraft/core/BlockPos;subtract(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/class_2338;method_10059(Lnet/minecraft/class_2382;)Lnet/minecraft/class_2338;"
+    },
+    "dev/ringworld/compat/create608/mixin/RotationPropagatorMixin": {
+      "Lnet/minecraft/core/BlockPos;subtract(Lnet/minecraft/core/Vec3i;)Lnet/minecraft/core/BlockPos;": "Lnet/minecraft/class_2338;method_10059(Lnet/minecraft/class_2382;)Lnet/minecraft/class_2338;"
+    },
     "dev/ringworld/compat/create608/mixin/CarriageBogeyMixin": {
       "Lcom/simibubi/create/content/trains/entity/TravellingPoint;getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;)Lnet/minecraft/world/phys/Vec3;": "Lcom/simibubi/create/content/trains/entity/TravellingPoint;getPosition(Lcom/simibubi/create/content/trains/graph/TrackGraph;)Lnet/minecraft/class_243;",
       "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D": "Lnet/minecraft/class_243;method_1022(Lnet/minecraft/class_243;)D",

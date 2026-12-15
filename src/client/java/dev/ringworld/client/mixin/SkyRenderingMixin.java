@@ -186,6 +186,8 @@ abstract class SkyRenderingMixin {
         if (profile.lightSource() == RingSkyProfile.LightSource.NONE) return;
         RingSkyCycle.SunVisual visual = RingSkyCycle.sunVisual(
                 level.getDayTime() + tickProgress);
+        weatherAlpha *= 1.0F - dev.ringworld.client.RingDistortionTuning.axisBlend(geometry, cameraPosition);
+        if (weatherAlpha <= 0.0F) return;
         Vec3 starDirection = dev.ringworld.client.RingDistortionTuning.centerDirection(geometry, cameraPosition);
         float starTiltRadians = (float)Math.atan2(starDirection.z, starDirection.y);
 
