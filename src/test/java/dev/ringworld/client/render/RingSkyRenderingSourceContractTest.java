@@ -70,6 +70,14 @@ class RingSkyRenderingSourceContractTest {
     }
 
     @Test
+    void cloudFogUsesTheUnscaledVertexWithTheLegacyModelView() throws IOException {
+        var path = ROOT.resolve("src/client/resources/assets/ringworld/shaders/core/ring_clouds.vsh");
+        String source = Files.readString(path);
+        assertTrue(source.contains("vertexDistance = fog_distance(ModelViewMat, Position, FogShape);"),
+                "The 1.20.1 fog helper applies the cloud scale and translation itself");
+    }
+
+    @Test
     void cloudShaderBlendsFoggedTexelsOverTheRing() throws IOException {
         // ShaderInstance.apply restores the JSON blend state, including in the cloud colour pass.
         var path = ROOT.resolve("src/client/resources/assets/ringworld/shaders/core/ring_clouds.json");

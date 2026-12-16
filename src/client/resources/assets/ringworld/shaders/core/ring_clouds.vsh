@@ -60,5 +60,7 @@ void main() {
         gl_Position.z = ring_cloud_clip_z(gl_Position, ProjMat);
     }
     texCoord0 = UV0;
-    vertexDistance = fog_distance(ModelViewMat, flatPos, FogShape);
+    // On 1.20.1 fog_distance applies the model-view matrix, including the
+    // cloud grid's 12-block scale. flatPos already has that scale applied.
+    vertexDistance = fog_distance(ModelViewMat, Position, FogShape);
 }
