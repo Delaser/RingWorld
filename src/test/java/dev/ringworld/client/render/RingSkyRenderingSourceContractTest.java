@@ -70,6 +70,16 @@ class RingSkyRenderingSourceContractTest {
     }
 
     @Test
+    void cloudShaderBlendsFoggedTexelsOverTheRing() throws IOException {
+        // ShaderInstance.apply restores the JSON blend state, including in the cloud colour pass.
+        var path = ROOT.resolve("src/client/resources/assets/ringworld/shaders/core/ring_clouds.json");
+        var blend = JsonParser.parseString(Files.readString(path)).getAsJsonObject().getAsJsonObject("blend");
+        assertEquals("add", blend.get("func").getAsString());
+        assertEquals("srcalpha", blend.get("srcrgb").getAsString());
+        assertEquals("1-srcalpha", blend.get("dstrgb").getAsString());
+    }
+
+    @Test
     void starShaderPreservesTheRingBehindBlackSunTexels() throws IOException {
         var path = ROOT.resolve("src/client/resources/assets/ringworld/shaders/core/ring_star.json");
         var blend = JsonParser.parseString(Files.readString(path)).getAsJsonObject().getAsJsonObject("blend");

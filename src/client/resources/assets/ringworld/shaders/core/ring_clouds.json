@@ -1,4 +1,5 @@
 {
+  "blend": {"func": "add", "srcrgb": "srcalpha", "dstrgb": "1-srcalpha"},
   "attributes": ["Position", "UV0", "Color", "Normal"],
   "vertex": "ringworld:ring_clouds",
   "fragment": "ringworld:ring_clouds",
