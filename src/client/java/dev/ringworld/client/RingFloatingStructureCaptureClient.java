@@ -139,15 +139,18 @@ public final class RingFloatingStructureCaptureClient {
             Vec3 eye = client.gameRenderer.getMainCamera().getPosition();
             BlockPos eyeBlock = BlockPos.containing(eye);
             if (!client.level.hasChunkAt(eyeBlock)) return true;
+            // The chosen server column and the camera can be a whole lap apart.
+            double columnError = geometry.shortestCircumferenceDelta(cloudCaptureX, eye.x);
             if (!client.level.getBlockState(eyeBlock).isAir() || !client.level.noCollision(client.player)
-                    || Math.abs(eye.x - cloudCaptureX) > 0.125 || Math.abs(eye.y - expectedEyeY) > 0.125
+                    || !Double.isFinite(columnError) || Math.abs(columnError) > 0.125
+                    || Math.abs(eye.y - expectedEyeY) > 0.125
                     || Math.abs(eye.z - 0.5) > 0.125 || !client.player.getAbilities().flying) {
                 throw new IllegalStateException("Native cloud capture camera is obstructed, displaced, or not flying");
             }
             if (!cloudCameraProofLogged) {
                 cloudCameraProofLogged = true;
-                RingWorldMod.LOGGER.info("[cloud-camera] stage={} mode={} base={} x={} eyeY={} z={} expectedEyeY={} serverVolumeClear=true clientEyeAir=true clientVolumeClear=true flying=true",
-                        stage, client.options.cloudStatus().get(), base, eye.x, eye.y, eye.z, expectedEyeY);
+                RingWorldMod.LOGGER.info("[cloud-camera] stage={} mode={} base={} x={} eyeY={} z={} expectedEyeY={} serverVolumeClear=true clientEyeAir=true clientVolumeClear=true flying=true serverX={} columnError={}",
+                        stage, client.options.cloudStatus().get(), base, eye.x, eye.y, eye.z, expectedEyeY, cloudCaptureX, columnError);
             }
         }
         capturePending = true;
