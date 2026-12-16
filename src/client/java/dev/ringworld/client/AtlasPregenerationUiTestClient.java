@@ -158,11 +158,14 @@ public final class AtlasPregenerationUiTestClient {
         AtlasPregenerationStatus status = AtlasPregenerationClientState.status().orElse(null);
         switch (stage) {
             case 0 -> {
-                if (!verifyClientReady(client)) return true;
+                // The first level frame may still be covered by ReceivingLevelScreen.
+                // Minecraft ignores pauseGame until that screen has closed.
+                if (client.screen != null || !verifyClientReady(client)) return true;
                 client.pauseGame(false); arm(); stage++;
             }
             case 1 -> {
-                if (!(client.screen instanceof PauseScreen) || !settled()) return true;
+                if (!settled()) return true;
+                if (!(client.screen instanceof PauseScreen)) return fail(client, "first pause menu did not open");
                 capture(client, "atlas-ui-01-pause-menu", false);
                 if (!clickPauseMap(client)) return fail(client, "pause menu did not open RingWorld Map");
                 arm(); stage++;

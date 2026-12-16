@@ -2,11 +2,13 @@ package dev.ringworld.client.mixin;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.chunk.RingPendingChunkLight;
 import dev.ringworld.client.chunk.RingClientChunkMapAccess;
 import dev.ringworld.client.chunk.RingClientChunkMaps;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -15,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.function.BiConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -235,6 +238,36 @@ abstract class ClientPlayNetworkHandlerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket;getZ()I"))
     private int ringworld$mapChunkDataZ(ClientboundLevelChunkWithLightPacket packet) {
         return mapChunkZ(packet.getZ());
+    }
+
+    // Keep the vanilla FIFO for streaming. A block edit can overtake queued
+    // lighting in 1.20.1, so index all three packet kinds by their chart key.
+    @Unique
+    private void ringworld$queueLight(ClientLevel level, Runnable work, int x, int z) {
+        if (ClientRingState.terrainGeometry() == null) {
+            level.queueLightUpdate(work);
+            return;
+        }
+        long key = ChunkPos.asLong(mapChunkX(x), mapChunkZ(z));
+        level.queueLightUpdate(((RingPendingChunkLight.Owner) level).ringworld$pendingLight().schedule(key, work));
+    }
+
+    @Redirect(method = "handleLevelChunkWithLight", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ClientLevel;queueLightUpdate(Ljava/lang/Runnable;)V"))
+    private void ringworld$queueFullLight(ClientLevel level, Runnable work, ClientboundLevelChunkWithLightPacket packet) {
+        ringworld$queueLight(level, work, packet.getX(), packet.getZ());
+    }
+
+    @Redirect(method = "handleLightUpdatePacket", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ClientLevel;queueLightUpdate(Ljava/lang/Runnable;)V"))
+    private void ringworld$queueDeltaLight(ClientLevel level, Runnable work, ClientboundLightUpdatePacket packet) {
+        ringworld$queueLight(level, work, packet.getX(), packet.getZ());
+    }
+
+    @Redirect(method = "queueLightRemoval", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ClientLevel;queueLightUpdate(Ljava/lang/Runnable;)V"))
+    private void ringworld$queueRemovalLight(ClientLevel level, Runnable work, ClientboundForgetLevelChunkPacket packet) {
+        ringworld$queueLight(level, work, packet.getX(), packet.getZ());
     }
 
     /** Incremental light packets arrive independently of full chunk data. */

@@ -19,6 +19,7 @@
     "PauseScreenMixin",
     "ConfirmScreenAccessor",
     "ClientEntitySpawnChartMixin",
+    "ClientLevelLightMixin",
     "EntityRenderManagerMixin",
     "EntityRendererVisibilityMixin",
     "ExteriorEntityVisibilityMixin",

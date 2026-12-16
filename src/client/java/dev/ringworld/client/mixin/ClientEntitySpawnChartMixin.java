@@ -10,14 +10,18 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Custom spawn packets can bypass the vanilla add-entity packet mapping. */
+/**
+ * On 1.20.1 the player and non-player spawn packets enter separate wrappers.
+ * Map both before section registration so the entity, its previous pose and
+ * the base for subsequent relative movement share the camera's chart.
+ */
 @Mixin(ClientLevel.class)
 abstract class ClientEntitySpawnChartMixin {
-    @Inject(method = "putNonPlayerEntity", at = @At("HEAD"))
+    @Inject(method = "addEntity", at = @At("HEAD"))
     private void ringworld$chartBeforeRegistration(int id, Entity entity, CallbackInfo ci) {
         Minecraft client = Minecraft.getInstance();
         if (client.level != (Object) this || client.player == null
-                || entity.level() != client.level) return;
+                || entity == client.player || entity.level() != client.level) return;
         var geometry = ClientRingState.terrainGeometry();
         if (geometry == null) return;
         double x = geometry.nearestImageX(entity.getX(), client.player.getX());
