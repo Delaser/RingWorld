@@ -117,6 +117,8 @@ abstract class GlobalSettingsMixin implements RingSectionShader {
         set(shader, "RingWorldLegacyProxyRevealScale",
                 geometry == null ? 1.0F
                         : RingSurfaceTextureRenderer.legacyProxyRevealScale());
+        set(shader, "RingWorldLegacyGenerationFog",
+                geometry == null ? 0.0F : RingSurfaceTextureRenderer.legacyProxyGenerationFog());
         set(shader, "RingWorldLegacyProxyDrawn",
                 geometry == null ? 1.0F
                         : RingSurfaceTextureRenderer.legacyProxyDrawnThisFrame());

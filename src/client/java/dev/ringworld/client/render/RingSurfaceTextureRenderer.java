@@ -63,6 +63,8 @@ public final class RingSurfaceTextureRenderer {
     private static int spareWidth, previousWidth;
     private static float surfaceCompletion;
     private static float previousSurfaceCompletion;
+    private static float surfaceFog;
+    private static float previousSurfaceFog;
     /**
      * Exact dynamic reveal envelope used by the proxy drawn after section
      * setup and immediately before live terrain in 1.21.1.
@@ -124,7 +126,7 @@ public final class RingSurfaceTextureRenderer {
     }
 
     public static void render(PoseStack matrices, RingGeometry geometry, Vec3 camera,
-                              float alpha) {
+                              float rain) {
         beginLegacyProxyFrame();
         if (Minecraft.getInstance().gameRenderer.getMainCamera().getFluidInCamera()
                 == net.minecraft.world.level.material.FogType.WATER) return;
@@ -147,11 +149,11 @@ public final class RingSurfaceTextureRenderer {
                 ? surfaceCompletion
                 : previousSurfaceCompletion
                         + (surfaceCompletion - previousSurfaceCompletion) * textureMorph;
-        float generationFog = RingSurfaceGenerationFog.amount(
-                visibleCompletion, ClientRingState.terrainPreview() != null);
+        float generationFog = RingSurfaceGenerationFog.transition(
+                previousSurfaceFog, surfaceFog, textureMorph);
         legacyProxyVisibleCompletion = visibleCompletion;
         legacyProxyGenerationFog = generationFog;
-        legacyProxyRevealScale = Mth.clamp(alpha, 0.0F, 1.0F)
+        legacyProxyRevealScale = dev.ringworld.world.RingSurfaceWeather.reveal(rain)
                 * (1.0F - Mth.clamp(generationFog, 0.0F, 1.0F));
         if (projectionDiagnosticWorldHash != atlas.worldHash()) {
             projectionDiagnosticWorldHash = atlas.worldHash();
@@ -213,7 +215,7 @@ public final class RingSurfaceTextureRenderer {
         try {
             RenderSystem.setShaderColor(
                     ClientRingState.skyProfile().backdrop().id(),
-                    alpha, textureMorph, generationFog);
+                    1.0F - rain, textureMorph, generationFog);
             // Terrain renders later in this same frame. Publish ownership only
             // once every resource and shader needed by the underlay is valid;
             // until then its fragment shaders keep live chunks fully opaque.
@@ -343,6 +345,7 @@ public final class RingSurfaceTextureRenderer {
             previousHashes = surfaceHashes;
             previousWidth = textureColumns;
             previousSurfaceCompletion = previousSurfaceTexture == null ? completion : surfaceCompletion;
+            previousSurfaceFog = previousSurfaceTexture == null ? build.fog() : surfaceFog;
             surfaceTexture = staged.surface.take();
             surfaceHashes = build.images().hashes();
             textureMorphStartedNanos = previousSurfaceTexture == null ? 0L : System.nanoTime();
@@ -350,6 +353,7 @@ public final class RingSurfaceTextureRenderer {
         textureColumns = build.images().columns();
         textureRows = build.images().rows();
         surfaceCompletion = completion;
+        surfaceFog = build.fog();
         if (staged.upload != null) {
             if (vertexBuffer != null) vertexBuffer.close();
             vertexBuffer = staged.upload.take();
@@ -452,6 +456,7 @@ public final class RingSurfaceTextureRenderer {
             }
             if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
             return new TextureBuild(preparedSnapshot,
+                    RingSurfaceGenerationFog.amount(source.completion(), preview != null),
                     owner.build(frame, width, height, generation, () -> generation != textureBuildGeneration), packed, inputs.wallStyle(), wallImages, wallKey, meshIdentity);
         } catch (RuntimeException | Error exception) {
             if (packed != null) packed.close();
@@ -679,7 +684,7 @@ public final class RingSurfaceTextureRenderer {
     }
 
     /** Native texture images plus their immutable source content. */
-    private record TextureBuild(RingSurfaceBuildSnapshot snapshot,
+    private record TextureBuild(RingSurfaceBuildSnapshot snapshot, float fog,
                                 RingSurfaceStaging.Images images, RingSurfaceGpu.PackedMesh mesh,
                                 RingWallShaderStyle.Encoded wallStyle, NativeImage[] wallImages, RingWallTexture.ContentKey wallKey,
                                 RingSurfaceMeshBytes meshIdentity) implements AutoCloseable {
@@ -970,6 +975,7 @@ public final class RingSurfaceTextureRenderer {
         surfaceTexture = null;
         surfaceCompletion = 0.0F;
         previousSurfaceCompletion = 0.0F;
+        surfaceFog = previousSurfaceFog = 0.0F;
         textureMorphStartedNanos = 0L;
     }
 

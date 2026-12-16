@@ -16,6 +16,14 @@ public record AtlasPregenerationView(
         String state,
         String error,
         Set<AtlasPregenerationAction> actions) {
+    /** Ignore count and time updates, while never retaining buttons bound to a previous world or permission. */
+    public static boolean sameControls(AtlasPregenerationStatus previous, AtlasPregenerationStatus next) {
+        return previous == next || previous != null && next != null
+                && previous.worldHash() == next.worldHash()
+                && previous.canControl() == next.canControl()
+                && previous.progress().state() == next.progress().state();
+    }
+
     public static AtlasPregenerationView from(AtlasPregenerationStatus status) {
         AtlasPregenerationProgress progress = status.progress();
         double percent = progress.totalCells() == 0 ? 100.0

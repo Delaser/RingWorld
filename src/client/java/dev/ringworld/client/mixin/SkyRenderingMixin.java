@@ -170,11 +170,11 @@ abstract class SkyRenderingMixin {
         float weatherAlpha = 1.0F - level.getRainLevel(tickProgress);
         // Terrain remains visible through rain haze. The renderer publishes
         // this same reveal to the Atlas and live-terrain handoff shaders.
-        float terrainReveal = RingSurfaceWeather.reveal(level.getRainLevel(tickProgress));
+        float ringRain = RingSurfaceWeather.rain(level.getRainLevel(tickProgress));
         PoseStack view = new PoseStack();
         view.mulPoseMatrix(new Matrix4f(poseStack.last().pose()));
         Runnable draw = () -> {
-            RingSurfaceTextureRenderer.render(view, geometry, cameraPosition, terrainReveal);
+            RingSurfaceTextureRenderer.render(view, geometry, cameraPosition, ringRain);
             ringworld$drawCenterStar(view, geometry, cameraPosition, level, tickProgress, weatherAlpha);
         };
         if (!dev.ringworld.client.RingShaderSupport.defer(draw)) draw.run();

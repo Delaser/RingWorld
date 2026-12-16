@@ -280,22 +280,23 @@ void main() {
     }
     float terrainDetail = smootherstep(
         RingWorldDetail.x, RingWorldDetail.y, intrinsicDistance);
-    float reveal = mix(RingWorldDetail.z, RingWorldDetail.w, terrainDetail)
-                   * clamp(ColorModulator.y, 0.0, 1.0);
+    float rain = 1.0 - clamp(ColorModulator.y, 0.0, 1.0);
+    float reveal = mix(RingWorldDetail.z, RingWorldDetail.w, terrainDetail);
     float handoffEnvelope = 1.0 - smootherstep(
         RingWorldHandoff.z, RingWorldDetail.y, intrinsicDistance
     );
     float handoffRevealFloor = mix(
         RingWorldDetail.w, 1.0, handoffEnvelope
-    ) * clamp(ColorModulator.y, 0.0, 1.0);
+    );
     reveal = max(reveal, handoffRevealFloor);
-    float farFraction = clamp(surfaceFogDistance / (circumference * 0.5), 0.0, 1.0);
+    float farFraction = clamp(intrinsicDistance / (circumference * 0.5), 0.0, 1.0);
     float distanceHaze = mix(
         RingWorldAtmosphere.x,
         RingWorldAtmosphere.y,
         pow(farFraction, RingWorldAtmosphere.z)
     );
-    reveal *= 1.0 - distanceHaze * terrainDetail;
+    // Match the live shader. Rain acts on distant tone only, never on coverage or depth.
+    reveal *= (1.0 - distanceHaze * terrainDetail) * (1.0 - 0.35 * rain * terrainDetail);
 
     // Match 1.21.1 light.glsl and the lightmap's linear sampler exactly.
     // UV2=(0,240) is clamped after division by 256, leaving Y=15/16 halfway

@@ -22,6 +22,40 @@ class RingClientCommandRoutingTest {
         assertForwarded(dispatcher, "ringworld");
     }
 
+    @Test
+    void distortionUpdatesOnlyThisSessionAndKeepsServerFallback() throws Exception {
+        var commands = new CommandDispatcher<Object>();
+        var messages = new java.util.ArrayList<String>();
+        commands.register(RingClientCommandRouting.withServerFallback(
+                RingClientCommandRouting.withDistortion(LiteralArgumentBuilder.<Object>literal("ringworld"),
+                        (source, message) -> messages.add(message))));
+        RingDistortionTuning.clearSession();
+        try {
+            var player = new Object();
+            commands.execute("ringworld distortion", player);
+            assertEquals(RingDistortionTuning.summary(), messages.get(0));
+            commands.execute("ringworld distortion off", player);
+            assertEquals(false, RingDistortionTuning.enabled());
+            for (int value = 1; value <= 8; value++) {
+                commands.execute("ringworld distortion distance " + value, player);
+                assertEquals(value, RingDistortionTuning.chunks());
+            }
+            for (int invalid : new int[]{0, 9}) {
+                assertThrows(CommandSyntaxException.class,
+                        () -> commands.execute("ringworld distortion distance " + invalid, player));
+            }
+            assertEquals(8, RingDistortionTuning.chunks());
+            commands.execute("ringworld distortion on", player);
+            assertEquals(true, RingDistortionTuning.enabled());
+            commands.execute("ringworld distortion show", player);
+            assertEquals(RingDistortionTuning.summary(), messages.get(messages.size() - 1));
+            assertForwarded(commands, "ringworld sky night");
+        } finally {
+            RingDistortionTuning.clearSession();
+        }
+        assertEquals(true, RingDistortionTuning.sessionCleared());
+    }
+
     private static CommandDispatcher<Object> dispatcher() {
         CommandDispatcher<Object> dispatcher = new CommandDispatcher<>();
         var ringlights = LiteralArgumentBuilder.<Object>literal("ringlights")

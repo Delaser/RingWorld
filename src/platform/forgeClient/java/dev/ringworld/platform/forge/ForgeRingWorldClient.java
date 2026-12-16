@@ -151,7 +151,9 @@ public final class ForgeRingWorldClient {
                 return 1;
             }));
         }
-        event.getDispatcher().register(Commands.literal("ringworld").then(lod));
+        event.getDispatcher().register(RingClientCommandRouting.withDistortion(
+                    Commands.literal("ringworld").then(lod),
+                    (source, message) -> source.sendSuccess(() -> Component.literal(message), false)));
         var falloff = Commands.argument("falloff", FloatArgumentType.floatArg(
                 dev.ringworld.world.RingAtlasLightProfile.MIN_FALLOFF,
                 dev.ringworld.world.RingAtlasLightProfile.MAX_FALLOFF));
