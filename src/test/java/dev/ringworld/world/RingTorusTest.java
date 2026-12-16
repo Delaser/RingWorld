@@ -7,6 +7,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingTorusTest {
+    @Test void blockOffsetSeedUsesOnlyThePeriodicAxes() {
+        var overworld = new RingGeometry(128, 2048);
+        var torus = overworld.netherTorus();
+        var canonical = new BlockPos(2046, 92, 1022);
+        assertSame(canonical, RingBlockCoordinates.canonicalBlockPos(canonical, torus));
+        for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) {
+                var image = canonical.offset(i * 2048, 0, j * 1024);
+                assertEquals(canonical, RingBlockCoordinates.canonicalBlockPos(image, torus));
+                assertEquals(new BlockPos(2046, 92, image.getZ()),
+                        RingBlockCoordinates.canonicalBlockPos(image, overworld));
+            }
+        }
+    }
+
     @Test void newNetherExitsKeepRoofClearanceWithoutMovingLookupCoordinates() {
         var ring = new RingGeometry(128, 2048).netherTorus();
         for (int y : new int[]{64, 96, 97, 112, 150, 190, 250}) {
