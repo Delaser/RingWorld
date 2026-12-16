@@ -22,6 +22,7 @@
   },
   "mixins": [
     "ringworld.mixins.json",
+    {"config": "ringworld.indigo.mixins.json", "environment": "client"},
     {"config": "ringworld.client.mixins.json", "environment": "client"}
   ],
   "breaks": {"dhapisurface": "*"},
