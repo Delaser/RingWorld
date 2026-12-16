@@ -6,6 +6,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingValleyTest {
     @Test
+    void magmaGuardIsLimitedToTheCentreBed() {
+        for (double offset : new double[]{-2.5, -1, 0, 1, 2.5}) {
+            assertTrue(RingRiverWater.centreBed(56 - 63, offset));
+            assertFalse(RingRiverWater.centreBed(55 - 63, offset));
+            assertFalse(RingRiverWater.centreBed(57 - 63, offset));
+        }
+        assertFalse(RingRiverWater.centreBed(-7, 2.51));
+        assertFalse(RingRiverWater.centreBed(-7, -2.51));
+    }
+
+    @Test
     void costFieldGuidesTheRiverAndTheSeamHasNoKink() {
         for (int width : new int[]{128, 256, 512}) {
             RingGeometry geometry = new RingGeometry(width, 2048);

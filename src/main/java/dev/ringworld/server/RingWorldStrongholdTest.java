@@ -61,6 +61,8 @@ public final class RingWorldStrongholdTest {
     private static int ticks;
     private static boolean finished;
     private static boolean worldgenMatrixPrepared;
+    private static int surveyChunk;
+    private static boolean heightsVerified;
 
     private RingWorldStrongholdTest() { }
 
@@ -80,15 +82,37 @@ public final class RingWorldStrongholdTest {
             return;
         }
         if (ticks < (worldgenMatrixPrepared ? 40 : 20)) return;
-        finished = true;
         try {
+            if (Boolean.getBoolean("ringworld.testRiverLap") && advanceSurvey(server.overworld())) return;
+            finished = true;
             verify(server);
             RingWorldMod.LOGGER.info("[stronghold-test] PASS");
         } catch (Throwable failure) {
+            finished = true;
             RingWorldMod.LOGGER.error("[stronghold-test] FAILED", failure);
         } finally {
-            server.halt(false);
+            if (finished) server.halt(false);
         }
+    }
+
+    /** Allow the server to tick between groups of survey chunks. */
+    private static boolean advanceSurvey(ServerLevel world) {
+        RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (!RingWorldSettings.get(world).generationSettings().valleyRiver()
+                || (long)geometry.circumferenceChunks() * geometry.widthChunks() > 1024) return false;
+        if (!heightsVerified) {
+            verifyPeriodicHeightQueries(world, geometry);
+            heightsVerified = true;
+            return true;
+        }
+        int total = geometry.circumferenceChunks() * geometry.widthChunks();
+        if (surveyChunk >= total) return false;
+        int end = Math.min(surveyChunk + 8, total);
+        for (; surveyChunk < end; surveyChunk++) {
+            world.getChunk(surveyChunk / geometry.widthChunks(),
+                    geometry.minChunkZ() + surveyChunk % geometry.widthChunks());
+        }
+        return true;
     }
 
     private static void verify(MinecraftServer server) {
@@ -96,7 +120,7 @@ public final class RingWorldStrongholdTest {
         if (world == null) throw new IllegalStateException("Overworld is unavailable");
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         boolean worldgenMatrix = Boolean.getBoolean("ringworld.worldgenMatrix");
-        verifyPeriodicHeightQueries(world, geometry);
+        if (!heightsVerified) verifyPeriodicHeightQueries(world, geometry);
         verifyOptionalGeneration(world, geometry);
         if (worldgenMatrix) verifySeamWorldgenSample(world, geometry);
         verifyFiniteRims(world, geometry);
@@ -238,13 +262,6 @@ public final class RingWorldStrongholdTest {
         int samples = valley && Boolean.getBoolean("ringworld.testRiverLap")
                 ? geometry.circumferenceBlocks() : 8;
         if (valley && Boolean.getBoolean("ringworld.testRiverLap")) {
-            // Keep the entire survey opt-in. The stopped save can then be checked
-            // against the same seed-specific route independently of live collisions.
-            if ((long)geometry.circumferenceChunks() * geometry.widthChunks() <= 1024) {
-                for (int x = 0; x < geometry.circumferenceChunks(); x++) {
-                    for (int z = geometry.minChunkZ(); z <= geometry.maxChunkZ(); z++) world.getChunk(x, z);
-                }
-            }
             for (int start = 0; start < samples; start += 128) {
                 var row = new java.util.StringJoiner(",");
                 for (int x = start; x < Math.min(start + 128, samples); x++) {
@@ -263,6 +280,9 @@ public final class RingWorldStrongholdTest {
             if (valley) {
                 for (int offset = -1; offset <= 1; offset++) {
                     BlockPos water = new BlockPos(x, seaLevel - 1, z + offset);
+                    if (world.getBlockState(water).is(Blocks.BUBBLE_COLUMN)) {
+                        throw new IllegalStateException("bubble column in river passage at " + water);
+                    }
                     if (!world.getFluidState(water).is(net.minecraft.tags.FluidTags.WATER)) {
                         throw new IllegalStateException("dry river passage at " + water);
                     }
