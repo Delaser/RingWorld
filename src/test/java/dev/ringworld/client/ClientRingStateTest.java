@@ -213,6 +213,31 @@ class ClientRingStateTest {
         assertEquals(java.util.List.of(2L), requests);
     }
 
+    @Test
+    void repeatedMetadataSupersedesAnUnreadGridWithoutPublishingTwice(@TempDir Path cache) {
+        ClientRingState.configureCacheDirectory(cache);
+        setSession(new RingGeometry(512, 32768));
+        var reads = new java.util.ArrayDeque<Runnable>();
+        var callbacks = new java.util.ArrayDeque<Runnable>();
+        var requests = new java.util.ArrayList<Boolean>();
+        var metadata = new RingTerrainAtlasMetadataPayload(1L, 1, 32768, 512,
+                RingTerrainAtlas.TILE_SIZE, 0, false, 0, 0);
+        for (int i = 0; i < 2; i++) {
+            ClientRingState.installTerrainAtlas(metadata, requests::add, reads::add, callbacks::add);
+        }
+        var invalid = new RingTerrainAtlasMetadataPayload(1L, 1, 32768, 256,
+                RingTerrainAtlas.TILE_SIZE, 0, false, 0, 0);
+        ClientRingState.installTerrainAtlas(invalid, requests::add, reads::add, callbacks::add);
+        assertEquals(2, reads.size());
+        reads.remove().run();
+        assertTrue(callbacks.isEmpty());
+        reads.remove().run();
+        assertNull(ClientRingState.terrainAtlas());
+        callbacks.remove().run();
+        assertEquals(16777216, ClientRingState.terrainAtlas().cellCount());
+        assertEquals(java.util.List.of(false), requests);
+    }
+
     private static boolean install(RingTerrainAtlasMetadataPayload metadata) {
         var complete = new java.util.concurrent.atomic.AtomicBoolean();
         ClientRingState.installTerrainAtlas(metadata, complete::set, Runnable::run, Runnable::run);

@@ -57,7 +57,7 @@ public final class ClientRingState {
     private static volatile long cameraSeamCrossings;
     private static volatile long seamCorrectionPackets;
     @Nullable private static volatile RingTerrainAtlas terrainAtlas;
-    @Nullable private static volatile RingTerrainAtlas pendingAtlasInstall;
+    @Nullable private static volatile Object pendingAtlasInstall;
     @Nullable private static volatile RingTerrainPreview terrainPreview;
     private static volatile int terrainPreviewStage = -1;
     private static volatile long serverAtlasWorldHash;
@@ -254,15 +254,16 @@ public final class ClientRingState {
         RingGeometry current = geometry;
         if (current == null || metadata.tileSize() != RingTerrainAtlas.TILE_SIZE
                 || metadata.sampleStep() != RingTerrainAtlas.SAMPLE_STEP_BLOCKS || metadata.revision() < 0L) return;
-        var empty = new RingTerrainAtlas(current, metadata.worldHash(), metadata.sampleStep());
-        if (empty.columns() != metadata.columns() || empty.rows() != metadata.rows()) {
+        if (!RingTerrainAtlas.matchesGrid(current, metadata.sampleStep(), metadata.columns(), metadata.rows())) {
             RingWorldMod.LOGGER.warn("Server RingWorld terrain atlas dimensions do not match ring geometry");
             return;
         }
         Path cache = cacheDirectory.resolve(
                 "terrain-" + Long.toUnsignedString(metadata.worldHash(), 16) + ".rwat.gz");
         terrainAtlas = null;
-        pendingAtlasInstall = empty;
+        // A repeated metadata packet is a new installation, even for an identical world.
+        Object install = new Object();
+        pendingAtlasInstall = install;
         serverAtlasWorldHash = metadata.worldHash();
         hasServerAtlasWorldHash = true;
         terrainAtlasCachePath = cache;
@@ -271,19 +272,22 @@ public final class ClientRingState {
         terrainAtlasDirty = false;
         terrainAtlasPendingRender = false;
         reader.execute(() -> {
-            if (pendingAtlasInstall != empty) return;
-            RingTerrainAtlas cached = empty;
+            if (pendingAtlasInstall != install) return;
+            RingTerrainAtlas cached = null;
             try {
                 if (Files.exists(cache)) {
                     cached = RingTerrainAtlas.loadMatchingCache(cache, current, metadata.worldHash(),
-                            metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(empty);
+                            metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(null);
                 }
             } catch (IOException exception) {
                 RingWorldMod.LOGGER.warn("Ignoring invalid client RingWorld terrain cache {}", cache, exception);
             }
-            RingTerrainAtlas result = cached;
+            if (pendingAtlasInstall != install) return;
+            // Allocate the grid and initialize coverage only on the reader and only on a miss.
+            RingTerrainAtlas result = cached != null ? cached
+                    : new RingTerrainAtlas(current, metadata.worldHash(), metadata.sampleStep());
             client.execute(() -> {
-                if (pendingAtlasInstall != empty) return;
+                if (pendingAtlasInstall != install) return;
                 pendingAtlasInstall = null;
                 terrainAtlas = result;
                 terrainAtlasRevision++;
