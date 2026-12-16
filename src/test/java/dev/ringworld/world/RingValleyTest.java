@@ -6,6 +6,90 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingValleyTest {
     @Test
+    void villageSitesUseTheWholeFootprintIncludingTheSeam() {
+        var route = new RingRiverRoute(new RingGeometry(256, 16384), 297, (x, z) -> 0);
+        int z = (int)Math.round(route.centre(0));
+        for (int x : new int[]{-16384, 0, 16384}) {
+            assertTrue(route.intersectsBoatLane(x - 9, x + 3, z + 2, z + 6));
+            assertTrue(route.intersectsBoatLane(x, x, z - 2, z - 2));
+            assertFalse(route.intersectsBoatLane(x, x, z + 3, z + 8));
+            assertFalse(route.intersectsBoatLane(x - 9, x + 3, 120, 121));
+        }
+    }
+
+    @Test
+    void deepOpenWaterCanCarryBubblesButSolidCoverStopsThem() {
+        assertTrue(RingRiverWater.exposedBed(56, 63, y -> fail("no intervening blocks")));
+        assertTrue(RingRiverWater.exposedBed(43, 63, y -> y >= 44 && y <= 56));
+        assertFalse(RingRiverWater.exposedBed(43, 63, y -> y != 44));
+        assertFalse(RingRiverWater.exposedBed(43, 63, y -> y != 56));
+        assertFalse(RingRiverWater.exposedBed(55, 63, y -> false));
+    }
+
+    @Test
+    void fullLengthAndCustomRingsKeepRoomForBoatsAndSeparateBonusStarts() {
+        for (var g : java.util.List.of(new RingGeometry(128, 2048), new RingGeometry(416, 8176),
+                new RingGeometry(256, 16384), new RingGeometry(512, 32768))) {
+            int circumference = g.circumferenceBlocks();
+            int chunks = g.circumferenceChunks();
+            for (long seed : new long[]{3, 42, 297}) {
+                var route = new RingRiverRoute(g, seed, (x, z) -> Math.abs(z) / 80.0);
+                for (int x = 0; x < circumference; x++) {
+                    double center = route.centre(x);
+                    assertTrue(Math.abs(center - route.centre((x + 1) % circumference)) < 0.8);
+                    assertTrue(Math.abs(center) + 2 + route.width(x) * 1.65
+                            < g.widthBlocks() / 2 - RingWallStyle.MAX_THICKNESS);
+                }
+                var sites = new java.util.ArrayList<int[]>();
+                for (int x = 0; x < chunks; x++) {
+                    for (int z = g.minChunkZ(); z <= g.maxChunkZ(); z++) {
+                        if (!RingStructureDensity.finiteCandidate(seed, g, "shipwrecks", 24, 4, x, z)) continue;
+                        assertTrue(RingStructureDensity.finiteCandidate(seed, g, "shipwrecks", 24, 4, x + chunks, z));
+                        for (var other : sites) {
+                            int dx = x - other[0];
+                            assertTrue(Math.min(dx, chunks - dx) > 4 || Math.abs(z - other[1]) > 4);
+                        }
+                        sites.add(new int[]{x, z});
+                    }
+                }
+                if (chunks >= 1024) assertFalse(sites.isEmpty());
+            }
+        }
+    }
+
+    @Test
+    void wreckKeepsItsWholeFootprintBetweenLaneAndRim() {
+        assertEquals(-8, RingMacroTerrain.fitTemplate(15, 18, 11, 19, -123, 122));
+        assertEquals(11, RingMacroTerrain.fitTemplate(15, 18, 11, 19, 5, 122));
+        assertEquals(0, RingMacroTerrain.fitTemplate(15, 18, -5, 12, -123, 122));
+        assertEquals(0, RingMacroTerrain.fitTemplate(15, 18, 11, 19, 5, 25));
+    }
+
+    @Test
+    void irregularIceAndTunnelProfilesJoinAtTheSeamAndKeepTheLane() {
+        var terrain = new RingMacroTerrain(new RingGeometry(256, 16384), 297,
+                RingWorldGenerationSettings.DEFAULT.withContinuousRiver(true));
+        double min = 10, max = 0;
+        int different = 0;
+        for (int x = 0; x < 16384; x += 3) {
+            double north = terrain.iceMargin(x, true, 12);
+            double south = terrain.iceMargin(x, false, 12);
+            assertEquals(north, terrain.iceMargin(x - 16384, true, 12));
+            assertEquals(south, terrain.iceMargin(x + 16384, false, 12));
+            assertTrue(north >= 2.5 && north <= 9.5 && south >= 2.5 && south <= 9.5);
+            min = Math.min(north, min);
+            max = Math.max(north, max);
+            if (Math.round(north) != Math.round(south)) different++;
+            var mode = RingMacroTerrain.Mode.FINAL_DENSITY;
+            assertTrue(terrain.adjust(mode, 1, 67, 63, 0, 0.99, x, -7) < 0);
+            assertEquals(1, terrain.adjust(mode, 1, 74, 63, 0, 1, x, 0));
+            assertEquals(terrain.adjust(mode, 1, 66, 63, 0, .6, x, 3),
+                    terrain.adjust(mode, 1, 66, 63, 0, .6, x - 16384, 3));
+        }
+        assertTrue(max - min > 4 && different > 2000);
+    }
+
+    @Test
     void costFieldGuidesTheRiverAndTheSeamHasNoKink() {
         for (int width : new int[]{128, 256, 512}) {
             RingGeometry geometry = new RingGeometry(width, 2048);

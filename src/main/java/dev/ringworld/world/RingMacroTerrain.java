@@ -30,15 +30,60 @@ public final class RingMacroTerrain {
         double dy = y - sea;
         if (dy > 10 || dy < -6) return nativeValue;
         double height = dy <= 0 ? 10.5 : archHeight(x, z);
-        double inside = Math.min(dy + 6.5 * river, height * river - dy);
+        // Vary the shoulders above the waterline without altering the bed
+        // or the crown. The envelope vanishes at both ends of the profile.
+        double profile = river;
+        if (dy > 0 && river < 1.0) {
+            double ledge = rock(x, z, 8, seed ^ 0x726f636bL);
+            profile += (ledge - 0.5) * 1.5 * river * (1.0 - river);
+        }
+        double inside = Math.min(dy + 6.5 * river, height * profile - dy);
         if (inside <= 0.0) return nativeValue;
         return Math.min(nativeValue, -Math.min(1.0, inside * 0.55));
     }
 
-    // Separate periodic scales break up long, level tunnel ceilings without
-    // changing the waterline, the riverbed or the minimum centre clearance.
+    // Broader chambers alternate with low ledges. Offset veins on either
+    // side so that the two walls do not recede together like a pipe.
     double archHeight(int x, int z) {
-        return 5.5 + 3.5 * rock(x, z, 16, seed) + 1.5 * rock(x, z, 4, ~seed);
+        double chamber = rock(x, z, 16, seed ^ 0x64726970L);
+        double vein = rock(x, z, 8, ~seed);
+        double rubble = rock(x, z, 4, seed);
+        return 5.5 + 5.0 * Math.clamp(1.05 * chamber + 0.79 * vein + 0.42 * rubble - 0.63, 0, 1);
+    }
+
+    // Only the ice edge varies. Always reserve at least five blocks and
+    // stop well inside the wetted bed even at the narrowest meanders.
+    double iceMargin(int x, boolean north, double width) {
+        long bank = seed ^ (north ? 0x4e4f525448L : 0x534f555448L);
+        double opening = 0.72 * rock(x, 0, 16, bank) + 0.28 * rock(x, 0, 4, ~bank);
+        return 2.5 + Math.min(7.0, width * 0.65) * opening * opening;
+    }
+
+    /** Check every column, including pieces straddling a periodic join. */
+    public boolean intersectsBoatLane(int minX, int maxX, int minZ, int maxZ) {
+        return route().intersectsBoatLane(minX, maxX, minZ, maxZ);
+    }
+
+    /** Smallest lateral shift clearing the full lane over a template's length.
+     * Keep the original start, template, loot and the vanilla height pass. */
+    public int templateShift(int minX, int maxX, int minZ, int maxZ, int wall) {
+        double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
+        for (int x = minX; x <= maxX; x++) {
+            double centre = riverCenterZ(x);
+            low = Math.min(low, centre);
+            high = Math.max(high, centre);
+        }
+        return fitTemplate(low, high, minZ, maxZ, geometry.minWidthZ() + wall, geometry.maxWidthZ() - wall);
+    }
+
+    static int fitTemplate(double low, double high, int minZ, int maxZ, int first, int last) {
+        if (minZ > high + 2.5 || maxZ < low - 2.5) return 0;
+        int north = (int)Math.floor(low - 4) - maxZ;
+        int south = (int)Math.ceil(high + 4) - minZ;
+        boolean fitsNorth = minZ + north >= first && north >= -32;
+        boolean fitsSouth = maxZ + south <= last && south <= 32;
+        if (fitsNorth && (!fitsSouth || -north <= south)) return north;
+        return fitsSouth ? south : 0;
     }
 
     private double rock(int x, int z, int step, long salt) {
