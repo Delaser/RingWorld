@@ -22,6 +22,25 @@ class RingTorusTest {
         }
     }
 
+    @Test void highSourcesOnlyLowerNewNetherCreation() {
+        var ring = new RingGeometry(1024, 2048, true);
+        for (int y : new int[]{-32, 65, 86, 96, 97, 112, 150, 190, 250}) {
+            var frame = new BlockPos(96, y, 16);
+            var target = RingTorusPortals.target(ring, frame, true);
+            assertEquals(y, target.getY(), "keep the lookup coordinate");
+            assertEquals(frame, RingTorusPortals.target(ring, target, false));
+            assertEquals(Math.min(y, 96), RingTorusPortals.creationY(target.getY(), 128));
+        }
+    }
+
+    @Test void naturalSiteHasEightBlocksOfHeadroomAboveCreationPreference() {
+        for (int ceiling : new int[]{96, 128, 192}) {
+            int aim = RingTorusPortals.creationY(255, ceiling);
+            assertTrue(RingTorusPortals.belowRoof(aim + 8, ceiling));
+            assertFalse(RingTorusPortals.belowRoof(aim + 9, ceiling));
+        }
+    }
+
     @Test void rotateEveryPresetAndPreserveEightfoldLongitude() {
         for (var ring : new RingGeometry[]{new RingGeometry(1024, 2048, true),
                 new RingGeometry(2048, 16384, true), new RingGeometry(4096, 32768, true)}) {

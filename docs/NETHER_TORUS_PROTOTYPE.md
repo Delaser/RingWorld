@@ -166,3 +166,35 @@ The fortress replay added four dedicated crossings. A copy of the earlier
 singleplayer save added four more crossings using existing frames.
 All 16 took 80 server ticks each. The ledge placement test is separate.
 The desktop test drivers were external to the packaged JAR.
+
+## New portal height on the torus (#338)
+
+An existing portal or remembered exit keeps its original height. For new
+portals going into a standard torus Nether, the creation search aims at
+the source Y up to Y96. A natural floor can be up to eight blocks higher
+than that upper limit. The limit is relative to the logical ceiling,
+independent of the horizontal rotation. Keeping the preference on the
+creation origin also covers vanilla's emergency platform, which bypasses
+normal floor checks. Overworld returns and ordinary Nether worlds keep
+their existing rules. The precautions cannot prevent later lava flows.
+
+On a fresh 26.4 Fabric server with loader 0.20.1, Fabric API 0.169.3+26.4,
+Java 25 and seed 297, the Overworld was 2048 by 128 with 160-block walls.
+The Nether was 2048 by 1024. The baseline at e6d70b4 exercised vanilla
+creation with the torus-mapped target. The patched run used the game's
+portal transition method with test entities in staged Overworld frames
+and natural Nether terrain. Every target initially had no existing portal.
+
+| Overworld frame X,Y,Z | Axis | Target X,Z | Previous feet Y | New exit X,Y,Z |
+| --- | --- | --- | --- | --- |
+| 96,190,16 | X | 1022,12 | 118 | 1021,96,12 |
+| 416,65,-16 | Z | 1026,52 | 70 | 1026,70,51 |
+| 736,112,16 | X | 1022,92 | 109 | 1021,96,92 |
+| 1056,250,-16 | Z | 1026,132 | 118 | 1026,96,131 |
+| 1376,86,16 | X | 1022,172 | 86 | 1021,86,172 |
+| 1696,150,-16 | Z | 1026,212 | 118 | 1026,96,211 |
+
+Each new exit had four clear supported steps, a discoverable portal
+and a reverse transition to its exact source frame. This is a server
+placement and routing check. It does not time player travel or identify
+the original reporter's seed.
