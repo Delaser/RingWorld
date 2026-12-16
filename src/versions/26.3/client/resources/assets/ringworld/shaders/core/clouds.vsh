@@ -122,6 +122,7 @@ void main() {
         pos = curve_cloud_position(pos);
     }
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
+    if (ring_active()) gl_Position.z = ring_cloud_clip_z(gl_Position, ProjMat);
 
     // Use the unbent deck for the normal radial cloud fade. Physical chord
     // distance shrinks again around a cylinder and was keeping the barrel's

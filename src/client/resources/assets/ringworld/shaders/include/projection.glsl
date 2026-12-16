@@ -62,3 +62,19 @@ vec3 ring_project_position(vec3 vertexCanonical, vec3 cameraCanonical) {
         vertexCanonical.z - cameraCanonical.z
     );
 }
+
+// The Atlas keeps distant fragments ordered beyond the normal clip range.
+// Clouds use vanilla pipelines, so derive the depth convention from the
+// perspective matrix. In clip space the Atlas's 1/w tail is a straight line.
+// Preserve native depth up to the join, and leave the projected shape alone.
+float ring_cloud_clip_z(vec4 clip, mat4 projection) {
+    if (clip.w <= 0.0 || projection[2][3] == 0.0) return clip.z;
+    float offset = projection[2][2] / projection[2][3];
+    float scale = projection[3][2] - offset * projection[3][3];
+    bool reversed = scale > 0.0;
+    float farZ = reversed ? (offset < -0.5 ? -1.0 : 0.0) : 1.0;
+    float boundary = farZ + (reversed ? 0.0001 : -0.0001);
+    float joinW = scale / (boundary - offset);
+    if (joinW <= 0.0 || clip.w <= joinW) return clip.z;
+    return farZ * clip.w + (boundary - farZ) * joinW;
+}
