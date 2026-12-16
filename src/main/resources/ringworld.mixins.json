@@ -69,6 +69,7 @@
     "WorldEntityLookupMixin",
     "WorldTickSchedulerMixin",
     "RandomSpreadStructurePlacementMixin", "RingStructureFootprintMixin",
+    "StructureTemplateCacheMixin",
     "ServerAutosaveMixin",
     "ChunkMapMaintenanceMixin",
     "RegionUpgradeScanMixin",
