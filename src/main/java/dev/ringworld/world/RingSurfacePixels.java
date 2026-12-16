@@ -15,12 +15,17 @@ public final class RingSurfacePixels {
 
     public static int[] build(RingTerrainAtlas atlas, RingTerrainAtlas source,
                               int width, int height, RingTerrainPreview preview) {
+        return build(atlas, source, width, height, preview, null);
+    }
+
+    static int[] build(RingTerrainAtlas atlas, RingTerrainAtlas source, int width, int height,
+                       RingTerrainPreview preview, RingSurfacePlaceholder.Surface scratch) {
         RingGeometry geometry = atlas.geometry();
         double dx = (double)geometry.circumferenceBlocks() / width;
         double dz = (double)geometry.widthBlocks() / height;
         boolean complete = atlas.isComplete();
         RingSurfacePlaceholder.Surface placeholder = complete ? null
-                : RingSurfacePlaceholder.resolve(atlas, width, height, preview);
+                : RingSurfacePlaceholder.resolve(atlas, width, height, preview, scratch);
         int[] pixels = complete ? new int[Math.multiplyExact(width, height)] : placeholder.argb();
         float[] heights = complete ? new float[pixels.length] : placeholder.heights();
 
