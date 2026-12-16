@@ -6,6 +6,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingAxisFlightTest {
+    @Test void arrivingRemoteUsesObserversImageWithoutSnappingOrdinarySeamSteps() {
+        var ring = new RingGeometry(128, 2048);
+        assertEquals(-511.5, RingAxisFlight.remoteArrivalX(ring, -511.5, 512.5, 1536.5));
+        assertEquals(512.5, RingAxisFlight.remoteArrivalX(ring, 510, 1536.5, 512.5));
+        assertEquals(2560.5, RingAxisFlight.remoteArrivalX(ring, 2560, 1536, 512.5));
+        assertTrue(Double.isNaN(RingAxisFlight.remoteArrivalX(ring, -1, -0.5, 0.5)));
+        assertTrue(Double.isNaN(RingAxisFlight.remoteArrivalX(ring, 2049, 2048.5, 2047.5)));
+    }
+
     private static Quaternionf view(RingGeometry g, double x, float yaw, float pitch, float roll) {
         return new Quaternionf().rotationZ((float)g.angleAt(x)).mul(new Quaternionf()
                 .rotationYXZ((float)Math.PI - (float)Math.toRadians(yaw),

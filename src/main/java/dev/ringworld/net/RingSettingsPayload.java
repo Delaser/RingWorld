@@ -43,12 +43,13 @@ public record RingSettingsPayload(int width, int circumference, long seed, int w
     }
 
     /**
-     * The channel name is versioned whenever its byte layout changes. Reusing
-     * the old identifier makes an old codec consume its known prefix and then
-     * crash on the unread fields before either side can explain the mismatch.
+     * The required login channel also versions movement prediction. A v7 peer
+     * would interpret the first step after an axis crossing as a half-ring jump.
+     * Require v8 in both directions before play. The payload and the persisted
+     * layout are unchanged.
      */
     public static final Type<RingSettingsPayload> ID =
-            new Type<>(new ResourceLocation(RingWorldMod.MOD_ID, "settings_v7"), RingSettingsPayload::decode);
+            new Type<>(new ResourceLocation(RingWorldMod.MOD_ID, "settings_v8"), RingSettingsPayload::decode);
 
     @Override
     public void write(FriendlyByteBuf buffer) {

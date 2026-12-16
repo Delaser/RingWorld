@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Fold only an accepted movement step of the local integrated owner, never a teleport. */
+/** Fold only an accepted movement step in this player's own camera, never a teleport. */
 @Mixin(ServerGamePacketListenerImpl.class)
 abstract class AxisFlightServerMixin {
     @Shadow public ServerPlayer player;
@@ -33,8 +33,7 @@ abstract class AxisFlightServerMixin {
             opcode = org.objectweb.asm.Opcodes.PUTFIELD, shift = At.Shift.AFTER))
     private void ringworld$afterFlightStep(CallbackInfo ci) {
         var world = player.serverLevel();
-        if (world.dimension() != Level.OVERWORLD || !world.getServer().isSingleplayer()
-                || !world.getServer().isSingleplayerOwner(player.getGameProfile())
+        if (world.dimension() != Level.OVERWORLD
                 || player.getCamera() != player || !RingAxisFlight.eligible(player)) return;
         var ring = RingWorldServer.geometryFor(world);
         if (!RingAxisFlight.crossing(ring, world.getMaxBuildHeight() - 1, ringworld$previousEye, player.getEyeY())) return;
