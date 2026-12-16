@@ -15,7 +15,12 @@ public final class RingRiverWater {
      * Only the listed terrain and vegetation blocks are eligible. */
     public static BlockState feature(BlockState state, BlockPos pos, RingMacroTerrain field, int sea) {
         int dy = pos.getY() - sea;
-        if (dy < -2 || dy > 3 || Math.abs(pos.getZ() - field.riverCenterZ(pos.getX())) > 2.5) return state;
+        // A magma patch under six source blocks can pull a boat under once
+        // fluid ticks resume. Keep deeper caves and the banks unchanged.
+        boolean bed = dy == -7 && state.is(Blocks.MAGMA_BLOCK);
+        if (!bed && (dy < -2 || dy > 3)) return state;
+        if (Math.abs(pos.getZ() - field.riverCenterZ(pos.getX())) > 2.5) return state;
+        if (bed) return Blocks.STONE.defaultBlockState();
         if (dy < 0 && state.isAir()) return Blocks.WATER.defaultBlockState();
         if (state.is(Blocks.DRIPSTONE_BLOCK) || state.is(Blocks.POINTED_DRIPSTONE)
                 || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.DIRT)
@@ -40,12 +45,13 @@ public final class RingRiverWater {
                 int depth = (int)Math.floor(6.5 * influence);
                 if (depth < 1) continue;
                 pos.set(x, sea - depth - 1, z);
-                if (chunk.getBlockState(pos).isAir()) {
+                boolean lane = Math.abs(z - centre) <= 2.5;
+                var bed = chunk.getBlockState(pos);
+                if (bed.isAir() || (lane && depth == 6 && bed.is(Blocks.MAGMA_BLOCK))) {
                     chunk.setBlockState(pos, Blocks.STONE.defaultBlockState(), 0);
                 }
                 // Aquifer barriers and carvers can leave a solid plug in an
                 // otherwise negative-density column. Do this before decorations.
-                boolean lane = Math.abs(z - centre) <= 2.5;
                 for (int y = sea - depth; y < (lane ? sea + 4 : sea); y++) {
                     pos.set(x, y, z);
                     var state = chunk.getBlockState(pos);

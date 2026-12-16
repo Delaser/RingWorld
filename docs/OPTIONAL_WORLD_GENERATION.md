@@ -128,8 +128,27 @@ checked with More structures enabled on all three seeds. Start inventories
 and reference counts matched the previous runs. Independent reads of each
 saved channel found water and three clear blocks at 6,144 of 6,144 positions,
 including both sides of the seam. The older generator on 297 cleared only
-1,346 positions. This checks block clearance. A complete player boat lap and
-density and cost on larger dimensions remain to be tested.
+1,346 positions. Density and cost on larger dimensions remain to be tested.
+
+### Boat passage on seed 297
+
+The new channel also prevents a magma patch directly below the six-block
+water column from starting a downward bubble column. This affects the bed
+at sea level minus seven within 2.5 blocks of the planned centreline. On
+seed 297 there were 40 magma blocks directly below the three checked lanes
+before this change and zero afterwards. One level deeper, the same 50 magma
+blocks remained. All 6,144 saved positions still passed clearance checks.
+
+A Fabric 26.4 dedicated server reopened a copy of that 2,048 × 128 save.
+A real client mounted an oak boat at X 1,568.5. The driver held forward
+and steered by setting yaw from the planned centreline. Minecraft handled
+propulsion, buoyancy and collision. Neither position nor velocity was set by
+the driver during the lap. The server recorded 2,048.137 blocks of forward
+X travel, one wrap, continuous occupancy and a finish at canonical X 1,568.637
+after 5,206 ticks (260.29 seconds). The client received no player position
+corrections after departure. This is a guided lap on one seed. Some stretches
+are dark, and the distant surface is visible through tunnel openings at the
+five-chunk test distance.
 
 ## Repeatable validation
 
