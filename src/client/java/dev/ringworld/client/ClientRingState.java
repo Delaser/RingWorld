@@ -3,6 +3,7 @@ package dev.ringworld.client;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.net.RingTerrainAtlasMetadataPayload;
 import dev.ringworld.net.RingTerrainPreviewPayload;
+import dev.ringworld.world.RingBlockCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingPosition;
 import dev.ringworld.world.RingSkyProfile;
@@ -168,13 +169,11 @@ public final class ClientRingState {
         lastTerrainAtlasPublishMillis = 0L;
     }
 
-    /** The same offset seed places a dripstone model and its hitbox on every X image. */
+    /** The model and hitbox share the server seed on every periodic image. */
     public static BlockPos dripstoneOffsetPosition(BlockState state, BlockPos position) {
         if (!state.is(Blocks.POINTED_DRIPSTONE)) return position;
-        RingGeometry ring = geometry();
-        if (ring == null) return position;
-        int x = ring.wrapBlockX(position.getX());
-        return x == position.getX() ? position : new BlockPos(x, position.getY(), position.getZ());
+        RingGeometry ring = terrainGeometry();
+        return ring == null ? position : RingBlockCoordinates.canonicalBlockPos(position, ring);
     }
 
     @Nullable
