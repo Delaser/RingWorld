@@ -486,6 +486,38 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         for horizontal in (0.0, 100.0, 160.0):
             self.assertEqual(horizontal, math.hypot(horizontal, 0.0))
 
+    def test_cloud_depth_tracks_ordered_atlas_tail(self):
+        shared = ROOT / "src/client/resources/assets/ringworld/shaders"
+        recent = VERSION_ROOT / "26.3/client/resources/assets/ringworld/shaders"
+        for shader in (shared / "core/rendertype_clouds.vsh",
+                       recent / "core/rendertype_clouds.vsh", recent / "core/clouds.vsh"):
+            self.assertIn("if (ring_active()) gl_Position.z = ring_cloud_clip_z(gl_Position, ProjMat);",
+                          shader.read_text())
+        common = (shared / "include/projection.glsl").read_text()
+        self.assertIn("float joinW = scale / (boundary - offset);", common)
+        self.assertIn("return farZ * clip.w + (boundary - farZ) * joinW;", common)
+        # Native NDC = offset + scale / w. Vary camera-forward distance
+        # and test both depth conventions at and beyond the transition.
+        for far_z, sign, near_z in ((1, -1, -1), (-1, 1, 1), (0, 1, 1)):
+            for plane in (768, 2048, 4096):
+                near = 0.05
+                scale = (near_z - far_z) / (1 / near - 1 / plane)
+                offset = far_z - scale / plane
+                boundary = far_z + sign * .0001
+                join = scale / (boundary - offset)
+                def cloud(w):
+                    if w <= join:
+                        return offset + scale / w
+                    return (far_z * w + (boundary - far_z) * join) / w
+                def atlas(w):
+                    return far_z + sign * max(sign * (offset + scale / w - far_z),
+                                              .0001 * join / w)
+                self.assertAlmostEqual(cloud(join), boundary)
+                for w in (16, 160, join, join + 1, plane * .75, plane, 8192):
+                    self.assertAlmostEqual(cloud(w), atlas(w))
+                    self.assertGreater(sign * (cloud(w) - atlas(w + 12)), 0)
+                    self.assertLess(sign * (cloud(w) - atlas(w - 12)), 0)
+
     def test_proxy_far_clamp_preserves_perspective_and_uses_backend_depth(self):
         shader = (ROOT / "src/client/resources/assets/ringworld/shaders/core/ring_surface.vsh").read_text()
         renderer = (ROOT / "src/client/java/dev/ringworld/client/render/RingSurfaceTextureRenderer.java").read_text()
