@@ -99,6 +99,10 @@ public final class RingWorldMultiplayerTest {
         ServerPlayer playerA = playerNamed(world, "RingTesterA");
         ServerPlayer playerB = playerNamed(world, "RingTesterB");
 
+        if (Boolean.getBoolean("ringworld.axisPairTest")) {
+            RingAxisMultiplayerTest.tick(world, geometry, playerA, playerB, RingWorldMultiplayerTest::clientPassed);
+            return;
+        }
         if (!initialized) {
             // Persisted test worlds can leave yesterday's arm marker behind.
             // Build the seam fixture before clients connect. On a new world,

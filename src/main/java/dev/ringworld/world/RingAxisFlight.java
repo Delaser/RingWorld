@@ -3,9 +3,14 @@ package dev.ringworld.world;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-/** Experimental diameter flight. The eye is the pivot, not the player's feet. */
+/** Diameter flight. The eye is the pivot, not the player's feet. */
 public final class RingAxisFlight {
     private RingAxisFlight() {}
+
+    /** Capability belongs to a connection, so a respawn keeps it and a reconnect renegotiates it. */
+    public interface Session {
+        void ringworld$enableAxisFlight();
+    }
 
     public static boolean eligible(Player player) {
         return player.isAlive() && !player.isPassenger() && !player.isVehicle()
@@ -27,10 +32,14 @@ public final class RingAxisFlight {
         return new Vec3(-motion.x, -motion.y, motion.z);
     }
 
+    static double chartShift(RingGeometry ring, double x, boolean canonical) {
+        double half = ring.circumferenceBlocks() * 0.5;
+        double shift = ring.wrapX(x) < half ? half : -half;
+        return canonical ? ring.wrapX(x + shift) - x : shift;
+    }
+
     public static void fold(Player player, RingGeometry ring, boolean canonical, float yawOffset) {
-        double shift = ring.circumferenceBlocks() * 0.5;
-        if (ring.wrapX(player.getX()) >= shift) shift = -shift;
-        if (canonical) shift = ring.wrapX(player.getX() + shift) - player.getX();
+        double shift = chartShift(ring, player.getX(), canonical);
         double pivot = ring.physicalCenterY() - player.getEyeHeight();
         Vec3 old = mirror(player.oldPosition(), shift, pivot);
         Vec3 next = mirror(player.position(), shift, pivot);

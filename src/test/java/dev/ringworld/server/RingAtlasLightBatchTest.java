@@ -11,7 +11,7 @@ class RingAtlasLightBatchTest {
     @Test void delayedOwnerSeesDistinctColumnsFromEachPublishedMap() {
         var tasks = new ArrayDeque<Runnable>();
         var seen = new ArrayList<String>();
-        var batch = new RingAtlasLightBatch(tasks::add, (x, z) -> seen.add(x + "," + z));
+        var batch = new RingAtlasLightBatch(tasks::add, () -> true, (x, z) -> seen.add(x + "," + z));
         batch.publish();
         assertTrue(tasks.isEmpty());
         batch.add(127, -4);
@@ -29,9 +29,26 @@ class RingAtlasLightBatchTest {
         assertEquals(List.of("127,-4", "0,3", "127,-4", "-1,-3"), seen);
     }
 
+    @Test void queuedAndInlineLightPublicationsCannotEnterAStoppedAtlas() {
+        var running = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var tasks = new ArrayDeque<Runnable>();
+        var seen = new ArrayList<Integer>();
+        var batch = new RingAtlasLightBatch(task -> {
+            if (running.get()) tasks.add(task);
+            else task.run();
+        }, running::get, (x, z) -> seen.add(x));
+        batch.add(1, 0);
+        batch.publish();
+        running.set(false);
+        tasks.remove().run();
+        batch.add(2, 0);
+        batch.publish();
+        assertTrue(seen.isEmpty());
+    }
+
     @Test void immediateOwnerCanReceiveLaterUpdatesToTheSameColumn() {
         var seen = new ArrayList<Integer>();
-        var batch = new RingAtlasLightBatch(Runnable::run, (x, z) -> seen.add(z));
+        var batch = new RingAtlasLightBatch(Runnable::run, () -> true, (x, z) -> seen.add(z));
         for (int i = 0; i < 2; i++) {
             for (int section = 0; section < 24; section++) batch.add(3, -1);
             batch.publish();

@@ -194,6 +194,8 @@ abstract class ClientPlayNetworkHandlerMixin {
         // Leave the network-thread packet untouched; vanilla queues it, then
         // this hook projects and re-keys it on the render thread.
         if (!client.isSameThread()) return packet;
+        if (Boolean.getBoolean("ringworld.axisPairTest"))
+            dev.ringworld.client.AxisMultiplayerTestClient.positionPacket();
         LocalPlayer player = client.player;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || player == null) return packet;

@@ -127,6 +127,7 @@ public final class ClientRingState {
                            long newGeneratorSeed, int newSettingsFormatVersion,
                            long newLayoutFingerprint) {
         netherGeometry = null;
+        axisFlightEnabled = false;
         geometry = newGeometry;
         wallHeightBlocks = newWallHeightBlocks;
         surfaceReferenceY = newSurfaceReferenceY;
@@ -171,6 +172,16 @@ public final class ClientRingState {
         if (ring == null) return position;
         int x = ring.wrapBlockX(position.getX());
         return x == position.getX() ? position : new BlockPos(x, position.getY(), position.getZ());
+    }
+
+    private static volatile boolean axisFlightEnabled;
+
+    public static boolean axisFlightEnabled() {
+        return axisFlightEnabled;
+    }
+
+    public static void enableAxisFlight(dev.ringworld.net.RingAxisFlightPayload payload) {
+        if (geometry != null && layoutFingerprint == payload.fingerprint()) axisFlightEnabled = true;
     }
 
     public static void setNetherTopology(dev.ringworld.net.RingNetherTopologyPayload payload) {
@@ -442,7 +453,7 @@ public final class ClientRingState {
 
     /** Raw teardown assertion; unlike {@link #geometry()}, this does not depend on the active level. */
     public static boolean sessionCleared() {
-        return geometry == null && netherGeometry == null
+        return !axisFlightEnabled && geometry == null && netherGeometry == null
                 && wallHeightBlocks == 0
                 && surfaceReferenceY == 0
                 && terrainNoiseMapping == 0
@@ -534,6 +545,7 @@ public final class ClientRingState {
     public static void clear() {
         saveTerrainAtlasIfDue(true);
         netherGeometry = null;
+        axisFlightEnabled = false;
         geometry = null;
         wallHeightBlocks = 0;
         surfaceReferenceY = 0;

@@ -50,6 +50,24 @@ class RingAxisFlightTest {
         assertEquals(speed.length(), RingAxisFlight.velocity(speed).length());
     }
 
+    @Test void serverAndClientsAgreeAcrossMultiplePresentationCharts() {
+        for (int length : new int[]{2048, 4096, 16384, 32768}) {
+            var ring = new RingGeometry(128, length);
+            for (double x : new double[]{-3.25 * length, -511.5, 0, length / 2.0, length - 0.25, 4.5 * length}) {
+                double destination = x + RingAxisFlight.chartShift(ring, x, false);
+                double server = x + RingAxisFlight.chartShift(ring, x, true);
+                assertTrue(server >= 0 && server < length);
+                assertEquals(length * 0.5, Math.abs(destination - x));
+                assertEquals(server, ring.wrapX(destination));
+                assertEquals(x, destination + RingAxisFlight.chartShift(ring, destination, false));
+                for (int lap = -2; lap <= 2; lap++) {
+                    double observer = destination + lap * length + 3;
+                    assertEquals(observer - 3, ring.nearestImageX(server, observer));
+                }
+            }
+        }
+    }
+
     @Test void onlyAscendingStepsCrossAndLegacyLowCeilingsStayUntouched() {
         var g = new RingGeometry(128, 2048);
         double c = g.physicalCenterY();

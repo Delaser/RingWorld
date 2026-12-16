@@ -12,6 +12,11 @@ class RingProtocolIdentityTest {
     }
 
     @Test
+    void axisFlightIsNegotiatedSeparatelyFromTheWorldFormat() {
+        assertEquals("ringworld:axis_flight_v1", RingAxisFlightPayload.ID.id().toString());
+    }
+
+    @Test
     void atlasPregenerationChannelsNameTheirIndependentWireLayout() {
         assertEquals("ringworld:atlas_pregen_control_v1", RingAtlasPregenerationControlPayload.ID.id().toString());
         assertEquals("ringworld:atlas_pregen_status_request_v1", RingAtlasPregenerationStatusRequestPayload.ID.id().toString());

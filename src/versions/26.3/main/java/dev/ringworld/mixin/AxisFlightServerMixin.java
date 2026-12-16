@@ -13,12 +13,17 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Fold only an accepted movement step of the local integrated owner, never a teleport. */
+/** Fold only an accepted movement step of a compatible player, never a teleport. */
 @Mixin(ServerGamePacketListenerImpl.class)
-abstract class AxisFlightServerMixin {
+abstract class AxisFlightServerMixin implements RingAxisFlight.Session {
     @Shadow public ServerPlayer player;
     @Shadow public abstract void resetPosition();
     @Unique private double ringworld$previousEye;
+    @Unique private boolean ringworld$axisEnabled;
+
+    @Override public void ringworld$enableAxisFlight() {
+        ringworld$axisEnabled = true;
+    }
 
     @Inject(method = "handleMovePlayer", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;handlePlayerPositionChange(DDDFFZZ)V"))
@@ -31,14 +36,13 @@ abstract class AxisFlightServerMixin {
             shift = At.Shift.AFTER))
     private void ringworld$afterFlightStep(CallbackInfo ci) {
         var world = player.level();
-        if (world.dimension() != Level.OVERWORLD || !world.getServer().isSingleplayer()
-                || !world.getServer().isSingleplayerOwner(new net.minecraft.server.players.NameAndId(player.getGameProfile()))
+        if (!ringworld$axisEnabled || world.dimension() != Level.OVERWORLD
                 || player.getCamera() != player || !RingAxisFlight.eligible(player)) return;
         var ring = RingWorldServer.geometryFor(world);
         if (!RingAxisFlight.crossing(ring, world.getMaxY(), ringworld$previousEye, player.getEyeY())) return;
         RingAxisFlight.fold(player, ring, true, RingAxisFlight.poleOffset(player.getXRot()));
         resetPosition();
         world.getChunkSource().move(player);
-        RingWorldMod.LOGGER.info("[axis-flight] server crossed to {}", player.position());
+        RingWorldMod.LOGGER.info("[axis-flight] server crossed to {} player={}", player.position(), player.getUUID());
     }
 }

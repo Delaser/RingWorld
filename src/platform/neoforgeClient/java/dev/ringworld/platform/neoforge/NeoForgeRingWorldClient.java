@@ -22,6 +22,7 @@ import dev.ringworld.net.RingAtlasPregenerationStatusPayload;
 import dev.ringworld.net.RingSettingsHandshake;
 import dev.ringworld.server.RingNether;
 import dev.ringworld.net.RingNetherTopologyPayload;
+import dev.ringworld.net.RingAxisFlightPayload;
 import dev.ringworld.net.RingSettingsPayload;
 import dev.ringworld.net.RingSkyProfilePayload;
 import dev.ringworld.net.RingTerrainAtlasMetadataPayload;
@@ -91,6 +92,8 @@ public final class NeoForgeRingWorldClient {
     private static void registerPayloadHandlers(RegisterClientPayloadHandlersEvent event) {
         event.register(RingSettingsPayload.ID, NeoForgeRingWorldClient::handleSettings);
         event.register(RingSkyProfilePayload.ID, NeoForgeRingWorldClient::handleSkyProfile);
+        event.register(RingAxisFlightPayload.ID, (payload, context) ->
+                context.enqueueWork(() -> ClientRingState.enableAxisFlight(payload)));
         if (RingNether.supported()) {
             event.register(RingNetherTopologyPayload.ID, (payload, context) ->
                     context.enqueueWork(() -> ClientRingState.setNetherTopology(payload)));

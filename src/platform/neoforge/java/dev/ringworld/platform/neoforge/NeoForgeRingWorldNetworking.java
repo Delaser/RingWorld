@@ -10,6 +10,7 @@ import dev.ringworld.net.RingSettingsAckPayload;
 import dev.ringworld.net.RingSettingsHandshake;
 import dev.ringworld.server.RingNether;
 import dev.ringworld.net.RingNetherTopologyPayload;
+import dev.ringworld.net.RingAxisFlightPayload;
 import dev.ringworld.net.RingSettingsPayload;
 import dev.ringworld.net.RingSkyProfilePayload;
 import dev.ringworld.net.RingBuildingSettingsPayload;
@@ -44,6 +45,7 @@ public final class NeoForgeRingWorldNetworking {
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar(CHANNEL_VERSION);
         registrar.playToClient(RingSettingsPayload.ID, RingSettingsPayload.CODEC);
+        registrar.playToClient(RingAxisFlightPayload.ID, RingAxisFlightPayload.CODEC);
         if (RingNether.supported())
             registrar.playToClient(RingNetherTopologyPayload.ID, RingNetherTopologyPayload.CODEC);
         registrar.playToClient(RingSkyProfilePayload.ID, RingSkyProfilePayload.CODEC);
@@ -84,6 +86,10 @@ public final class NeoForgeRingWorldNetworking {
         PacketDistributor.sendToPlayer(player,
                 RingSettingsHandshake.payloadFor(RingWorldSettings.get(overworld),
                         RingSkySettings.get(overworld).profile()));
+        // NeoForge has already verified the required play channels during negotiation.
+        ((dev.ringworld.world.RingAxisFlight.Session) player.connection).ringworld$enableAxisFlight();
+        PacketDistributor.sendToPlayer(player, new RingAxisFlightPayload(
+                RingWorldSettings.get(overworld).layoutFingerprint()));
         if (RingNether.supported()) {
             PacketDistributor.sendToPlayer(player, new RingNetherTopologyPayload(
                     RingWorldSettings.get(overworld).layoutFingerprint(),

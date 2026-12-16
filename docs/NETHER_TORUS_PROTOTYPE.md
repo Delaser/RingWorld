@@ -52,7 +52,8 @@ Terrain sampling blends periodic images near both boundaries, including
 the four-way corner. This experiment does not guarantee seamless placement
 of every structure, pathfinding goal or third-party feature. The dedicated portal checks below cover two players on 26.4 NeoForge.
 Renderer mods, other versions and release qualification remain separate work.
-The axis-flight experiment still requires singleplayer.
+Overworld centre flight also works in multiplayer when both peers support
+the [axis-flight protocol](AXIS_FLIGHT.md).
 
 ## Hand check
 

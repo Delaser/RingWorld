@@ -57,12 +57,33 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         port = json.loads((selected / "ringworld.mixins.json").read_text())
         self.assertEqual(port["plugin"], common["plugin"])
         self.assertEqual(set(port["mixins"]), set(common["mixins"]) | {
-            "NoiseChunkHeightAccessor", "SurfaceExtensionsMixin", "AxisFlightServerMixin",
+            "NoiseChunkHeightAccessor", "SurfaceExtensionsMixin",
             "NetherPortalMixin", "TorusPlayerTransferMixin", "TorusPortalSiteMixin"})
         client = json.loads((selected / "ringworld.client.mixins.json").read_text())
         self.assertIn("LocatorWaypointImageMixin", client["client"])
-        for mixin in ("AxisFlightCameraMixin", "AxisFlightPlayerMixin", "AxisFlightMouseMixin"):
-            self.assertIn(mixin, client["client"])
+
+    def test_axis_flight_registers_once_on_every_abi(self):
+        for abi in ("26.1", "26.2", "26.3", "26.4"):
+            for name, key, required in (
+                ("ringworld.mixins.json", "mixins", ("AxisFlightServerMixin",)),
+                ("ringworld.client.mixins.json", "client", (
+                    "AxisFlightCameraMixin", "AxisFlightPlayerMixin", "AxisFlightMouseMixin")),
+            ):
+                path = VERSION_ROOT / abi / "main/resources" / name
+                if not path.exists():
+                    path = ROOT / "src/main/resources" / name
+                registered = json.loads(path.read_text())[key]
+                for mixin in required:
+                    self.assertEqual(registered.count(mixin), 1, (abi, mixin))
+
+    def test_axis_pair_counts_corrections_in_each_position_packet_handler(self):
+        handlers = list((ROOT / "src").rglob("ClientPlayNetworkHandlerMixin.java"))
+        self.assertTrue(handlers)
+        for handler in handlers:
+            source = handler.read_text()
+            teleport = source.split("ringworld$logicalTeleport(", 1)[1].split("\n    }", 1)[0]
+            self.assertEqual(teleport.count("AxisMultiplayerTestClient.positionPacket()"), 1, handler)
+            self.assertLess(teleport.index("isSameThread()"), teleport.index("positionPacket()"))
 
     def test_26_4_worldgen_fixture_captures_the_chunk_noise_columns_before_carving(self):
         mixins = VERSION_ROOT / "26.4/main/java/dev/ringworld/mixin"
