@@ -105,7 +105,9 @@ float ring_surface_shade(vec3 surfacePoint, vec3 pointDx, vec3 pointDy, float di
     // A single, softer block-scale variation keeps a stable material
     // surface when moving. Do not scatter sub-block noise over the canopy.
     float visible = 1.0 - smoothstep(0.20, 0.72, span);
-    float tone = visible * (crown ? 0.20 : 0.12) * ring_block_tone(face);
+    // Isolate conditionals from arithmetic for GLSL source rewriters.
+    float toneScale = crown ? 0.20 : 0.12;
+    float tone = visible * toneScale * ring_block_tone(face);
     float coarse = (1.0 - smoothstep(0.45, 1.44, span)) * ring_block_tone(face * 0.5);
     return 1.0 + nearSurface * tone + middle * (0.18 * coarse - slope);
 }
@@ -247,7 +249,8 @@ void main() {
             // keeps local relief without receiving the same shadow twice.
             float relief = (0.04 + dot(sampled.rgb, luma)) / (0.04 + 0.68 * dot(vertexColor.rgb, luma));
             float shade = mix(1.0, clamp(relief * 0.95, 0.72, 1.00), max(0.0, vertexColor.a));
-            shade *= 1.0 - (structure ? 0.28 : 0.18) * max(0.0, -vertexColor.a);
+            float undersideShade = structure ? 0.28 : 0.18;
+            shade *= 1.0 - undersideShade * max(0.0, -vertexColor.a);
             sampled = vec4(vertexColor.rgb * shade, 0.0);
         } else if (side) sampled.rgb = vertexColor.rgb * 0.85;
         else sampled.rgb = sampled.rgb * (1.0 - vertexColor.a) + vertexColor.rgb;
