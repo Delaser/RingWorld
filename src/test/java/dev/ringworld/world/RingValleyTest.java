@@ -6,6 +6,38 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingValleyTest {
     @Test
+    void wreckKeepsItsWholeFootprintBetweenLaneAndRim() {
+        assertEquals(-8, RingMacroTerrain.fitWreck(15, 18, 11, 19, -123, 122));
+        assertEquals(11, RingMacroTerrain.fitWreck(15, 18, 11, 19, 5, 122));
+        assertEquals(0, RingMacroTerrain.fitWreck(15, 18, -5, 12, -123, 122));
+        assertEquals(0, RingMacroTerrain.fitWreck(15, 18, 11, 19, 5, 25));
+    }
+
+    @Test
+    void irregularIceAndTunnelProfilesJoinAtTheSeamAndKeepTheLane() {
+        var terrain = new RingMacroTerrain(new RingGeometry(256, 16384), 297,
+                RingWorldGenerationSettings.DEFAULT.withContinuousRiver(true));
+        double min = 10, max = 0;
+        int different = 0;
+        for (int x = 0; x < 16384; x += 3) {
+            double north = terrain.iceMargin(x, true, 12);
+            double south = terrain.iceMargin(x, false, 12);
+            assertEquals(north, terrain.iceMargin(x - 16384, true, 12));
+            assertEquals(south, terrain.iceMargin(x + 16384, false, 12));
+            assertTrue(north >= 2.5 && north <= 9.5 && south >= 2.5 && south <= 9.5);
+            min = Math.min(north, min);
+            max = Math.max(north, max);
+            if (Math.round(north) != Math.round(south)) different++;
+            var mode = RingMacroTerrain.Mode.FINAL_DENSITY;
+            assertTrue(terrain.adjust(mode, 1, 67, 63, 0, 0.99, x, -7) < 0);
+            assertEquals(1, terrain.adjust(mode, 1, 74, 63, 0, 1, x, 0));
+            assertEquals(terrain.adjust(mode, 1, 66, 63, 0, .6, x, 3),
+                    terrain.adjust(mode, 1, 66, 63, 0, .6, x - 16384, 3));
+        }
+        assertTrue(max - min > 4 && different > 2000);
+    }
+
+    @Test
     void magmaGuardIsLimitedToTheCentreBed() {
         for (double offset : new double[]{-2.5, -1, 0, 1, 2.5}) {
             assertTrue(RingRiverWater.centreBed(56 - 63, offset));
