@@ -514,7 +514,7 @@ A previous client launch exited before login and supplied no timing samples.
 ## Integrated play on Fabric 26.4
 
 For #253, two separate integrated clients opened seed 297 using the same
-2,048 × 128 settings. Each started with fresh terrain and no saved Atlas.
+2,048 Ã— 128 settings. Each started with fresh terrain and no saved Atlas.
 The creative player held forward through the seam during background
 generation. Both windows stayed focused and unpaused at a five-chunk
 view distance and 60 FPS cap. The test used the development Fabric JAR
