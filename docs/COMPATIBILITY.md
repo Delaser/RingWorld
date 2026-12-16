@@ -425,6 +425,18 @@ Krypton 0.3.3. The last three were also installed on the server. These
 checks cover the observed mesh and contact paths. They do not establish
 compatibility with every shader pack or additional mod.
 
+The offset helper also handles a marked Nether torus. It uses terrain
+geometry to wrap X and Z there. In the Overworld only X wraps. Ordinary
+dimensions and other blocks keep their original coordinates.
+
+On Fabric 26.4 the stock and modded profiles each passed 180 checks in the
+Nether and 60 after returning through the second frame. Each check compared
+the model seed position, outline and collision for one of the 20 pointed
+dripstone states on a canonical block or a neighbouring image. The Nether
+set included the four diagonal images. Both players returned at canonical
+X 2,038.5, walked into contact and backed away without a position correction.
+The reporter's original save was unavailable.
+
 ## Nested structure loads (#98)
 
 With Dungeons and Taverns 6.2.0 on Fabric 26.4, a fresh seed 297 spawn could

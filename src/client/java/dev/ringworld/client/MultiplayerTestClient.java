@@ -658,22 +658,16 @@ public final class MultiplayerTestClient {
         if (role.equals("A") && deathRespawnSent) {
             if (client.level.dimension() == Level.NETHER && !netherEnterSent) {
                 netherEnterSent = true;
-                sendResult("nether_enter", ClientRingState.geometry() == null, client.player.getX());
+                var torus = ClientRingState.terrainGeometry();
+                sendResult("nether_enter", ClientRingState.geometry() == null
+                        && (torus == null || DripstoneImageCheck.matches(client.level, torus)), client.player.getX());
                 RingWorldMod.LOGGER.info("[multiplayer:A] physical Nether portal entered x={} ringStateCleared={}",
                         client.player.getX(), ClientRingState.geometry() == null);
             } else if (netherEnterSent && client.level.dimension() == Level.OVERWORLD
                     && !netherReturnSent) {
                 netherReturnSent = true;
                 var ring = ClientRingState.geometry();
-                boolean sameShape = false;
-                if (ring != null) {
-                    var stone = net.minecraft.world.level.block.Blocks.POINTED_DRIPSTONE.defaultBlockState();
-                    var pos = new BlockPos(16, 69, 36);
-                    var shape = stone.getCollisionShape(client.level, pos).bounds();
-                    int lap = ring.circumferenceBlocks();
-                    sameShape = shape.equals(stone.getCollisionShape(client.level, pos.offset(lap, 0, 0)).bounds())
-                            && shape.equals(stone.getCollisionShape(client.level, pos.offset(-lap, 0, 0)).bounds());
-                }
+                boolean sameShape = ring != null && DripstoneImageCheck.matches(client.level, ring);
                 sendResult("nether_return", sameShape, client.player.getX());
                 RingWorldMod.LOGGER.info("[multiplayer:A] physical Nether portal return x={} ringStateReady={}",
                         client.player.getX(), ClientRingState.geometry() != null);

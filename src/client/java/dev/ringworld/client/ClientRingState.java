@@ -165,13 +165,14 @@ public final class ClientRingState {
         lastTerrainAtlasPublishMillis = 0L;
     }
 
-    /** The same offset seed places a dripstone model and its hitbox on every X image. */
+    /** The same offset seed places a dripstone model and its hitbox on every periodic image. */
     public static BlockPos dripstoneOffsetPosition(BlockState state, BlockPos position) {
         if (!state.is(Blocks.POINTED_DRIPSTONE)) return position;
-        RingGeometry ring = geometry();
+        RingGeometry ring = terrainGeometry();
         if (ring == null) return position;
         int x = ring.wrapBlockX(position.getX());
-        return x == position.getX() ? position : new BlockPos(x, position.getY(), position.getZ());
+        int z = ring.wrapBlockZ(position.getZ());
+        return x == position.getX() && z == position.getZ() ? position : new BlockPos(x, position.getY(), z);
     }
 
     private static volatile boolean axisFlightEnabled;
