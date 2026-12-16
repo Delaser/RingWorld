@@ -2,15 +2,35 @@ package dev.ringworld.world;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 class RingPortalDestinationBoundsTest {
     private static final RingGeometry MEDIUM = new RingGeometry(256, 16_384);
     private static final RingGeometry SMALL = new RingGeometry(128, 2_048);
+
+    @Test
+    void canonicalArrivalKeepsFractionalOverworldPositionAndFiniteZ() {
+        var arrival = RingPortalDestinationBounds.canonicalArrival(SMALL, new Vec3(-9.5, 96.125, -5.5));
+        assertEquals(new Vec3(2038.5, 96.125, -5.5), arrival);
+        assertSame(arrival, RingPortalDestinationBounds.canonicalArrival(SMALL, arrival));
+        assertEquals(new Vec3(0.5, 92, 0), RingPortalDestinationBounds.canonicalArrival(
+                SMALL, new Vec3(2048.5, 92, 0)));
+    }
+
+    @Test
+    void canonicalArrivalWrapsBothAxesAtTorusCorners() {
+        var torus = SMALL.netherTorus();
+        assertEquals(new Vec3(2047.5, 92, 1023.75), RingPortalDestinationBounds.canonicalArrival(
+                torus, new Vec3(-0.5, 92, -0.25)));
+        assertEquals(new Vec3(0, -12.5, 0.125), RingPortalDestinationBounds.canonicalArrival(
+                torus, new Vec3(4096, -12.5, 2048.125)));
+    }
 
     @Test
     void wrapsPositiveAndNegativeMultiLapTargetsAfterVanillaScaling() {

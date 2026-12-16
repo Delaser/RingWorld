@@ -2,6 +2,7 @@ package dev.ringworld.mixin;
 
 import dev.ringworld.server.RingNether;
 import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.RingPortalDestinationBounds;
 import dev.ringworld.world.RingTorusPortals;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -10,6 +11,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.NetherPortalBlock;
+import net.minecraft.world.level.portal.PortalInfo;
 import org.spongepowered.asm.mixin.Shadow;
 import net.minecraft.world.level.border.WorldBorder;
 import java.util.Optional;
@@ -54,14 +56,20 @@ abstract class NetherPortalMixin {
         return destination.getWorldBorder().clampToBounds(pos.getX(), pos.getY(), pos.getZ());
     }
 
-    @Inject(method = "findDimensionEntryPoint", at = @At("RETURN"))
+    @Inject(method = "findDimensionEntryPoint", at = @At("RETURN"), cancellable = true)
     private void ringworld$linkFrames(ServerLevel destination,
-            CallbackInfoReturnable<net.minecraft.world.level.portal.PortalInfo> cir) {
+            CallbackInfoReturnable<PortalInfo> cir) {
         Entity entity = (Entity) (Object) this;
         if (cir.getReturnValue() == null || RingNether.geometry(destination.getServer()) == null
                 || portalEntrancePos == null || !RingWorldServer.periodic(destination)
                 || !(entity.level() instanceof ServerLevel source) || !RingWorldServer.periodic(source)) return;
-        var exit = BlockPos.containing(cir.getReturnValue().pos);
+        var info = cir.getReturnValue();
+        var arrival = RingPortalDestinationBounds.canonicalArrival(
+                RingWorldServer.geometryFor(destination), info.pos);
+        if (arrival != info.pos) {
+            cir.setReturnValue(new PortalInfo(arrival, info.speed, info.yRot, info.xRot));
+        }
+        var exit = BlockPos.containing(arrival);
         if (!destination.getBlockState(exit).is(Blocks.NETHER_PORTAL)) return;
         var a = ringworld$frame(source, portalEntrancePos);
         var b = ringworld$frame(destination, exit);

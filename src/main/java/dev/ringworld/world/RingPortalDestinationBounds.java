@@ -2,8 +2,9 @@ package dev.ringworld.world;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
-/** Pure destination bounds for portal lookup and creation in the finite Overworld band. */
+/** Bounds for portal searches and absolute arrival coordinates. */
 public final class RingPortalDestinationBounds {
     /** Vanilla {@code PortalForcer#createPortal} searches this far from its anchor. */
     public static final int CREATION_SEARCH_RADIUS = 16;
@@ -11,6 +12,17 @@ public final class RingPortalDestinationBounds {
     public static final int FRAME_CLEARANCE = 3;
 
     private RingPortalDestinationBounds() { }
+
+    /**
+     * A portal rectangle may span a seam even when its POI and saved link are
+     * canonical. Normalize the resulting absolute arrival before the server
+     * consumes it. Only toroidal destinations wrap Z.
+     */
+    public static Vec3 canonicalArrival(RingGeometry destination, Vec3 position) {
+        double x = destination.wrapX(position.x);
+        double z = destination.wrapZ(position.z);
+        return x == position.x && z == position.z ? position : new Vec3(x, position.y, z);
+    }
 
     /** Lowest Z at which a portal block and its complete frame remain clear of the low rim. */
     public static int safePortalMinZ(RingGeometry geometry) {
