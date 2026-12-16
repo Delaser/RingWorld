@@ -27,6 +27,10 @@ public final class RingNoiseRouter implements DfRewriteRule {
         coordinates = RingNoiseCoordinates.forGeometry(geometry, mapping);
         macro = new RingMacroTerrain(geometry, seed, settings);
     }
+    public RingMacroTerrain riverField() { return macro; }
+    public void planRiver(net.minecraft.world.level.biome.Climate.Sampler climate) {
+        macro.planRiver(seaLevel, climate);
+    }
     public boolean matches(RingGeometry geometry, int mapping, RingWorldGenerationSettings settings,
                            long seed, int seaLevel, NoiseRouter router) {
         return this.geometry.equals(geometry) && this.mapping == mapping && this.settings.equals(settings)
@@ -45,7 +49,9 @@ public final class RingNoiseRouter implements DfRewriteRule {
         } else result = input.rewriteChildren(this);
         if (!geometry.toroidal() && macro.active()) {
             if (original == router.finalDensity()) result = new Macro(result, macro, Mode.FINAL_DENSITY, seaLevel);
-            else if (original == router.chunkSurfaceLevel()) result = new Macro(result, macro, Mode.SURFACE, seaLevel);
+            else if (original == router.chunkSurfaceLevel()
+                    && (settings.legacyRiver() || settings.layout() == RingWorldLayout.ARCHIPELAGO))
+                result = new Macro(result, macro, Mode.SURFACE, seaLevel);
             else if (original == router.continents() && settings.layout() == RingWorldLayout.ARCHIPELAGO)
                 result = new Macro(result, macro, Mode.CONTINENTS, seaLevel);
         }
@@ -157,8 +163,8 @@ public final class RingNoiseRouter implements DfRewriteRule {
             return new DensitySampler() {
                 @Override public float sampleValue(SamplerContext context, int x, int y, int z) {
                     float base = delegate.sampleValue(context, x, y, z);
-                    return (float)mode.adjust(base, y, seaLevel, macro.landBias(x, z),
-                            mode == Mode.CONTINENTS ? 0.0 : macro.riverInfluence(x, z));
+                    return (float)macro.adjust(mode, base, y, seaLevel, macro.landBias(x, z),
+                            mode == Mode.CONTINENTS ? 0.0 : macro.riverInfluence(x, z), x, z);
                 }
                 @Override public void sampleVolume(SamplerContext context, DensityBuffer output, DensityVolume volume) {
                     delegate.sampleVolume(context, output, volume);
@@ -168,7 +174,7 @@ public final class RingNoiseRouter implements DfRewriteRule {
                         double land = macro.landBias(bx, bz);
                         double river = mode == Mode.CONTINENTS ? 0.0 : macro.riverInfluence(bx, bz);
                         for (int y = 0; y < volume.sizeY(); y++, index++) {
-                            output.set(index, (float)mode.adjust(output.get(index), volume.blockY(y), seaLevel, land, river));
+                            output.set(index, (float)macro.adjust(mode, output.get(index), volume.blockY(y), seaLevel, land, river, bx, bz));
                         }
                     }
                 }

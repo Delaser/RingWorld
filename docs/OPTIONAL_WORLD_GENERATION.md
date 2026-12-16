@@ -52,25 +52,84 @@ caves, aquifers, features, structures and blocks still build the final world.
 Its vertical influence is deliberately limited to the surface band so it
 cannot turn an island column solid to build height.
 
+## Generation versions
+
+These settings remain optional in new Overworlds. A saved generation format of 1 keeps
+the harmonic river, forced river biomes and original extra-placement grid, even in
+unexplored chunks. Turning either setting on during creation selects generation format
+2. Turning both off retains the original default identity. The existing settings
+codec, network field and Atlas fingerprint carry that generation version. Hosts and
+clients need builds that understand the new opt-in format.
+
 ## Continuous river
 
-The river centreline and width are compact functions of the saved seed and
-ring dimensions. Multiple low-frequency periodic harmonics give a smooth
-closed route whose centre, tangent and width agree at X=0/C. The channel stays
-well inside the finite width, carves the real density field around sea level,
-and uses Minecraft's river biome so water, banks and ordinary biome decoration
-agree. It is not a downhill-flow simulation: Minecraft water remains static.
+The route follows the same seeded, periodic climate samples that select Minecraft
+biomes. Every 16 blocks around the ring the planner considers rows 8 blocks apart. It
+favours near-zero weirdness and lower terrain at sea level. A moving seeded preference
+breaks up long straight reaches. A path can move one row between samples and must
+reconnect across the seam. Cubic interpolation smooths position and width through the
+join.
+
+Vanilla rivers can branch or end, so the mod still connects the loop. It leaves biome
+selection to Minecraft. A mountain keeps its native surface and a water-level bore
+passes underneath. At the centre the cut extends six blocks below sea level.
+Two scales of periodic rock noise vary the arch between five and ten blocks
+above sea level. The opening tapers towards the banks. Dry aquifers receive water before
+features run. The world-generation region also limits selected natural obstructions in
+the centre lane, including dripstone coming from adjacent chunks.
+
+The route is calculated once at noise setup. It requires no neighbouring chunk reads.
+It changes no live block placements or player builds. The stronghold fixture checks
+three wet, collision-free positions across the river and three blocks of clearance
+above each. Add `-PringTestRiverLap=true` to that fixture on an opt-in disposable ring
+to sample every X instead of eight sections.
 
 ## More structures
 
-The initial implementation affects registered built-in random-spread
-Overworld structure sets only. It preserves each placement's biome,
-frequency, exclusion and interaction checks, keeps a rim margin, canonicalizes
-candidate X, and excludes the separately guaranteed ocean monument. The
-stronghold and optional monument policies remain unchanged. A bounded locate
-extension searches the same additional periodic candidates, so `/locate` and
-explorer-map queries can find generated landmarks. Modded structure sets are
-not multiplied implicitly.
+The extra random-spread grid now fits inside the finite width. Fractional budgets on
+small rings use a deterministic draw. Rates are extra attempts per vanilla
+spacing-square of usable land, before eligibility checks.
+
+| Extra attempts | Families |
+| --- | --- |
+| 0.85 | Villages, desert pyramids, igloos, jungle temples, swamp huts, trail ruins and ruined portals |
+| 0.55 | Outposts, ancient cities, trial chambers, shipwrecks and ocean ruins |
+| 0.30 | Woodland mansions |
+
+All other placements retain their existing policies, including guaranteed strongholds,
+requested monuments and third-party sets. Candidate cells use the inverse of the
+position-to-cell mapping. Padding separates neighbours. A final check rejects
+proximity to a vanilla candidate of that placement across either side of the seam.
+Vanilla frequency, biome, terrain and exclusion checks still apply. For a bonus
+start with one identifiable placement, RingWorld checks the assembled bounding
+box before storing the start and rejects pieces reaching into either wall. This
+leaves vanilla starts and ambiguous placements alone. Very large vanilla
+structures can already extend past the finite band.
+
+### Small-ring comparison
+
+Six Fabric 26.4 development worlds used 2,048 × 128 blocks and a continuous
+river. Each pair kept the same seed and differed only in More structures.
+The survey visited 1,024 chunks. Times exclude startup and shutdown. Sizes
+cover the Overworld region files after the server stopped.
+
+| Seed | Starts off → on | Added landmarks | Seconds off → on | MiB off → on |
+| --- | --- | --- | --- | --- |
+| 3 | 4 → 6 | Shipwreck, ruined portal | 23.16 → 23.06 | 24.33 → 24.37 |
+| 42 | 7 → 10 | Shipwreck, ruined portal, cold ocean ruin | 21.77 → 21.78 | 23.05 → 23.05 |
+| 297 | 6 → 6 | None | 26.68 → 27.81 | 24.41 → 24.41 |
+
+All 17 original starts retained their family and chunk coordinates. All five
+new footprints were in bounds. Saved blocks included chests in both wrecks,
+obsidian at both portals and suspicious gravel in the ruin. All in-band
+references resolved. On 297 the existing ancient city and trial chamber had
+overlapping piece bounds in both settings. The revised arch was then
+checked with More structures enabled on all three seeds. Start inventories
+and reference counts matched the previous runs. Independent reads of each
+saved channel found water and three clear blocks at 6,144 of 6,144 positions,
+including both sides of the seam. The older generator on 297 cleared only
+1,346 positions. This checks block clearance. A complete player boat lap and
+density and cost on larger dimensions remain to be tested.
 
 ## Repeatable validation
 
@@ -88,16 +147,14 @@ The guaranteed-structure fixture accepts these options on both loaders:
 ./gradlew :neoforge:runStrongholdTestServer <same properties>
 ```
 
-The fixture verifies periodic terrain heights, finite rims, saved policy,
-eight evenly spaced real river biome/channel samples, the stronghold/portal
-room, and a normal server stop. On 2026-08-31 that exact feature combination
-passed Fabric and NeoForge on Minecraft 26.1.2 and 26.2. The 26.2 pass caught
-and corrected an earlier bounded carve that could leave high terrain floating
-over the channel; the channel floor is now absolute and open upward. Pure
-tests cover seam identity, land/ocean presence, structure-candidate
-periodicity, settings codecs, admission limits and fingerprints.
+For a full-lap passage check on a new ring, add `-PringTestRiverLap=true`
+to the command with `-PringContinuousRiver=true`. The usual check covers eight
+sections. The fixture also verifies periodic heights, finite rims, saved policy,
+the stronghold and portal room, and normal shutdown.
 
-Before release, retain matched visual review of Archipelago, the complete
-river and all Atlas profiles, plus production-size Atlas recovery, mixed-client
-networking, multi-seed structure balance and package evidence. Passing source
-tests do not substitute for those release gates.
+## Historical generation format 1
+
+On 2026-08-31 the original eight-section river biome and channel check passed
+Fabric and NeoForge on Minecraft 26.1.2 and 26.2. That version kept the channel
+open to the sky at every elevation. Its eight sample sites could miss both dry
+reaches and obstructions between samples.

@@ -24,6 +24,9 @@ public final class RingNoiseRouter {
         NoiseRouter periodic = wrap(router, geometry, mappingVersion);
         RingMacroTerrain macro = new RingMacroTerrain(geometry, seed, settings);
         if (!macro.active()) return periodic;
+        if (settings.valleyRiver()) {
+            macro.planRiver(seaLevel, RingClimateSampler.create(periodic, java.util.List.of()));
+        }
         return new NoiseRouter(
                 periodic.barrierNoise(), periodic.fluidLevelFloodednessNoise(),
                 periodic.fluidLevelSpreadNoise(), periodic.lavaNoise(),
@@ -32,7 +35,9 @@ public final class RingNoiseRouter {
                         ? new MacroDensity(periodic.continents(), macro, Mode.CONTINENTS, seaLevel)
                         : periodic.continents(),
                 periodic.erosion(), periodic.depth(), periodic.ridges(),
-                new MacroDensity(periodic.preliminarySurfaceLevel(), macro, Mode.SURFACE, seaLevel),
+                settings.legacyRiver() || settings.layout() == RingWorldLayout.ARCHIPELAGO
+                        ? new MacroDensity(periodic.preliminarySurfaceLevel(), macro, Mode.SURFACE, seaLevel)
+                        : periodic.preliminarySurfaceLevel(),
                 new MacroDensity(periodic.finalDensity(), macro, Mode.FINAL_DENSITY, seaLevel),
                 periodic.veinToggle(), periodic.veinRidged(), periodic.veinGap());
     }
@@ -115,6 +120,10 @@ public final class RingNoiseRouter {
     }
 
 
+    public static RingMacroTerrain riverField(NoiseRouter router) {
+        return ((MacroDensity)router.finalDensity()).macro();
+    }
+
     /** Runtime-only outer policy; the saved generator codec remains vanilla. */
     private record MacroDensity(DensityFunction delegate, RingMacroTerrain macro, Mode mode, int seaLevel)
             implements DensityFunction {
@@ -122,8 +131,8 @@ public final class RingNoiseRouter {
         public double compute(FunctionContext pos) {
             double base = delegate.compute(pos);
             int x = pos.blockX(), z = pos.blockZ();
-            return mode.adjust(base, mode == Mode.FINAL_DENSITY ? pos.blockY() : 0, seaLevel,
-                    macro.landBias(x, z), mode == Mode.CONTINENTS ? 0.0 : macro.riverInfluence(x, z));
+            return macro.adjust(mode, base, mode == Mode.FINAL_DENSITY ? pos.blockY() : 0, seaLevel,
+                    macro.landBias(x, z), mode == Mode.CONTINENTS ? 0.0 : macro.riverInfluence(x, z), x, z);
         }
 
         @Override
@@ -142,8 +151,8 @@ public final class RingNoiseRouter {
                     lastX = x;
                     lastZ = z;
                 }
-                values[index] = mode.adjust(values[index], mode == Mode.FINAL_DENSITY ? pos.blockY() : 0,
-                        seaLevel, land, river);
+                values[index] = macro.adjust(mode, values[index], mode == Mode.FINAL_DENSITY ? pos.blockY() : 0,
+                        seaLevel, land, river, x, z);
             }
         }
 

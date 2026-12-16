@@ -208,15 +208,40 @@ public final class RingWorldStrongholdTest {
             throw new IllegalStateException("saved structure-density policy does not match world settings");
         }
         if (!settings.generationSettings().continuousRiver()) return;
-        RingMacroTerrain macro = new RingMacroTerrain(
-                geometry, settings.generatorSeed(), settings.generationSettings());
+        boolean valley = settings.generationSettings().valleyRiver();
+        RingMacroTerrain macro;
+        if (valley) {
+            var source = world.getChunkSource();
+            var access = (dev.ringworld.world.RingWorldGeneratorAccess)source.getGenerator();
+            macro = access.ringworld$riverField(source.getGeneratorState().randomState());
+        } else {
+            macro = new RingMacroTerrain(geometry, settings.generatorSeed(), settings.generationSettings());
+        }
+        int samples = valley && Boolean.getBoolean("ringworld.testRiverLap")
+                ? geometry.circumferenceBlocks() : 8;
         int riverBiomes = 0;
         int seaLevel = world.getSeaLevel();
-        for (int sample = 0; sample < 8; sample++) {
-            int x = sample * geometry.circumferenceBlocks() / 8;
+        for (int sample = 0; sample < samples; sample++) {
+            int x = (int)((long)sample * geometry.circumferenceBlocks() / samples);
             int z = (int)Math.round(macro.riverCenterZ(x));
             world.getChunk(x >> 4, z >> 4);
             if (world.getBiome(new BlockPos(x, seaLevel, z)).is(BiomeTags.IS_RIVER)) riverBiomes++;
+            if (valley) {
+                for (int offset = -1; offset <= 1; offset++) {
+                    BlockPos water = new BlockPos(x, seaLevel - 1, z + offset);
+                    if (!world.getFluidState(water).is(net.minecraft.tags.FluidTags.WATER)) {
+                        throw new IllegalStateException("dry river passage at " + water);
+                    }
+                    for (int dy = 0; dy <= 3; dy++) {
+                        BlockPos pos = water.above(dy);
+                        if (!world.getBlockState(pos).getCollisionShape(world, pos).isEmpty()) {
+                            throw new IllegalStateException("blocked river passage at " + pos
+                                    + " with " + world.getBlockState(pos));
+                        }
+                    }
+                }
+                continue;
+            }
             int height = world.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
             if (height > seaLevel + 2) {
                 throw new IllegalStateException("continuous river rose above its channel at "
@@ -226,11 +251,11 @@ public final class RingWorldStrongholdTest {
                         + ", bed=" + world.getBlockState(new BlockPos(x, seaLevel - 7, z)));
             }
         }
-        if (riverBiomes != 8) {
+        if (settings.generationSettings().legacyRiver() && riverBiomes != 8) {
             throw new IllegalStateException("continuous river biome coverage was " + riverBiomes + "/8");
         }
-        RingWorldMod.LOGGER.info("[stronghold-test] continuous river=8/8 biome/channel samples; moreStructures={}",
-                policy.increasesStructureDensity());
+        RingWorldMod.LOGGER.info("[stronghold-test] continuous river={}/{} channel samples, riverBiomes={}, moreStructures={}",
+                samples, samples, riverBiomes, policy.increasesStructureDensity());
     }
 
     /**
