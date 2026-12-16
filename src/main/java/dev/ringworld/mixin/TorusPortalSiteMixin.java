@@ -22,6 +22,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(PortalForcer.class)
@@ -29,6 +30,19 @@ abstract class TorusPortalSiteMixin {
     @Shadow @Final private ServerLevel level;
 
     @Unique private final Map<Long, List<BlockPos>> ringworld$pendingLava = new HashMap<>();
+
+    @Unique
+    private int ringworld$ceiling() {
+        return Math.min(level.getMaxBuildHeight(), level.getMinBuildHeight() + level.getLogicalHeight());
+    }
+
+    // The fallback platform never calls canHostFrame. Limit its input as well.
+    @ModifyVariable(method = "createPortal", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private BlockPos ringworld$limitNewTorusExit(BlockPos origin) {
+        if (level.dimension() != Level.NETHER || RingNether.geometry(level.getServer()) == null) return origin;
+        int y = RingTorusPortals.creationY(origin.getY(), ringworld$ceiling());
+        return y == origin.getY() ? origin : origin.atY(y);
+    }
 
     @Inject(method = "createPortal", at = @At("HEAD"))
     private void ringworld$beginSelection(BlockPos origin, Direction.Axis axis,
@@ -60,6 +74,10 @@ abstract class TorusPortalSiteMixin {
         if (offset != 0 || !cir.getReturnValue() || level.dimension() != Level.NETHER) return;
         var ring = RingNether.geometry(level.getServer());
         if (ring == null) return;
+        if (!RingTorusPortals.belowRoof(origin.getY(), ringworld$ceiling())) {
+            cir.setReturnValue(false);
+            return;
+        }
         // Vanilla also considers partial sites. A valid frame on top of a
         // fungus can have a wall on one side and open air below the other.
         // Leave a supported step for both players in either direction.
