@@ -396,3 +396,63 @@ update would miss a command issued with a stationary camera. The shared demand
 hook covers both old and asynchronous renderers without new meshes. The first
 corrected 26.2 and 26.3 Fabric seam/rim capture runs now complete as well; wider
 loader coverage and native correction/reload checks remain in progress.
+
+## Portal return and pointed dripstone (#283)
+
+A Fabric 26.4 dedicated server and client used a 2,048 × 128 ring on seed
+297. Enter one frame, move to X 256, Y 86, Z 768 in the Nether, and enter
+a second frame. The first server observation on return changed from X −9.5
+to X 2,038.5 at Y 96, Z −5.5. A passive packet trace confirmed that the
+absolute position was already canonical on the wire. The exit code only
+wraps absolute axes. The velocity, rotation and relative axes survive.
+
+For a controlled contact test after that trip, place the player at X 4.5,
+Y 170, Z 0.5 and walk towards a tip at X 2,045. In this chart the tip appears
+at −3. Collision used 2,045 while Indigo seeded its model at −3. That can
+move the visible spike away from the contact box even with correct physics.
+Both the Indigo and Sodium render calls bypass the vanilla renderer.
+Their adapters now share the same position helper with the shape hook.
+
+Both new render traces recorded 2,045 for the mesh and collision. The player
+stopped at presentation X −2.137499988 (server 2,045.862500012) and reversed
+to X 7.14. Seven setup position packets arrived and none during the walk.
+The initial position and mesh mismatch reproduced. The reported persistent
+bounce or trapping did not reproduce in this controlled walk.
+
+The second client profile used Sodium 0.9.4, Iris 1.12.4 with packs off,
+JEI 32.5.0.10, Mezz Config 0.7.4, Lithium 0.27.0, FerriteCore 9.0.0 and
+Krypton 0.3.3. The last three were also installed on the server. These
+checks cover the observed mesh and contact paths. They do not establish
+compatibility with every shader pack or additional mod.
+
+## Nested structure loads (#98)
+
+With Dungeons and Taverns 6.2.0 on Fabric 26.4, a fresh seed 297 spawn could
+stall during structure references. The same failure occurred in a control
+without RingWorld. An instrumented generation holder exposed the earlier
+exception. While upgrading an older template, DataFixerUpper joined a
+future. The fork-join worker helped another structure start while still in
+the first template's `computeIfAbsent`. A nested lookup hit a reserved map
+bin and threw `IllegalStateException: Recursive update`. The later missing
+chunk was a consequence of that earlier failure. No seam distance, chunk
+status, or eligibility check was relaxed.
+
+On fork-join workers the shared template manager now reads the concurrent
+cache, computes a miss outside the reservation and publishes with
+`putIfAbsent`. Two racing misses may decode the same template twice. Both
+receive the first published value. Empty optionals stay cached, and failed
+decodes propagate. Other threads and non-concurrent caches retain their
+original calls. This manager is shared across dimensions and has no level
+parameter. The adapter handles only caching and does not change placement.
+
+The 26.4 development Fabric JAR with SHA-256
+`cd9aa67aac7ac8525a3487030fa2258b064836ddbb469ab3dd4a9c1f865cea1d`
+passed two isolated fresh server starts with the structure pack. Between
+them a third fresh server ran the seven-mod profile above with the pack
+added, Fabric Loader 0.20.1 and API 0.169.3+26.4. The client crossed the
+seam during Atlas generation. Completion took 23.30 seconds from activation
+with 30,720 cells already present. The stopped save had 262,144 of 262,144
+cells in 1,024 chunks. The capped client averaged 59.59 FPS with no intervals
+above 50 ms in 1,394 frames and no position corrections. These checks cover
+one seed and active play on a dedicated server. The original failure was
+intermittent. They do not prove every pack, loader or world is unaffected.
