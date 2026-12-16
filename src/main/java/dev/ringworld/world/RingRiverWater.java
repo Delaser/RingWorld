@@ -21,16 +21,28 @@ public final class RingRiverWater {
      * Only the listed terrain and vegetation blocks are eligible. */
     public static BlockState feature(BlockState state, BlockPos pos, RingMacroTerrain field, int sea) {
         int dy = pos.getY() - sea;
-        // An underwater magma feature can add a downward bubble column after
-        // the passage has been cleared. Protect only the new channel bed.
-        if (dy == -CENTRE_DEPTH - 1 && state.is(Blocks.MAGMA_BLOCK)
-                && centreBed(dy, pos.getZ() - field.riverCenterZ(pos.getX()))) {
-            return Blocks.STONE.defaultBlockState();
+        // A magma patch under six source blocks can pull a boat under once
+        // fluid ticks resume. Keep deeper caves and the banks unchanged.
+        boolean bed = dy == -CENTRE_DEPTH - 1 && state.is(Blocks.MAGMA_BLOCK);
+        if (!bed && (dy < -2 || dy > 3)) return state;
+        double offset = pos.getZ() - field.riverCenterZ(pos.getX());
+        if (Math.abs(offset) > LANE_RADIUS) {
+            if (dy == -1 && Math.abs(offset) <= 9.5 && state.is(Blocks.ICE)
+                    && Math.abs(offset) <= field.iceMargin(pos.getX(), offset < 0, field.riverWidth(pos.getX()))) {
+                return Blocks.WATER.defaultBlockState();
+            }
+            return state;
         }
-        if (dy < -2 || dy > 3 || Math.abs(pos.getZ() - field.riverCenterZ(pos.getX())) > LANE_RADIUS) return state;
+        if (bed) return Blocks.STONE.defaultBlockState();
+        // Village paths use planks over water and dirt paths on solid
+        // ground. Intercept only the crossing at the water surface.
+        if (dy == -1 && (state.is(Blocks.DIRT_PATH) || state.is(net.minecraft.tags.BlockTags.PLANKS))) {
+            return Blocks.WATER.defaultBlockState();
+        }
         if (dy < 0 && state.isAir()) return Blocks.WATER.defaultBlockState();
         if (state.is(Blocks.DRIPSTONE_BLOCK) || state.is(Blocks.POINTED_DRIPSTONE)
                 || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.DIRT)
+                || state.is(Blocks.PACKED_ICE) || state.is(Blocks.BLUE_ICE) || state.is(Blocks.SNOW_BLOCK)
                 || state.is(Blocks.ICE) || state.is(Blocks.SNOW) || state.is(Blocks.LILY_PAD)
                 || state.is(Blocks.GRAVEL) || state.is(Blocks.SAND) || state.is(Blocks.RED_SAND)
                 || state.is(Blocks.STONE) || state.is(Blocks.CLAY)
@@ -56,6 +68,7 @@ public final class RingRiverWater {
                 if (bed.isAir() || (bed.is(Blocks.MAGMA_BLOCK) && centreBed(-depth - 1, z - centre))) {
                     chunk.setBlockState(pos, Blocks.STONE.defaultBlockState(), false);
                 }
+                trimThinRoof(chunk, pos, x, sea, z);
                 // Aquifer barriers and carvers can leave a solid plug in an
                 // otherwise negative-density column. Do this before decorations.
                 boolean lane = Math.abs(z - centre) <= LANE_RADIUS;
@@ -72,6 +85,26 @@ public final class RingRiverWater {
                     }
                 }
             }
+        }
+    }
+
+    // The surface builder can put grass on a one-block skin above the
+    // arch. Open these shallow cuts before trees and plants take root.
+    // Keep rock bridges, deeper soil, structures and buried caves intact.
+    private static void trimThinRoof(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int x, int sea, int z) {
+        int top = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, x, z);
+        if (top <= sea || top > sea + 13) return;
+        for (int y = top; y >= top - 3 && y >= sea; y--) {
+            var state = chunk.getBlockState(pos.set(x, y, z));
+            if (state.isAir()) {
+                for (int remove = y + 1; remove <= top; remove++) {
+                    chunk.setBlockState(pos.setY(remove), Blocks.AIR.defaultBlockState(), false);
+                }
+                return;
+            }
+            if (!state.is(Blocks.GRASS_BLOCK) && !state.is(Blocks.DIRT)
+                    && !state.is(Blocks.PODZOL) && !state.is(Blocks.MYCELIUM)
+                    && !state.is(Blocks.COARSE_DIRT)) return;
         }
     }
 }
