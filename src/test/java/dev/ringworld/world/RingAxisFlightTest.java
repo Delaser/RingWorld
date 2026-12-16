@@ -15,6 +15,18 @@ class RingAxisFlightTest {
         assertTrue(Double.isNaN(RingAxisFlight.remoteArrivalX(ring, 2049, 2048.5, 2047.5)));
     }
 
+    @Test void glidingRotationIsFiniteEvenWhenTheNormalizedDotRoundsOutsideTheUnitInterval() {
+        double look = 0.4053289592266083;
+        double motion = 0.1505;
+        double normalized = look * motion / Math.sqrt((look * look) * (motion * motion));
+        assertTrue(Double.isNaN(Math.acos(normalized)));
+        assertEquals(0.0, Math.acos(RingAxisFlight.glideCosine(normalized)));
+        assertEquals(Math.PI, Math.acos(RingAxisFlight.glideCosine(-normalized)));
+        for (double valid : new double[]{-1, -0.75, 0, 0.75, 1}) {
+            assertEquals(valid, RingAxisFlight.glideCosine(valid));
+        }
+    }
+
     private static Quaternionf view(RingGeometry g, double x, float yaw, float pitch, float roll) {
         return new Quaternionf().rotationZ((float)g.angleAt(x)).mul(new Quaternionf()
                 .rotationYXZ((float)Math.PI - (float)Math.toRadians(yaw),
