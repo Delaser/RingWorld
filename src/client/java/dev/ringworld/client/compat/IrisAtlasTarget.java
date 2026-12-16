@@ -76,7 +76,16 @@ public final class IrisAtlasTarget {
             try (DrawState saved = new DrawState()) {
                 RenderSystem.setProjectionMatrix(view.projection, view.sorting);
                 RenderSystem.depthFunc(GL_LEQUAL);
-                view.draw.run();
+                // The raw GL bind above bypasses Minecraft's RenderTarget notifications.
+                // Tell Iris this is a private draw target while applying our own shaders.
+                // Otherwise Iris can mask all writes or redirect them to its default FBO.
+                boolean mainBound = view.pipeline.shouldOverrideShaders();
+                if (mainBound) view.pipeline.setIsMainBound(false);
+                try {
+                    view.draw.run();
+                } finally {
+                    if (mainBound) view.pipeline.setIsMainBound(true);
+                }
             }
             if (!reported) {
                 reported = true;
