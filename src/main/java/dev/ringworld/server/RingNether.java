@@ -3,6 +3,7 @@ package dev.ringworld.server;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingNetherGenerator;
+import dev.ringworld.world.RingWorldStorageAccess;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,7 +39,11 @@ public final class RingNether {
     }
 
     public static boolean supported() {
-        return Boolean.getBoolean("ringworld.netherTorus");
+        // The build capability is the 26.4 default. A launch override affects
+        // new worlds only. An existing world's marker always owns its topology.
+        String override = System.getProperty("ringworld.netherTorus");
+        return override == null ? RingNether.class.getResource("/ringworld-nether-prototype.txt") != null
+                : Boolean.parseBoolean(override);
     }
 
     static Path marker(MinecraftServer server) {
@@ -48,17 +53,25 @@ public final class RingNether {
     public static void onNewWorld(ServerLevel world) {
         if (world.dimension() != Level.OVERWORLD || !supported()) return;
         try {
-            Path chunks = world.getServer().getWorldPath(LevelResource.ROOT).resolve("DIM-1")
-                    .resolve("region");
-            if (Files.isDirectory(chunks)) {
-                try (var files = Files.list(chunks)) {
-                    if (files.anyMatch(file -> file.getFileName().toString().endsWith(".mca"))) return;
-                }
-            }
-            Files.writeString(marker(world.getServer()), "torus-v1");
+            Path nether = ((RingWorldStorageAccess) world.getServer()).ringworld$getDimensionPath(Level.NETHER);
+            markIfEmpty(nether, marker(world.getServer()));
         } catch (IOException e) {
             throw new IllegalStateException("Cannot record Nether topology", e);
         }
+    }
+
+    static void markIfEmpty(Path nether, Path marker) throws IOException {
+        // An older world's terrain, entities and points of interest share
+        // coordinates. Never reinterpret any of them with a second period.
+        if (Files.exists(marker)) return;
+        for (String store : new String[]{"region", "entities", "poi"}) {
+            Path chunks = nether.resolve(store);
+            if (Files.notExists(chunks)) continue;
+            try (var files = Files.list(chunks)) {
+                if (files.anyMatch(file -> file.getFileName().toString().endsWith(".mca"))) return;
+            }
+        }
+        Files.writeString(marker, "torus-v1", java.nio.file.StandardOpenOption.CREATE_NEW);
     }
 
     public static RingGeometry attach(ServerLevel world) {
