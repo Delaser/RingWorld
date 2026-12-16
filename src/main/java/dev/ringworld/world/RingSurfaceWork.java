@@ -11,6 +11,27 @@ public final class RingSurfaceWork {
     // Only retain that size on heaps of at least 4 GiB. The source pages
     // are copy-on-write and shared with the client Atlas until an edit.
     private static final long MAX_CELLS = Math.min(8_388_608L, Runtime.getRuntime().maxMemory() / 512);
+    private final long incrementalLimit;
+    private final long scratchLimit;
+    private RingSurfacePlaceholder.Surface scratch;
+
+    public RingSurfaceWork() { this(MAX_CELLS, 0); }
+
+    /**
+     * Only for the serial upload worker. For a full rebuild of an incomplete
+     * image, consume the borrowed pixels before the next prepare call. They
+     * must never be published to the GPU thread or held as a prior frame.
+     * Bound the two arrays together to 1/16 of the heap and at most 64 MiB.
+     */
+    public static RingSurfaceWork forTextureStaging() {
+        return new RingSurfaceWork(MAX_CELLS, Math.min(8_388_608L, Runtime.getRuntime().maxMemory() / 128));
+    }
+
+    RingSurfaceWork(long incrementalLimit, long scratchLimit) {
+        this.incrementalLimit = incrementalLimit;
+        this.scratchLimit = scratchLimit;
+    }
+
     private RingTerrainAtlas previousSource;
     private Prepared previous;
     private int previousWidth;
@@ -21,7 +42,7 @@ public final class RingSurfaceWork {
     private RingTerrainPreview rawPreview;
     private RingTerrainPreview filteredPreview;
 
-    /** Read-only results. No native image or mutable world is held by the worker. */
+    /** Read-only results. Only forTextureStaging() may borrow pixels for one build. */
     public record Prepared(RingTerrainAtlas display, int[] pixels, int updatedTexels) { }
 
     /** Lets the staging cache share the same source array and memory limit. */
@@ -68,7 +89,14 @@ public final class RingSurfaceWork {
                     || (pairs && (!complete || quality == RingLodQuality.MEDIUM)));
         // A reduced texture must not retain an arbitrarily large source.
         // Match the source limit of the two-block Medium path.
-        boolean eligible = quality != null && cells <= MAX_CELLS && source.cellCount() <= 2 * MAX_CELLS;
+        boolean eligible = quality != null && cells <= incrementalLimit && source.cellCount() <= 2 * incrementalLimit;
+        // Kept frames and their GPU mip staging require immutable pixels.
+        // The large, untracked path copies to native images before returning.
+        if (complete || eligible || cells > scratchLimit) {
+            scratch = null;
+        } else if (scratch == null || scratch.columns() != width || scratch.rows() != height) {
+            scratch = new RingSurfacePlaceholder.Surface(width, height, new int[cells], new float[cells]);
+        }
         // A new seed preview replaces every missing cell. Completion switches
         // to the detailed sampler and must likewise invalidate the entire frame.
         RingTerrainPreview fallback = complete ? null : preview;
@@ -105,7 +133,7 @@ public final class RingSurfaceWork {
         previousPreview = null;
         var display = quality != null && source.isComplete() && quality.sampleStep() > source.sampleStep()
                 ? quality.displaySnapshot(source) : source;
-        var result = new Prepared(display, RingSurfacePixels.build(display, source, width, height, preview), cells);
+        var result = new Prepared(display, RingSurfacePixels.build(display, source, width, height, preview, scratch), cells);
         if (eligible) {
             if (complete && source.sampleStep() == 1) columns = new RingSurfacePatch.Columns(source.columns());
             previousWidth = width;

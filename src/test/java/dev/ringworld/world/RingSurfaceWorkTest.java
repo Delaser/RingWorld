@@ -6,6 +6,51 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingSurfaceWorkTest {
+    @Test
+    void streamingScratchOverwritesMissingCellsAndNeverAliasesCompletedFrames() {
+        var source = new RingTerrainAtlas(new RingGeometry(128, 1040), 77, 1);
+        var preview = new RingTerrainPreview(77, 1, 1, new int[]{0x562814}, new short[]{15});
+        for (int w : new int[]{1040, 520, 130}) {
+            int h = source.rows();
+            var work = new RingSurfaceWork(0, (long)w * h);
+            var quality = RingLodQuality.MEDIUM;
+            var first = work.prepare(source.snapshot(), quality, w, h, null);
+            assertFalse(work.retains(first));
+            source.putCell(0, 0, 109, 0x224466);
+            source.putCell(1039, 127, 31, 0x885522);
+            var next = work.prepare(source.snapshot(), quality, w, h, preview);
+            assertSame(first.pixels(), next.pixels());
+            assertArrayEquals(RingSurfacePixels.build(source, source, w, h, preview), next.pixels());
+            source.invalidateCell(0, 0);
+            source.invalidateCell(1039, 127);
+            var blank = work.prepare(source.snapshot(), quality, w, h, null);
+            assertSame(next.pixels(), blank.pixels());
+            assertArrayEquals(RingSurfacePixels.build(source, source, w, h, null), blank.pixels());
+
+            var full = work.prepare(terrain(77), quality, w, h, null);
+            assertNotSame(blank.pixels(), full.pixels());
+            var restarted = work.prepare(source.snapshot(), quality, w, h, preview);
+            assertNotSame(blank.pixels(), restarted.pixels());
+            assertNotSame(full.pixels(), restarted.pixels());
+        }
+    }
+
+    @Test
+    void stagingBudgetAndIncrementalFramesKeepTheirOwnership() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1040), 77, 1);
+        int cells = a.cellCount();
+        for (var work : new RingSurfaceWork[]{new RingSurfaceWork(0, cells - 1),
+                new RingSurfaceWork(cells, cells), new RingSurfaceWork(0, 0)}) {
+            var first = work.prepare(a.snapshot(), RingLodQuality.HIGH, 1040, 128, null);
+            var expected = first.pixels().clone();
+            a.putCell(0, 0, 65, 0x118844);
+            var next = work.prepare(a.snapshot(), RingLodQuality.HIGH, 1040, 128, null);
+            assertNotSame(first.pixels(), next.pixels());
+            assertArrayEquals(expected, first.pixels());
+            a.invalidateCell(0, 0);
+        }
+    }
+
     private static RingTerrainAtlas terrain(long hash) {
         var g = new RingGeometry(128, 1040);
         var a = new RingTerrainAtlas(g, hash, 1);
