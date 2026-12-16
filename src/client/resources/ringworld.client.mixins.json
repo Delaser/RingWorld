@@ -6,6 +6,7 @@
   "client": [
     "AxisFlightPlayerMixin",
     "AxisFlightCameraMixin",
+    "GlidingPlayerRotationMixin",
     "AxisFlightMouseMixin",
     "CompassAngleStateFixtureAccessor",
     "CompassAngleStateMixin",

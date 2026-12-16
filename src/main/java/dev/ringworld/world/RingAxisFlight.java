@@ -64,6 +64,10 @@ public final class RingAxisFlight {
         player.resetFallDistance();
     }
 
+    public static double glideCosine(double normalizedDot) {
+        return Math.max(-1.0, Math.min(1.0, normalizedDot));
+    }
+
     public static float poleOffset(float pitch) {
         return Math.abs(pitch) == 90f ? 180f : 0f;
     }
