@@ -4,6 +4,7 @@ import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.chunk.RingClientChunkMapAccess;
 import dev.ringworld.client.chunk.RingClientChunkMaps;
+import dev.ringworld.world.RingAxisFlight;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
 import org.spongepowered.asm.mixin.Mixin;
@@ -136,6 +137,19 @@ abstract class ClientPlayNetworkHandlerMixin {
                 net.minecraft.core.SectionPos.blockToSectionCoord(canonicalX),
                 net.minecraft.core.SectionPos.blockToSectionCoord(packet.getZ()))) return canonicalX;
         var entity = client.level.getEntity(packet.getId());
+        if (entity instanceof net.minecraft.client.player.RemotePlayer remote
+                && client.level.dimension() == net.minecraft.world.level.Level.OVERWORLD
+                && !remote.isPassenger() && !remote.isVehicle()) {
+            double arrival = RingAxisFlight.remoteArrivalX(
+                    geometry, client.player.getX(), remote.getX(), canonicalX);
+            if (Double.isFinite(arrival)) {
+                // Establish the new interpolation origin before vanilla sets both
+                // its delta decoder base and lerp target from this same packet.
+                remote.moveTo(arrival, packet.getY(), packet.getZ(),
+                        packet.getyRot() * (360f / 256f), packet.getxRot() * (360f / 256f));
+                return arrival;
+            }
+        }
         double referenceX = entity == null ? client.player.getX() : entity.getX();
         return geometry.nearestImageX(canonicalX, referenceX);
     }

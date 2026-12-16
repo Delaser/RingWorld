@@ -30,7 +30,7 @@ abstract class AxisFlightPlayerMixin implements RingDistortionTuning.AxisView {
     @Override public boolean ringworld$canCross() {
         var client = Minecraft.getInstance();
         return client.level != null && client.level.dimension() == net.minecraft.world.level.Level.OVERWORLD
-                && client.getSingleplayerServer() != null && client.getCameraEntity() == (Object)this
+                && client.player == (Object)this && client.getCameraEntity() == (Object)this
                 && ClientRingState.geometry() != null && RingAxisFlight.eligible((LocalPlayer)(Object)this);
     }
 
@@ -79,7 +79,7 @@ abstract class AxisFlightPlayerMixin implements RingDistortionTuning.AxisView {
         }
     }
 
-    // Send the ordinary, short final movement first. The integrated server folds
+    // Send the ordinary, short final movement first. The server folds
     // that accepted step independently. The following packet is destination-local.
     @Inject(method = "sendPosition", at = @At("TAIL"))
     private void ringworld$crossAxis(CallbackInfo ci) {

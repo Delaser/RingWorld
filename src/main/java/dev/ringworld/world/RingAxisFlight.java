@@ -19,6 +19,17 @@ public final class RingAxisFlight {
                 && eye - previousEye <= 24.0;
     }
 
+    /**
+     * A new tracking pair can start with the mover's last transmitted position,
+     * still on the departing side. Absolute player updates on the arriving side
+     * must use the observer's chart. Never interpolate across hemispheres.
+     */
+    public static double remoteArrivalX(RingGeometry ring, double observerX, double previousX, double targetX) {
+        double nearby = ring.nearestImageX(targetX, observerX);
+        return Math.abs(nearby - previousX) >= ring.circumferenceBlocks() * 0.25
+                ? nearby : Double.NaN;
+    }
+
     public static Vec3 mirror(Vec3 feet, double shiftX, double pivotY) {
         return new Vec3(feet.x + shiftX, 2.0 * pivotY - feet.y, feet.z);
     }
