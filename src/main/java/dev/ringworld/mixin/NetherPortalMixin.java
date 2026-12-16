@@ -2,6 +2,7 @@ package dev.ringworld.mixin;
 
 import dev.ringworld.server.RingNether;
 import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.RingPortalDestinationBounds;
 import dev.ringworld.world.RingTorusPortals;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -42,14 +43,24 @@ abstract class NetherPortalMixin {
         return destination.getWorldBorder().clampToBounds(pos.getX(), pos.getY(), pos.getZ());
     }
 
-    @Inject(method = "getDimensionTransitionFromExit", at = @At("RETURN"))
+    @Inject(method = "getDimensionTransitionFromExit", at = @At("RETURN"), cancellable = true)
     private static void ringworld$linkFrames(Entity entity, BlockPos entry, BlockUtil.FoundRectangle exit,
             ServerLevel destination, DimensionTransition.PostDimensionTransition post, CallbackInfoReturnable<DimensionTransition> cir) {
-        if (cir.getReturnValue() == null || RingNether.geometry(destination.getServer()) == null
+        if (cir.getReturnValue() == null || !RingWorldServer.periodic(destination)
+                || RingNether.geometry(destination.getServer()) == null
                 || !(entity.level() instanceof ServerLevel source) || !RingWorldServer.periodic(source)) return;
         var a = ringworld$frame(source, entry);
         var b = ringworld$frame(destination, exit.minCorner);
         RingTorusPortals.get(source).remember(a, b);
         RingTorusPortals.get(destination).remember(b, a);
+
+        var transition = cir.getReturnValue();
+        var arrival = RingPortalDestinationBounds.canonicalArrival(
+                RingWorldServer.geometryFor(destination), transition.pos());
+        if (arrival != transition.pos()) {
+            cir.setReturnValue(new DimensionTransition(transition.newLevel(), arrival, transition.speed(),
+                    transition.yRot(), transition.xRot(), transition.missingRespawnBlock(),
+                    transition.postDimensionTransition()));
+        }
     }
 }
