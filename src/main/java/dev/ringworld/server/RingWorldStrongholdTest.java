@@ -3,6 +3,7 @@ package dev.ringworld.server;
 import com.mojang.datafixers.util.Pair;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingMacroTerrain;
 import dev.ringworld.world.RingGenerationBoundary;
 import dev.ringworld.world.RingStrongholdPlacement;
 import dev.ringworld.world.RingMonumentPlacement;
@@ -96,6 +97,7 @@ public final class RingWorldStrongholdTest {
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         boolean worldgenMatrix = Boolean.getBoolean("ringworld.worldgenMatrix");
         verifyPeriodicHeightQueries(world, geometry);
+        verifyOptionalGeneration(world, geometry);
         if (worldgenMatrix) verifySeamWorldgenSample(world, geometry);
         verifyFiniteRims(world, geometry);
         if (!RingStructurePolicy.get(world).guaranteesStronghold()) {
@@ -215,6 +217,79 @@ public final class RingWorldStrongholdTest {
                 "[stronghold-test] startChunk={}, pieces={}, strongholdBox={}, portalBox={}, frames={}, origin={}, located={}, eyeFoldVx={}",
                 expected, start.getPieces().size(), strongholdBox, portalBox, frames, origin, located,
                 eye.getDeltaMovement().x);
+    }
+
+    private static void verifyOptionalGeneration(ServerLevel world, RingGeometry geometry) {
+        RingWorldSettings settings = RingWorldSettings.get(world);
+        RingStructurePolicy policy = RingStructurePolicy.get(world);
+        if (settings.generationSettings().moreStructures() != policy.increasesStructureDensity()) {
+            throw new IllegalStateException("saved structure-density policy does not match world settings");
+        }
+        if (!settings.generationSettings().continuousRiver()) return;
+        boolean valley = settings.generationSettings().valleyRiver();
+        RingMacroTerrain macro;
+        if (valley) {
+            var source = world.getChunkSource();
+            var access = (dev.ringworld.world.RingWorldGeneratorAccess)source.getGenerator();
+            macro = access.ringworld$riverField(source.randomState());
+        } else {
+            macro = new RingMacroTerrain(geometry, settings.generatorSeed(), settings.generationSettings());
+        }
+        int samples = valley && Boolean.getBoolean("ringworld.testRiverLap")
+                ? geometry.circumferenceBlocks() : 8;
+        if (valley && Boolean.getBoolean("ringworld.testRiverLap")) {
+            // Keep the entire survey opt-in. The stopped save can then be checked
+            // against the same seed-specific route independently of live collisions.
+            if ((long)geometry.circumferenceChunks() * geometry.widthChunks() <= 1024) {
+                for (int x = 0; x < geometry.circumferenceChunks(); x++) {
+                    for (int z = geometry.minChunkZ(); z <= geometry.maxChunkZ(); z++) world.getChunk(x, z);
+                }
+            }
+            for (int start = 0; start < samples; start += 128) {
+                var row = new java.util.StringJoiner(",");
+                for (int x = start; x < Math.min(start + 128, samples); x++) {
+                    row.add(Long.toString(Math.round(macro.riverCenterZ(x))));
+                }
+                RingWorldMod.LOGGER.info("[stronghold-test] river X={} Z={}", start, row);
+            }
+        }
+        int riverBiomes = 0;
+        int seaLevel = world.getSeaLevel();
+        for (int sample = 0; sample < samples; sample++) {
+            int x = (int)((long)sample * geometry.circumferenceBlocks() / samples);
+            int z = (int)Math.round(macro.riverCenterZ(x));
+            world.getChunk(x >> 4, z >> 4);
+            if (world.getBiome(new BlockPos(x, seaLevel, z)).is(BiomeTags.IS_RIVER)) riverBiomes++;
+            if (valley) {
+                for (int offset = -1; offset <= 1; offset++) {
+                    BlockPos water = new BlockPos(x, seaLevel - 1, z + offset);
+                    if (!world.getFluidState(water).is(net.minecraft.tags.FluidTags.WATER)) {
+                        throw new IllegalStateException("dry river passage at " + water);
+                    }
+                    for (int dy = 0; dy <= 3; dy++) {
+                        BlockPos pos = water.above(dy);
+                        if (!world.getBlockState(pos).getCollisionShape(world, pos).isEmpty()) {
+                            throw new IllegalStateException("blocked river passage at " + pos
+                                    + " with " + world.getBlockState(pos));
+                        }
+                    }
+                }
+                continue;
+            }
+            int height = world.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
+            if (height > seaLevel + 2) {
+                throw new IllegalStateException("continuous river rose above its channel at "
+                        + x + "," + z + ": " + height
+                        + "; top=" + world.getBlockState(new BlockPos(x, height - 1, z))
+                        + ", sea=" + world.getBlockState(new BlockPos(x, seaLevel, z))
+                        + ", bed=" + world.getBlockState(new BlockPos(x, seaLevel - 7, z)));
+            }
+        }
+        if (settings.generationSettings().legacyRiver() && riverBiomes != 8) {
+            throw new IllegalStateException("continuous river biome coverage was " + riverBiomes + "/8");
+        }
+        RingWorldMod.LOGGER.info("[stronghold-test] continuous river={}/{} channel samples, riverBiomes={}, moreStructures={}",
+                samples, samples, riverBiomes, policy.increasesStructureDensity());
     }
 
     /**

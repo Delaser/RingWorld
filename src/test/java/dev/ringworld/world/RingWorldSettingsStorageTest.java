@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -137,6 +138,25 @@ class RingWorldSettingsStorageTest {
         assertThrows(IllegalArgumentException.class, () -> new RingWorldSettings(
                 256, 16_384, 42L, 160, 64,
                 RingTerrainNoiseMapping.LEGACY_AXIAL, custom, 3));
+    }
+
+    @Test
+    void savedRiverAndStructureGridKeepTheirGenerationAndAtlasIdentity() {
+        var old = new RingWorldGenerationSettings(RingAtlasFidelity.BALANCED,
+                RingWorldLayout.VANILLA, true, true, 1);
+        var saved = new RingWorldSettings(128, 2048, 297L, 160, 64, RingTerrainNoiseMapping.CURRENT,
+                RingWallStyle.DEFAULT, old, RingWorldSettings.FORMAT_VERSION);
+        var codec = RingWorldSettings.codecForTests();
+        var reopened = codec.parse(JsonOps.INSTANCE, codec.encodeStart(JsonOps.INSTANCE, saved)
+                .getOrThrow()).getOrThrow();
+        assertEquals(old, reopened.generationSettings());
+        assertTrue(reopened.generationSettings().legacyRiver());
+        assertEquals(saved.layoutFingerprint(), reopened.layoutFingerprint());
+        var fresh = new RingWorldSettings(128, 2048, 297L, 160, 64, RingTerrainNoiseMapping.CURRENT,
+                RingWallStyle.DEFAULT, RingWorldGenerationSettings.DEFAULT.withContinuousRiver(true)
+                        .withMoreStructures(true), RingWorldSettings.FORMAT_VERSION);
+        assertTrue(fresh.generationSettings().valleyRiver());
+        assertNotEquals(saved.layoutFingerprint(), fresh.layoutFingerprint());
     }
 
     @Test

@@ -2,17 +2,22 @@ package dev.ringworld.mixin;
 
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingMacroTerrain;
+import dev.ringworld.world.RingRiverWater;
 import dev.ringworld.world.RingTickSchedulerAccess;
+import dev.ringworld.world.RingWorldGeneratorAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.ticks.WorldGenTickAccess;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -27,10 +32,24 @@ abstract class ChunkRegionMixin {
     @Shadow @Final private WorldGenTickAccess<?> blockTicks;
     @Shadow @Final private WorldGenTickAccess<?> fluidTicks;
 
+    @Unique private RingMacroTerrain ringworld$river;
+    @Unique private int ringworld$sea;
+
+    @ModifyVariable(method = "setBlock", at = @At("HEAD"), argsOnly = true)
+    private BlockState ringworld$keepChannelOpen(BlockState state, BlockPos pos) {
+        return ringworld$river == null ? state : RingRiverWater.feature(state, pos, ringworld$river, ringworld$sea);
+    }
+
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ringworld$attachGenerationSchedulers(CallbackInfo ci) {
         RingGeometry geometry = geometry();
         if (geometry == null) return;
+        if (level.dimension() == Level.OVERWORLD
+                && level.getChunkSource().getGenerator() instanceof RingWorldGeneratorAccess access
+                && access.ringworld$getGenerationSettings().valleyRiver()) {
+            ringworld$river = access.ringworld$riverField(level.getChunkSource().randomState());
+            ringworld$sea = level.getSeaLevel();
+        }
         ((RingTickSchedulerAccess) blockTicks).ringworld$setGeometry(geometry);
         ((RingTickSchedulerAccess) fluidTicks).ringworld$setGeometry(geometry);
     }
