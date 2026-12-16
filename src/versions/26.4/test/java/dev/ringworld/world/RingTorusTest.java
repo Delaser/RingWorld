@@ -1,6 +1,9 @@
 package dev.ringworld.world;
 
 import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.NoiseRouter;
@@ -20,6 +23,18 @@ class RingTorusTest {
             assertEquals(8 * base.widthBlocks(), nether.widthBlocks());
             assertThrows(IllegalStateException.class, nether::netherTorus);
         }
+    }
+
+    @Test void wrapOnlyAbsoluteArrivalAxesAfterTheExitSearch() {
+        var ring = new RingGeometry(128, 2048);
+        var source = new Vec3(-9.5, 96, -5.5);
+        var arrival = RingTorusPortals.arrival(ring, source, Set.of());
+        assertEquals(new Vec3(2038.5, 96, -5.5), arrival);
+        assertSame(arrival, RingTorusPortals.arrival(ring, arrival, Set.of()));
+        assertSame(source, RingTorusPortals.arrival(ring, source, Set.of(Relative.X)));
+        var nether = ring.netherTorus();
+        assertEquals(new Vec3(2038.5, 96, 1018.5), RingTorusPortals.arrival(nether, source, Set.of()));
+        assertEquals(arrival, RingTorusPortals.arrival(nether, source, Set.of(Relative.Z)));
     }
 
     @Test void highSourcesOnlyLowerNewNetherCreation() {

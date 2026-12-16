@@ -3,6 +3,9 @@ package dev.ringworld.world;
 import com.mojang.serialization.Codec;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -27,6 +30,13 @@ public final class RingTorusPortals extends SavedData {
     public BlockPos lookup(BlockPos entry) { return links.get(Long.toString(entry.asLong())); }
     public void remember(BlockPos entry, BlockPos exit) {
         if (!exit.equals(links.put(Long.toString(entry.asLong()), exit.immutable()))) setDirty();
+    }
+
+    /** Fold the exit chosen by vanilla, including a rectangle straddling a seam. */
+    public static Vec3 arrival(RingGeometry destination, Vec3 pos, Set<Relative> relatives) {
+        double x = relatives.contains(Relative.X) ? pos.x : destination.wrapX(pos.x);
+        double z = relatives.contains(Relative.Z) ? pos.z : destination.wrapZ(pos.z);
+        return x == pos.x && z == pos.z ? pos : new Vec3(x, pos.y, z);
     }
 
     // A Nether fall can flow horizontally again after descending each ledge.
