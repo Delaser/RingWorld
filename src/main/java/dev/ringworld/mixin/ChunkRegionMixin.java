@@ -23,6 +23,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
 /** Canonicalizes positions committed by a seam-crossing worldgen region. */
 @Mixin(WorldGenRegion.class)
@@ -38,6 +40,18 @@ abstract class ChunkRegionMixin {
     @ModifyVariable(method = "setBlock", at = @At("HEAD"), argsOnly = true)
     private BlockState ringworld$keepChannelOpen(BlockState state, BlockPos pos) {
         return ringworld$river == null ? state : RingRiverWater.feature(state, pos, ringworld$river, ringworld$sea);
+    }
+
+    // Forge 47 has no bundled MixinExtras. Capture vanilla's selected
+    // chunk after its radius check. Refuse only a new exposed deep patch,
+    // leaving the natural floor in place without issuing a false update.
+    @Inject(method = "setBlock", cancellable = true, locals = LocalCapture.CAPTURE_FAILHARD,
+            at = @At(value = "INVOKE_ASSIGN",
+                    target = "Lnet/minecraft/server/level/WorldGenRegion;getChunk(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/chunk/ChunkAccess;"))
+    private void ringworld$guardDeepWater(BlockPos pos, BlockState state, int flags, int recursion,
+            CallbackInfoReturnable<Boolean> ci, ChunkAccess target) {
+        if (ringworld$river != null && RingRiverWater.blocksDeepMagma(
+                state, pos, ringworld$river, ringworld$sea, target)) ci.setReturnValue(false);
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))

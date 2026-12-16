@@ -83,6 +83,16 @@ public final class RingWorldStrongholdTest {
         }
         if (ticks < (worldgenMatrixPrepared ? 40 : 20)) return;
         try {
+            String columns = System.getProperty("ringworld.testRiverColumns");
+            if (columns != null) {
+                String[] selected = columns.split(",");
+                verifyRiverColumn(server.overworld(), Integer.parseInt(selected[surveyChunk++]));
+                if (surveyChunk == selected.length) {
+                    RingWorldMod.LOGGER.info("[river-column-test] PASS columns={}", selected.length);
+                    finished = true;
+                }
+                return;
+            }
             if (Boolean.getBoolean("ringworld.testRiverLap") && advanceSurvey(server.overworld())) return;
             finished = true;
             verify(server);
@@ -93,6 +103,55 @@ public final class RingWorldStrongholdTest {
         } finally {
             if (finished) server.halt(false);
         }
+    }
+
+    /** Optional focused survey. Do not report a full lap or stronghold pass here. */
+    private static void verifyRiverColumn(ServerLevel world, int column) {
+        var source = world.getChunkSource();
+        var access = (dev.ringworld.world.RingWorldGeneratorAccess) source.getGenerator();
+        if (!access.ringworld$getGenerationSettings().valleyRiver()) {
+            throw new IllegalStateException("River survey requires a valley river");
+        }
+        var field = access.ringworld$riverField(source.randomState());
+        int sea = world.getSeaLevel();
+        int start = Math.multiplyExact(column, 16);
+        if (start < 0 || start >= access.ringworld$getGeometry().circumferenceBlocks()) {
+            throw new IllegalArgumentException("Expected a canonical river chunk column");
+        }
+        int control = 0, frozen = 0, bankControl = 0, bankFrozen = 0, unsafe = 0;
+        var centres = new java.util.StringJoiner(",");
+        for (int x = start; x < start + 16; x++) {
+            int z = (int) Math.round(field.riverCenterZ(x));
+            centres.add(Integer.toString(z));
+            for (int dz = -6; dz <= 6; dz++) {
+                BlockPos water = new BlockPos(x, sea - 1, z + dz);
+                world.getChunk(x >> 4, (z + dz) >> 4);
+                var biome = world.getBiome(water).value();
+                boolean vanilla = biome.shouldFreeze(world, water, true);
+                boolean actual = biome.shouldFreeze(world, water);
+                if (Math.abs(dz) > 2) {
+                    if (vanilla) bankControl++;
+                    if (actual) bankFrozen++;
+                    if (vanilla != actual) throw new IllegalStateException("Changed bank at " + water);
+                    continue;
+                }
+                if (vanilla) control++;
+                if (actual) frozen++;
+                for (int dy = -1; dy <= 4; dy++) {
+                    BlockPos pos = water.above(dy);
+                    var state = world.getBlockState(pos);
+                    if ((dy <= 0 && (!state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)
+                            || state.is(Blocks.BUBBLE_COLUMN))) || !state.getCollisionShape(world, pos).isEmpty()) {
+                        unsafe++;
+                        break;
+                    }
+                }
+            }
+        }
+        String result = "LANE X=" + start + " Z=" + centres + " control=" + control + " frozen=" + frozen
+                + " bank=" + bankControl + "/" + bankFrozen + " unsafe=" + unsafe;
+        RingWorldMod.LOGGER.info("{}", result);
+        if (frozen != 0 || unsafe != 0) throw new IllegalStateException(result);
     }
 
     /** Allow the server to tick between groups of survey chunks. */
