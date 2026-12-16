@@ -9,6 +9,89 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingAtlasClientStreamTest {
     @Test
+    void overviewRequiresACompleteServerAndALongColdStream() {
+        var atlas = new RingTerrainAtlas(new RingGeometry(128, 2_048), 5L);
+        for (int z = 0; z < atlas.rows(); z++) {
+            for (int x = 0; x < atlas.columns(); x++) {
+                if (x != 0 || z != 0) atlas.putCell(x, z, 63, 1);
+            }
+        }
+        assertFalse(new RingTerrainAtlasServer.ClientStream(null, atlas, -1).awaitingOverview());
+        atlas.putCell(0, 0, 63, 1);
+        var cold = new RingTerrainAtlasServer.ClientStream(null, atlas, -1);
+        assertTrue(cold.awaitingOverview());
+        assertFalse(new RingTerrainAtlasServer.ClientStream(null, atlas, 0).awaitingOverview());
+        int count = 0;
+        while (cold.hasTiles()) {
+            cold.nextTile();
+            count++;
+        }
+        assertEquals(atlas.tileColumns() * atlas.tileRows(), count);
+        var shortStream = new RingTerrainAtlas(atlas.geometry(), 5L, 4);
+        for (int z = 0; z < shortStream.rows(); z++) {
+            for (int x = 0; x < shortStream.columns(); x++) shortStream.putCell(x, z, 63, 1);
+        }
+        assertFalse(new RingTerrainAtlasServer.ClientStream(null, shortStream, -1).awaitingOverview());
+    }
+
+    @Test
+    void overviewSharesOneSnapshotWithoutDelayingOrReplacingTiles() throws Exception {
+        var atlas = new RingTerrainAtlas(new RingGeometry(128, 2048), 29L, 1);
+        for (int row = 0; row < atlas.rows(); row++) {
+            for (int col = 0; col < atlas.columns(); col++) atlas.putCell(col, row, 65, 0x448833);
+        }
+        java.util.ArrayDeque<Runnable> tasks = new java.util.ArrayDeque<>();
+        var job = new RingTerrainAtlasServer.Overview(atlas, tasks::add);
+        var first = new RingTerrainAtlasServer.ClientStream(null, atlas, -1);
+        var peer = new RingTerrainAtlasServer.ClientStream(null, atlas, -1);
+        first.attachOverview(job);
+        peer.attachOverview(job);
+        assertNull(first.takeOverview(atlas));
+        assertEquals(new TileCoordinate(0, 0), first.nextTile());
+        assertTrue(job.reusable(atlas));
+        assertEquals(1, tasks.size());
+        tasks.remove().run();
+        byte[] bytes = first.takeOverview(atlas);
+        assertNotNull(bytes);
+        assertSame(bytes, peer.takeOverview(atlas));
+        assertNull(first.takeOverview(atlas));
+        assertEquals(29L, dev.ringworld.world.RingTerrainPreview.decode(bytes).worldHash());
+        assertTrue(job.reusable(atlas));
+        atlas.putCell(0, 0, 80, 0x998877, 12);
+        assertFalse(job.reusable(atlas));
+        var cancelled = new RingTerrainAtlasServer.Overview(atlas, tasks::add);
+        first.attachOverview(cancelled);
+        cancelled.cancel();
+        tasks.remove().run();
+        assertNull(first.takeOverview(atlas));
+        assertFalse(cancelled.reusable(atlas));
+        peer.attachOverview(job);
+        while (peer.hasTiles()) peer.nextTile();
+        assertNull(peer.takeOverview(atlas));
+
+        // A live edit while a shared job runs must reach the client via the tile queue.
+        var running = new RingTerrainAtlasServer.Overview(atlas, tasks::add);
+        var cold = new RingTerrainAtlasServer.ClientStream(null, atlas, -1);
+        cold.attachOverview(running);
+        TileCoordinate sent = cold.nextTile();
+        atlas.putCell(0, 0, 91, 0x997744, 3);
+        cold.queueChange(sent);
+        assertTrue(running.reusable(atlas));
+        tasks.remove().run();
+        assertNotNull(cold.takeOverview(atlas));
+        assertEquals(sent, cold.nextTile());
+        assertFalse(running.reusable(atlas));
+
+        var warm = new RingTerrainAtlasServer.ClientStream(null, atlas, 0);
+        warm.attachOverview(job);
+        assertNull(warm.takeOverview(atlas));
+        var replaced = new RingTerrainAtlasServer.ClientStream(null, atlas, -1);
+        replaced.attachOverview(job);
+        assertNull(replaced.takeOverview(new RingTerrainAtlas(atlas.geometry(), 30L)));
+        assertNull(replaced.takeOverview(atlas));
+    }
+
+    @Test
     void sameTickMulticastReusesBytesWithoutMissingAnEditBeforeRevisionAdvance() throws Exception {
         var atlas = new RingTerrainAtlas(new RingGeometry(128, 1024), 73, 1);
         var first = new TileCoordinate(0, 0);
