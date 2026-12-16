@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Group;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -29,7 +30,7 @@ abstract class AxisFlightPlayerMixin implements RingDistortionTuning.AxisView {
 
     @Override public boolean ringworld$canCross() {
         var client = Minecraft.getInstance();
-        return client.getSingleplayerServer() != null && client.getCameraEntity() == (Object)this
+        return ClientRingState.axisFlightEnabled() && client.getCameraEntity() == (Object)this
                 && ClientRingState.geometry() != null && RingAxisFlight.eligible((LocalPlayer)(Object)this);
     }
 
@@ -60,7 +61,16 @@ abstract class AxisFlightPlayerMixin implements RingDistortionTuning.AxisView {
         }
     }
 
-    @ModifyArg(method = "aiStep", at = @At(value = "INVOKE",
+    // 26.4 applies the flying impulse directly. Earlier clients add it to a Vec3.
+    @Group(name = "axisImpulse", min = 1, max = 1)
+    @ModifyArg(method = "aiStep", require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;"), index = 1)
+    private double ringworld$carryVectorAscent(double impulse) {
+        return ringworld$carryJump && impulse > 0 ? -impulse : impulse;
+    }
+
+    @Group(name = "axisImpulse", min = 1, max = 1)
+    @ModifyArg(method = "aiStep", require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/player/LocalPlayer;addDeltaMovement(DDD)V"), index = 1)
     private double ringworld$carryAscent(double impulse) {
         return ringworld$carryJump && impulse > 0 ? -impulse : impulse;
@@ -78,7 +88,7 @@ abstract class AxisFlightPlayerMixin implements RingDistortionTuning.AxisView {
         }
     }
 
-    // Send the ordinary, short final movement first. The integrated server folds
+    // Send the ordinary, short final movement first. The server folds
     // that accepted step independently. The following packet is destination-local.
     @Inject(method = "sendPosition", at = @At("TAIL"))
     private void ringworld$crossAxis(CallbackInfo ci) {

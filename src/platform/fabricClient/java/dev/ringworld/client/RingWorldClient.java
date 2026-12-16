@@ -9,6 +9,7 @@ import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.server.RingNether;
 import dev.ringworld.net.RingNetherTopologyPayload;
+import dev.ringworld.net.RingAxisFlightPayload;
 import dev.ringworld.net.RingSettingsPayload;
 import dev.ringworld.net.RingSkyProfilePayload;
 import dev.ringworld.net.RingSettingsAckPayload;
@@ -184,6 +185,8 @@ public final class RingWorldClient implements ClientModInitializer {
                             payload.formatVersion(), fingerprint);
                     RingClientPayloadTransport.send(RingSettingsHandshake.acknowledgementFor(payload));
                 }));
+        ClientPlayNetworking.registerGlobalReceiver(RingAxisFlightPayload.ID, (payload, context) ->
+                context.client().execute(() -> ClientRingState.enableAxisFlight(payload)));
         if (RingNether.supported()) {
             ClientPlayNetworking.registerGlobalReceiver(RingNetherTopologyPayload.ID, (payload, context) ->
                     context.client().execute(() -> ClientRingState.setNetherTopology(payload)));

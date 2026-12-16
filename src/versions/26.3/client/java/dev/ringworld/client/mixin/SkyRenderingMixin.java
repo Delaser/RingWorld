@@ -114,6 +114,8 @@ abstract class SkyRenderingMixin {
                 view.sun().green(),
                 view.sun().blue(),
                 vanillaColor.w() * view.sun().brightness()
+                        * (float)dev.ringworld.world.RingAxisFlight.smooth(
+                            (Math.hypot(view.geometry().physicalRadiusAt(view.eye().y), view.eye().z) - 2.0) / 12.0)
                         * (view.profile().lightSource()
                                 == RingSkyProfile.LightSource.LARGE ? 0.72F : 1.0F));
     }

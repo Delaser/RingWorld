@@ -30,6 +30,7 @@ public final class RingWorldNetworking {
 
     public static void registerPayloads() {
         PayloadTypeRegistry.clientboundPlay().register(RingSettingsPayload.ID, RingSettingsPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(RingAxisFlightPayload.ID, RingAxisFlightPayload.CODEC);
         if (RingNether.supported())
             PayloadTypeRegistry.clientboundPlay().register(RingNetherTopologyPayload.ID, RingNetherTopologyPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RingSkyProfilePayload.ID, RingSkyProfilePayload.CODEC);
@@ -127,6 +128,11 @@ public final class RingWorldNetworking {
         HANDSHAKES.begin(handler.player.getUUID(), handler.player.level().getServer().getTickCount());
         ServerPlayNetworking.send(handler.player, RingSettingsHandshake.payloadFor(
                 settings, RingSkySettings.get(overworld).profile()));
+        // Older Fabric clients can keep using ordinary flight without predicting a fold.
+        if (ServerPlayNetworking.canSend(handler.player, RingAxisFlightPayload.ID)) {
+            ((dev.ringworld.world.RingAxisFlight.Session) handler).ringworld$enableAxisFlight();
+            ServerPlayNetworking.send(handler.player, new RingAxisFlightPayload(settings.layoutFingerprint()));
+        }
         if (RingNether.supported()) {
             ServerPlayNetworking.send(handler.player, new RingNetherTopologyPayload(
                     RingWorldSettings.get(overworld).layoutFingerprint(),
