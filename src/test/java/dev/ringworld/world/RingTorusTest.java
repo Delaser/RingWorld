@@ -7,6 +7,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingTorusTest {
+    @Test void newNetherExitsKeepRoofClearanceWithoutMovingLookupCoordinates() {
+        var ring = new RingGeometry(128, 2048).netherTorus();
+        for (int y : new int[]{64, 96, 97, 112, 150, 190, 250}) {
+            var source = new BlockPos(-1, y, 63);
+            var lookup = RingTorusPortals.target(ring, source, true);
+            assertEquals(y, lookup.getY());
+            assertEquals(Math.min(96, y), RingTorusPortals.creationY(lookup.getY(), 128));
+            assertEquals(y, RingTorusPortals.target(ring, lookup, false).getY());
+        }
+        assertTrue(RingTorusPortals.belowRoof(104, 128));
+        assertFalse(RingTorusPortals.belowRoof(105, 128));
+        assertEquals(32, RingTorusPortals.creationY(70, 64));
+        assertTrue(RingTorusPortals.belowRoof(40, 64));
+        assertFalse(RingTorusPortals.belowRoof(41, 64));
+    }
+
     @org.junit.jupiter.api.BeforeAll static void bootstrap() {
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();

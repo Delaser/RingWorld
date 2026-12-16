@@ -52,6 +52,18 @@ public final class RingTorusPortals extends SavedData {
         return Math.min(first, dx * dx + dz * dz) <= FLOW_MARGIN * FLOW_MARGIN;
     }
 
+    // Only the creation sweep uses this preference. Never move an existing
+    // frame, alter POI ranking or change a return trip to the Overworld.
+    // In a standard Nether, aim at most at Y96. Allow eight more blocks
+    // for a natural cave, keeping the top of the frame below the roof.
+    public static int creationY(int sourceY, int ceilingExclusive) {
+        return Math.min(sourceY, ceilingExclusive - 32);
+    }
+
+    public static boolean belowRoof(int feetY, int ceilingExclusive) {
+        return feetY <= ceilingExclusive - 24;
+    }
+
     public static BlockPos target(RingGeometry ring, BlockPos source, boolean toNether) {
         int c = ring.circumferenceBlocks(), w = ring.widthBlocks();
         // Preserve 8:1 on all three presets. Custom worlds close at the
