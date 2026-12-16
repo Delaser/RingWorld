@@ -984,9 +984,7 @@ public final class RingAtlasPregenerationService {
         private AtlasPregenerationState state = AtlasPregenerationState.IDLE;
         private long completedChunks;
         private final long startedNanos = System.nanoTime();
-        private long rateElapsedNanos;
-        private long rateStartedNanos = startedNanos;
-        private int startingPresentCells;
+        private final RingAtlasGenerationRate rate = new RingAtlasGenerationRate();
         private Optional<String> lastError = Optional.empty();
         private boolean cancelRequested;
         private String cancellationReason;
@@ -1007,20 +1005,16 @@ public final class RingAtlasPregenerationService {
             var cursor = requestLimit() > 1 ? RingAtlasPregenerationCursor.nearby(owner.atlas)
                     : new RingAtlasPregenerationCursor(owner.atlas.geometry(), owner.atlas);
             this.requests = new RingAtlasPregenerationBatch<>(cursor, RingAtlasPregenerationBatch.MAX_REQUESTS);
-            this.startingPresentCells = owner.atlas.presentCount();
             addListener(listener);
             this.published = snapshot();
         }
 
         @Override public AtlasPregenerationProgress progress() { return published; }
         private AtlasPregenerationProgress snapshot() {
-            long elapsed = rateElapsedNanos;
-            if (state == AtlasPregenerationState.RUNNING) elapsed += Math.max(0L, System.nanoTime() - rateStartedNanos);
             int present = owner.atlas.presentCount();
-            // Shutdown can invalidate dirty samples in chunks that already unloaded.
             return AtlasPregenerationProgress.snapshot(state, completedChunks, requests.totalChunks,
-                    Math.min(startingPresentCells, present), present, owner.atlas.cellCount(),
-                    Duration.ofNanos(elapsed), lastError);
+                    rate.baseline(present), present, owner.atlas.cellCount(),
+                    rate.elapsed(state, System.nanoTime()), lastError);
         }
         @Override public void pause() { enqueue(this::pauseOnServerThread); }
         @Override public void resume() { enqueue(this::resumeOnServerThread); }
@@ -1036,12 +1030,7 @@ public final class RingAtlasPregenerationService {
             if (state == AtlasPregenerationState.RUNNING) transition(AtlasPregenerationState.PAUSED);
         }
         private void resumeOnServerThread() {
-            if (state == AtlasPregenerationState.PAUSED) {
-                startingPresentCells = owner.atlas.presentCount();
-                rateElapsedNanos = 0L;
-                rateStartedNanos = System.nanoTime();
-                transition(AtlasPregenerationState.RUNNING);
-            }
+            if (state == AtlasPregenerationState.PAUSED) transition(AtlasPregenerationState.RUNNING);
         }
         private void requestCancelOnServerThread() {
             if (!state.isTerminal()) cancelRequested = true;
@@ -1260,11 +1249,8 @@ public final class RingAtlasPregenerationService {
         }
         private void transition(AtlasPregenerationState target) {
             if (state != target && !state.canTransitionTo(target)) throw new IllegalStateException("illegal atlas state transition " + state + " -> " + target);
-            if (state == AtlasPregenerationState.RUNNING && target != AtlasPregenerationState.RUNNING) {
-                rateElapsedNanos += Math.max(0L, System.nanoTime() - rateStartedNanos);
-            }
+            rate.transition(state, target, owner.atlas.presentCount(), System.nanoTime());
             state = target;
-            if (target == AtlasPregenerationState.RUNNING) rateStartedNanos = System.nanoTime();
             notifyProgress();
         }
         private void notifyProgress() {
