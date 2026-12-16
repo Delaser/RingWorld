@@ -7,6 +7,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LegacyTerrainShadersTest {
     @Test
+    void sodiumUsesActualPreFogColorAcrossCollectorVersions() {
+        var id = ResourceLocation.fromNamespaceAndPath("sodium", "blocks/block_layer_opaque.fsh");
+        for (String name : new String[]{"diffuseColor", "color", "material_2"}) {
+            String source = "void main() {\n  vec4 " + name + " = vec4(1.0);\n"
+                    + "  fragColor = _linearFog(" + name + ", distance, u_FogColor, start, end);\n}";
+            String patched = LegacyTerrainShaders.sodium(id, source);
+            assertTrue(patched.contains("ringProxyTone(" + name + ".rgb,"));
+            assertSame(patched, LegacyTerrainShaders.sodium(id, patched));
+            String expression = source.replace("_linearFog(" + name, "_linearFog(" + name + " * tint");
+            assertSame(expression, LegacyTerrainShaders.sodium(id, expression));
+        }
+    }
+
+    @Test
     void sodiumUsesTheRendererDecodedPositionAndBothRealDistanceMeasures() {
         var id = ResourceLocation.fromNamespaceAndPath("sodium", "blocks/block_layer_opaque.vsh");
         String source = "void main() {\n    vec3 position = _vert_position + translation;\n"

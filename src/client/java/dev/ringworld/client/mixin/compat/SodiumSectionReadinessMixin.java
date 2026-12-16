@@ -1,9 +1,11 @@
 package dev.ringworld.client.mixin.compat;
 
-import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.ringworld.client.render.RingDrawableSectionView;
 import dev.ringworld.world.RingGeometry;
-import net.caffeinemc.mods.sodium.client.render.chunk.lists.VisibleChunkCollector;
+import net.caffeinemc.mods.sodium.client.render.chunk.lists.SortedRenderLists;
+import net.caffeinemc.mods.sodium.client.render.viewport.Viewport;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.phys.Vec3;
@@ -13,6 +15,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -28,9 +31,21 @@ abstract class SodiumSectionReadinessMixin implements RingDrawableSectionView {
         ringworld$view = null;
     }
 
-    @Inject(method = "createTerrainRenderList", at = @At("RETURN"))
-    private void ringworld$useCollector(CallbackInfo ci, @Local VisibleChunkCollector collector) {
-        ringworld$view = (RingDrawableSectionView)(Object)collector;
+    // Sodium 0.6 builds lists inline. 0.8 finalizes them separately and may reuse
+    // the previous lists. Bind the proof only when a collector actually publishes.
+    @WrapOperation(method = {"createTerrainRenderList", "finalizeRenderLists"}, at = {
+            @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/VisibleChunkCollector;"
+                    + "createRenderLists(Lnet/caffeinemc/mods/sodium/client/render/viewport/Viewport;)"
+                    + "Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/SortedRenderLists;"),
+            @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/SectionCollector;"
+                    + "createRenderLists(Lnet/caffeinemc/mods/sodium/client/render/viewport/Viewport;)"
+                    + "Lnet/caffeinemc/mods/sodium/client/render/chunk/lists/SortedRenderLists;")
+    }, require = 1, allow = 1)
+    private SortedRenderLists ringworld$useCollector(@Coerce Object collector, Viewport viewport,
+            Operation<SortedRenderLists> original) {
+        SortedRenderLists lists = original.call(collector, viewport);
+        ringworld$view = (RingDrawableSectionView)collector;
+        return lists;
     }
 
     @Override

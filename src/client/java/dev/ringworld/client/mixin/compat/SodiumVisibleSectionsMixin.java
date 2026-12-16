@@ -19,12 +19,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Capture the actual culler's visits. Its frame-stamped search frontier also
  * contains rejected nodes, which are never scheduled for compilation. */
 @Pseudo
-@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.lists.VisibleChunkCollector", remap = false)
+@Mixin(targets = {
+        "net.caffeinemc.mods.sodium.client.render.chunk.lists.VisibleChunkCollector",
+        "net.caffeinemc.mods.sodium.client.render.chunk.lists.SectionCollector"
+}, remap = false)
 abstract class SodiumVisibleSectionsMixin implements RingDrawableSectionView {
     @Unique private final ObjectArrayList<RenderSection> ringworld$visible = new ObjectArrayList<>();
 
-    @Inject(method = "visit", at = @At("HEAD"))
+    @Inject(method = "visit(Lnet/caffeinemc/mods/sodium/client/render/chunk/RenderSection;)V", at = @At("HEAD"))
     private void ringworld$observeSection(RenderSection section, CallbackInfo ci) {
+        ringworld$visible.add(section);
+    }
+
+    // Sodium 0.8 can also visit sections with precomputed flags.
+    // These are independent entry points, neither calls the other.
+    @Inject(method = "visitWithFlags", at = @At("HEAD"), require = 0, allow = 1)
+    private void ringworld$observeSectionWithFlags(RenderSection section, int flags, CallbackInfo ci) {
         ringworld$visible.add(section);
     }
 
