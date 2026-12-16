@@ -18,7 +18,7 @@ import java.util.function.BooleanSupplier;
 final class RingSurfaceStaging implements AutoCloseable {
     private static final long KEEP_NANOS = 14_000_000_000L;
     private static final int MAX_PIXELS = 4_194_304;
-    final RingSurfaceWork work = new RingSurfaceWork();
+    final RingSurfaceWork work = RingSurfaceWork.forTextureStaging();
     private Spare spare;
     private volatile long lastReturn;
     private boolean closed;
