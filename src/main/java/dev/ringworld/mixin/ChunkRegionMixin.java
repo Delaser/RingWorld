@@ -35,9 +35,15 @@ abstract class ChunkRegionMixin {
     @Unique private RingMacroTerrain ringworld$river;
     @Unique private int ringworld$sea;
 
-    @ModifyVariable(method = "setBlock", at = @At("HEAD"), argsOnly = true)
-    private BlockState ringworld$keepChannelOpen(BlockState state, BlockPos pos) {
-        return ringworld$river == null ? state : RingRiverWater.feature(state, pos, ringworld$river, ringworld$sea);
+    // Resolve the target only after vanilla accepts the local write radius.
+    @ModifyVariable(method = "setBlock", argsOnly = true,
+            at = @At(value = "INVOKE_ASSIGN",
+                    target = "Lnet/minecraft/server/level/WorldGenRegion;getChunk(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/chunk/ChunkAccess;"))
+    private BlockState ringworld$keepChannelOpen(BlockState state,
+            @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) BlockPos pos,
+            @com.llamalad7.mixinextras.sugar.Local ChunkAccess target) {
+        return ringworld$river == null ? state : RingRiverWater.feature(
+                state, pos, ringworld$river, ringworld$sea, target);
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))

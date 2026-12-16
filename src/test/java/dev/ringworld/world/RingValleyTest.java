@@ -6,6 +6,36 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingValleyTest {
     @Test
+    void deepOpenWaterCanCarryBubblesButSolidCoverStopsThem() {
+        assertTrue(RingRiverWater.exposedBed(56, 63, y -> fail("no intervening blocks")));
+        assertTrue(RingRiverWater.exposedBed(43, 63, y -> y >= 44 && y <= 56));
+        assertFalse(RingRiverWater.exposedBed(43, 63, y -> y != 44));
+        assertFalse(RingRiverWater.exposedBed(43, 63, y -> y != 56));
+        assertFalse(RingRiverWater.exposedBed(55, 63, y -> false));
+    }
+
+    @Test
+    void riverLaneKeepsExactEdgesAcrossTheWrap() {
+        var geometry = new RingGeometry(128, 2048);
+        var route = new RingRiverRoute(geometry, 297, (x, z) -> 0);
+        double centre = route.centre(geometry.wrapX(-1));
+        assertEquals(centre, route.centre(2047));
+        for (int dz = -3; dz <= 3; dz++) {
+            double offset = Math.round(centre) + dz - centre;
+            assertEquals(Math.abs(offset) <= 2.5, RingRiverWater.inLane(offset));
+        }
+        for (int sign : new int[]{-1, 1}) {
+            assertTrue(RingRiverWater.inLane(sign * 2.5));
+            assertFalse(RingRiverWater.inLane(sign * Math.nextUp(2.5)));
+        }
+        assertFalse(RingRiverWater.exposedBed(57, 63, y -> fail("above the river bed")));
+        assertFalse(RingRiverWater.exposedBed(43, 63, y -> {
+            assertTrue(y <= 48);
+            return y < 48;
+        }));
+    }
+
+    @Test
     void wreckKeepsItsWholeFootprintBetweenLaneAndRim() {
         assertEquals(-8, RingMacroTerrain.fitWreck(15, 18, 11, 19, -123, 122));
         assertEquals(11, RingMacroTerrain.fitWreck(15, 18, 11, 19, 5, 122));

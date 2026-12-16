@@ -1,6 +1,7 @@
 package dev.ringworld.world;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -12,28 +13,35 @@ public final class RingRiverWater {
     private static final double LANE_RADIUS = 2.5;
     private RingRiverWater() {}
 
+    public static boolean inLane(double offset) {
+        return Math.abs(offset) <= LANE_RADIUS;
+    }
+
     static boolean centreBed(int dy, double offset) {
-        return dy == -CENTRE_DEPTH - 1 && Math.abs(offset) <= LANE_RADIUS;
+        return dy == -CENTRE_DEPTH - 1 && inLane(offset);
     }
 
     /** Features also spill across chunk edges after the target chunk's own
      * decoration pass. Reserve only the centre lane, including those writes.
      * Only the listed terrain and vegetation blocks are eligible. */
-    public static BlockState feature(BlockState state, BlockPos pos, RingMacroTerrain field, int sea) {
+    public static BlockState feature(BlockState state, BlockPos pos, RingMacroTerrain field,
+                                     int sea, BlockGetter target) {
         int dy = pos.getY() - sea;
-        // A magma patch under six source blocks can pull a boat under once
-        // fluid ticks resume. Keep deeper caves and the banks unchanged.
-        boolean bed = dy == -CENTRE_DEPTH - 1 && state.is(Blocks.MAGMA_BLOCK);
+        // A continuous bubble column under the carved water can pull a boat down.
+        boolean bed = dy <= -CENTRE_DEPTH - 1 && state.is(Blocks.MAGMA_BLOCK);
         if (!bed && (dy < -2 || dy > 3)) return state;
         double offset = pos.getZ() - field.riverCenterZ(pos.getX());
-        if (Math.abs(offset) > LANE_RADIUS) {
+        if (!inLane(offset)) {
             if (dy == -1 && Math.abs(offset) <= 9.5 && state.is(Blocks.ICE)
                     && Math.abs(offset) <= field.iceMargin(pos.getX(), offset < 0, field.riverWidth(pos.getX()))) {
                 return Blocks.WATER.defaultBlockState();
             }
             return state;
         }
-        if (bed) return Blocks.STONE.defaultBlockState();
+        if (bed) {
+            return dy == -CENTRE_DEPTH - 1 || exposedBed(target, pos, sea)
+                    ? Blocks.STONE.defaultBlockState() : state;
+        }
         // Village paths use planks over water and dirt paths on solid
         // ground. Intercept only the crossing at the water surface.
         if (dy == -1 && (state.is(Blocks.DIRT_PATH) || state.is(net.minecraft.tags.BlockTags.PLANKS))) {
@@ -50,6 +58,26 @@ public final class RingRiverWater {
             return (dy < 0 ? Blocks.WATER : Blocks.AIR).defaultBlockState();
         }
         return state;
+    }
+
+    // The top six blocks are the carved water. Below them, stop at the
+    // first cover, flowing water or waterlogged solid in this same chunk.
+    static boolean exposedBed(int y, int sea, java.util.function.IntPredicate waterAt) {
+        int bed = sea - CENTRE_DEPTH - 1;
+        if (y > bed) return false;
+        for (int above = y + 1; above <= bed; above++) {
+            if (!waterAt.test(above)) return false;
+        }
+        return true;
+    }
+
+    private static boolean exposedBed(BlockGetter target, BlockPos pos, int sea) {
+        var above = pos.mutable();
+        return exposedBed(pos.getY(), sea, y -> {
+            BlockState block = target.getBlockState(above.setY(y));
+            return block.is(Blocks.BUBBLE_COLUMN)
+                    || (block.is(Blocks.WATER) && block.getFluidState().isSource());
+        });
     }
 
     public static void fill(ChunkAccess chunk, RingMacroTerrain field, int sea) {
@@ -71,7 +99,7 @@ public final class RingRiverWater {
                 trimThinRoof(chunk, pos, x, sea, z);
                 // Aquifer barriers and carvers can leave a solid plug in an
                 // otherwise negative-density column. Do this before decorations.
-                boolean lane = Math.abs(z - centre) <= LANE_RADIUS;
+                boolean lane = inLane(z - centre);
                 for (int y = sea - depth; y < (lane ? sea + 4 : sea); y++) {
                     pos.set(x, y, z);
                     var state = chunk.getBlockState(pos);
