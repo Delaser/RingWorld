@@ -47,6 +47,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class SkyRenderingMixin {
     @Shadow @Final private static ResourceLocation SUN_LOCATION;
     @Shadow private VertexBuffer starBuffer;
+    @Shadow private int ticks;
 
     @Inject(method = "close", at = @At("TAIL"))
     private void ringworld$closeSkyGeometry(CallbackInfo ci) {
@@ -117,7 +118,7 @@ abstract class SkyRenderingMixin {
                                                 double cameraY,
                                                 double cameraZ,
                                                 CallbackInfo ci) {
-        RingCloudShaderState.update(tickProgress, cameraX, cameraY, cameraZ);
+        RingCloudShaderState.update(ticks + tickProgress, cameraX, cameraY, cameraZ);
     }
 
     @Inject(method = "renderLevel", at = @At("HEAD"))

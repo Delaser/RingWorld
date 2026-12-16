@@ -19,6 +19,7 @@ uniform vec4 RingWorldCloudOffset;
 uniform vec4 RingWorldDistortion;
 
 #moj_import <ringworld_projection.glsl>
+#moj_import <ringworld_depth.glsl>
 
 out vec2 texCoord0;
 out float vertexDistance;
@@ -55,6 +56,9 @@ void main() {
     }
 
     gl_Position = ProjMat * ModelViewMat * vec4(shaderPosition, 1.0);
+    if (RingWorldLayout.x == 1) {
+        gl_Position.z = ring_cloud_clip_z(gl_Position, ProjMat);
+    }
     texCoord0 = UV0;
     vertexDistance = fog_distance(flatPos, FogShape);
 }
