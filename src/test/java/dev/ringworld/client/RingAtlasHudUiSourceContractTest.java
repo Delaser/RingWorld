@@ -62,7 +62,9 @@ class RingAtlasHudUiSourceContractTest {
         assertTrue(map.contains("RingTerrainPreviewHud.entries("));
         assertTrue(map.contains("private Page page = Page.GENERATION"));
         assertTrue(map.contains("showDetails"));
-        assertTrue(map.contains("Source Atlas: one sample per block."));
+        assertTrue(map.contains("Low samples every 8 blocks, Medium every 2."));
+        assertTrue(map.contains("High uses every block in the source Atlas."));
+        assertTrue(map.contains("RingWorldMapLayout"));
     }
 
     private static String read(String relative) throws IOException {

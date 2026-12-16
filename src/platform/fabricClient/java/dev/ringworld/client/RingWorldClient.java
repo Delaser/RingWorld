@@ -332,7 +332,9 @@ public final class RingWorldClient implements ClientModInitializer {
                     return 1;
                 }));
             }
-            dispatcher.register(ClientCommandManager.literal("ringworld").then(lod));
+            dispatcher.register(RingClientCommandRouting.withDistortion(
+                    ClientCommandManager.literal("ringworld").then(lod),
+                    (source, message) -> source.sendFeedback(Component.literal(message))));
             var falloff = ClientCommandManager.argument("falloff", FloatArgumentType.floatArg(
                     dev.ringworld.world.RingAtlasLightProfile.MIN_FALLOFF,
                     dev.ringworld.world.RingAtlasLightProfile.MAX_FALLOFF));

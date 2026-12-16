@@ -167,9 +167,9 @@ abstract class SkyRenderingMixin {
         float weatherAlpha = 1.0F - level.getRainLevel(tickProgress);
         PoseStack poseStack = new PoseStack();
         poseStack.mulPose(viewMatrix);
-        float terrainReveal = RingSurfaceWeather.reveal(level.getRainLevel(tickProgress));
+        float ringRain = RingSurfaceWeather.rain(level.getRainLevel(tickProgress));
         Runnable draw = () -> {
-            RingSurfaceTextureRenderer.render(poseStack, geometry, cameraPosition, terrainReveal);
+            RingSurfaceTextureRenderer.render(poseStack, geometry, cameraPosition, ringRain);
             ringworld$drawCenterStar(poseStack, geometry, cameraPosition, level, tickProgress, weatherAlpha);
         };
         if (!dev.ringworld.client.RingShaderSupport.defer(draw)) draw.run();

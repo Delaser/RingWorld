@@ -10,7 +10,7 @@ import org.lwjgl.opengl.GL20;
 /** Locations belong to one linked Sodium or Iris program and expire with its shader interface. */
 public final class LegacyTerrainUniforms {
     private int program = -1;
-    private int layout, vertical, distortion, cameraY, handoff, detail, atmosphere, reveal, drawn;
+    private int layout, vertical, distortion, cameraY, handoff, detail, atmosphere, reveal, generationFog, drawn;
 
     public void bind(boolean enabled) {
         int current = GL20.glGetInteger(GL20.GL_CURRENT_PROGRAM);
@@ -25,6 +25,7 @@ public final class LegacyTerrainUniforms {
             detail = location("RingWorldDetail");
             atmosphere = location("RingWorldAtmosphere");
             reveal = location("RingWorldLegacyProxyRevealScale");
+            generationFog = location("RingWorldLegacyGenerationFog");
             drawn = location("RingWorldLegacyProxyDrawn");
         }
         if (layout < 0) return;
@@ -56,6 +57,7 @@ public final class LegacyTerrainUniforms {
         GL20.glUniform4f(detail, (float)profile.detailStartBlocks(), (float)profile.detailEndBlocks(), 1f, (float)profile.revealFar());
         GL20.glUniform4f(atmosphere, (float)profile.hazeNear(), (float)profile.hazeFar(), (float)profile.hazeExponent(), 0);
         GL20.glUniform1f(reveal, RingSurfaceTextureRenderer.legacyProxyRevealScale());
+        GL20.glUniform1f(generationFog, RingSurfaceTextureRenderer.legacyProxyGenerationFog());
         GL20.glUniform1f(drawn, RingSurfaceTextureRenderer.legacyProxyDrawnThisFrame());
     }
 
