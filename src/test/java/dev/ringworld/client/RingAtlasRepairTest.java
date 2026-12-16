@@ -29,6 +29,32 @@ class RingAtlasRepairTest {
                 atlas.isComplete(), atlas.revision(), atlas.contentFingerprint());
     }
 
+    @Test void cacheHitUsesOneGridAndMissSubscribesWithItsOwnEmptyGrid() {
+        var complete = terrain();
+        var payload = target(complete);
+        var hit = ClientRingState.prepareAtlasInstall(GEOMETRY, payload, complete);
+        assertSame(complete, hit.visible());
+        assertSame(complete, hit.subscription());
+        assertFalse(hit.repair());
+        var miss = ClientRingState.prepareAtlasInstall(GEOMETRY, payload, null);
+        assertSame(miss.visible(), miss.subscription());
+        assertFalse(miss.repair());
+        assertEquals(0, miss.visible().presentCount());
+        assertEquals(complete.sampleStep(), miss.visible().sampleStep());
+        assertEquals(complete.worldHash(), miss.visible().worldHash());
+    }
+
+    @Test void olderCompleteCacheStaysPrivateUntilVerified() {
+        var complete = terrain();
+        var prior = terrain();
+        complete.advanceRevision();
+        var pending = ClientRingState.prepareAtlasInstall(GEOMETRY, target(complete), prior);
+        assertTrue(pending.repair());
+        assertSame(prior, pending.subscription());
+        assertEquals(0, pending.visible().presentCount());
+        assertNotSame(prior, pending.visible());
+    }
+
     @Test void aRecentCompleteFileNeedsAnOrderedCommitAndExactContent(@TempDir Path temp) throws Exception {
         var file = temp.resolve("prior.rwat.gz");
         var server = terrain();
