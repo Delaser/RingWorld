@@ -29,7 +29,10 @@ public final class RingRiverWater {
         int dy = pos.getY() - sea;
         // A continuous bubble column under the carved water can pull a boat down.
         boolean bed = dy <= -CENTRE_DEPTH - 1 && state.is(Blocks.MAGMA_BLOCK);
-        if (!bed && (dy < -2 || dy > 3)) return state;
+        // Ruined portal decoration can spread outside its template and
+        // seed a second platform or a bubble source above the planned bed.
+        boolean spill = dy >= -CENTRE_DEPTH && dy <= 3 && (state.is(Blocks.NETHERRACK) || state.is(Blocks.MAGMA_BLOCK));
+        if (!bed && !spill && (dy < -2 || dy > 3)) return state;
         double offset = pos.getZ() - field.riverCenterZ(pos.getX());
         if (!inLane(offset)) {
             if (dy == -1 && Math.abs(offset) <= 9.5 && state.is(Blocks.ICE)
@@ -48,7 +51,9 @@ public final class RingRiverWater {
             return Blocks.WATER.defaultBlockState();
         }
         if (dy < 0 && state.isAir()) return Blocks.WATER.defaultBlockState();
-        if (state.is(Blocks.DRIPSTONE_BLOCK) || state.is(Blocks.POINTED_DRIPSTONE)
+        if (spill || state.is(Blocks.MOSSY_COBBLESTONE) || state.is(Blocks.SEA_PICKLE)
+                || state.is(net.minecraft.tags.BlockTags.CORAL_BLOCKS)
+                || state.is(Blocks.DRIPSTONE_BLOCK) || state.is(Blocks.POINTED_DRIPSTONE)
                 || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.DIRT)
                 || state.is(Blocks.PACKED_ICE) || state.is(Blocks.BLUE_ICE) || state.is(Blocks.SNOW_BLOCK)
                 || state.is(Blocks.ICE) || state.is(Blocks.SNOW) || state.is(Blocks.LILY_PAD)

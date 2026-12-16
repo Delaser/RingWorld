@@ -59,19 +59,24 @@ public final class RingMacroTerrain {
         return 2.5 + Math.min(7.0, width * 0.65) * opening * opening;
     }
 
-    /** Smallest lateral shift clearing the full lane over a wreck's length.
+    /** Check every column, including pieces straddling a periodic join. */
+    public boolean intersectsBoatLane(int minX, int maxX, int minZ, int maxZ) {
+        return route().intersectsBoatLane(minX, maxX, minZ, maxZ);
+    }
+
+    /** Smallest lateral shift clearing the full lane over a template's length.
      * Keep the original start, template, loot and the vanilla height pass. */
-    public int wreckShift(int minX, int maxX, int minZ, int maxZ, int wall) {
+    public int templateShift(int minX, int maxX, int minZ, int maxZ, int wall) {
         double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
         for (int x = minX; x <= maxX; x++) {
             double centre = riverCenterZ(x);
             low = Math.min(low, centre);
             high = Math.max(high, centre);
         }
-        return fitWreck(low, high, minZ, maxZ, geometry.minWidthZ() + wall, geometry.maxWidthZ() - wall);
+        return fitTemplate(low, high, minZ, maxZ, geometry.minWidthZ() + wall, geometry.maxWidthZ() - wall);
     }
 
-    static int fitWreck(double low, double high, int minZ, int maxZ, int first, int last) {
+    static int fitTemplate(double low, double high, int minZ, int maxZ, int first, int last) {
         if (minZ > high + 2.5 || maxZ < low - 2.5) return 0;
         int north = (int)Math.floor(low - 4) - maxZ;
         int south = (int)Math.ceil(high + 4) - minZ;

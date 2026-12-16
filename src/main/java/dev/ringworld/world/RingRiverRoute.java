@@ -6,6 +6,7 @@ import net.minecraft.world.level.biome.Climate;
 final class RingRiverRoute {
     private static final int STEP = 16;
     private static final int ROW = 8;
+    private final RingGeometry geometry;
     private final double[] centres;
     private final double[] widths;
 
@@ -26,6 +27,7 @@ final class RingRiverRoute {
     }
 
     RingRiverRoute(RingGeometry geometry, long seed, Cost climate) {
+        this.geometry = geometry;
         int n = geometry.circumferenceChunks();
         centres = new double[n];
         widths = new double[n];
@@ -80,6 +82,15 @@ final class RingRiverRoute {
             widths[i] = Math.min(widths[i], (room - Math.abs(centres[i]) - 2.5) / 1.65);
             j = previous[i * rows + j];
         }
+    }
+
+    boolean intersectsBoatLane(int minX, int maxX, int minZ, int maxZ) {
+        long count = Math.min(geometry.circumferenceBlocks(), (long)maxX - minX + 1);
+        for (int i = 0; i < count; i++) {
+            double z = centre(geometry.wrapBlockX(minX + i));
+            if (minZ <= z + 2.5 && maxZ >= z - 2.5) return true;
+        }
+        return false;
     }
 
     double centre(double wrappedX) { return spline(centres, wrappedX); }

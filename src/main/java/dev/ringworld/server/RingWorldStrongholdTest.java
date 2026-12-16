@@ -118,6 +118,14 @@ public final class RingWorldStrongholdTest {
         if (start < 0 || start >= access.ringworld$getGeometry().circumferenceBlocks()) {
             throw new IllegalArgumentException("Expected a canonical river chunk column");
         }
+        // Force the adjacent banks to full status for independent structure and loot checks on disk.
+        if (Boolean.getBoolean("ringworld.testRiverBanks")) {
+            int bank = (int)Math.round(field.riverCenterZ(start + 8)) >> 4;
+            for (int cz = bank - 2; cz <= bank + 2; cz++) {
+                if (cz >= access.ringworld$getGeometry().minChunkZ()
+                        && cz <= access.ringworld$getGeometry().maxChunkZ()) world.getChunk(column, cz);
+            }
+        }
         int control = 0, frozen = 0, bankControl = 0, bankFrozen = 0, unsafe = 0;
         var centres = new java.util.StringJoiner(",");
         for (int x = start; x < start + 16; x++) {
@@ -142,7 +150,7 @@ public final class RingWorldStrongholdTest {
                     var state = world.getBlockState(pos);
                     if ((dy <= 0 && (!state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)
                             || state.is(Blocks.BUBBLE_COLUMN))) || !state.getCollisionShape(world, pos).isEmpty()) {
-                        unsafe++;
+                        if (unsafe++ == 0) RingWorldMod.LOGGER.warn("Blocked river at {} by {}", pos, state);
                         break;
                     }
                 }

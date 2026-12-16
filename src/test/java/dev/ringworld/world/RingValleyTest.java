@@ -6,6 +6,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingValleyTest {
     @Test
+    void villageSitesUseTheWholeFootprintIncludingTheSeam() {
+        var route = new RingRiverRoute(new RingGeometry(256, 16384), 297, (x, z) -> 0);
+        int z = (int)Math.round(route.centre(0));
+        for (int x : new int[]{-16384, 0, 16384}) {
+            assertTrue(route.intersectsBoatLane(x - 9, x + 3, z + 2, z + 6));
+            assertTrue(route.intersectsBoatLane(x, x, z - 2, z - 2));
+            assertFalse(route.intersectsBoatLane(x, x, z + 3, z + 8));
+            assertFalse(route.intersectsBoatLane(x - 9, x + 3, 120, 121));
+        }
+    }
+
+    @Test
+    void portalMovesAsOneTemplateAndStopsOnceClear() {
+        // Sea-level ruined portal at X 23201..23210, Large ring, seed 297.
+        double low = 45.2104587713304;
+        double high = 48.3919891769824;
+        int shift = RingMacroTerrain.fitTemplate(low, high, 43, 54, -251, 250);
+        assertEquals(10, shift);
+        assertEquals(55, 45 + shift); // chest stays two blocks inside the near edge
+        assertEquals(0, RingMacroTerrain.fitTemplate(low, high, 43 + shift, 54 + shift, -251, 250));
+        assertEquals(-10, RingMacroTerrain.fitTemplate(-high, -low, -54, -43, -251, 250));
+    }
+
+    @Test
     void deepOpenWaterCanCarryBubblesButSolidCoverStopsThem() {
         assertTrue(RingRiverWater.exposedBed(56, 63, y -> fail("no intervening blocks")));
         assertTrue(RingRiverWater.exposedBed(43, 63, y -> y >= 44 && y <= 56));
@@ -37,10 +61,10 @@ class RingValleyTest {
 
     @Test
     void wreckKeepsItsWholeFootprintBetweenLaneAndRim() {
-        assertEquals(-8, RingMacroTerrain.fitWreck(15, 18, 11, 19, -123, 122));
-        assertEquals(11, RingMacroTerrain.fitWreck(15, 18, 11, 19, 5, 122));
-        assertEquals(0, RingMacroTerrain.fitWreck(15, 18, -5, 12, -123, 122));
-        assertEquals(0, RingMacroTerrain.fitWreck(15, 18, 11, 19, 5, 25));
+        assertEquals(-8, RingMacroTerrain.fitTemplate(15, 18, 11, 19, -123, 122));
+        assertEquals(11, RingMacroTerrain.fitTemplate(15, 18, 11, 19, 5, 122));
+        assertEquals(0, RingMacroTerrain.fitTemplate(15, 18, -5, 12, -123, 122));
+        assertEquals(0, RingMacroTerrain.fitTemplate(15, 18, 11, 19, 5, 25));
     }
 
     @Test
