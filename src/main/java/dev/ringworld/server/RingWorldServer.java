@@ -194,14 +194,14 @@ public final class RingWorldServer {
                     x, z, Heightmap.Types.OCEAN_FLOOR_WG, world, generatorState.randomState());
         }
         if (generatorState instanceof RingStructureStateAccess access) {
-            access.ringworld$setStructurePolicy(geometry, policy, generator.getSeaLevel(),
+            access.ringworld$setStructurePolicy(geometry, policy, generationSettings.formatVersion() >= 2, generator.getSeaLevel(),
                     periodicClimateSampler, oceanFloorHeight);
             if (policy.oceanMonument().status() == RingMonumentResolution.Status.PENDING) {
                 RingMonumentResolution resolution = access.ringworld$resolvePendingOceanMonument();
                 policy = RingStructurePolicy.resolvePendingOceanMonument(world, resolution);
                 // New-world PENDING must become durable before any structure-start work can observe it.
                 world.getDataStorage().save();
-                access.ringworld$setStructurePolicy(geometry, policy, generator.getSeaLevel(),
+                access.ringworld$setStructurePolicy(geometry, policy, generationSettings.formatVersion() >= 2, generator.getSeaLevel(),
                         periodicClimateSampler, oceanFloorHeight);
                 if (resolution.status() == RingMonumentResolution.Status.SATISFIED) {
                     RingWorldMod.LOGGER.info(

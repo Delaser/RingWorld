@@ -150,6 +150,11 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess, dev
     }
 
     @Override
+    public RingMacroTerrain ringworld$riverField(RandomState state) {
+        return RingNoiseRouter.riverField(ringworld$getOrCreatePeriodicRouter(state, state.router()));
+    }
+
+    @Override
     public synchronized Climate.Sampler ringworld$getPeriodicClimateSampler(RandomState noiseConfig) {
         if (ringworld$geometry == null && ringworld$nether == null) return noiseConfig.sampler();
         NoiseRouter router = ringworld$getOrCreatePeriodicRouter(noiseConfig, noiseConfig.router());
@@ -232,7 +237,7 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess, dev
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/ChunkAccess;fillBiomesFromNoise(Lnet/minecraft/world/level/biome/BiomeResolver;Lnet/minecraft/world/level/biome/Climate$Sampler;)V"))
     private void ringworld$riverBiome(ChunkAccess chunk, BiomeResolver resolver, Climate.Sampler sampler) {
         RingGeometry geometry = ringworld$geometry;
-        if (geometry == null || !ringworld$generationSettings.continuousRiver()) {
+        if (geometry == null || !ringworld$generationSettings.legacyRiver()) {
             chunk.fillBiomesFromNoise(resolver, sampler);
             return;
         }

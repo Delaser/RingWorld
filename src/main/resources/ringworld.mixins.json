@@ -68,7 +68,7 @@
     "SurfaceSystemMixin",
     "WorldEntityLookupMixin",
     "WorldTickSchedulerMixin",
-    "RandomSpreadStructurePlacementMixin",
+    "RandomSpreadStructurePlacementMixin", "RingStructureFootprintMixin",
     "ServerAutosaveMixin",
     "ChunkMapMaintenanceMixin",
     "RegionUpgradeScanMixin",
