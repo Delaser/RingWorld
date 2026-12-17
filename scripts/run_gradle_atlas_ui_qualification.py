@@ -39,10 +39,18 @@ FIXTURE = "atlas-ui-revision"
 HANDSHAKE_FIXTURE = "client-handshake"
 PASS_MARKER = "[atlas-ui-test] PASS"
 FAIL_MARKER = "[atlas-ui-test] FAIL"
-CAPTURE_PREFIXES = tuple(f"atlas-ui-{index:02d}-" for index in range(1, 12))
+# The Gradle fixture disables automatic generation and captures the cost confirmation.
+# Stage 02 records multiple pages and controls. A single prefix match cannot identify them.
+CAPTURE_NAMES = tuple(f"atlas-ui-{step}.png" for step in (
+    "01-pause-menu", "02-map-initial", "02-world-on", "02-world-off", "02-world-restored",
+    "02-display", "02-correction-off", "02-correction-eight", "02-correction-one",
+    "02-correction-restored", "02-display-details", "02-technical", "03-confirm-cost",
+    "04-running", "05-progressive-handoff", "06-reopened", "07-paused", "08-resumed",
+    "09-cancelled", "10-retry-confirm", "11-complete",
+))
 HANDSHAKE_MARKERS = (
     "[atlas-ui-test] client-ready",
-    "[atlas-ui-test] settings-v3-mapping-4",
+    "[atlas-ui-test] settings-v5-mapping-4",
     "[atlas-ui-test] disconnect-clear",
 )
 
@@ -81,9 +89,9 @@ def _command(
 
 def _server_ack_marker(loader: object) -> str:
     if loader == "fabric":
-        return "RingWorld settings acknowledged by AtlasUiTester: 2048x128, format 3"
+        return "RingWorld settings acknowledged by AtlasUiTester: 2048x128, format 5"
     if loader == "neoforge":
-        return "RingWorld settings acknowledged by AtlasUiTester on NeoForge: format 3"
+        return "RingWorld settings acknowledged by AtlasUiTester on NeoForge: format 5"
     raise GradleAtlasUiError("unsupported loader")
 
 
@@ -105,17 +113,19 @@ def _verify_outputs(paths: QualificationPaths, loader: object) -> tuple[Path, tu
         raise GradleAtlasUiError("Atlas UI fixture terminal PASS preceded disconnect clear")
     if text.find(_server_ack_marker(loader)) < 0 \
             or text.find(_server_ack_marker(loader)) >= text.find(HANDSHAKE_MARKERS[-1]):
-        raise GradleAtlasUiError("Atlas UI integrated server did not accept format-3 settings acknowledgement")
+        raise GradleAtlasUiError("Atlas UI integrated server did not accept format-5 settings acknowledgement")
     captures: list[Path] = []
     screenshots = run_root / "screenshots"
-    for prefix in CAPTURE_PREFIXES:
-        matches = tuple(sorted(screenshots.glob(prefix + "*.png")))
-        if len(matches) != 1 or matches[0].is_symlink() or not matches[0].is_file():
-            raise GradleAtlasUiError(f"Atlas UI capture is missing or ambiguous: {prefix}")
-        data = matches[0].read_bytes()
+    if {path.name for path in screenshots.glob("atlas-ui-*.png")} != set(CAPTURE_NAMES):
+        raise GradleAtlasUiError("Missing or unexpected Atlas UI capture")
+    for name in CAPTURE_NAMES:
+        capture = screenshots / name
+        if capture.is_symlink() or not capture.is_file():
+            raise GradleAtlasUiError(f"Unsafe Atlas UI capture {name}")
+        data = capture.read_bytes()
         if len(data) < 128 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise GradleAtlasUiError(f"Atlas UI capture is not a valid PNG: {matches[0].name}")
-        captures.append(matches[0])
+            raise GradleAtlasUiError(f"Atlas UI capture is not a valid PNG: {name}")
+        captures.append(capture)
     level_data = tuple((run_root / "saves").glob("**/level.dat"))
     if len(level_data) != 1 or level_data[0].is_symlink() or not level_data[0].is_file():
         raise GradleAtlasUiError("Atlas UI fixture did not create exactly one disposable world")
@@ -164,7 +174,7 @@ def _payload(
             "integrated_server": verdict is Verdict.PASS,
             "atlas_completed": verdict is Verdict.PASS,
             "revisioned_edit_verified": verdict is Verdict.PASS,
-            "format3_mapping4_handshake": verdict is Verdict.PASS,
+            "format5_mapping4_handshake": verdict is Verdict.PASS,
             "normal_disconnect_cleared_client_state": verdict is Verdict.PASS,
             "production_launcher": False,
             "frozen_candidate_jar": False,
@@ -183,7 +193,7 @@ def _handshake_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
         "actual_minecraft_client": payload["claims"]["actual_minecraft_client"],
         "exact_patch_dependencies": payload["claims"]["exact_patch_dependencies"],
         "integrated_server": payload["claims"]["integrated_server"],
-        "format3_mapping4_handshake": payload["claims"]["format3_mapping4_handshake"],
+        "format5_mapping4_handshake": payload["claims"]["format5_mapping4_handshake"],
         "resources_and_render_pipeline_exercised": payload["claims"]["actual_minecraft_client"],
         "normal_disconnect_cleared_client_state": payload["claims"]["normal_disconnect_cleared_client_state"],
         "production_launcher": False,
