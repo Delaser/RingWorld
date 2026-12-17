@@ -29,6 +29,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.vehicle.Minecart;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RailBlock;
@@ -161,6 +162,7 @@ public final class RingCreate610ClientFixture {
         } else {
             ClientRingState.updateCameraPosition(client.player.getX());
         }
+        if (Boolean.getBoolean("ringworld.reviewWorks")) return FactoryCrossingReview.tick(client);
         return offMode() ? tickOff(client, geometry) : tickDefault(client, geometry);
     }
 
@@ -212,11 +214,11 @@ public final class RingCreate610ClientFixture {
             if (!driveToHighChart(client, geometry)) return true;
             if (stageTicks < 80 || !client.levelRenderer.hasRenderedAllSections()) return true;
             if (BackendManager.isBackendOn()) return finish(client, false, "OFF launch selected a live backend");
-            if (RingCreate610MixinPlugin.appliedServerMixinCount() != 4
-                    || RingCreate610MixinPlugin.appliedClientMixinCount() != 8) {
+            if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
+                    || RingCreate610MixinPlugin.machineClientMixinCount() != RingCreate610MixinPlugin.expectedMachineClientMixinCount()) {
                 return finish(client, false, "OFF mixin-counts server="
-                        + RingCreate610MixinPlugin.appliedServerMixinCount() + " client="
-                        + RingCreate610MixinPlugin.appliedClientMixinCount());
+                        + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
+                        + RingCreate610MixinPlugin.machineClientMixinCount());
             }
             if (RingCreate610ClientDiagnostics.snapshot().curvedEmbeddingTransforms() != 0) {
                 return finish(client, false, "OFF path invoked ContraptionVisual embedding");
@@ -401,6 +403,32 @@ public final class RingCreate610ClientFixture {
         advance(6);
     }
 
+    // A player's endpoint view hides most of both belts. Frame the assembly only after
+    // both real interactions, without teleporting the player or altering entity tracking.
+    private ArmorStand overview;
+    private int overviewTicks;
+
+    private boolean frameAssembly(Minecraft client, RingGeometry geometry, boolean high) {
+        if (overview == null) {
+            double x = high ? geometry.circumferenceBlocks() - 10.0 : 9.0;
+            float yaw = high ? -56.0F : 56.0F;
+            overview = new ArmorStand(client.level, x, 126.0, 76.0);
+            overview.setInvisible(true);
+            overview.moveTo(x, 126.0, 76.0, yaw, 33.0F);
+            overview.setYHeadRot(yaw);
+            overview.yHeadRotO = yaw;
+            overview.setOldPosAndRot();
+            client.setCameraEntity(overview);
+            overviewTicks = 0;
+        }
+        return ++overviewTicks >= 20;
+    }
+
+    private void restorePlayerView(Minecraft client) {
+        if (overview != null && client.getCameraEntity() == overview) client.setCameraEntity(client.player);
+        overview = null;
+    }
+
     private void waitReverseTransferAndCaptureHigh(Minecraft client, RingGeometry geometry) {
         if (!reverseVerified && stageTicks % 5 == 0) {
             verifyClickedBeltAsync(client, RingCreate610ServerFixture.REVERSE_CLICK_Z,
@@ -416,6 +444,7 @@ public final class RingCreate610ClientFixture {
         if (!driveToHighChart(client, geometry)) return;
         if (stageTicks < 80 || !client.levelRenderer.hasRenderedAllSections()
                 || !verifyClientControllerChart(client, geometry, true)) return;
+        if (!frameAssembly(client, geometry, true)) return;
         if (!captureWithEntityProof(client,
                 "ringworld-create-default-high-opaque-translucent",
                 highRouteContraptionId, "high-static", "none", "high",
@@ -465,6 +494,7 @@ public final class RingCreate610ClientFixture {
                         "[create-compat-client] high mounted route PASS uninterruptedTicks={} {}",
                         routePhaseTicks, highRouteBaseline.describe());
                 lowChartHop = 0;
+                restorePlayerView(client);
                 advanceRoutePhase(3);
             }
             case 3 -> {
@@ -479,6 +509,7 @@ public final class RingCreate610ClientFixture {
                             true, "old high route after chart relocation");
                 }
                 if (!highRouteCleanupComplete) return;
+                if (!frameAssembly(client, geometry, false)) return;
                 advanceRoutePhase(4);
             }
             case 4 -> {
@@ -521,6 +552,7 @@ public final class RingCreate610ClientFixture {
                 RingWorldMod.LOGGER.info(
                         "[create-compat-client] low mounted route PASS uninterruptedTicks={} {}",
                         routePhaseTicks, lowRouteBaseline.describe());
+                restorePlayerView(client);
                 advanceRoutePhase(7);
             }
             case 7 -> {
@@ -584,8 +616,10 @@ public final class RingCreate610ClientFixture {
         if (stageTicks < 100 || !client.levelRenderer.hasRenderedAllSections()) return;
         requestDurableReloadVerification(client);
         if (!durableReloadVerified || !verifyClientControllerChart(client, geometry, true)) return;
+        if (!frameAssembly(client, geometry, true)) return;
         captureWithoutEntityTarget(client, "ringworld-create-default-reopened-high",
                 "durable-controller", "none", "high", "durable+gameplay");
+        restorePlayerView(client);
         lowChartHop = 0;
         advance(12);
     }
@@ -593,13 +627,15 @@ public final class RingCreate610ClientFixture {
     private void verifyReopenedLowChartAndFinish(Minecraft client, RingGeometry geometry) {
         if (!driveToLowChart(client, geometry) || stageTicks < 80
                 || !verifyClientControllerChart(client, geometry, false)) return;
+        if (!frameAssembly(client, geometry, false)) return;
         captureWithoutEntityTarget(client, "ringworld-create-default-reopened-low",
                 "durable-controller", "none", "low", "durable+gameplay");
-        if (RingCreate610MixinPlugin.appliedServerMixinCount() != 4
-                || RingCreate610MixinPlugin.appliedClientMixinCount() != 8) {
+        restorePlayerView(client);
+        if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
+                || RingCreate610MixinPlugin.machineClientMixinCount() != RingCreate610MixinPlugin.expectedMachineClientMixinCount()) {
             finish(client, false, "mixin-counts server="
-                    + RingCreate610MixinPlugin.appliedServerMixinCount() + " client="
-                    + RingCreate610MixinPlugin.appliedClientMixinCount());
+                    + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
+                    + RingCreate610MixinPlugin.machineClientMixinCount());
             return;
         }
         finish(client, true, summary("default realClicks=both-directions preview=both-charts transfer=true durable=true controllerCharts=both"));
@@ -1006,8 +1042,8 @@ public final class RingCreate610ClientFixture {
         RingCreate610ClientDiagnostics.Snapshot diagnostics = RingCreate610ClientDiagnostics.snapshot();
         String backend = Backend.REGISTRY.getIdOrThrow(BackendManager.currentBackend()).toString();
         return detail + " backend=" + backend
-                + " serverMixins=" + RingCreate610MixinPlugin.appliedServerMixinCount()
-                + " clientMixins=" + RingCreate610MixinPlugin.appliedClientMixinCount()
+                + " serverMixins=" + RingCreate610MixinPlugin.machineServerMixinCount()
+                + " clientMixins=" + RingCreate610MixinPlugin.machineClientMixinCount()
                 + " attachedReads=" + diagnostics.attachedControllerReads()
                 + " detachedReads=" + diagnostics.detachedControllerReads()
                 + " deferredRepairs=" + diagnostics.deferredControllerRepairs()

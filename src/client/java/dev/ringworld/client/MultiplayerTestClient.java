@@ -103,9 +103,30 @@ public final class MultiplayerTestClient {
     private int seamWeatherProbeTicks;
     private int completionGraceTicks;
     private boolean clientStopRequested;
+    private boolean performanceConnected;
+    private boolean raidConnected;
+
+    private final TorusTransferTestClient torusTrip = Boolean.getBoolean("ringworld.torusTransferTest")
+            ? new TorusTransferTestClient() : null;
 
     public boolean tick(Minecraft client) {
+        if (torusTrip != null) return torusTrip.tick(client);
         if (role.isEmpty()) return false;
+        if (Boolean.getBoolean("ringworld.raidTestClient") && raidConnected && client.level == null) {
+            if (!RingWorldClientSession.isCleared()) {
+                throw new IllegalStateException("Raid client retained session state after disconnect");
+            }
+            RingWorldMod.LOGGER.info("[raid-test-client:{}] disconnected; raw session cleared; stopping normally", role);
+            client.stop(); return true;
+        }
+        if (Boolean.getBoolean("ringworld.performanceClient") && performanceConnected && client.level == null) {
+            RingWorldMod.LOGGER.info("[performance-client:{}] disconnected after joining; stopping client", role);
+            client.stop(); return true;
+        }
+        if (Boolean.getBoolean("ringworld.outsideBuildingTest")
+                && OutsideBuildingTestClient.finishIfDisconnected(client)) return true;
+        if (Boolean.getBoolean("ringworld.offRingVisibilityTest")
+                && OffRingVisibilityTestClient.finishIfDisconnected(client)) return true;
         if (!optionsApplied) {
             client.options.renderDistance().set(Math.clamp(Integer.getInteger(
                     "ringworld.multiplayerTestViewDistanceChunks", 2), 2, 32));
@@ -113,6 +134,12 @@ public final class MultiplayerTestClient {
             client.options.enableVsync().set(false);
             client.options.pauseOnLostFocus = false;
             client.options.onboardAccessibility = false;
+            if (Boolean.getBoolean("ringworld.performanceClient")) {
+                client.options.framerateLimit().set(60);
+                client.options.graphicsMode().set(net.minecraft.client.GraphicsStatus.FANCY);
+                client.options.cloudStatus().set(net.minecraft.client.CloudStatus.FANCY);
+                client.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER).set(0.0);
+            }
             optionsApplied = true;
         }
         if (client.level == null || client.player == null) {
@@ -120,12 +147,39 @@ public final class MultiplayerTestClient {
             return true;
         }
         if (client.screen instanceof PauseScreen) client.setScreen(null);
+        if (Boolean.getBoolean("ringworld.raidTestClient")) {
+            raidConnected = true;
+            return true;
+        }
+        if (Boolean.getBoolean("ringworld.performanceClient")) {
+            performanceConnected = true;
+            if (client.gameMode != null && client.gameMode.getPlayerMode() == GameType.CREATIVE
+                    && !client.player.getAbilities().flying) {
+                client.player.getAbilities().flying = true;
+                client.player.onUpdateAbilities();
+            }
+            return true;
+        }
         if (!readySent && client.isGameLoadFinished()) {
+            if (Boolean.getBoolean("ringworld.multiplayerDifferentLod")) {
+                var selected = role.equals("A") ? dev.ringworld.world.RingLodQuality.LOW
+                        : dev.ringworld.world.RingLodQuality.HIGH;
+                RingClientLodTuning.select(selected);
+                RingWorldMod.LOGGER.info("[multiplayer:{}] independent client LOD={}", role, selected.command());
+            }
             if (sendResult("client_ready", true, client.player.getX())) {
                 readySent = true;
                 RingWorldMod.LOGGER.info("[multiplayer:{}] client world fully loaded x={}",
                         role, client.player.getX());
             }
+        }
+        if (Boolean.getBoolean("ringworld.outsideBuildingTest")) {
+            OutsideBuildingTestClient.tick(client, role);
+            return true;
+        }
+        if (Boolean.getBoolean("ringworld.offRingVisibilityTest")) {
+            OffRingVisibilityTestClient.tick(client, role);
+            return true;
         }
         stageTicks++;
         switch (stage) {

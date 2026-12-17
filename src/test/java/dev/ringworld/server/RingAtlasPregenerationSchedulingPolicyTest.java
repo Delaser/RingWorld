@@ -15,4 +15,16 @@ class RingAtlasPregenerationSchedulingPolicyTest {
         assertFalse(RingAtlasPregenerationSchedulingPolicy.maySchedule(AtlasPregenerationState.SAVING));
         assertFalse(RingAtlasPregenerationSchedulingPolicy.maySchedule(AtlasPregenerationState.CANCELLED));
     }
+
+    @Test
+    void storagePressureCannotObstructPauseCompletionOrTeardown() {
+        for (var state : AtlasPregenerationState.values()) {
+            assertFalse(RingAtlasPregenerationSchedulingPolicy.mayHoldForStorage(state, true, false));
+            assertFalse(RingAtlasPregenerationSchedulingPolicy.mayHoldForStorage(state, false, true));
+            if (state != AtlasPregenerationState.RUNNING) {
+                assertFalse(RingAtlasPregenerationSchedulingPolicy.mayHoldForStorage(state, false, false));
+            }
+        }
+        assertTrue(RingAtlasPregenerationSchedulingPolicy.mayHoldForStorage(AtlasPregenerationState.RUNNING, false, false));
+    }
 }

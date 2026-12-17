@@ -104,6 +104,25 @@ def qualificationRunDirectory = { String historicPath ->
 	return new File(new File(qualificationCellRoot, "run"), relative).path
 }
 def qualificationRunFile = { String historicPath -> file(qualificationRunDirectory(historicPath)) }
+// Disposable qualification clients read options after profile preparation has finished.
+ext.muteQualificationClient = { File profile ->
+    def runRoot = new File(qualificationCellRoot, 'run').canonicalFile.toPath()
+    if (!profile.canonicalFile.toPath().startsWith(runRoot)) {
+        throw new GradleException("Expected an isolated qualification client: ${profile}")
+    }
+    providers.exec {
+        commandLine(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+                ? 'python' : 'python3', rootProject.file('scripts/mute_backport_test_client.py'), profile)
+    }.result.get().assertNormalExitValue()
+}
+if (qualificationEnabled) {
+    tasks.withType(net.fabricmc.loom.task.RunGameTask).configureEach { launch ->
+        doFirst {
+            def run = loom.runs.getByName(launch.name.substring(3).uncapitalize())
+            if (run.environment == 'client') rootProject.ext.muteQualificationClient(file(run.runDir))
+        }
+    }
+}
 ext.ringQualificationEnabled = qualificationEnabled
 ext.ringQualificationCellRoot = qualificationCellRoot
 ext.ringQualificationRunDirectory = qualificationRunDirectory
@@ -147,6 +166,14 @@ def fabricRaidSeamPort = {
 }
 
 repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri('https://api.modrinth.com/maven') } }
+        filter {
+            includeModule('maven.modrinth', 'distanthorizonsapi')
+            includeModule('maven.modrinth', 'iris')
+            includeModule('maven.modrinth', 'sodium')
+        }
+    }
 	mavenCentral()
 }
 
@@ -328,9 +355,17 @@ loom {
 			name "RingWorld Atlas UI Regression"
 			runDir qualificationRunDirectory("run-atlas-ui")
 			vmArg "-Dringworld.atlasUiTest=true"
+			vmArg "-Dringworld.projectionGpuProbe=true"
 			vmArg "-Dringworld.atlasUiExpectedBuildLabel=${project.release_label} · ${project.mod_version}"
 			// Minecraft login names are limited to 16 characters.
 			programArgs "--username", "AtlasUiTester"
+		}
+		optionalVisualSmokeClient {
+			client()
+			name "RingWorld Optional Visual Smoke"
+			runDir qualificationRunDirectory("run-optional-visual-smoke")
+			vmArg "-Dringworld.optionalVisualSmoke=true"
+			programArgs "--username", "VisualSmoke", "--width", "1280", "--height", "720"
 		}
 		creationUiClient {
 			client()
@@ -412,9 +447,11 @@ def strongholdTestDirectory = qualificationRunFile("run-stronghold-test")
 def headlessPrewarmDirectory = qualificationRunFile("run-headless-prewarm")
 def raidSeamDirectory = qualificationRunFile("run-raid-seam")
 
+apply from: "gradle/runtime-evidence.gradle"
+
 def requireFabricRuntimeGateLog = { File logFile, String passMarker,
 									 String failMarker, String label ->
-	def log = logFile.isFile() ? logFile.getText("UTF-8") : ""
+	def log = logFile.isFile() ? readRuntimeEvidenceLog(logFile) : ""
 	if (!log.contains(passMarker) || log.contains(failMarker)) {
 		throw new GradleException("${label} did not pass; inspect ${logFile}")
 	}
@@ -426,7 +463,7 @@ def requireFabricRuntimeGateLog = { File logFile, String passMarker,
 // shaped 2-D window proof, so emergency Atlas coverage cannot masquerade as a
 // settled Experiment 19 handoff.
 def requireProjectionSettledRadius = { File logFile, String label ->
-	def log = logFile.isFile() ? logFile.getText("UTF-8") : ""
+	def log = logFile.isFile() ? readRuntimeEvidenceLog(logFile) : ""
 	def markerLines = log.readLines().findAll {
 		it.contains("[projection-capture] handoff capture armed at requestedChunks=")
 	}
@@ -459,7 +496,7 @@ ext.requireProjectionSettledRadius = requireProjectionSettledRadius
 // remains inside the fixed 0.58V proxy onset. Bind the screenshot to both the
 // measured chunks and the renderer-published opaque-near fallback state.
 def requireProjectionStreamingFallback = { File logFile, String label ->
-	def log = logFile.isFile() ? logFile.getText("UTF-8") : ""
+	def log = logFile.isFile() ? readRuntimeEvidenceLog(logFile) : ""
 	if (!log.contains("[projection-capture] result=true, streaming fallback capture complete")
 			|| log.contains("[projection-capture] result=false")) {
 		throw new GradleException("${label} did not pass; inspect ${logFile}")
@@ -561,7 +598,7 @@ ext.requireProjectionStreamingFallback = requireProjectionStreamingFallback
 // published state so a broad rain/Atlas tone drift cannot pass a one-row image
 // continuity check merely because it is gradual.
 def requireProjectionRevealScale = { File logFile, String label, String environment ->
-	def markerLines = logFile.isFile() ? logFile.readLines("UTF-8").findAll {
+	def markerLines = logFile.isFile() ? readRuntimeEvidenceLog(logFile).readLines().findAll {
 		it.contains("[projection-capture] handoff capture armed at requestedChunks=")
 	} : []
 	if (markerLines.isEmpty()) {
@@ -582,16 +619,38 @@ def requireProjectionRevealScale = { File logFile, String label, String environm
 	}
 	boolean rain = environment == "rain"
 	if (!Double.isFinite(scale) || scale < 0.0D || scale > 1.0D
-			|| (rain ? scale > 0.05D : scale < 0.95D)) {
+			|| (rain ? Math.abs(scale - 0.55D) > 0.002D : scale < 0.95D)) {
 		throw new GradleException(
 				"${label} has proxy reveal scale ${scale} for ${environment}: ${logFile}")
+	}
+	if (rain) {
+		def weatherLines = readRuntimeEvidenceLog(logFile).readLines().findAll {
+			it.contains("[projection-rain-visibility]")
+		}
+		if (weatherLines.size() != 3) {
+			throw new GradleException("${label} requires three visible full-rain captures: ${logFile}")
+		}
+		weatherLines.eachWithIndex { line, stage ->
+			def weather = (line =~ /stage=(\d+), rain=([+\-0-9.Ee]+), revealScale=([+\-0-9.Ee]+), proxyDrawn=([+\-0-9.Ee]+)/)
+			if (!weather.find()) {
+				throw new GradleException("${label} has malformed rain visibility evidence: ${logFile}")
+			}
+			double amount = Double.parseDouble(weather.group(2))
+			double reveal = Double.parseDouble(weather.group(3))
+			double drawn = Double.parseDouble(weather.group(4))
+			if (weather.group(1).toInteger() != stage || !Double.isFinite(amount)
+					|| amount < 0.99D || amount > 1.0D || !Double.isFinite(reveal)
+					|| Math.abs(reveal - 0.55D) > 0.002D || drawn != 1.0D) {
+				throw new GradleException("${label} did not prove visible full-rain Atlas stage ${stage}: ${logFile}")
+			}
+		}
 	}
 }
 ext.requireProjectionRevealScale = requireProjectionRevealScale
 
 def requireProjectionGraphicsMode = { File logFile, String label, String expected ->
 	expected = expected.trim().toLowerCase(Locale.ROOT)
-	def markerLines = logFile.isFile() ? logFile.readLines("UTF-8").findAll {
+	def markerLines = logFile.isFile() ? readRuntimeEvidenceLog(logFile).readLines().findAll {
 		it.contains("[projection-capture] applied unattended focus policy and pre-login ")
 	} : []
 	if (markerLines.size() != 1
@@ -603,7 +662,7 @@ def requireProjectionGraphicsMode = { File logFile, String label, String expecte
 ext.requireProjectionGraphicsMode = requireProjectionGraphicsMode
 
 def requirePartialAtlasHandoff = { File logFile, String label ->
-	def policyLines = logFile.isFile() ? logFile.readLines("UTF-8").findAll {
+	def policyLines = logFile.isFile() ? readRuntimeEvidenceLog(logFile).readLines().findAll {
 		it.contains("[atlas-ui-test] applied pre-login view distance=")
 	} : []
 	if (policyLines.size() != 1
@@ -612,7 +671,7 @@ def requirePartialAtlasHandoff = { File logFile, String label ->
 		throw new GradleException(
 				"${label} did not bind its pre-login partial-capture policy: ${logFile}")
 	}
-	def markerLines = logFile.isFile() ? logFile.readLines("UTF-8").findAll {
+	def markerLines = logFile.isFile() ? readRuntimeEvidenceLog(logFile).readLines().findAll {
 		it.contains("[atlas-ui-test] partial-handoff requestedChunks=")
 	} : []
 	if (markerLines.size() != 1) {
@@ -697,6 +756,8 @@ def requireReadablePng = { File screenshot, String label ->
 		input.close()
 	}
 }
+
+ext.requireReadablePng = requireReadablePng
 
 def requireNonUniformPng = { File screenshot, String label ->
 	requireReadablePng(screenshot, label)
@@ -1066,6 +1127,16 @@ def requireHandoffShaderBindingContract = {
 					"${programFile} does not declare the exact proxy-drawn uniform")
 		}
 		fragments.add(program.fragment.toString())
+		if (id == "rendertype_translucent") {
+			["RingWorldWaterStill", "RingWorldWaterFlow"].each { name ->
+				def waterUniforms = program.uniforms.findAll { it.name == name }
+				if (waterUniforms.size() != 1 || waterUniforms.first().type != "float"
+						|| waterUniforms.first().count != 4
+						|| waterUniforms.first().values != [-1.0, -1.0, -1.0, -1.0]) {
+					throw new GradleException("${programFile} lacks the fail-closed ${name} binding")
+				}
+			}
+		}
 	}
 	fragments.each { fragment ->
 		def fragmentFile = new File(shaderRoot, "${fragment}.fsh")
@@ -1153,12 +1224,20 @@ def requireHandoffShaderBindingContract = {
 	}
 }
 
+tasks.register("verifyBackportHandoffShaderBindings") {
+	group = "ringworld verification"
+	description = "Checks legacy terrain uniform bindings and the accepted proxy draw/readiness contract."
+	doLast { requireHandoffShaderBindingContract() }
+}
+
+apply from: 'gradle/foliage-atlas-contract.gradle'
+
 def verifyHandoffFoliageOutputs = { File runDirectory, String label ->
 	requireHandoffShaderBindingContract()
 	def logFile = new File(runDirectory, "logs/latest.log")
-	def log = logFile.isFile() ? logFile.getText("UTF-8") : ""
+	def log = logFile.isFile() ? readRuntimeEvidenceLog(logFile) : ""
 	if (!log.contains(
-			"[handoff-foliage-capture] result=true, captures complete, screenshots=9")
+            "[handoff-foliage-capture] result=true, captures complete, screenshots=11")
 			|| log.contains("[handoff-foliage-capture] result=false")
 			|| log.contains("[handoff-foliage-capture] ")
 					&& log.contains(" screenshot failure:")) {
@@ -1183,10 +1262,10 @@ def verifyHandoffFoliageOutputs = { File runDirectory, String label ->
 			|| Math.abs(Double.parseDouble(identity.group(1)) - 4_096.5D) > 0.001D
 			|| Math.abs(Double.parseDouble(identity.group(2)) - 120.0D) > 0.001D
 			|| Math.abs(Double.parseDouble(identity.group(3)) + 17.5D) > 0.001D
-			|| identity.group(4) != "c4f99d1076b39de3"
-			|| identity.group(5).toInteger() != 8
-			|| identity.group(6).toInteger() != 65_536
-			|| identity.group(7).toInteger() != 65_536
+			|| identity.group(4) != "99266ba30dab5309"
+			|| identity.group(5).toInteger() != 1
+			|| identity.group(6).toInteger() != 4_194_304
+			|| identity.group(7).toInteger() != 4_194_304
 			|| identity.group(8).toInteger() != 1_280
 			|| identity.group(9).toInteger() != 720) {
 		throw new GradleException("${label} did not bind the immutable production Atlas: ${logFile}")
@@ -1289,7 +1368,7 @@ def verifyHandoffFoliageOutputs = { File runDirectory, String label ->
 	int resetFallbackIndex = log.indexOf(resetFallbackLines.first())
 	int resetRecoveryIndex = log.indexOf(resetRecoveryLines.first())
 	int resultIndex = log.indexOf(
-			"[handoff-foliage-capture] result=true, captures complete, screenshots=9")
+            "[handoff-foliage-capture] result=true, captures complete, screenshots=11")
 	if (!(resetRequestedIndex < resetFallbackIndex
 			&& resetFallbackIndex < resetRecoveryIndex
 			&& resetRecoveryIndex < resultIndex)) {
@@ -1378,16 +1457,34 @@ def verifyHandoffFoliageOutputs = { File runDirectory, String label ->
 	if (clearedLines.size() != 1) {
 		throw new GradleException("${label} requires one cleared-fixture marker: ${logFile}")
 	}
-	def cleared = (clearedLines.first() =~ /blocks=(\d+), atlasRevision=(\d+)/)
+    def cleared = (clearedLines.first() =~ /blocks=(\d+), atlasRevision=(\d+), content=(\d+), originalBlocks=(\d+)/)
 	if (!cleared.find() || cleared.group(1).toInteger() != 7_508
 			|| cleared.group(2).toLong() != quiescence["post-clear"]
-			|| quiescence["pre-fixture"] != quiescence["post-fixture"]
-			|| quiescence["post-fixture"] != quiescence["post-clear"]
 			|| atlasRevision != quiescence["post-fixture"]) {
 		throw new GradleException(
 				"${label} did not isolate live foliage from Atlas revisions: ${logFile}")
 	}
-	["empty-a", "empty-b"].each { id ->
+    def contentLines = log.readLines().findAll { it.contains('[handoff-foliage-capture] Atlas content contract ') }
+    def authorityLines = log.readLines().findAll { it.contains('[handoff-foliage-capture] Atlas-only authority ') }
+    if (contentLines.size() != 1 || authorityLines.size() != 1)
+        throw new GradleException("${label} lacks unique Atlas content/authority evidence")
+    def content = (contentLines.first() =~ /beforeRevision=(\d+), beforeContent=(\d+), fixtureRevision=(\d+), fixtureContent=(\d+), probeX=(-?\d+), probeZ=(-?\d+), probeHeight=(\d+), originalBlocks=(\d+)/)
+    def authority = (authorityLines.first() =~ /serverBlocks=(\d+), clientOriginalBlocks=(\d+), atlasRevision=(\d+), content=(\d+)/)
+    if (!content.find() || !authority.find() || content.group(1).toLong() != quiescence['pre-fixture']
+            || content.group(3).toLong() != atlasRevision)
+        throw new GradleException("${label} has unbound Atlas content evidence")
+    project.ext.validateFoliageAtlasContract([
+            beforeRevision: content.group(1).toLong(), beforeContent: content.group(2),
+            fixtureRevision: content.group(3).toLong(), fixtureContent: content.group(4),
+            probeX: content.group(5).toInteger(), probeZ: content.group(6).toInteger(),
+            probeHeight: content.group(7).toInteger(), originalBlocks: content.group(8).toInteger(),
+            clearRevision: cleared.group(2).toLong(), clearContent: cleared.group(3),
+            clearOriginalBlocks: cleared.group(4).toInteger(), serverBlocks: authority.group(1).toInteger(),
+            clientOriginalBlocks: authority.group(2).toInteger(), controlRevision: authority.group(3).toLong(),
+            controlContent: authority.group(4)])
+    def controlRevisions = ['atlas-only-a': atlasRevision, 'atlas-only-b': atlasRevision,
+                            'empty-a': quiescence['post-clear'], 'empty-b': quiescence['post-clear']]
+    controlRevisions.each { id, expectedRevision ->
 		def lines = log.readLines().findAll {
 			it.contains("[handoff-foliage-capture] captured ${id} at ")
 		}
@@ -1401,7 +1498,7 @@ def verifyHandoffFoliageOutputs = { File runDirectory, String label ->
 				|| Math.abs(Double.parseDouble(pose.group(3)) - 0.5D) > 0.001D
 				|| Math.abs(Double.parseDouble(pose.group(4)) - 90.0D) > 0.001D
 				|| Math.abs(Double.parseDouble(pose.group(5)) - fixturePitch) > 0.001D
-				|| pose.group(6).toLong() != quiescence["post-clear"]
+                || pose.group(6).toLong() != expectedRevision
 				|| Double.parseDouble(pose.group(7)) < 0.95D
 				|| !pose.group(8).toBoolean()
 				|| pose.group(9).toInteger() != 70
@@ -1420,7 +1517,7 @@ def verifyHandoffFoliageOutputs = { File runDirectory, String label ->
 		requireHandoffFoliageDetail(screenshot, label)
 		screenshots[id] = screenshot
 	}
-	["empty-a", "empty-b"].each { id ->
+    controlRevisions.keySet().each { id ->
 		def screenshot = new File(runDirectory,
 				"screenshots/ringworld-handoff-foliage-${id}.png")
 		requireReadablePng(screenshot, label)
@@ -1428,12 +1525,15 @@ def verifyHandoffFoliageOutputs = { File runDirectory, String label ->
 	}
 	requireReadablePng(new File(runDirectory,
 			"screenshots/ringworld-handoff-foliage-reset-fallback.png"), label)
-	requireHandoffFoliageRepeatability(screenshots, label)
+    def isolatedScreenshots = new LinkedHashMap(screenshots)
+    isolatedScreenshots['empty-a'] = screenshots['atlas-only-a']
+    isolatedScreenshots['empty-b'] = screenshots['atlas-only-b']
+    requireHandoffFoliageRepeatability(isolatedScreenshots, label)
 }
 ext.verifyHandoffFoliageOutputs = verifyHandoffFoliageOutputs
 
 def requireVisualParitySeamMotionMetrics = { File logFile, String label ->
-	def metrics = logFile.readLines("UTF-8").findAll {
+	def metrics = readRuntimeEvidenceLog(logFile).readLines().findAll {
 		it.contains("[visual-parity-capture] seam motion frame metrics:")
 	}
 	if (metrics.isEmpty()) {
@@ -1467,7 +1567,7 @@ def verifyFabricLayoutSwitchOutputs = { File runDirectory, List<String> destinat
 			"[layout-switch] result-json={\"passed\":true,",
 			"[layout-switch] result-json={\"passed\":false,",
 			"Fabric layout-switch client")
-	if (!logFile.text.contains("[layout-switch] expectation=${expectation}")) {
+	if (!readRuntimeEvidenceLog(logFile).contains("[layout-switch] expectation=${expectation}")) {
 		throw new GradleException(
 				"Fabric layout-switch client did not run expected mode '${expectation}'; inspect ${logFile}")
 	}
@@ -1522,8 +1622,8 @@ def multiplayerWidthBlocks = multiplayerHarnessDimension(
 		"ringMultiplayerWidthBlocks", "416", 128, true)
 def multiplayerWallHeightBlocks = multiplayerHarnessDimension(
 		"ringMultiplayerWallHeightBlocks", "160", 32, false)
-def multiplayerAtlasCellCount = (multiplayerCircumferenceBlocks.longValue() / 8L)
-		* (multiplayerWidthBlocks.longValue() / 8L)
+def multiplayerAtlasCellCount = multiplayerCircumferenceBlocks.longValue()
+		* multiplayerWidthBlocks.longValue()
 
 tasks.register("prepareMultiplayerHarness") {
 	group = "ringworld verification"
@@ -1634,9 +1734,9 @@ tasks.register("verifyMultiplayerHarness") {
 		def serverLog = new File(multiplayerHarnessDirectory, "server/logs/latest.log")
 		def clientALog = new File(multiplayerHarnessDirectory, "client-a/logs/latest.log")
 		def clientBLog = new File(multiplayerHarnessDirectory, "client-b/logs/latest.log")
-		def serverText = serverLog.isFile() ? serverLog.text : ""
-		def clientAText = clientALog.isFile() ? clientALog.text : ""
-		def clientBText = clientBLog.isFile() ? clientBLog.text : ""
+		def serverText = serverLog.isFile() ? readRuntimeEvidenceLog(serverLog) : ""
+		def clientAText = clientALog.isFile() ? readRuntimeEvidenceLog(clientALog) : ""
+		def clientBText = clientBLog.isFile() ? readRuntimeEvidenceLog(clientBLog) : ""
 		if (!serverText.contains("[multiplayer] full scenario result=true")
 				|| serverText.contains("[multiplayer] full scenario result=false")) {
 			throw new GradleException("Fabric multiplayer server matrix did not pass; inspect ${serverLog}")
@@ -1874,6 +1974,9 @@ tasks.register("prepareHeadlessPrewarmWorld") {
 		config.setProperty("circumferenceBlocks",
 				providers.gradleProperty("ringHeadlessPrewarmCircumference").orElse("2048").get())
 		config.setProperty("wallHeightBlocks", "160")
+        config.setProperty("atlasFidelity", providers.gradleProperty("ringHeadlessPrewarmAtlasFidelity").orElse("BALANCED").get())
+        config.setProperty("continuousRingRiver", providers.gradleProperty("ringHeadlessPrewarmContinuousRiver").orElse("false").get())
+        config.setProperty("moreStructures", providers.gradleProperty("ringHeadlessPrewarmMoreStructures").orElse("false").get())
 		config.setProperty("testMode", "false")
 		config.setProperty("testViewDistanceChunks", "6")
 		// The launch adapter supplies HEADLESS_PREWARM itself and suppresses
@@ -1943,7 +2046,7 @@ tasks.register("prepareAtlasUiRun") {
 		config.setProperty("pregenerateTerrainAtlas", "false")
 		configFile.withOutputStream { config.store(it, "Isolated RingWorld atlas UI regression") }
 		new File(qualificationRunFile("run-atlas-ui"), "options.txt").text =
-				"onboardAccessibility:false\nguiScale:4\ntutorialStep:none\n" +
+				"onboardAccessibility:false\nguiScale:4\ntutorialStep:movement\n" +
 				'renderClouds:"false"\ngraphicsMode:1\nfov:0.0\npauseOnLostFocus:false\n'
 	}
 }
@@ -1953,20 +2056,221 @@ tasks.named("runAtlasUiClient") {
 	finalizedBy("verifyAtlasUiClient")
 }
 
+def optionalVisualScreenshotPrefixes = [
+		"optional-visual-01-partial-preview",
+		"optional-visual-02-complete-atmosphere-small",
+		"optional-visual-03-custom-wall-inner-top-seam",
+		"optional-visual-04-custom-wall-outer-top-seam",
+		"optional-visual-05-night-large-light-on",
+		"optional-visual-06-night-large-light-off",
+		"optional-visual-07-void-none",
+		"optional-visual-08-reopen-void-none"
+]
+
+def verifyOptionalVisualSmokeOutputs = { File runDirectory, String label ->
+	def logFile = new File(runDirectory, "logs/latest.log")
+	requireFabricRuntimeGateLog(logFile, "[optional-visual-smoke] PASS",
+			"[optional-visual-smoke] FAIL", label)
+	def log = readRuntimeEvidenceLog(logFile)
+	[
+			"[optional-visual-smoke] client-ready",
+			"[optional-visual-smoke] complete-atlas",
+			"[optional-visual-smoke] renderer-runtime completeAtlas=true mixinRender=true shaderDraw=true",
+			"[optional-visual-smoke] custom-wall face=inner-top",
+			"[optional-visual-smoke] custom-wall face=outer-top",
+			"[optional-visual-smoke] live-profile commands=sky-night,sun-large applied=NIGHT+LARGE",
+			"[optional-visual-smoke] live-profile commands=sky-void,sun-none applied=VOID+NONE",
+			"[optional-visual-smoke] reopen-ready completeAtlas=true wallPersisted=true profile=VOID+NONE",
+			"[optional-visual-smoke] disconnect-clear ordinal=1 clientSession=true renderer=true textures=true",
+			"[optional-visual-smoke] disconnect-clear ordinal=2 clientSession=true renderer=true textures=true"
+	].each { marker ->
+		if (!log.contains(marker)) {
+			throw new GradleException("${label} is missing marker '${marker}': ${logFile}")
+		}
+	}
+	def lightMarkers = log.readLines().findAll {
+		it.contains("[optional-visual-smoke] authored-block-light lit=")
+	}
+	if (lightMarkers.size() != 2
+			|| !lightMarkers[0].contains("lit=true")
+			|| !lightMarkers[1].contains("lit=false")) {
+		throw new GradleException("${label} did not prove ordered authored block-light on/off: ${logFile}")
+	}
+	def on = (lightMarkers[0] =~ /blockLight=(\d+) baseline=(\d+)/)
+	def off = (lightMarkers[1] =~ /blockLight=(\d+) baseline=(\d+)/)
+	if (!on.find() || !off.find()
+			|| on.group(1).toInteger() <= on.group(2).toInteger()
+			|| off.group(1) != off.group(2)) {
+		throw new GradleException("${label} has invalid authored block-light values: ${logFile}")
+	}
+
+	if (!log.contains("[optional-visual-smoke] partial-preview stage=")
+			|| !log.contains("mixinRender=true shaderDraw=true")) {
+		throw new GradleException("${label} partial preview did not prove the runtime renderer path")
+	}
+
+	def captureFiles = []
+	optionalVisualScreenshotPrefixes.each { prefix ->
+		def screenshots = fileTree(new File(runDirectory, "screenshots")).matching {
+			include prefix + "*.png"
+		}.files
+		if (screenshots.size() != 1) {
+			throw new GradleException("${label} needs exactly one screenshot ${prefix}*.png")
+		}
+		def screenshot = screenshots.first()
+		requireNonUniformPng(screenshot, label)
+		captureFiles.add([prefix: prefix, file: screenshot])
+	}
+	def lightOn = captureFiles.find { it.prefix == optionalVisualScreenshotPrefixes[4] }.file
+	def lightOff = captureFiles.find { it.prefix == optionalVisualScreenshotPrefixes[5] }.file
+	if (java.util.Arrays.equals(lightOn.bytes, lightOff.bytes)) {
+		throw new GradleException("${label} block-light on/off captures are byte-identical")
+	}
+
+	def createdLevels = fileTree(new File(runDirectory, "saves")).matching {
+		include "**/level.dat"
+	}.files
+	if (createdLevels.size() != 1) {
+		throw new GradleException("${label} must create and reopen exactly one world: ${createdLevels}")
+	}
+	def config = new Properties()
+	def configFile = new File(runDirectory, "config/ringworld.properties")
+	configFile.withInputStream { config.load(it) }
+	def expected = [
+			"circumferenceBlocks": "2048", "widthBlocks": "128",
+			"wallHeightBlocks": "160", "wallThicknessBlocks": "9",
+			"wallPalette": "4", "wallPattern": "6", "wallDecayPercent": "37",
+			"skyBackdrop": "ATMOSPHERE", "sunStyle": "SMALL",
+            "atlasFidelity": "HIGH", "worldLayout": "ARCHIPELAGO",
+            "continuousRingRiver": "true", "moreStructures": "true",
+			"testMode": "false", "pregenerateTerrainAtlas": "false"
+	]
+	expected.each { key, value ->
+		if (config.getProperty(key) != value) {
+			throw new GradleException("${label} did not retain ${key}=${value}: ${configFile}")
+		}
+	}
+
+	def tileWidth = 320
+	def tileHeight = 198
+	def columns = 4
+	def rows = (captureFiles.size() + columns - 1).intdiv(columns)
+	def sheet = new java.awt.image.BufferedImage(
+			columns * tileWidth, rows * tileHeight,
+			java.awt.image.BufferedImage.TYPE_INT_ARGB)
+	def graphics = sheet.createGraphics()
+	try {
+		graphics.setColor(new java.awt.Color(20, 22, 26))
+		graphics.fillRect(0, 0, sheet.width, sheet.height)
+		graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+				java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+		graphics.setColor(java.awt.Color.WHITE)
+		graphics.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 11))
+		captureFiles.eachWithIndex { capture, index ->
+			def image = javax.imageio.ImageIO.read(capture.file)
+			if (image == null) throw new GradleException("${label} could not decode ${capture.file}")
+			int x = (index % columns) * tileWidth
+			int y = index.intdiv(columns) * tileHeight
+			double scale = Math.min((double)tileWidth / image.width,
+					(double)(tileHeight - 18) / image.height)
+			int width = Math.max(1, (int)Math.round(image.width * scale))
+			int height = Math.max(1, (int)Math.round(image.height * scale))
+			graphics.drawImage(image, x + (tileWidth - width).intdiv(2), y,
+					width, height, null)
+			graphics.drawString(String.format("%02d %s", index + 1, capture.prefix),
+					x + 4, y + tileHeight - 4)
+		}
+	} finally {
+		graphics.dispose()
+	}
+	def evidenceDirectory = new File(runDirectory, "evidence")
+	evidenceDirectory.mkdirs()
+	def contactSheet = new File(evidenceDirectory, "optional-visual-contact-sheet.png")
+	if (!javax.imageio.ImageIO.write(sheet, "png", contactSheet)) {
+		throw new GradleException("${label} could not encode its contact sheet")
+	}
+	requireNonUniformPng(contactSheet, label + " contact sheet")
+	logger.lifecycle("{} verified {} captures and wrote {}",
+			label, captureFiles.size(), contactSheet)
+}
+ext.verifyOptionalVisualSmokeOutputs = verifyOptionalVisualSmokeOutputs
+
+tasks.register("prepareOptionalVisualSmokeRun") {
+	group = "ringworld verification"
+	description = "Writes one isolated safe-small optional-visual smoke world."
+	outputs.upToDateWhen { false }
+	doLast {
+		["saves", "screenshots", "ringworld-cache", "logs", "evidence"].each {
+			delete(new File(qualificationRunFile("run-optional-visual-smoke"), it))
+		}
+		def runDirectory = qualificationRunFile("run-optional-visual-smoke")
+		def configFile = new File(runDirectory, "config/ringworld.properties")
+		configFile.parentFile.mkdirs()
+		def config = new Properties()
+		config.setProperty("widthBlocks", "128")
+		config.setProperty("circumferenceBlocks", "2048")
+		config.setProperty("wallHeightBlocks", "160")
+		config.setProperty("wallThicknessBlocks", "9")
+		config.setProperty("wallPalette", "4")
+		config.setProperty("wallPattern", "6")
+		config.setProperty("wallDecayPercent", "37")
+        config.setProperty("atlasFidelity", "HIGH")
+        config.setProperty("worldLayout", "ARCHIPELAGO")
+        config.setProperty("continuousRingRiver", "true")
+        config.setProperty("moreStructures", "true")
+		config.setProperty("skyBackdrop", "ATMOSPHERE")
+		config.setProperty("sunStyle", "SMALL")
+		config.setProperty("testMode", "false")
+		config.setProperty("testViewDistanceChunks", "6")
+		config.setProperty("pregenerateTerrainAtlas", "false")
+		configFile.withOutputStream {
+			config.store(it, "Isolated RingWorld optional visual smoke")
+		}
+		new File(runDirectory, "options.txt").text =
+				"onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\n" +
+				'renderClouds:"false"\ngraphicsMode:1\nfov:0.0\n'
+	}
+}
+
+tasks.register("verifyOptionalVisualSmokeClient") {
+	group = "ringworld verification"
+	description = "Verifies the bounded Fabric optional-visual in-world smoke."
+	mustRunAfter("runOptionalVisualSmokeClient")
+	doLast {
+		verifyOptionalVisualSmokeOutputs(
+				qualificationRunFile("run-optional-visual-smoke"),
+				"Fabric optional visual smoke")
+	}
+}
+
+tasks.named("runOptionalVisualSmokeClient") {
+	dependsOn("prepareOptionalVisualSmokeRun")
+	finalizedBy("verifyOptionalVisualSmokeClient")
+}
+
 def creationUiScreenshotPrefixes = [
 		"creation-ui-01-footer-scale1",
 		"creation-ui-02-default-scale1",
 		"creation-ui-03-default-scale2",
 		"creation-ui-04-default-scale3",
 		"creation-ui-05-default-scale4",
-		"creation-ui-06-large-narrow-scale4",
-		"creation-ui-07-invalid-five-errors-narrow-scale4",
-		"creation-ui-08-small-scale4",
-		"creation-ui-09-medium-scale4",
-		"creation-ui-10-large-scale4",
-		"creation-ui-11-custom-monument-scale4",
-		"creation-ui-12-confirm-layout-scale4",
-		"creation-ui-13-footer-applied-scale4"
+		"creation-ui-06-seed-preview-12345-scale4",
+		"creation-ui-07-seed-preview-67890-scale4",
+		"creation-ui-08-rim-default-scale4",
+		"creation-ui-09-rim-overgrown-narrow-scale4",
+		"creation-ui-10-large-narrow-scale4",
+		"creation-ui-11-invalid-five-errors-narrow-scale4",
+		"creation-ui-12-small-scale4",
+		"creation-ui-13-medium-scale4",
+		"creation-ui-14-large-scale4",
+		"creation-ui-15-custom-monument-night-large-scale4",
+		"creation-ui-16-confirm-layout-scale4",
+		"creation-ui-17-footer-applied-scale4",
+        "creation-ui-18-generation-default-narrow-scale4",
+        "creation-ui-19-generation-selected-narrow-scale4",
+        "creation-ui-20-new-ring", "creation-ui-21-new-terrain", "creation-ui-22-new-walls",
+        "creation-ui-23-new-sky", "creation-ui-24-new-preview", "creation-ui-25-new-compact-walls",
+        "creation-ui-26-vanilla-seed-applied"
 ]
 
 def verifyCreationUiConfig = { File runDirectory, String label ->
@@ -1980,6 +2284,8 @@ def verifyCreationUiConfig = { File runDirectory, String label ->
 			"circumferenceBlocks": "4096",
 			"widthBlocks": "640",
 			"wallHeightBlocks": "192",
+			"skyBackdrop": "NIGHT",
+			"sunStyle": "LARGE",
 			"requestOceanMonument": "true",
 			"testMode": "false",
 			"pregenerateTerrainAtlas": "false"
@@ -1994,14 +2300,30 @@ def verifyCreationUiConfig = { File runDirectory, String label ->
 def verifyCreationUiOutputs = { File runDirectory, String label ->
 	def logFile = new File(runDirectory, "logs/latest.log")
 	requireFabricRuntimeGateLog(logFile, "[creation-ui-test] PASS", "[creation-ui-test] FAIL", label)
+	def log = readRuntimeEvidenceLog(logFile)
+	def firstSeed = (log =~ /\[creation-ui-test\] seed-preview seed=12345 identity=([0-9a-f]+) aspect=64:1 centeredSeam=true/)
+	def secondSeed = (log =~ /\[creation-ui-test\] seed-preview seed=67890 identity=([0-9a-f]+) aspect=64:1 centeredSeam=true/)
+	if (!firstSeed.find() || !secondSeed.find() || firstSeed.group(1) == secondSeed.group(1)) {
+		throw new GradleException("${label} did not prove two distinct centered-seam 64:1 seed previews")
+	}
+	if (!log.contains("[creation-ui-test] preview-teardown editCancellation=true "
+			+ "textureReleased=true normalClose=true")) {
+		throw new GradleException("${label} did not prove preview edit cancellation and normal texture teardown")
+	}
+	def captureFiles = []
 	creationUiScreenshotPrefixes.each { prefix ->
 		def screenshots = fileTree(new File(runDirectory, "screenshots")).matching {
 			include prefix + "*.png"
 		}.files
-		if (screenshots.isEmpty()) {
-			throw new GradleException("${label} is missing screenshot ${prefix}*.png")
+		if (screenshots.size() != 1) {
+			throw new GradleException("${label} needs exactly one screenshot ${prefix}*.png")
 		}
-		screenshots.each { screenshot -> requireNonUniformPng(screenshot, label) }
+		def screenshot = screenshots.first()
+		requireNonUniformPng(screenshot, label)
+		captureFiles.add(screenshot)
+	}
+	if (java.util.Arrays.equals(captureFiles[5].bytes, captureFiles[6].bytes)) {
+		throw new GradleException("${label} seed-preview captures are byte-identical")
 	}
 	def createdLevels = fileTree(new File(runDirectory, "saves")).matching {
 		include "**/level.dat"
@@ -2010,6 +2332,46 @@ def verifyCreationUiOutputs = { File runDirectory, String label ->
 		throw new GradleException("${label} created a world despite being menu-only: ${createdLevels}")
 	}
 	verifyCreationUiConfig(runDirectory, label)
+
+	def tileWidth = 320
+	def tileHeight = 180
+	def columns = 4
+	def rows = (captureFiles.size() + columns - 1).intdiv(columns)
+	def sheet = new java.awt.image.BufferedImage(
+			columns * tileWidth, rows * tileHeight, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+	def graphics = sheet.createGraphics()
+	try {
+		graphics.setColor(new java.awt.Color(20, 22, 26))
+		graphics.fillRect(0, 0, sheet.width, sheet.height)
+		graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+				java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+		graphics.setColor(java.awt.Color.WHITE)
+		graphics.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 11))
+		captureFiles.eachWithIndex { screenshot, index ->
+			def image = javax.imageio.ImageIO.read(screenshot)
+			if (image == null) throw new GradleException("${label} could not decode ${screenshot}")
+			int x = (index % columns) * tileWidth
+			int y = (index.intdiv(columns)) * tileHeight
+			double scale = Math.min((double) tileWidth / image.width,
+					(double) (tileHeight - 18) / image.height)
+			int drawnWidth = Math.max(1, (int) Math.round(image.width * scale))
+			int drawnHeight = Math.max(1, (int) Math.round(image.height * scale))
+			graphics.drawImage(image, x + (tileWidth - drawnWidth).intdiv(2), y,
+					drawnWidth, drawnHeight, null)
+			graphics.drawString(String.format("%02d %s", index + 1,
+					creationUiScreenshotPrefixes[index]), x + 4, y + tileHeight - 4)
+		}
+	} finally {
+		graphics.dispose()
+	}
+	def evidenceDirectory = new File(runDirectory, "evidence")
+	evidenceDirectory.mkdirs()
+	def contactSheet = new File(evidenceDirectory, "creation-ui-contact-sheet.png")
+	if (!javax.imageio.ImageIO.write(sheet, "png", contactSheet)) {
+		throw new GradleException("${label} could not encode its creation UI contact sheet")
+	}
+	requireNonUniformPng(contactSheet, label + " contact sheet")
+	logger.lifecycle("{} verified 26 captures and wrote {}", label, contactSheet)
 }
 ext.verifyCreationUiOutputs = verifyCreationUiOutputs
 
@@ -2018,7 +2380,7 @@ tasks.register("prepareCreationUiRun") {
 	description = "Writes the isolated menu-only RingWorld creation-UI regression configuration."
 	outputs.upToDateWhen { false }
 	doLast {
-		["saves", "screenshots", "ringworld-cache", "logs"].each {
+		["saves", "screenshots", "ringworld-cache", "logs", "evidence"].each {
 			delete(new File(qualificationRunFile("run-creation-ui"), it))
 		}
 		def configFile = new File(qualificationRunFile("run-creation-ui"), "config/ringworld.properties")
@@ -2079,7 +2441,7 @@ tasks.register("verifyMapCompassCaptureClient") {
 	mustRunAfter("runMapCompassCaptureClient")
 	doLast {
 		def logFile = new File(qualificationRunFile("run-map-compass-capture"), "logs/latest.log")
-		def log = logFile.isFile() ? logFile.text : ""
+		def log = logFile.isFile() ? readRuntimeEvidenceLog(logFile) : ""
 		if (!log.contains("[map-compass-capture] PASS") || log.contains("[map-compass-capture] FAIL")) {
 			throw new GradleException("Map and compass capture did not pass; inspect " + logFile)
 		}
@@ -2165,11 +2527,11 @@ tasks.register("verifyAtlasUiClient") {
 	mustRunAfter("runAtlasUiClient")
 	doLast {
 		def logFile = new File(qualificationRunFile("run-atlas-ui"), "logs/latest.log")
-		def log = logFile.isFile() ? logFile.text : ""
+		def log = logFile.isFile() ? readRuntimeEvidenceLog(logFile) : ""
 		if (!log.contains("[atlas-ui-test] PASS") || log.contains("[atlas-ui-test] FAIL")) {
 			throw new GradleException("Atlas UI client did not pass; inspect " + logFile)
 		}
-		def atlasHandshakeMarkers = ["[atlas-ui-test] client-ready", "[atlas-ui-test] settings-v3-mapping-4",
+		def atlasHandshakeMarkers = ["[atlas-ui-test] client-ready", "[atlas-ui-test] settings-v5-mapping-4",
 		 "[atlas-ui-test] disconnect-clear", "[atlas-ui-test] PASS"]
 		def previousAtlasHandshakeMarker = -1
 		atlasHandshakeMarkers.each { marker ->
@@ -2179,11 +2541,30 @@ tasks.register("verifyAtlasUiClient") {
 			}
 			previousAtlasHandshakeMarker = markerIndex
 		}
-		def atlasSettingsAck = log.indexOf("RingWorld settings acknowledged by AtlasUiTester: 2048x128, format 3")
+		def atlasSettingsAck = log.indexOf("RingWorld settings acknowledged by AtlasUiTester: 2048x128, format 5")
 		if (atlasSettingsAck < 0 || atlasSettingsAck >= log.indexOf("[atlas-ui-test] disconnect-clear")) {
-			throw new GradleException("Atlas UI integrated server did not accept the format-3 settings acknowledgement; inspect " + logFile)
+			throw new GradleException("Atlas UI integrated server did not accept the format-5 settings acknowledgement; inspect " + logFile)
 		}
 		requirePartialAtlasHandoff(logFile, "Fabric Atlas UI client")
+        if (!log.contains('[atlas-ui-test] building-policy widgets=on-off-on staleFingerprint=rejected')) {
+            throw new GradleException("Atlas UI did not verify the World-page building policy")
+        }
+        if (!log.contains('[projection-gpu-probe] PASS') || log.contains('[projection-gpu-probe] FAIL')) {
+            throw new GradleException("Atlas UI did not verify the numerical GPU projection contract")
+        }
+        if (!log.contains('[atlas-ui-test] correction-controls toggle=true distances=1,3,8 defaults=restored')) {
+            throw new GradleException("Atlas UI did not verify correction controls and reset")
+        }
+        ['correction-off', 'correction-eight', 'correction-one', 'correction-restored', 'display-details'].each { state ->
+            requireReadablePng(new File(qualificationRunFile("run-atlas-ui"), "screenshots/atlas-ui-02-${state}.png"),
+                    'Atlas UI correction controls')
+        }
+
+        ['on', 'off', 'restored'].each { state ->
+            requireReadablePng(new File(qualificationRunFile("run-atlas-ui"), "screenshots/atlas-ui-02-world-${state}.png"),
+                    'Atlas UI World page')
+        }
+
 	    (1..11).each { index ->
 			def prefix = String.format("atlas-ui-%02d-", index)
 			if (fileTree(new File(qualificationRunFile("run-atlas-ui"), "screenshots")).matching { include prefix + "*.png" }.isEmpty()) {
@@ -2208,7 +2589,7 @@ tasks.register("verifyStrongholdTestServer") {
 	mustRunAfter("runStrongholdTestServer")
 	doLast {
 		def logFile = new File(strongholdTestDirectory, "logs/latest.log")
-		def log = logFile.isFile() ? logFile.text : ""
+		def log = logFile.isFile() ? readRuntimeEvidenceLog(logFile) : ""
 		if (!log.contains("[stronghold-test] PASS") || log.contains("[stronghold-test] FAILED")) {
 			throw new GradleException("Stronghold runtime gate did not pass; inspect " + logFile)
 		}
@@ -2733,6 +3114,27 @@ tasks.register("verifyFabricRuntimeGateContracts") {
 		expectRejected("wrong clear-weather proxy reveal scale") {
 			verifyFabricProjectionOutputs(projection, "noon")
 		}
+		def rainContractLog = new File(fixtureRoot, "rain-reveal/latest.log")
+		def validRainContract = "[projection-capture] handoff capture armed at requestedChunks=16, proxyRevealScale=0.55\n" +
+				(0..2).collect { stage ->
+					"[projection-rain-visibility] stage=${stage}, rain=1.0, revealScale=0.55, proxyDrawn=1.0\n"
+				}.join("")
+		writeText(rainContractLog, validRainContract)
+		requireProjectionRevealScale(rainContractLog, "rain visibility contract fixture", "rain")
+		[
+			"invisible rain Atlas": validRainContract.replace("proxyRevealScale=0.55", "proxyRevealScale=0.0"),
+			"unfaded rain Atlas": validRainContract.replace("proxyRevealScale=0.55", "proxyRevealScale=1.0"),
+			"missing rain stage": validRainContract.readLines().take(3).join("\n"),
+			"unsettled precipitation": validRainContract.replace("rain=1.0", "rain=0.25"),
+			"missing drawn proxy": validRainContract.replace("proxyDrawn=1.0", "proxyDrawn=0.0"),
+			"duplicate rain stage": validRainContract.replace("stage=2", "stage=1"),
+			"stale capture reveal": validRainContract.replace("revealScale=0.55", "revealScale=0.0")
+		].each { caseName, invalid ->
+			writeText(rainContractLog, invalid)
+			expectRejected(caseName) {
+				requireProjectionRevealScale(rainContractLog, "rain visibility contract fixture", "rain")
+			}
+		}
 		writeText(new File(projection, "logs/latest.log"),
 				"[projection-capture] handoff capture armed at requestedChunks=16, "
 						+ "effectiveChunks=16, loadedX=+16/-16, handoffBlocks=256.0, "
@@ -2953,6 +3355,7 @@ tasks.register("verifyFabricRuntimeGateContracts") {
 tasks.named("check") {
 	dependsOn(tasks.named("verifyFabricRuntimeGateContracts"))
 	dependsOn(tasks.named("verifyOutboundPositionPacketInventory"))
+	dependsOn(tasks.named("verifyBackportHandoffShaderBindings"))
 }
 
 tasks.register("prepareCopiedProductionVisualParityWorld") {
@@ -3067,7 +3470,7 @@ tasks.register("verifyCurvedObjectCaptureClient") {
 	mustRunAfter("runCurvedObjectCaptureClient")
 	doLast {
 		def logFile = new File(qualificationRunFile("run-curved-object-capture"), "logs/latest.log")
-		def log = logFile.isFile() ? logFile.text : ""
+		def log = logFile.isFile() ? readRuntimeEvidenceLog(logFile) : ""
 		if (!log.contains("[curved-object-capture] result=PASS, captures complete")
 				|| log.contains("[curved-object-capture] result=FAIL")) {
 			throw new GradleException("Fabric curved-object capture did not pass; inspect " + logFile)
@@ -3082,6 +3485,9 @@ tasks.register("verifyCurvedObjectCaptureClient") {
 }
 
 dependencies {
+    clientCompileOnly('maven.modrinth:iris:zsoi0dso') { transitive = false }
+    clientCompileOnly('maven.modrinth:sodium:u1OEbNKx') { transitive = false }
+    clientCompileOnly('maven.modrinth:distanthorizonsapi:LTP8vW3B') { transitive = false }
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -3347,3 +3753,18 @@ tasks.withType(Jar).configureEach {
 		rename { 'LICENSE-RINGWORLD.txt' }
 	}
 }
+
+// Split Fabric environments generate distinct refmaps. Validate the runtime
+// resource linkage rather than relying on named development launches.
+tasks.register('verifyFabricMixinRefmaps', Exec) {
+    group = 'verification'
+    dependsOn('remapJar')
+    inputs.file('scripts/verify_fabric_mixin_refmaps.py')
+    inputs.file(tasks.named('remapJar').flatMap { it.archiveFile })
+    doFirst {
+        commandLine(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+                ? 'python' : 'python3', rootProject.file('scripts/verify_fabric_mixin_refmaps.py'),
+                tasks.named('remapJar').get().archiveFile.get().asFile)
+    }
+}
+tasks.named('check') { dependsOn('verifyFabricMixinRefmaps') }

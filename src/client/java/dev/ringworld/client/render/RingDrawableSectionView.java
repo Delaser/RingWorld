@@ -9,6 +9,11 @@ import net.minecraft.world.phys.Vec3;
  * before any live terrain layer is drawn.
  */
 public interface RingDrawableSectionView {
+    /** A replacement renderer supplies the section graph used for this frame. */
+    interface FrameOwner {
+        void ringworld$useFrameSections(RingDrawableSectionView sections);
+    }
+
     boolean ringworld$hasCompiledSectionsInsideProxyHole(
             RingGeometry geometry, Vec3 cameraPosition, int effectiveChunks,
             double baseProxyOpaqueFromBlocks);

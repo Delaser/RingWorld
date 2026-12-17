@@ -2,10 +2,12 @@ package dev.ringworld.server;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingWorldConfig;
+import dev.ringworld.world.RingBlockCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingGenerationBoundary;
 import dev.ringworld.world.RingWorldGeneratorAccess;
 import dev.ringworld.world.RingWorldSettings;
+import dev.ringworld.world.RingWallStyle;
 import dev.ringworld.world.RingEntityFoldAccess;
 import dev.ringworld.world.RingStructureStateAccess;
 import dev.ringworld.world.RingStructurePolicy;
@@ -15,6 +17,7 @@ import dev.ringworld.world.RingNavigationAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -68,19 +71,42 @@ public final class RingWorldServer {
     private record TestProgress(int stage, int ticks) { }
     private RingWorldServer() { }
 
+    /** Local position for comparing consecutive samples or a pair of interacting points. */
+    public static Vec3 nearestServerPosition(Level level, Vec3 point, Vec3 reference) {
+        if (reference == null || !(level instanceof ServerLevel server)
+                || !RingNether.periodic(level.dimension())) return point;
+        var ring = geometryFor(server);
+        double x = ring.nearestImageX(point.x, reference.x);
+        double z = ring.nearestImageZ(point.z, reference.z);
+        return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
+    }
+
+    /** Shortest signed offset between two positions, without changing either storage address. */
+    public static BlockPos localDisplacement(Level level, BlockPos delta) {
+        if (!(level instanceof ServerLevel server)
+                || !RingNether.periodic(level.dimension())) return delta;
+        return RingBlockCoordinates.nearestImageBlockPos(delta, 0, 0, geometryFor(server));
+    }
+
     /** Installs the loader-owned headless-startup evidence hook. */
     public static void configurePreLoadRejectionHandler(
             BiConsumer<net.minecraft.server.MinecraftServer, Throwable> handler) {
         PRE_LOAD_REJECTION_HANDLER = handler == null ? (server, failure) -> { } : handler;
     }
 
+    public static boolean periodic(ServerLevel world) {
+        return isOverworld(world) || (world.dimension() == Level.NETHER && RingNether.geometry(world.getServer()) != null);
+    }
+
     public static boolean isOverworld(ServerLevel world) {
         return world.dimension() == Level.OVERWORLD;
     }
 
-    /** Queues safe deferred rim migration from a loader-owned chunk-load callback. */
+    /** Loader callback retained while automatic format-4 rim migration is fail-closed. */
     public static void onChunkLoaded(ServerLevel world, net.minecraft.world.level.chunk.LevelChunk chunk) {
         if (!isOverworld(world)) return;
+        RingWorldSettings settings = RingWorldSettings.get(world);
+        if (!automaticLegacyRimMigrationEnabled(settings)) return;
         if (RingGenerationBoundary.containsRim(chunk, geometryFor(world))) {
             PENDING_LEGACY_RIM_MIGRATIONS
                     .computeIfAbsent(world, unused -> new LinkedHashMap<>())
@@ -90,13 +116,21 @@ public final class RingWorldServer {
 
     /** Clears loader-neutral state after a platform level-unload callback. */
     public static void onLevelUnloaded(ServerLevel world) {
+        RingNether.unload(world);
         WORLD_GEOMETRY.remove(world);
         PENDING_LEGACY_RIM_MIGRATIONS.remove(world);
         if (isOverworld(world)) RingNoiseCoordinates.clearCache();
     }
 
+    /** Final cleanup after world closing and its last geometry lookups finish. */
+    public static void onServerStopped(MinecraftServer server) {
+        WORLD_GEOMETRY.keySet().removeIf(world -> world.getServer() == server);
+        PENDING_LEGACY_RIM_MIGRATIONS.keySet().removeIf(world -> world.getServer() == server);
+    }
+
     /** Loader-owned join callbacks call this after their own admission policy. */
     public static void onPlayerJoined(ServerPlayer player) {
+        RingIntegratedCaptureSafety.onPlayerJoined(player);
         RingWorldMultiplayerTest.prepareWaitingPlayer(player);
         player.level().getServer().execute(() -> rescueEmbeddedPlayer(player));
     }
@@ -109,10 +143,14 @@ public final class RingWorldServer {
     public static RingGeometry attachWorldGeometry(ServerLevel world) {
         if (!isOverworld(world)) return null;
         RingWorldSettings settings = RingWorldSettings.get(world);
+        // Detect unreadable saved policy before publishing geometry or admitting players.
+        dev.ringworld.world.RingBuildingSettings.get(world);
+        dev.ringworld.world.RingSkySettings.get(world);
         RingGeometry geometry = settings.geometry();
         WORLD_GEOMETRY.put(world, geometry);
         attachGeneratorSettings(world, geometry, settings.wallHeightBlocks(),
-                settings.terrainNoiseMapping());
+                settings.wallStyle(), settings.terrainNoiseMapping(), settings.generationSettings(),
+                settings.generatorSeed());
         return geometry;
     }
 
@@ -133,7 +171,10 @@ public final class RingWorldServer {
 
     private static void attachGeneratorSettings(ServerLevel world, RingGeometry geometry,
                                                 int wallHeightBlocks,
-                                                int terrainNoiseMapping) {
+                                                RingWallStyle wallStyle,
+                                                int terrainNoiseMapping,
+                                                dev.ringworld.world.RingWorldGenerationSettings generationSettings,
+                                                long generatorSeed) {
         RingStructurePolicy policy = RingStructurePolicy.get(world);
         boolean guaranteeStronghold = policy.guaranteesStronghold();
         ChunkGenerator generator = world.getChunkSource().getGenerator();
@@ -144,21 +185,23 @@ public final class RingWorldServer {
             access.ringworld$setGeometry(geometry);
             access.ringworld$setTerrainNoiseMapping(terrainNoiseMapping);
             access.ringworld$setWallHeight(wallHeightBlocks);
+            access.ringworld$setWallStyle(wallStyle);
             access.ringworld$setGuaranteeStronghold(guaranteeStronghold);
+            access.ringworld$setGenerationSettings(generationSettings, generatorSeed);
             periodicClimateSampler = access.ringworld$getPeriodicClimateSampler(
                     generatorState.randomState());
             oceanFloorHeight = (x, z) -> generator.getFirstOccupiedHeight(
                     x, z, Heightmap.Types.OCEAN_FLOOR_WG, world, generatorState.randomState());
         }
         if (generatorState instanceof RingStructureStateAccess access) {
-            access.ringworld$setStructurePolicy(geometry, policy, generator.getSeaLevel(),
+            access.ringworld$setStructurePolicy(geometry, policy, generationSettings.formatVersion() >= 2, generator.getSeaLevel(),
                     periodicClimateSampler, oceanFloorHeight);
             if (policy.oceanMonument().status() == RingMonumentResolution.Status.PENDING) {
                 RingMonumentResolution resolution = access.ringworld$resolvePendingOceanMonument();
                 policy = RingStructurePolicy.resolvePendingOceanMonument(world, resolution);
                 // New-world PENDING must become durable before any structure-start work can observe it.
                 world.getDataStorage().save();
-                access.ringworld$setStructurePolicy(geometry, policy, generator.getSeaLevel(),
+                access.ringworld$setStructurePolicy(geometry, policy, generationSettings.formatVersion() >= 2, generator.getSeaLevel(),
                         periodicClimateSampler, oceanFloorHeight);
                 if (resolution.status() == RingMonumentResolution.Status.SATISFIED) {
                     RingWorldMod.LOGGER.info(
@@ -179,6 +222,7 @@ public final class RingWorldServer {
 
     /** Allocation-free geometry lookup for chunk and network hot paths. */
     public static RingGeometry geometryFor(ServerLevel world) {
+        if (world.dimension() == Level.NETHER) return RingNether.geometry(world.getServer());
         RingGeometry geometry = WORLD_GEOMETRY.get(world);
         return geometry != null ? geometry : attachWorldGeometry(world);
     }
@@ -197,7 +241,7 @@ public final class RingWorldServer {
     }
 
     public static void tickRingWorld(ServerLevel world) {
-        if (!isOverworld(world)) return;
+        if (!periodic(world)) return;
         RingGeometry geometry = geometryFor(world);
         // The server owns exactly one circumference plane. Clients may keep a
         // nearby presentation image for smooth seam rendering, but no entity
@@ -205,6 +249,7 @@ public final class RingWorldServer {
         for (Entity entity : world.getAllEntities()) {
             canonicalizeEntityPosition(entity, geometry);
         }
+        if (geometry.toroidal()) return;
         migrateOneLegacyRimChunk(world, geometry);
         // The raid proof owns a separate disposable server run and deliberately
         // does not share the long baseline multiplayer state machine.
@@ -223,11 +268,12 @@ public final class RingWorldServer {
      * @return the X shift applied to the entity
      */
     public static double canonicalizeEntityPosition(Entity entity, RingGeometry geometry) {
-        if (!(entity.level() instanceof ServerLevel world) || !isOverworld(world)) return 0.0;
+        if (!(entity.level() instanceof ServerLevel world) || !periodic(world)) return 0.0;
         double sourceX = entity.getX();
         double canonicalX = geometry.wrapX(sourceX);
-        if (canonicalX == sourceX) return 0.0;
-        entity.setPos(canonicalX, entity.getY(), entity.getZ());
+        double canonicalZ = geometry.wrapZ(entity.getZ());
+        if (canonicalX == sourceX && canonicalZ == entity.getZ()) return 0.0;
+        entity.setPos(canonicalX, entity.getY(), canonicalZ);
         double shift = canonicalX - sourceX;
         if (entity instanceof RingEntityFoldAccess access) {
             access.ringworld$onCanonicalFold(shift);
@@ -248,19 +294,35 @@ public final class RingWorldServer {
                 PENDING_LEGACY_RIM_MIGRATIONS.get(world);
         if (pending == null || pending.isEmpty()) return;
 
+        RingWorldSettings settings = RingWorldSettings.get(world);
+        if (!automaticLegacyRimMigrationEnabled(settings)) {
+            PENDING_LEGACY_RIM_MIGRATIONS.remove(world);
+            return;
+        }
+
         var iterator = pending.entrySet().iterator();
         var entry = iterator.next();
         iterator.remove();
 
         long started = System.nanoTime();
         boolean migrated = RingGenerationBoundary.migrateLegacyRim(entry.getValue(), geometry,
-                RingWorldSettings.get(world).wallHeightBlocks());
+                settings.wallHeightBlocks());
         if (migrated) {
             double elapsedMs = (System.nanoTime() - started) / 1_000_000.0;
             RingWorldMod.LOGGER.info("Migrated legacy rim chunk {} in {} ms ({} queued)",
                     entry.getValue().getPos(), elapsedMs, pending.size());
         }
         if (pending.isEmpty()) PENDING_LEGACY_RIM_MIGRATIONS.remove(world);
+    }
+
+    /**
+     * Format 4 does not retain trustworthy provenance for generated legacy
+     * rim blocks. Automatic content-detected migration therefore remains
+     * disabled for every loaded setting, including the exact legacy style.
+     */
+    static boolean automaticLegacyRimMigrationEnabled(RingWorldSettings settings) {
+        if (settings == null) throw new IllegalArgumentException("settings are required");
+        return false;
     }
 
     /**
@@ -459,20 +521,23 @@ public final class RingWorldServer {
                 world.setBlock(new BlockPos(3, 119, 3), Blocks.AIR.defaultBlockState(), 3);
                 TEST_PROGRESS.put(player.getUUID(), new TestProgress(9, 0));
             } else if (progress.stage == 9 && progress.ticks >= 100) {
-                double boundaryZ = geometry.minWidthZ() + 7.5;
+                int rimThickness = RingWorldSettings.get(world).wallStyle().thicknessBlocks();
+                double boundaryZ = geometry.minWidthZ() + rimThickness + 2.5;
                 player.teleportTo(world, 100.5, 106.0, boundaryZ,
                         Set.<RelativeMovement>of(), 180.0f, 58.0f);
                 RingWorldMod.LOGGER.info("[test] rim stress view armed at z={}", boundaryZ);
                 TEST_PROGRESS.put(player.getUUID(), new TestProgress(7, 0));
             } else if (progress.stage == 7 && progress.ticks >= 400) {
+                RingWorldSettings settings = RingWorldSettings.get(world);
+                int rimThickness = settings.wallStyle().thicknessBlocks();
                 boolean exteriorVoid = world.getBlockState(
                         new BlockPos(100, 64, geometry.minWidthZ() - 32)).isAir();
                 boolean rimPresent = RingGenerationBoundary.isRimMaterial(world.getBlockState(
                         new BlockPos(100, 64, geometry.minWidthZ())))
                         && RingGenerationBoundary.isRimMaterial(world.getBlockState(
                         new BlockPos(100, 64,
-                                geometry.minWidthZ() + RingGenerationBoundary.RIM_THICKNESS - 1)));
-                int rimTop = world.getMinBuildHeight() + RingWorldSettings.get(world).wallHeightBlocks();
+                                geometry.minWidthZ() + rimThickness - 1)));
+                int rimTop = world.getMinBuildHeight() + settings.wallHeightBlocks();
                 boolean shortenedRimTopClear = !RingGenerationBoundary.isRimMaterial(
                         world.getBlockState(new BlockPos(100, rimTop, geometry.minWidthZ())));
                 RingWorldMod.LOGGER.info("[test] async boundary exteriorVoid={}, texturedRimPresent={}, shortenedTopClear={}",

@@ -55,6 +55,14 @@ public final class RingWorldMultiplayerTest {
     private RingWorldMultiplayerTest() { }
 
     public static void recordClientResult(String role, String phase, boolean passed) {
+        if (Boolean.getBoolean("ringworld.outsideBuildingTest")) {
+            RingOutsideBuildingTest.record(role, phase, passed);
+            return;
+        }
+        if (Boolean.getBoolean("ringworld.offRingVisibilityTest")) {
+            RingOffRingVisibilityTest.record(role, phase, passed);
+            return;
+        }
         if (!Boolean.getBoolean("ringworld.multiplayerTest")) return;
         CLIENT_RESULTS.put(role + ':' + phase, passed);
         if (role.equals("A") && phase.equals("movement_started") && passed) {
@@ -77,11 +85,24 @@ public final class RingWorldMultiplayerTest {
     }
 
     static void tick(ServerLevel world, RingGeometry geometry) {
+        if (Boolean.getBoolean("ringworld.outsideBuildingTest")) {
+            RingOutsideBuildingTest.tick(world, geometry);
+            return;
+        }
+        if (Boolean.getBoolean("ringworld.offRingVisibilityTest")) {
+            RingOffRingVisibilityTest.tick(world, geometry);
+            return;
+        }
         if (!Boolean.getBoolean("ringworld.multiplayerTest")) return;
         ServerPlayer playerA = playerNamed(world, "RingTesterA");
         ServerPlayer playerB = playerNamed(world, "RingTesterB");
 
         if (!initialized) {
+            // This fixture explicitly creates its hostile-navigation/combat
+            // subjects. Ambient spawns must not ambush a survival portal
+            // observer while its next non-combat phase is settling.
+            world.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING)
+                    .set(false, world.getServer());
             // Persisted test worlds can leave yesterday's arm marker behind.
             // Build the seam fixture before clients connect. On a new world,
             // synchronously generating both sides of the seam can take long

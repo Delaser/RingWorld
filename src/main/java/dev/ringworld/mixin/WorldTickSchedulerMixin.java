@@ -14,20 +14,36 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(LevelTicks.class)
 abstract class WorldTickSchedulerMixin<T> implements RingTickSchedulerAccess {
     @Unique private RingGeometry ringworld$geometry;
+    @Unique private net.minecraft.world.level.Level ringworld$owner;
+
+    @Override
+    public void ringworld$setLevel(net.minecraft.world.level.Level level, RingGeometry geometry) {
+        ringworld$owner = level;
+        ringworld$geometry = geometry;
+    }
 
     @Override
     public void ringworld$setGeometry(RingGeometry geometry) {
         ringworld$geometry = geometry;
     }
 
+    @ModifyVariable(method = {"hasScheduledTick", "willTickThisTick"}, at = @At("HEAD"), argsOnly = true)
+    private BlockPos ringworld$canonicalTickPosition(BlockPos pos) {
+        return ringworld$wrapTickPosition(pos);
+    }
+
+    @Unique
+    private BlockPos ringworld$wrapTickPosition(BlockPos pos) {
+        return ringworld$geometry == null || dev.ringworld.world.ExternalChunkSpace.owns(
+                ringworld$owner, ringworld$geometry, pos.getX() >> 4, pos.getZ() >> 4) ? pos
+                : dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, ringworld$geometry);
+    }
+
     @ModifyVariable(method = "schedule", at = @At("HEAD"), argsOnly = true)
     private ScheduledTick<T> ringworld$canonicalScheduledTick(ScheduledTick<T> tick) {
-        RingGeometry geometry = ringworld$geometry;
-        if (geometry == null) return tick;
-        BlockPos pos = tick.pos();
-        int canonicalX = geometry.wrapBlockX(pos.getX());
-        if (canonicalX == pos.getX()) return tick;
-        return new ScheduledTick<>(tick.type(), new BlockPos(canonicalX, pos.getY(), pos.getZ()),
+        BlockPos pos = ringworld$wrapTickPosition(tick.pos());
+        if (pos == tick.pos()) return tick;
+        return new ScheduledTick<>(tick.type(), pos,
                 tick.triggerTick(), tick.priority(), tick.subTickOrder());
     }
 }

@@ -1,11 +1,13 @@
 package dev.ringworld.client;
 
+import com.mojang.brigadier.arguments.FloatArgumentType;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.net.RingSettingsPayload;
 import dev.ringworld.net.RingSettingsAckPayload;
 import dev.ringworld.net.RingSettingsHandshake;
+import dev.ringworld.net.RingSkyProfilePayload;
 import dev.ringworld.net.RingAtlasPregenerationControlPayload;
 import dev.ringworld.net.RingAtlasPregenerationStatusPayload;
 import dev.ringworld.net.RingAtlasPregenerationStatusRequestPayload;
@@ -13,6 +15,7 @@ import dev.ringworld.net.RingTerrainAtlasMetadataPayload;
 import dev.ringworld.net.RingTerrainAtlasRequestPayload;
 import dev.ringworld.net.RingTerrainAtlasRevisionPayload;
 import dev.ringworld.net.RingTerrainAtlasTilePayload;
+import dev.ringworld.net.RingTerrainPreviewPayload;
 import dev.ringworld.world.RingWorldConfig;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingRenderProfile;
@@ -20,6 +23,8 @@ import java.util.Optional;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
@@ -121,10 +126,15 @@ public final class RingWorldClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
-                ResourceLocation.fromNamespaceAndPath("ringworld", "ring_surface"),
-                DefaultVertexFormat.POSITION_TEX_COLOR,
-                RingSurfaceTextureRenderer::installShader));
+        dev.ringworld.client.compat.DhAtlasSupport.initialize(
+                net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("distanthorizons"));
+        registerAtlasLightCommand();
+        CoreShaderRegistrationCallback.EVENT.register(context -> {
+            context.register(ResourceLocation.fromNamespaceAndPath("ringworld", "ring_surface"),
+                    DefaultVertexFormat.POSITION_TEX_COLOR, RingSurfaceTextureRenderer::installShader);
+            context.register(ResourceLocation.fromNamespaceAndPath("ringworld", "ring_star"),
+                    DefaultVertexFormat.POSITION_TEX, RingSurfaceTextureRenderer::installStarShader);
+        });
         RingClientPayloadTransport.configure(new FabricRingClientPayloadTransport());
         ClientRingState.configureCacheDirectory(
                 FabricLoader.getInstance().getGameDir().resolve("ringworld-cache"));
@@ -154,7 +164,8 @@ public final class RingWorldClient implements ClientModInitializer {
                         return;
                     }
                     long fingerprint = RingSettingsHandshake.fingerprintFor(payload);
-                    if (!RingClientPayloadTransport.canSend(RingSettingsAckPayload.ID)
+                    if (!RingClientPayloadTransport.canSend(dev.ringworld.net.RingBuildingControlPayload.ID)
+                            || !RingClientPayloadTransport.canSend(RingSettingsAckPayload.ID)
                             || !RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)
                             || !RingClientPayloadTransport.canSend(RingAtlasPregenerationStatusRequestPayload.ID)
                             || !RingClientPayloadTransport.canSend(RingAtlasPregenerationControlPayload.ID)) {
@@ -169,31 +180,51 @@ public final class RingWorldClient implements ClientModInitializer {
                     ClientRingState.set(
                             new RingGeometry(payload.width(), payload.circumference()),
                             payload.wallHeight(), payload.surfaceReferenceY(),
-                            payload.terrainNoiseMapping(), fingerprint);
+                            payload.terrainNoiseMapping(), payload.wallStyle(), payload.skyProfile(),
+                            payload.generationSettings(), payload.seed(),
+                            payload.formatVersion(), fingerprint);
+                    ClientRingState.configureNether(payload.torus());
                     RingClientPayloadTransport.send(RingSettingsHandshake.acknowledgementFor(payload));
                 });
-        ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasMetadataPayload.ID, (payload, context) -> {
-                    boolean cacheComplete = ClientRingState.installTerrainAtlas(payload);
-                    // This short-lived capture validates live object/terrain
-                    // alignment and intentionally does not download the LOD
-                    // atlas while its two frames are settling.
-                    if (Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) return;
-                    if (!RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)) {
+        ClientPlayNetworking.registerGlobalReceiver(dev.ringworld.net.RingBuildingSettingsPayload.ID,
+                (payload, context) -> ClientRingState.setBuildingSettings(payload));
+        ClientPlayNetworking.registerGlobalReceiver(RingSkyProfilePayload.ID, (payload, context) -> {
+                    try {
+                        ClientRingState.setSkyProfile(payload.profile());
+                    } catch (IllegalArgumentException exception) {
                         var handler = context.client().getConnection();
                         if (handler != null) {
                             handler.getConnection().disconnect(Component.literal(
-                                    "Server RingWorld terrain-atlas protocol is missing or out of date."));
+                                    "Invalid RingWorld sky profile from server."));
                         }
-                        return;
                     }
-                    RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
-                            payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete));
+                });
+        ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasMetadataPayload.ID, (payload, context) -> {
+                    ClientRingState.installTerrainAtlas(payload, cacheComplete -> {
+                        // This short-lived capture validates live object/terrain
+                        // alignment and intentionally does not download the LOD
+                        // atlas while its two frames are settling.
+                        if (Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) return;
+                        if (!RingClientPayloadTransport.canSend(RingTerrainAtlasRequestPayload.ID)) {
+                            var handler = context.client().getConnection();
+                            if (handler != null) {
+                                handler.getConnection().disconnect(Component.literal(
+                                        "Server RingWorld terrain-atlas protocol is missing or out of date."));
+                            }
+                            return;
+                        }
+                        RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(
+                                payload.worldHash(), ClientRingState.terrainAtlasDurableRevision(), cacheComplete,
+                                ClientRingState.terrainAtlas().contentFingerprint()));
+                    });
                 });
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasTilePayload.ID, (payload, context) ->
                 ClientRingState.applyTerrainAtlasTile(
                         payload.worldHash(), payload.tileX(), payload.tileZ(), payload.data()));
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasRevisionPayload.ID, (payload, context) ->
                 ClientRingState.commitTerrainAtlasRevision(payload.worldHash(), payload.revision()));
+        ClientPlayNetworking.registerGlobalReceiver(RingTerrainPreviewPayload.ID, (payload, context) ->
+                ClientRingState.installTerrainPreview(payload));
         ClientPlayNetworking.registerGlobalReceiver(RingAtlasPregenerationStatusPayload.ID, (payload, context) ->
                 AtlasPregenerationClientState.install(context.client(), payload));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
@@ -210,6 +241,13 @@ public final class RingWorldClient implements ClientModInitializer {
             atlasPregenerationUiTest.frameRendered();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            RingAtlasPerformanceFeedback.tick(client);
+            RingDistortionTuning.tick(client);
+            dev.ringworld.client.render.RingProjectionGpuProbe.tick(client);
+            if (client.getConnection() != null) {
+                dev.ringworld.world.RingLodCommandSuggestions.ensurePresent(
+                        client.getConnection().getCommands());
+            }
             if (creationUiTest.startMenuIfEnabled(client)) {
                 creationUiTest.tick(client);
                 return;
@@ -221,6 +259,11 @@ public final class RingWorldClient implements ClientModInitializer {
             if (!Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)) {
                 ClientRingState.saveTerrainAtlasIfDue(false);
             }
+            if (dev.ringworld.client.RingUnderwaterCaptureClient.tickIfEnabled(client)) return;
+            if (dev.ringworld.client.RingAtlasCacheIdentityTestClient.tickIfEnabled(client)) return;
+            if (dev.ringworld.client.RingHorizonCaptureClient.tickIfEnabled(client)) return;
+            if (dev.ringworld.client.RingFloatingAtlasCaptureClient.tickIfEnabled(client)) return;
+            if (dev.ringworld.client.RingFloatingStructureCaptureClient.tickIfEnabled(client)) return;
             if (productionLifecycleTest.tick(client)) return;
             if (layoutSwitchTest.tick(client)) return;
             if (multiplayerTest.tick(client)) return;
@@ -234,6 +277,96 @@ public final class RingWorldClient implements ClientModInitializer {
             saveDiagnosticJoinScreenshot(client);
             startAutomatedTestWorld(client);
         });
+    }
+
+    private static void registerAtlasLightCommand() {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            dispatcher.register(ClientCommandManager.literal("ringworld").then(
+                dev.ringworld.world.RingLodCommandSuggestions.shaderSupport(
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.summary()));
+                        return 1;
+                    },
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.select(true)));
+                        return 1;
+                    },
+                    context -> {
+                        context.getSource().sendFeedback(Component.literal(dev.ringworld.client.RingShaderSupport.select(false)));
+                        return 1;
+                    })));
+            dispatcher.register(ClientCommandManager.literal("ringworld").then(
+                dev.ringworld.world.RingLodCommandSuggestions.atlasContrast((source, value) -> {
+                    String message = dev.ringworld.client.RingAtlasContrast.command(value);
+                    source.sendFeedback(Component.literal(message));
+                    return 1;
+                })));
+            var lod = ClientCommandManager.literal("lod").executes(context -> {
+                String message = dev.ringworld.client.RingClientLodTuning.summary();
+                context.getSource().sendFeedback(Component.literal(message));
+                return 1;
+            });
+            lod.then(dev.ringworld.world.RingLodCommandSuggestions.band(context -> {
+                String message = dev.ringworld.client.RingClientLodTuning.band(null);
+                context.getSource().sendFeedback(Component.literal(message));
+                return 1;
+            }, context -> {
+                String message = dev.ringworld.client.RingClientLodTuning.band(FloatArgumentType.getFloat(context, "width"));
+                context.getSource().sendFeedback(Component.literal(message));
+                return 1;
+            }));
+            lod.then(ClientCommandManager.literal("show").executes(context -> {
+                String message = dev.ringworld.client.RingClientLodTuning.summary();
+                context.getSource().sendFeedback(Component.literal(message));
+                return 1;
+            }));
+            lod.then(ClientCommandManager.literal("reset").executes(context -> {
+                String message = dev.ringworld.client.RingClientLodTuning.select(null);
+                context.getSource().sendFeedback(Component.literal(message));
+                return 1;
+            }));
+            for (var quality : dev.ringworld.world.RingLodQuality.values()) {
+                lod.then(ClientCommandManager.literal(quality.command()).executes(context -> {
+                    String message = dev.ringworld.client.RingClientLodTuning.select(quality);
+                    context.getSource().sendFeedback(Component.literal(message));
+                    return 1;
+                }));
+            }
+            dispatcher.register(RingClientCommandRouting.withDistortion(
+                    ClientCommandManager.literal("ringworld").then(lod),
+                    (source, message) -> source.sendFeedback(Component.literal(message))));
+            var falloff = ClientCommandManager.argument("falloff", FloatArgumentType.floatArg(
+                    dev.ringworld.world.RingAtlasLightProfile.MIN_FALLOFF,
+                    dev.ringworld.world.RingAtlasLightProfile.MAX_FALLOFF));
+            falloff.then(ClientCommandManager.argument("peak", FloatArgumentType.floatArg(
+                            dev.ringworld.world.RingAtlasLightProfile.MIN_PEAK,
+                            dev.ringworld.world.RingAtlasLightProfile.MAX_PEAK))
+                    .executes(context -> applyAtlasLightResult(
+                            context.getSource(), RingAtlasLightCommand.tune(
+                                    FloatArgumentType.getFloat(context, "falloff"),
+                                    FloatArgumentType.getFloat(context, "peak")))));
+            var ringLights = ClientCommandManager.literal("ringlights")
+                    .executes(context -> applyAtlasLightResult(
+                            context.getSource(), RingAtlasLightCommand.show()))
+                    .then(ClientCommandManager.literal("show")
+                            .executes(context -> applyAtlasLightResult(
+                                    context.getSource(), RingAtlasLightCommand.show())))
+                    .then(ClientCommandManager.literal("reset")
+                            .executes(context -> applyAtlasLightResult(
+                                    context.getSource(), RingAtlasLightCommand.reset())))
+                    .then(falloff);
+            dispatcher.register(RingClientCommandRouting.withServerFallback(
+                    ClientCommandManager.literal("ringworld").then(ringLights)));
+        });
+    }
+
+    private static int applyAtlasLightResult(
+            net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source,
+            RingAtlasLightCommand.Result result) {
+        Component feedback = Component.literal(result.message());
+        if (result.success()) source.sendFeedback(feedback);
+        else source.sendError(feedback);
+        return result.success() ? 1 : 0;
     }
 
     /**

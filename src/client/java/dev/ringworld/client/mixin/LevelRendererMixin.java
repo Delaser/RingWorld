@@ -23,12 +23,15 @@ import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /** Curves object and interaction passes that bypass the terrain shader. */
 @Mixin(LevelRenderer.class)
-abstract class LevelRendererMixin implements RingDrawableSectionView {
+abstract class LevelRendererMixin implements RingDrawableSectionView, RingDrawableSectionView.FrameOwner {
     @Shadow @Final private ObjectArrayList<SectionRenderDispatcher.RenderSection>
             visibleSections;
     @Shadow @Nullable private Frustum capturedFrustum;
@@ -45,7 +48,7 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V", ordinal = 0))
     private void ringworld$curveBlockEntity(
             PoseStack poseStack, double x, double y, double z) {
-        applyCurvedPose(poseStack, cameraPosition(), x, y, z);
+        applyCurvedPose(poseStack, cameraPosition(), x, y, z, false);
     }
 
     @Redirect(
@@ -53,7 +56,7 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V", ordinal = 1))
     private void ringworld$curveGlobalBlockEntity(
             PoseStack poseStack, double x, double y, double z) {
-        applyCurvedPose(poseStack, cameraPosition(), x, y, z);
+        applyCurvedPose(poseStack, cameraPosition(), x, y, z, false);
     }
 
     @Redirect(
@@ -61,7 +64,7 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V", ordinal = 2))
     private void ringworld$curveBlockBreaking(
             PoseStack poseStack, double x, double y, double z) {
-        applyCurvedPose(poseStack, cameraPosition(), x, y, z);
+        applyCurvedPose(poseStack, cameraPosition(), x, y, z, true);
     }
 
     @Redirect(
@@ -71,14 +74,14 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
             PoseStack poseStack, VertexConsumer vertices, VoxelShape shape,
             double x, double y, double z,
             float red, float green, float blue, float alpha) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) {
             renderShape(poseStack, vertices, shape, x, y, z, red, green, blue, alpha);
             return;
         }
 
         poseStack.pushPose();
-        applyCurvedPose(poseStack, cameraPosition(), x, y, z);
+        applyCurvedPose(poseStack, cameraPosition(), x, y, z, true);
         renderShape(poseStack, vertices, shape, 0.0, 0.0, 0.0,
                 red, green, blue, alpha);
         poseStack.popPose();
@@ -90,17 +93,30 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
     }
 
     private static void applyCurvedPose(
-            PoseStack poseStack, Vec3 camera, double x, double y, double z) {
-        RingGeometry geometry = ClientRingState.geometry();
+            PoseStack poseStack, Vec3 camera, double x, double y, double z, boolean matchTerrainScale) {
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) {
             poseStack.translate(x, y, z);
             return;
         }
-        RingObjectTransform transform = RingObjectTransform.fromCameraRelative(
+        RingObjectTransform transform = dev.ringworld.client.RingDistortionTuning.object(
                 geometry, camera, x, y, z);
         Vec3 local = transform.cameraLocalPosition();
         poseStack.translate(local.x, local.y, local.z);
         poseStack.mulPose(Axis.ZP.rotation((float)transform.tangentAngleRadians()));
+        if (matchTerrainScale) poseStack.scale((float) transform.tangentScale(), 1.0f, 1.0f);
+    }
+
+    @Unique private RingDrawableSectionView ringworld$frameSections;
+
+    @Inject(method = {"renderLevel", "setLevel"}, at = @At("HEAD"))
+    private void ringworld$resetFrameSections(CallbackInfo ci) {
+        ringworld$frameSections = null;
+    }
+
+    @Override
+    public void ringworld$useFrameSections(RingDrawableSectionView sections) {
+        ringworld$frameSections = sections;
     }
 
     @Override
@@ -108,10 +124,15 @@ abstract class LevelRendererMixin implements RingDrawableSectionView {
             RingGeometry geometry, Vec3 cameraPosition, int effectiveChunks,
             double baseProxyOpaqueFromBlocks) {
         ClientLevel level = Minecraft.getInstance().level;
-        if (capturedFrustum != null || level == null || visibleSections.isEmpty()) {
+        if (capturedFrustum != null || level == null) {
             return false;
         }
 
+        if (ringworld$frameSections != null) {
+            return ringworld$frameSections.ringworld$hasCompiledSectionsInsideProxyHole(
+                    geometry, cameraPosition, effectiveChunks, baseProxyOpaqueFromBlocks);
+        }
+        if (visibleSections.isEmpty()) return false;
         for (SectionRenderDispatcher.RenderSection section : visibleSections) {
             BlockPos origin = section.getOrigin();
             int chunkX = origin.getX() >> 4;

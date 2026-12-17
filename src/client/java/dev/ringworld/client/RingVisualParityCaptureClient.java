@@ -57,7 +57,10 @@ public final class RingVisualParityCaptureClient {
     private long seamMotionTotalFrameNanos;
     private long seamMotionMaxFrameNanos;
     private int seamMotionFrameSamples;
+    private final RingFrameEvidence rawFrames = new RingFrameEvidence();
     private int seamMotionSlowFrames;
+    private final RingIntegratedCaptureControl.PlayerSafety playerSafety =
+            new RingIntegratedCaptureControl.PlayerSafety();
 
     public boolean tick(Minecraft client) {
         if (!Boolean.getBoolean(ENABLE_PROPERTY)) return false;
@@ -67,12 +70,14 @@ public final class RingVisualParityCaptureClient {
             return true;
         }
         if (!ensureWorldOpen(client)) return true;
+        if (!playerSafety.ensure(client, detail -> finish(client, false, detail))) return true;
         if (client.screen instanceof PauseScreen) client.setScreen(null);
         if (client.screen != null) return true;
 
         RingGeometry geometry = ClientRingState.geometry();
         RingTerrainAtlas atlas = ClientRingState.terrainAtlas();
-        if (geometry == null || atlas == null || !atlas.isComplete()) {
+        if (geometry == null || atlas == null || !atlas.isComplete()
+                || !dev.ringworld.client.render.RingSurfaceTextureRenderer.captureReady()) {
             if (++atlasReadyTicks > ATLAS_READY_TIMEOUT_TICKS) {
                 finish(client, false, "timed out waiting for complete terrain atlas");
             }
@@ -105,7 +110,7 @@ public final class RingVisualParityCaptureClient {
             client.player.setYRot(view.yaw);
             client.player.setXRot(view.pitch);
         }
-        if (!client.levelRenderer.hasRenderedAllSections()) {
+        if (!chunksAtViewReady(client, geometry, view) || !client.levelRenderer.hasRenderedAllSections()) {
             if (++renderTicks > RENDER_TIMEOUT_TICKS) {
                 finish(client, false, "timed out rendering " + view.id + " position");
             }
@@ -131,13 +136,26 @@ public final class RingVisualParityCaptureClient {
         return true;
     }
 
+    /** An idle mesher can also mean that the teleport's chunks have not arrived. */
+    private static boolean chunksAtViewReady(Minecraft client, RingGeometry geometry, CaptureView view) {
+        int chunkX = client.player.blockPosition().getX() >> 4;
+        int chunkZ = client.player.blockPosition().getZ() >> 4;
+        if (!client.level.getChunkSource().hasChunk(chunkX, chunkZ)) return false;
+        return switch (view) {
+            case MIN_RIM -> client.level.getChunkSource().hasChunk(chunkX, geometry.minChunkZ());
+            case MAX_RIM -> client.level.getChunkSource().hasChunk(chunkX, geometry.maxChunkZ());
+            default -> true;
+        };
+    }
+
     private boolean runNaturalSeamCrossing(
             Minecraft client, RingGeometry geometry, CaptureView view) {
         if (seamCrossed) return true;
         if (!seamArmed) {
             client.player.setYRot(view.yaw);
             client.player.setXRot(view.pitch);
-            if (!client.levelRenderer.hasRenderedAllSections()) {
+            if (!chunksAtViewReady(client, geometry, view) || !client.levelRenderer.hasRenderedAllSections()) {
+                settleTicks = 0;
                 if (++renderTicks > RENDER_TIMEOUT_TICKS) {
                     finish(client, false, "timed out rendering the seam approach");
                 }
@@ -197,12 +215,14 @@ public final class RingVisualParityCaptureClient {
             seamMotionTotalFrameNanos += elapsed;
             seamMotionMaxFrameNanos = Math.max(seamMotionMaxFrameNanos, elapsed);
             seamMotionFrameSamples++;
+            rawFrames.record(elapsed);
             if (elapsed > 50_000_000L) seamMotionSlowFrames++;
         }
         seamMotionLastFrameNanos = now;
     }
 
     private void startSeamMotionMetrics() {
+        rawFrames.reset();
         seamMotionMetricsActive = true;
         seamMotionLastFrameNanos = 0L;
         seamMotionTotalFrameNanos = 0L;
@@ -212,6 +232,7 @@ public final class RingVisualParityCaptureClient {
     }
 
     private void finishSeamMotionMetrics() {
+        rawFrames.write("natural-seam", seamMotionFrameSamples);
         seamMotionMetricsActive = false;
         double averageMillis = seamMotionFrameSamples == 0 ? 0.0
                 : seamMotionTotalFrameNanos / 1_000_000.0 / seamMotionFrameSamples;

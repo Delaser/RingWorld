@@ -6,19 +6,26 @@ import java.util.function.Consumer;
 import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.world.level.ChunkPos;
 
-/** A vanilla-shaped view window whose X axis is a finite periodic graph. */
+/** A bounded periodic view window; generation width does not limit player builds. */
 public record RingChunkFilter(ChunkPos center, int logicalCenterX,
                               int viewDistance, int circumferenceChunks,
-                              int minChunkZ, int maxChunkZ) implements ChunkTrackingView {
+                              int minChunkZ, int maxChunkZ, boolean toroidal) implements ChunkTrackingView {
     public RingChunkFilter(ChunkPos logicalCenter, int viewDistance, RingGeometry geometry) {
-        this(logicalCenter, viewDistance, geometry.circumferenceChunks(),
-                geometry.minChunkZ(), geometry.maxChunkZ());
+        this(new ChunkPos(logicalCenter.x, geometry.wrapChunkZ(logicalCenter.z)), logicalCenter.x,
+                viewDistance, geometry.circumferenceChunks(),
+                geometry.minChunkZ(), geometry.maxChunkZ(), geometry.toroidal());
     }
 
     public RingChunkFilter(ChunkPos logicalCenter, int viewDistance, int circumferenceChunks,
                            int minChunkZ, int maxChunkZ) {
         this(new ChunkPos(Math.floorMod(logicalCenter.x, circumferenceChunks), logicalCenter.z),
-                logicalCenter.x, viewDistance, circumferenceChunks, minChunkZ, maxChunkZ);
+                logicalCenter.x, viewDistance, circumferenceChunks, minChunkZ, maxChunkZ, false);
+    }
+
+    private int localZ(int z) {
+        if (!toroidal) return z;
+        int period = maxChunkZ - minChunkZ + 1;
+        return center.z + Math.floorMod(z - center.z + period / 2, period) - period / 2;
     }
 
     public RingChunkFilter {
@@ -29,14 +36,21 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
 
     @Override
     public boolean contains(int x, int z, boolean includeEdge) {
+        z = localZ(z);
         return isWithinRingDistance(circumferenceChunks, center.x, center.z,
                 viewDistance, minChunkZ, maxChunkZ, x, z, includeEdge);
+    }
+
+    /** Same bounded periodic window, including entities over the exterior void. */
+    public boolean containsEntity(int x, int z) {
+        z = localZ(z);
+        return RingChunkTopology.isWithinVanillaDistance(circumferenceChunks,
+                center.x, center.z, viewDistance, x, z, true);
     }
 
     static boolean isWithinRingDistance(int circumferenceChunks, int centerX, int centerZ,
                                         int viewDistance, int minChunkZ, int maxChunkZ,
                                         int x, int z, boolean includeEdge) {
-        if (z < minChunkZ || z > maxChunkZ) return false;
         return RingChunkTopology.isWithinVanillaDistance(
                 circumferenceChunks, centerX, centerZ, viewDistance, x, z, includeEdge);
     }
@@ -47,11 +61,11 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
         int extent = viewDistance + 1;
         for (int dx = -extent; dx <= extent; dx++) {
             int x = Math.floorMod(center.x + dx, circumferenceChunks);
-            int firstZ = Math.max(minChunkZ, center.z - extent);
-            int lastZ = Math.min(maxChunkZ, center.z + extent);
+            int firstZ = center.z - extent;
+            int lastZ = center.z + extent;
             for (int z = firstZ; z <= lastZ; z++) {
                 if (!contains(x, z)) continue;
-                long packed = ChunkPos.asLong(x, z);
+                long packed = ChunkPos.asLong(x, toroidal ? Math.floorMod(z, maxChunkZ + 1) : z);
                 if (emitted.add(packed)) consumer.accept(new ChunkPos(packed));
             }
         }

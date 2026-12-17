@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -66,6 +67,7 @@ class RingWorldSettingsStorageTest {
 
         assertEquals(RingWorldSettings.FORMAT_VERSION, upgraded.formatVersion());
         assertEquals(RingTerrainNoiseMapping.LEGACY_AXIAL, upgraded.terrainNoiseMapping());
+        assertEquals(RingWallStyle.LEGACY, upgraded.wallStyle());
         assertEquals(RingTerrainNoiseMapping.ANNULAR_COMPLETE_V2, fresh.terrainNoiseMapping());
         assertFalse(upgraded.layoutFingerprint() == fresh.layoutFingerprint());
     }
@@ -95,9 +97,84 @@ class RingWorldSettingsStorageTest {
         assertEquals(RingTerrainNoiseMapping.LEGACY_AXIAL, alpha.terrainNoiseMapping());
         assertEquals(RingWorldSettings.FORMAT_VERSION, reopened.formatVersion());
         assertEquals(RingTerrainNoiseMapping.LEGACY_AXIAL, reopened.terrainNoiseMapping());
+        assertEquals(RingWallStyle.LEGACY, reopened.wallStyle());
         assertEquals(RingTerrainNoiseMapping.ANNULAR_COMPLETE_V2,
                 currentJson.get("terrainNoiseMapping").getAsInt());
         assertEquals(RingWorldSettings.FORMAT_VERSION, currentJson.get("format").getAsInt());
+    }
+
+    @Test
+    void formatsOneThroughThreeMigrateToTheExactLegacyWall() {
+        for (int format = 1; format <= 3; format++) {
+            int mapping = RingTerrainNoiseMapping.forSettingsFormat(format);
+            RingWorldSettings saved = new RingWorldSettings(
+                    256, 16_384, 42L, 160, 64, mapping, format);
+
+            RingWorldSettings upgraded = RingWorldSettings.upgradeToCurrentFormat(saved);
+
+            assertEquals(RingWorldSettings.FORMAT_VERSION, upgraded.formatVersion());
+            assertEquals(mapping, upgraded.terrainNoiseMapping());
+            assertEquals(RingWallStyle.LEGACY, upgraded.wallStyle());
+        }
+    }
+
+    @Test
+    void formatFourPersistsCustomWallStyleWhileOlderFormatsRemainLegacy() {
+        RingWallStyle custom = RingWallStyle.custom(
+                9, RingWallStyle.Palette.INDUSTRIAL, RingWallStyle.Pattern.HYBRID, 35);
+        RingWorldSettings current = new RingWorldSettings(
+                256, 16_384, 42L, 160, 64,
+                RingTerrainNoiseMapping.CURRENT, custom, 4);
+        var encoded = RingWorldSettings.codecForTests()
+                .encodeStart(JsonOps.INSTANCE, current).getOrThrow();
+        RingWorldSettings reopened = RingWorldSettings.codecForTests()
+                .parse(JsonOps.INSTANCE, encoded).getOrThrow();
+
+        assertEquals(custom, reopened.wallStyle());
+        assertEquals(RingWorldGenerationSettings.DEFAULT, reopened.generationSettings());
+        RingWorldSettings upgraded = RingWorldSettings.upgradeToCurrentFormat(reopened);
+        assertEquals(custom, upgraded.wallStyle());
+        assertEquals(RingWorldGenerationSettings.DEFAULT, upgraded.generationSettings());
+        assertThrows(IllegalArgumentException.class, () -> new RingWorldSettings(
+                256, 16_384, 42L, 160, 64,
+                RingTerrainNoiseMapping.LEGACY_AXIAL, custom, 3));
+    }
+
+    @Test
+    void savedRiverAndStructureGridKeepTheirGenerationAndAtlasIdentity() {
+        var old = new RingWorldGenerationSettings(RingAtlasFidelity.BALANCED,
+                RingWorldLayout.VANILLA, true, true, 1);
+        var saved = new RingWorldSettings(128, 2048, 297L, 160, 64, RingTerrainNoiseMapping.CURRENT,
+                RingWallStyle.DEFAULT, old, RingWorldSettings.FORMAT_VERSION);
+        var codec = RingWorldSettings.codecForTests();
+        var reopened = codec.parse(JsonOps.INSTANCE, codec.encodeStart(JsonOps.INSTANCE, saved)
+                .getOrThrow()).getOrThrow();
+        assertEquals(old, reopened.generationSettings());
+        assertTrue(reopened.generationSettings().legacyRiver());
+        assertEquals(saved.layoutFingerprint(), reopened.layoutFingerprint());
+        var fresh = new RingWorldSettings(128, 2048, 297L, 160, 64, RingTerrainNoiseMapping.CURRENT,
+                RingWallStyle.DEFAULT, RingWorldGenerationSettings.DEFAULT.withContinuousRiver(true)
+                        .withMoreStructures(true), RingWorldSettings.FORMAT_VERSION);
+        assertTrue(fresh.generationSettings().valleyRiver());
+        assertNotEquals(saved.layoutFingerprint(), fresh.layoutFingerprint());
+    }
+
+    @Test
+    void formatFivePersistsGenerationSettingsWhileOlderFormatsStayVanilla() {
+        RingWorldGenerationSettings generation = new RingWorldGenerationSettings(
+                RingAtlasFidelity.HIGH, RingWorldLayout.ARCHIPELAGO,
+                true, true, RingWorldGenerationSettings.FORMAT_VERSION);
+        RingWorldSettings current = new RingWorldSettings(
+                256, 16_384, 42L, 160, 64,
+                RingTerrainNoiseMapping.CURRENT, RingWallStyle.DEFAULT,
+                generation, RingWorldSettings.FORMAT_VERSION);
+        var encoded = RingWorldSettings.codecForTests()
+                .encodeStart(JsonOps.INSTANCE, current).getOrThrow();
+        assertEquals(generation, RingWorldSettings.codecForTests()
+                .parse(JsonOps.INSTANCE, encoded).getOrThrow().generationSettings());
+        assertThrows(IllegalArgumentException.class, () -> new RingWorldSettings(
+                256, 16_384, 42L, 160, 64,
+                RingTerrainNoiseMapping.CURRENT, RingWallStyle.DEFAULT, generation, 4));
     }
 
     @Test

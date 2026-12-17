@@ -58,7 +58,7 @@ public final class RingTopology {
 
     public double squaredHorizontalDistance(double fromX, double fromZ, double toX, double toZ) {
         double dx = deltaX(fromX, toX);
-        double dz = toZ - fromZ;
+        double dz = geometry.deltaZ(fromZ, toZ);
         return dx * dx + dz * dz;
     }
 
@@ -90,6 +90,47 @@ public final class RingTopology {
                     offset));
         }
         return List.copyOf(result);
+    }
+
+    /** Vanilla searches two blocks beyond an entity query for overlapping section owners. */
+    public static boolean needsEntityImages(AABB box, RingGeometry geometry) {
+        return box.minX < 2.0 || box.maxX > geometry.circumferenceBlocks() - 2.0
+                || (geometry.toroidal() && (box.minZ < 2.0 || box.maxZ > geometry.widthBlocks() - 2.0));
+    }
+
+    public List<AABB> entityQueryBoxes(AABB box) {
+        if (!geometry.toroidal()) return xWindows(box);
+        int width = geometry.widthBlocks();
+        if (box.getZsize() >= width)
+            return xWindows(new AABB(box.minX, box.minY, 0, box.maxX, box.maxY, width));
+        double z = (box.minZ + box.maxZ) * 0.5;
+        var rows = xWindows(box.move(0, 0, geometry.wrapZ(z) - z));
+        var result = new ArrayList<AABB>();
+        for (var row : rows) {
+            result.add(row);
+            if (row.minZ < 2) result.add(row.move(0, 0, width));
+            if (row.maxZ > width - 2) result.add(row.move(0, 0, -width));
+        }
+        return result;
+    }
+
+    private List<AABB> xWindows(AABB box) {
+        int circumference = geometry.circumferenceBlocks();
+        if (box.getXsize() >= circumference) {
+            return List.of(new AABB(0, box.minY, box.minZ, circumference, box.maxY, box.maxZ));
+        }
+        AABB base = canonicalBox(box);
+        var boxes = new ArrayList<AABB>(3);
+        boxes.add(base);
+        if (base.minX < 2.0) boxes.add(base.move(circumference, 0, 0));
+        if (base.maxX > circumference - 2.0) boxes.add(base.move(-circumference, 0, 0));
+        return boxes;
+    }
+
+    public AABB projectBoxNear(AABB box, double x, double z) {
+        var projected = projectBoxNear(box, x);
+        double center = (box.minZ + box.maxZ) * 0.5;
+        return geometry.toroidal() ? projected.move(0, 0, geometry.nearestImageZ(center, z) - center) : projected;
     }
 
     /** Projects a canonical entity box into the image nearest an observer. */

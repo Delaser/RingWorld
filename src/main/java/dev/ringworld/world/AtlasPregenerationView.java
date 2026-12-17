@@ -16,6 +16,14 @@ public record AtlasPregenerationView(
         String state,
         String error,
         Set<AtlasPregenerationAction> actions) {
+    /** Ignore count and time updates, while never retaining buttons bound to a previous world or permission. */
+    public static boolean sameControls(AtlasPregenerationStatus previous, AtlasPregenerationStatus next) {
+        return previous == next || previous != null && next != null
+                && previous.worldHash() == next.worldHash()
+                && previous.canControl() == next.canControl()
+                && previous.progress().state() == next.progress().state();
+    }
+
     public static AtlasPregenerationView from(AtlasPregenerationStatus status) {
         AtlasPregenerationProgress progress = status.progress();
         double percent = progress.totalCells() == 0 ? 100.0
@@ -40,7 +48,11 @@ public record AtlasPregenerationView(
                 format(progress.elapsed()),
                 progress.cellsPerSecond() > 0.01
                         ? String.format(Locale.ROOT, "%.1f cells/s", progress.cellsPerSecond()) : "Calculating…",
-                progress.eta().map(AtlasPregenerationView::format).orElse("Unknown"),
+                switch (progress.state()) {
+                    case RUNNING -> progress.eta().map(AtlasPregenerationView::format).orElse("Unknown");
+                    case COMPLETE -> "0s";
+                    default -> "Unknown";
+                },
                 title(progress.state()),
                 progress.lastError().or(() -> status.message()).orElse(""),
                 Set.copyOf(actions));

@@ -6,9 +6,13 @@ plugins {
 tasks.named('check') {
 	dependsOn(rootProject.tasks.named('verifyOutboundPositionPacketInventory'))
 	dependsOn(rootProject.tasks.named('verifyBackportDependencyInventory'))
+	dependsOn(rootProject.tasks.named('verifyRuntimeEvidenceRollover'))
+	dependsOn(rootProject.tasks.named('verifyBackportHandoffShaderBindings'))
 }
 
 version = rootProject.mod_version
+
+tasks.named('check') { dependsOn rootProject.tasks.named('verifyFoliageAtlasContract') }
 group = rootProject.maven_group
 
 base {
@@ -46,6 +50,14 @@ def createCompatRuntime = configurations.create('createCompatRuntime') {
 def qualificationEnabled = rootProject.ext.ringQualificationEnabled
 def qualificationRunDirectory = rootProject.ext.ringQualificationRunDirectory
 def qualificationRunFile = { String historicPath -> project.file(qualificationRunDirectory(historicPath)) }
+if (qualificationEnabled) {
+    tasks.withType(net.neoforged.moddevgradle.internal.RunGameTask).configureEach { launch ->
+        doFirst {
+            def run = neoForge.runs.getByName(launch.name.substring(3).uncapitalize())
+            if (run.type.get() == 'client') rootProject.ext.muteQualificationClient(launch.gameDirectory.get().asFile)
+        }
+    }
+}
 def qualificationMinecraftRange = rootProject.ext.ringQualificationMinecraftRange
 def qualificationNeoForgeRange = rootProject.ext.ringQualificationNeoForgeRange
 def minecraftMetadataVersion = qualificationMinecraftRange ?: "[${rootProject.minecraft_version}]"
@@ -111,10 +123,22 @@ neoForge {
             client()
             gameDirectory = qualificationRunFile('run-atlas-ui')
             systemProperty 'ringworld.atlasUiTest', 'true'
+            systemProperty 'ringworld.projectionGpuProbe', 'true'
             systemProperty 'ringworld.atlasUiExpectedBuildLabel',
                     "${rootProject.release_label} · ${rootProject.mod_version}"
             programArgument '--username'
             programArgument 'AtlasUiTester'
+        }
+        optionalVisualSmokeClient {
+            client()
+            gameDirectory = qualificationRunFile('run-optional-visual-smoke')
+            systemProperty 'ringworld.optionalVisualSmoke', 'true'
+            programArgument '--username'
+            programArgument 'VisualSmoke'
+            programArgument '--width'
+            programArgument '1280'
+            programArgument '--height'
+            programArgument '720'
         }
         creationUiClient {
             client()
@@ -671,6 +695,9 @@ neoForge {
 }
 
 dependencies {
+    compileOnly('maven.modrinth:iris:oXIoDcGE') { transitive = false }
+    compileOnly('maven.modrinth:sodium:Pb3OXVqC') { transitive = false }
+    compileOnly('maven.modrinth:distanthorizonsapi:LTP8vW3B') { transitive = false }
     compileOnly("maven.modrinth:create:${rootProject.create_version}") {
         transitive = false
     }
@@ -678,6 +705,9 @@ dependencies {
         transitive = false
     }
     add('createCompatRuntime', "maven.modrinth:create:${rootProject.create_version}") {
+        transitive = false
+    }
+    testImplementation("dev.engine-room.flywheel:flywheel-neoforge-1.21.1:${rootProject.flywheel_version}") {
         transitive = false
     }
     testImplementation platform('org.junit:junit-bom:5.11.4')
@@ -747,6 +777,7 @@ def checkedProjectionSaveId = { String value, String propertyName ->
 
 def neoForgeProjectionSourceSaves = qualificationRunFile('run-client/saves')
 def neoForgeAtlasUiRun = qualificationRunFile('run-atlas-ui')
+def neoForgeOptionalVisualRun = qualificationRunFile('run-optional-visual-smoke')
 def neoForgeCreationUiRun = qualificationRunFile('run-creation-ui')
 def neoForgeMapCompassRun = qualificationRunFile('run-map-compass-capture')
 def neoForgeProjectionRun = qualificationRunFile('run-production-projection')
@@ -828,8 +859,8 @@ def neoForgeMultiplayerWidthBlocks = neoForgeMultiplayerHarnessDimension(
         'ringMultiplayerWidthBlocks', '416', 128, true)
 def neoForgeMultiplayerWallHeightBlocks = neoForgeMultiplayerHarnessDimension(
         'ringMultiplayerWallHeightBlocks', '160', 32, false)
-def neoForgeMultiplayerAtlasCellCount = (neoForgeMultiplayerCircumferenceBlocks.longValue() / 8L)
-        * (neoForgeMultiplayerWidthBlocks.longValue() / 8L)
+def neoForgeMultiplayerAtlasCellCount = neoForgeMultiplayerCircumferenceBlocks.longValue()
+        * neoForgeMultiplayerWidthBlocks.longValue()
 
 def createCompatOuterJarSha256 = 'ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a'
 def createCompatFlywheelNestedPath = 'META-INF/jarjar/flywheel-neoforge-1.21.1-1.0.6.jar'
@@ -864,24 +895,27 @@ tasks.register('verifyCreateCompatibilityDependencyIsolation') {
     group = 'ringworld verification'
     description = 'Fails unless exact Create compile inputs and the isolated outer runtime jar remain bounded.'
     doLast {
+        def dhApiCoordinates = 'maven.modrinth:distanthorizonsapi:LTP8vW3B'
         def createCoordinates = 'maven.modrinth:create:' + rootProject.create_version
         def flywheelCoordinates = 'dev.engine-room.flywheel:flywheel-neoforge-1.21.1:' +
                 rootProject.flywheel_version
+        def optionalCompileCoordinates = [createCoordinates, flywheelCoordinates, dhApiCoordinates,
+                'maven.modrinth:iris:oXIoDcGE', 'maven.modrinth:sodium:Pb3OXVqC'] as Set
         def compileOnlyDependencies = configurations.compileOnly.dependencies.findAll {
             it.group in ['maven.modrinth', 'dev.engine-room.flywheel']
         }
         def compileOnlyCoordinates = compileOnlyDependencies.collect {
-            "${it.group}:${it.name}:${it.version}"
+            "${it.group}:${it.name}:${it.version}".toString()
         } as Set
-        if (compileOnlyCoordinates != [createCoordinates, flywheelCoordinates] as Set
+        if (compileOnlyCoordinates != optionalCompileCoordinates
                 || compileOnlyDependencies.any { it.transitive }) {
             throw new GradleException(
-                    "Create compatibility compile inputs must be exactly two non-transitive modules: "
+                    "Create compatibility compile inputs must be the pinned non-transitive optional modules: "
                             + compileOnlyCoordinates)
         }
 
         def customDependencies = createCompatRuntime.dependencies.collect {
-            "${it.group}:${it.name}:${it.version}"
+            "${it.group}:${it.name}:${it.version}".toString()
         }
         if (customDependencies != [createCoordinates]
                 || createCompatRuntime.extendsFrom
@@ -896,7 +930,7 @@ tasks.register('verifyCreateCompatibilityDependencyIsolation') {
         def moduleCoordinates = { Configuration configuration ->
             configuration.incoming.resolutionResult.allComponents.collect { component ->
                 def module = component.moduleVersion
-                module == null ? null : "${module.group}:${module.name}:${module.version}"
+                module == null ? null : "${module.group}:${module.name}:${module.version}".toString()
             }.findAll { it != null }
         }
         def ordinaryRuntimeCompatibility = moduleCoordinates(configurations.runtimeClasspath)
@@ -909,9 +943,9 @@ tasks.register('verifyCreateCompatibilityDependencyIsolation') {
 
         def compileCompatibility = moduleCoordinates(configurations.compileClasspath)
                 .findAll { coordinate -> compatibilityGroups.contains(coordinate.split(':', 2)[0]) }
-        if (compileCompatibility as Set != [createCoordinates, flywheelCoordinates] as Set) {
+        if (compileCompatibility as Set != optionalCompileCoordinates) {
             throw new GradleException(
-                    "Create compatibility compile graph is not the exact non-transitive pair: "
+                    "Create compatibility compile graph is not the pinned non-transitive module set: "
                             + compileCompatibility)
         }
 
@@ -1268,7 +1302,7 @@ tasks.register('prepareNeoForgeCreateCompatOffClient') {
 
 def verifyCreateCompatibilityClient = { File runDirectory, boolean backendOff ->
     def logFile = new File(runDirectory, 'logs/latest.log')
-    def log = logFile.isFile() ? logFile.text : ''
+    def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
     def expectedResult = backendOff
             ? '[create-compat-client] result=true off vanillaFallback=true flywheelEmbedding=zero durable=true backend=flywheel:off'
             : '[create-compat-client] result=true default realClicks=both-directions preview=both-charts transfer=true durable=true controllerCharts=both backend='
@@ -1618,7 +1652,7 @@ def bearingProjectedBounds = { String proof ->
 def verifyCreateCompatibilityBearingClient = { File runDirectory, String route,
                                                 String chart, String direction, String backendIdentity ->
         def logFile = new File(runDirectory, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (backendIdentity == 'flywheel:instancing'
                 && log.contains('[create-bearing] result=false capability-rejected requested=flywheel:instancing')) {
             new File(runDirectory, 'capability-rejection.txt').text =
@@ -1797,7 +1831,7 @@ tasks.register('verifyNeoForgeCreateCompatWindmillClient') {
     doLast {
         def runDirectory = neoForgeCreateCompatWindmillClientRun
         def logFile = new File(runDirectory, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[create-windmill] result=true backend=flywheel:indirect realWindmill=true')
                 || !log.contains('windDriven=true liveRotation=true capturedBlocks=13 restoration=true')
                 || log.contains('[create-windmill] result=false')) {
@@ -1863,7 +1897,7 @@ tasks.register('verifyNeoForgeCreateCompatAbsentServer') {
     mustRunAfter('runCreateCompatAbsentServer')
     doLast {
         def logFile = new File(neoForgeCreateCompatAbsentRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[create-compat-boot] PASS mode=absent appliedServerMixins=0 appliedClientMixins=0')
                 || log.contains('[create-compat-boot] FAIL')
                 || log.contains('Create compatibility adapter disabled for unqualified tuple')) {
@@ -1880,7 +1914,7 @@ tasks.register('verifyNeoForgeCreateCompatServer') {
     mustRunAfter('runCreateCompatServer')
     doLast {
         def logFile = new File(neoForgeCreateCompatRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[create-compat-boot] PASS mode=exact appliedServerMixins=4 appliedClientMixins=0')
                 || !log.contains('[create-compat-fixture] PASS belts=both-directions '
                         + 'tanks=seam+baseline vault=unmodified controllerNbt=canonical')
@@ -1992,7 +2026,7 @@ tasks.register('verifyNeoForgeCreateCompatKineticVisualD2') {
             File runDirectory = definition.run as File
             File logFile = new File(runDirectory, 'logs/latest.log')
             if (!logFile.isFile()) throw new GradleException("Missing D2 log ${logFile}")
-            String log = logFile.text
+            String log = rootProject.ext.readRuntimeEvidenceLog(logFile)
             String expectedResult = '[create-kinetic-d1] result=true backend=' + definition.backend +
                     ' route=' + definition.route +
                     ' mechanism=encased-cog captures=12 fixedCameraPhases=3 poses=4 ' +
@@ -2244,7 +2278,7 @@ tasks.register('verifyNeoForgeCreateCompatKineticNetworkD3') {
         kineticD3Definitions.each { definition ->
             File runDirectory = definition.run as File
             File logFile = new File(runDirectory, 'logs/latest.log')
-            String log = logFile.isFile() ? logFile.text : ''
+            String log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
             String resultMarker = "[create-kinetic-d3] result=true backend=${definition.backend} " +
                     "route=${definition.route} modules=12 densityVisuals=${definition.density} " +
                     'captures=5 owned=0'
@@ -2483,7 +2517,7 @@ tasks.register('verifyNeoForgeCreateCompatLinearMatrix') {
         linearCreateCompatRuns.each { definition ->
             File runDirectory = definition.run as File
             File logFile = new File(runDirectory, 'logs/latest.log')
-            String log = logFile.isFile() ? logFile.text : ''
+            String log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
             String resultPrefix = "[create-linear] result=true backend=${definition.backend} " +
                     "route=${definition.route} mechanism=${definition.mechanism} " +
                     'realCreateMotion=true glued=true'
@@ -2717,7 +2751,7 @@ tasks.register('prepareNeoForgeAtlasUiRun') {
         def fmlFile = new File(neoForgeAtlasUiRun, 'config/fml.toml')
         fmlFile.text = '# Automated graphical fixture: disable only the separate early splash.\nearlyWindowControl = false\n'
         new File(neoForgeAtlasUiRun, 'options.txt').text =
-                'onboardAccessibility:false\nguiScale:4\ntutorialStep:none\n' +
+                'onboardAccessibility:false\nguiScale:4\ntutorialStep:movement\n' +
                 'renderClouds:"false"\ngraphicsMode:1\nfov:0.0\npauseOnLostFocus:false\n'
     }
 }
@@ -2728,11 +2762,11 @@ tasks.register('verifyNeoForgeAtlasUiClient') {
     mustRunAfter('runAtlasUiClient')
     doLast {
         def logFile = new File(neoForgeAtlasUiRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[atlas-ui-test] PASS') || log.contains('[atlas-ui-test] FAIL')) {
             throw new GradleException("NeoForge atlas UI client did not pass; inspect ${logFile}")
         }
-        def atlasHandshakeMarkers = ['[atlas-ui-test] client-ready', '[atlas-ui-test] settings-v3-mapping-4',
+        def atlasHandshakeMarkers = ['[atlas-ui-test] client-ready', '[atlas-ui-test] settings-v5-mapping-4',
          '[atlas-ui-test] disconnect-clear', '[atlas-ui-test] PASS']
         def previousAtlasHandshakeMarker = -1
         atlasHandshakeMarkers.each { marker ->
@@ -2742,12 +2776,31 @@ tasks.register('verifyNeoForgeAtlasUiClient') {
             }
             previousAtlasHandshakeMarker = markerIndex
         }
-        def atlasSettingsAck = log.indexOf('RingWorld settings acknowledged by AtlasUiTester on NeoForge: format 3')
+        def atlasSettingsAck = log.indexOf('RingWorld settings acknowledged by AtlasUiTester on NeoForge: format 5')
         if (atlasSettingsAck < 0 || atlasSettingsAck >= log.indexOf('[atlas-ui-test] disconnect-clear')) {
-            throw new GradleException("NeoForge Atlas UI integrated server did not accept the format-3 settings acknowledgement; inspect ${logFile}")
+            throw new GradleException("NeoForge Atlas UI integrated server did not accept the format-5 settings acknowledgement; inspect ${logFile}")
         }
         rootProject.ext.requirePartialAtlasHandoff(
                 logFile, 'NeoForge Atlas UI client')
+        if (!log.contains('[atlas-ui-test] building-policy widgets=on-off-on staleFingerprint=rejected')) {
+            throw new GradleException("Atlas UI did not verify the World-page building policy")
+        }
+        if (!log.contains('[projection-gpu-probe] PASS') || log.contains('[projection-gpu-probe] FAIL')) {
+            throw new GradleException("Atlas UI did not verify the numerical GPU projection contract")
+        }
+        if (!log.contains('[atlas-ui-test] correction-controls toggle=true distances=1,3,8 defaults=restored')) {
+            throw new GradleException("Atlas UI did not verify correction controls and reset")
+        }
+        ['correction-off', 'correction-eight', 'correction-one', 'correction-restored', 'display-details'].each { state ->
+            rootProject.ext.requireReadablePng(new File(neoForgeAtlasUiRun, "screenshots/atlas-ui-02-${state}.png"),
+                    'Atlas UI correction controls')
+        }
+
+        ['on', 'off', 'restored'].each { state ->
+            rootProject.ext.requireReadablePng(new File(neoForgeAtlasUiRun, "screenshots/atlas-ui-02-world-${state}.png"),
+                    'Atlas UI World page')
+        }
+
         (1..11).each { index ->
             def prefix = String.format('atlas-ui-%02d-', index)
             if (fileTree(new File(neoForgeAtlasUiRun, 'screenshots')).matching { include prefix + '*.png' }.isEmpty()) {
@@ -2770,12 +2823,65 @@ tasks.named('runAtlasUiClient') {
     finalizedBy('verifyNeoForgeAtlasUiClient')
 }
 
+tasks.register('prepareNeoForgeOptionalVisualSmokeRun') {
+    group = 'ringworld verification'
+    description = 'Writes one isolated safe-small NeoForge optional-visual smoke world.'
+    outputs.upToDateWhen { false }
+    doLast {
+        ['saves', 'screenshots', 'ringworld-cache', 'logs', 'evidence'].each {
+            delete(new File(neoForgeOptionalVisualRun, it))
+        }
+        def configFile = new File(neoForgeOptionalVisualRun, 'config/ringworld.properties')
+        configFile.parentFile.mkdirs()
+        def config = new Properties()
+        config.setProperty('widthBlocks', '128')
+        config.setProperty('circumferenceBlocks', '2048')
+        config.setProperty('wallHeightBlocks', '160')
+        config.setProperty('wallThicknessBlocks', '9')
+        config.setProperty('wallPalette', '4')
+        config.setProperty('wallPattern', '6')
+        config.setProperty('wallDecayPercent', '37')
+        config.setProperty('atlasFidelity', 'HIGH')
+        config.setProperty('worldLayout', 'ARCHIPELAGO')
+        config.setProperty('continuousRingRiver', 'true')
+        config.setProperty('moreStructures', 'true')
+        config.setProperty('skyBackdrop', 'ATMOSPHERE')
+        config.setProperty('sunStyle', 'SMALL')
+        config.setProperty('testMode', 'false')
+        config.setProperty('testViewDistanceChunks', '6')
+        config.setProperty('pregenerateTerrainAtlas', 'false')
+        configFile.withOutputStream {
+            config.store(it, 'Isolated NeoForge RingWorld optional visual smoke')
+        }
+        def fmlFile = new File(neoForgeOptionalVisualRun, 'config/fml.toml')
+        fmlFile.text = '# Automated graphical fixture: disable only the separate early splash.\nearlyWindowControl = false\n'
+        new File(neoForgeOptionalVisualRun, 'options.txt').text =
+                'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\n' +
+                'renderClouds:"false"\ngraphicsMode:1\nfov:0.0\n'
+    }
+}
+
+tasks.register('verifyNeoForgeOptionalVisualSmokeClient') {
+    group = 'ringworld verification'
+    description = 'Verifies the bounded NeoForge optional-visual in-world smoke.'
+    mustRunAfter('runOptionalVisualSmokeClient')
+    doLast {
+        rootProject.ext.verifyOptionalVisualSmokeOutputs(
+                neoForgeOptionalVisualRun, 'NeoForge optional visual smoke')
+    }
+}
+
+tasks.named('runOptionalVisualSmokeClient') {
+    dependsOn('prepareNeoForgeOptionalVisualSmokeRun')
+    finalizedBy('verifyNeoForgeOptionalVisualSmokeClient')
+}
+
 tasks.register('prepareNeoForgeCreationUiRun') {
     group = 'ringworld verification'
     description = 'Writes the isolated menu-only NeoForge creation-UI regression configuration.'
     outputs.upToDateWhen { false }
     doLast {
-        ['saves', 'screenshots', 'ringworld-cache', 'logs'].each {
+        ['saves', 'screenshots', 'ringworld-cache', 'logs', 'evidence'].each {
             delete(new File(neoForgeCreationUiRun, it))
         }
         def configFile = new File(neoForgeCreationUiRun, 'config/ringworld.properties')
@@ -2855,7 +2961,7 @@ tasks.register('verifyNeoForgeMapCompassCaptureClient') {
     mustRunAfter('runMapCompassCaptureClient')
     doLast {
         def logFile = new File(neoForgeMapCompassRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[map-compass-capture] PASS') || log.contains('[map-compass-capture] FAIL')) {
             throw new GradleException("NeoForge map and compass capture did not pass; inspect ${logFile}")
         }
@@ -3015,9 +3121,9 @@ tasks.register('verifyNeoForgeMultiplayerHarness') {
         def serverLog = new File(neoForgeMultiplayerServerRun, 'logs/latest.log')
         def clientALog = new File(neoForgeMultiplayerClientARun, 'logs/latest.log')
         def clientBLog = new File(neoForgeMultiplayerClientBRun, 'logs/latest.log')
-        def serverText = serverLog.isFile() ? serverLog.text : ''
-        def clientAText = clientALog.isFile() ? clientALog.text : ''
-        def clientBText = clientBLog.isFile() ? clientBLog.text : ''
+        def serverText = serverLog.isFile() ? rootProject.ext.readRuntimeEvidenceLog(serverLog) : ''
+        def clientAText = clientALog.isFile() ? rootProject.ext.readRuntimeEvidenceLog(clientALog) : ''
+        def clientBText = clientBLog.isFile() ? rootProject.ext.readRuntimeEvidenceLog(clientBLog) : ''
         if (!serverText.contains('[multiplayer] full scenario result=true')
                 || serverText.contains('[multiplayer] full scenario result=false')) {
             throw new GradleException("NeoForge multiplayer server matrix did not pass; inspect ${serverLog}")
@@ -3180,7 +3286,7 @@ tasks.register('verifyNeoForgeStrongholdTestServer') {
     mustRunAfter('runStrongholdTestServer')
     doLast {
         def logFile = new File(neoForgeStrongholdTestRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[stronghold-test] PASS') || log.contains('[stronghold-test] FAILED')) {
             throw new GradleException("NeoForge stronghold runtime gate did not pass; inspect ${logFile}")
         }
@@ -3263,6 +3369,9 @@ tasks.register('prepareNeoForgeHeadlessPrewarmWorld') {
         config.setProperty('circumferenceBlocks',
                 providers.gradleProperty('ringNeoForgeHeadlessPrewarmCircumference').orElse('2048').get())
         config.setProperty('wallHeightBlocks', '160')
+        config.setProperty("atlasFidelity", providers.gradleProperty("ringNeoForgeHeadlessPrewarmAtlasFidelity").orElse("BALANCED").get())
+        config.setProperty("continuousRingRiver", providers.gradleProperty("ringNeoForgeHeadlessPrewarmContinuousRiver").orElse("false").get())
+        config.setProperty("moreStructures", providers.gradleProperty("ringNeoForgeHeadlessPrewarmMoreStructures").orElse("false").get())
         config.setProperty('testMode', 'false')
         config.setProperty('testViewDistanceChunks', '6')
         config.setProperty('pregenerateTerrainAtlas', 'false')
@@ -3370,7 +3479,7 @@ tasks.register('verifyNeoForgeProductionProjectionClient') {
     mustRunAfter('runProductionProjectionClient')
     doLast {
         def logFile = new File(neoForgeProjectionRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[projection-capture] result=true, captures complete')) {
             throw new GradleException("NeoForge projection capture did not pass; inspect ${logFile}")
         }
@@ -3588,7 +3697,7 @@ tasks.register('verifyNeoForgeProductionVisualParityClient') {
     mustRunAfter('runProductionVisualParityClient')
     doLast {
         def logFile = new File(neoForgeVisualParityRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[visual-parity-capture] result=true, captures complete')) {
             throw new GradleException("NeoForge visual-parity capture did not pass; inspect ${logFile}")
         }
@@ -3644,7 +3753,7 @@ tasks.register('verifyNeoForgeCurvedObjectCaptureClient') {
     mustRunAfter('runCurvedObjectCaptureClient')
     doLast {
         def logFile = new File(neoForgeCurvedObjectRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[curved-object-capture] result=PASS, captures complete')
                 || log.contains('[curved-object-capture] result=FAIL')) {
             throw new GradleException("NeoForge curved-object capture did not pass; inspect ${logFile}")
@@ -3734,7 +3843,7 @@ tasks.register('verifyNeoForgeLayoutSwitchClient') {
     mustRunAfter('runLayoutSwitchClient')
     doLast {
         def logFile = new File(neoForgeLayoutSwitchRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[layout-switch] result-json={"passed":true,')
                 || log.contains('[layout-switch] result-json={"passed":false,')) {
             throw new GradleException("NeoForge layout-switch client did not pass; inspect ${logFile}")
@@ -3806,7 +3915,7 @@ tasks.register('verifyNeoForgeProductionLifecycleClient') {
     mustRunAfter('runProductionLifecycleClient')
     doLast {
         def logFile = new File(neoForgeProductionLifecycleRun, 'logs/latest.log')
-        def log = logFile.isFile() ? logFile.text : ''
+        def log = logFile.isFile() ? rootProject.ext.readRuntimeEvidenceLog(logFile) : ''
         if (!log.contains('[production-lifecycle] result=true')
                 || log.contains('[production-lifecycle] result=false')) {
             throw new GradleException("NeoForge production lifecycle did not pass; inspect ${logFile}")

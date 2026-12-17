@@ -11,7 +11,12 @@ public interface RingWorldGeneratorAccess {
     int ringworld$getTerrainNoiseMapping();
     void ringworld$setWallHeight(int wallHeightBlocks);
     int ringworld$getWallHeight();
+    void ringworld$setWallStyle(RingWallStyle wallStyle);
+    RingWallStyle ringworld$getWallStyle();
     void ringworld$setGuaranteeStronghold(boolean guaranteeStronghold);
     boolean ringworld$guaranteesStronghold();
+    void ringworld$setGenerationSettings(RingWorldGenerationSettings settings, long generatorSeed);
+    RingWorldGenerationSettings ringworld$getGenerationSettings();
+    RingMacroTerrain ringworld$riverField(RandomState randomState);
     Climate.Sampler ringworld$getPeriodicClimateSampler(RandomState randomState);
 }

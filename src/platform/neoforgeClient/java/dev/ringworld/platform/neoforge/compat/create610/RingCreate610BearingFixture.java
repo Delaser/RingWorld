@@ -15,6 +15,7 @@ import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
 import dev.ringworld.platform.neoforge.compat.create610.mixin.RingCreate610MixinPlugin;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.world.RingObjectTransform;
 import dev.ringworld.world.RingTopology;
 import java.util.ArrayList;
@@ -112,8 +113,8 @@ public final class RingCreate610BearingFixture {
     private boolean reopenedClientBound;
     private boolean reopenedCaptureDone;
     private float reopenedBaselineAngle;
-    private volatile boolean finalStopReady;
-    private volatile boolean finalStopCheckPending;
+    private volatile boolean alignedStopReady;
+    private volatile boolean alignedStopCheckPending;
     private volatile long restorationWaitGameTime = Long.MIN_VALUE;
     private boolean finalStopCameraRequested;
     private volatile boolean finalStopCameraReady;
@@ -159,7 +160,7 @@ public final class RingCreate610BearingFixture {
                     ticks, stage, stageTicks, client.level != null, client.player != null,
                     client.screen == null ? "none" : client.screen.getClass().getName(), backend(),
                     finalStopCameraRequested, finalStopCameraReady, finalStopCameraTicks,
-                    finalStopReady, finalStopCheckPending);
+                    alignedStopReady, alignedStopCheckPending);
         }
         if (asynchronousFailure != null) return finish(client, false, asynchronousFailure);
         if (client.player == null || client.level == null || client.screen != null) {
@@ -418,6 +419,10 @@ public final class RingCreate610BearingFixture {
     private void sampleAndCapture(Minecraft client) {
         ControlledContraptionEntity controlled = requireStableClientEntity(client);
         if (controlled == null) return;
+        if (Boolean.getBoolean("ringworld.createCompatBearingFrustum")) {
+            capturePitchEdge(client, controlled);
+            return;
+        }
         float angle = controlled.getAngle(1.0F);
         if (clientAngles.isEmpty() || angularDistance(clientAngles.get(clientAngles.size() - 1), angle) >= 8.0F) {
             clientAngles.add(angle);
@@ -558,6 +563,78 @@ public final class RingCreate610BearingFixture {
         }
     }
 
+    private enum PitchControl {
+        CENTRED(0), EDGE(-40), FORCE_EDGE(-40), RESTORE_EDGE(-40), OUTSIDE(-60), RETURN_CENTRED(0);
+        final float pitch;
+
+        PitchControl(float pitch) { this.pitch = pitch; }
+    }
+
+    private boolean originalNoCulling;
+
+    private void capturePitchEdge(Minecraft client, ControlledContraptionEntity entity) {
+        RingGeometry geometry = ClientRingState.geometry();
+        BlockPos bearing = bearingPos(geometry);
+        boolean seam = route() == Route.HIGH;
+        int eyeColumn = new RingTopology(geometry).canonicalBlockX(bearing.getX() + (seam ? 96 : -96));
+        double x = eyeColumn + 0.5;
+        double z = bearing.getZ() + 0.5;
+        float yaw = seam ? 90.0F : -90.0F;
+        if (!cameraPoseRequested) {
+            cameraPoseRequested = true;
+            originalNoCulling = entity.noCulling;
+            client.options.hideGui = true;
+            client.options.fov().set(70);
+            var server = client.getSingleplayerServer();
+            UUID id = client.player.getUUID();
+            server.execute(() -> runAsync("pitch-edge camera", () -> {
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                // Flight can be revoked while a teleport is awaiting acknowledgement.
+                // Support the camera at the same height on every disposable run.
+                BlockPos support = BlockPos.containing(x, Y - 1, z);
+                server.overworld().setBlockAndUpdate(support, Blocks.SMOOTH_STONE.defaultBlockState());
+                server.overworld().setBlockAndUpdate(support.above(), Blocks.AIR.defaultBlockState());
+                server.overworld().setBlockAndUpdate(support.above(2), Blocks.AIR.defaultBlockState());
+                player.setDeltaMovement(Vec3.ZERO);
+                player.teleportTo(server.overworld(), x, Y, z, Set.of(), yaw, 0.0F);
+                cameraPoseReady = true;
+            }));
+            return;
+        }
+        Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
+        if (!cameraPoseReady || Math.abs(geometry.shortestCircumferenceDelta(x, camera.x)) > 0.1
+                || Math.abs(camera.z - z) > 0.1 || Math.abs(camera.y - (Y + 1.62)) > 0.1) {
+            if (stageTicks > 180) finish(client, false, "pitch camera did not settle: " + camera);
+            return;
+        }
+        PitchControl pose = PitchControl.values()[cameraPoseIndex];
+        entity.noCulling = originalNoCulling || pose == PitchControl.FORCE_EDGE;
+        orientClient(client, yaw, pose.pitch);
+        // The first teleport can briefly show the Atlas while live sections arrive.
+        // Capture the same centred view again after the edge and outside controls.
+        if (++cameraPoseTicks < (pose == PitchControl.CENTRED ? 80 : 24)) return;
+        var frustum = client.levelRenderer.getFrustum();
+        AABB box = entity.getBoundingBoxForCulling().inflate(0.5);
+        boolean distance = entity.shouldRender(camera.x, camera.y, camera.z);
+        boolean dispatched = client.getEntityRenderDispatcher().shouldRender(entity, frustum,
+                camera.x, camera.y, camera.z);
+        String name = "ringworld-bearing-frustum-" + route().id + "-"
+                + pose.name().toLowerCase(java.util.Locale.ROOT);
+        RingWorldMod.LOGGER.info("[create-bearing-frustum] name={} entity={} camera={} yaw={} pitch={} "
+                        + "anchor={} box={} distance={} alive={} ready={} originalNoCulling={} "
+                        + "noCulling={} raw={} dispatched={} angle={}",
+                name, entity.getUUID(), camera, yaw, pose.pitch, entity.position(), box, distance,
+                entity.isAliveOrStale(), entity.isReadyForRender(), originalNoCulling, entity.noCulling,
+                frustum.isVisible(box), dispatched, entity.getAngle(1.0F));
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), 1,
+                message -> RingWorldMod.LOGGER.info("[create-bearing-frustum] {}", message.getString()));
+        cameraPoseTicks = 0;
+        if (++cameraPoseIndex == PitchControl.values().length) {
+            entity.noCulling = originalNoCulling;
+            finish(client, true, "pitch-edge observations captured");
+        }
+    }
+
     private void requestCameraPose(Minecraft client, CameraPose pose) {
         var server = client.getSingleplayerServer();
         UUID playerUuid = client.player.getUUID();
@@ -629,26 +706,12 @@ public final class RingCreate610BearingFixture {
     }
 
     private void requestOrdinaryStopAndDisassembly(Minecraft client) {
-        ControlledContraptionEntity controlled = requireStableClientEntity(client);
-        if (controlled == null || stageTicks < 10) return;
-        float clientAngle = controlled.getAngle(1.0F);
-        if (angularDistance(clientAngle, 0.0F) > 7.0F) return;
-        var server = client.getSingleplayerServer();
-        server.execute(() -> runAsync("ordinary motor stop", () -> {
-            ServerLevel level = server.overworld();
-            BlockPos bearingPos = bearingPos(RingWorldServer.geometryFor(level));
-            BlockEntity motor = requireBlockEntity(
-                    level, bearingPos.below(), "com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity");
-            BlockEntity bearing = requireBlockEntity(
-                    level, bearingPos, "com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity");
-            serverAngle = (float) invoke(bearing, "getInterpolatedAngle", float.class, 1.0F);
-            serverSpeed = (float) invoke(bearing, "getAngularSpeed");
-            Object generatedSpeed = field(motor, "generatedSpeed");
-            invoke(generatedSpeed, "setValue", int.class, 0);
-            RingWorldMod.LOGGER.info(
-                    "[create-bearing] ordinary motor control stop requested speedBefore={} angle={}",
-                    serverSpeed, serverAngle);
-        }));
+        if (!alignedStopReady) {
+            if (stageTicks < 10 || requireStableClientEntity(client) == null) return;
+            requestStopAtServerOrientation(client, "first");
+            return;
+        }
+        alignedStopReady = false;
         advance(6);
     }
 
@@ -863,7 +926,7 @@ public final class RingCreate610BearingFixture {
     }
 
     private void verifyReopenedGenerationAndStop(Minecraft client) {
-        if (finalStopReady) {
+        if (alignedStopReady) {
             disassemblyReady = false;
             disassemblyCheckPending = false;
             restorationWaitGameTime = Long.MIN_VALUE;
@@ -934,8 +997,8 @@ public final class RingCreate610BearingFixture {
             return;
         }
         if (!finalStopCameraReady || ++finalStopCameraTicks < 20) return;
-        requestFinalStopAtServerOrientation(client);
-        if (!finalStopReady) return;
+        requestStopAtServerOrientation(client, "durable final");
+        if (!alignedStopReady) return;
         disassemblyReady = false;
         disassemblyCheckPending = false;
         restorationWaitGameTime = Long.MIN_VALUE;
@@ -958,13 +1021,13 @@ public final class RingCreate610BearingFixture {
         }));
     }
 
-    private void requestFinalStopAtServerOrientation(Minecraft client) {
-        if (finalStopReady || finalStopCheckPending) return;
-        finalStopCheckPending = true;
+    private void requestStopAtServerOrientation(Minecraft client, String phase) {
+        if (alignedStopReady || alignedStopCheckPending) return;
+        alignedStopCheckPending = true;
         var server = client.getSingleplayerServer();
         server.execute(() -> {
             try {
-                runAsync("durable final stop", () -> {
+                runAsync(phase + " stop", () -> {
                     ServerLevel level = server.overworld();
                     BlockPos bearingPos = bearingPos(RingWorldServer.geometryFor(level));
                     BlockEntity bearing = requireBlockEntity(
@@ -973,7 +1036,7 @@ public final class RingCreate610BearingFixture {
                     float angle = (float) invoke(bearing, "getInterpolatedAngle", float.class, 1.0F);
                     if (level.getGameTime() % 20L == 0L) {
                         RingWorldMod.LOGGER.info(
-                                "[create-bearing] durable final alignment sample angle={} gameTime={}",
+                                "[create-bearing] " + phase + " alignment sample angle={} gameTime={}",
                                 angle, level.getGameTime());
                     }
                     // The integrated client/server task cadence can observe every other
@@ -986,14 +1049,14 @@ public final class RingCreate610BearingFixture {
                     float speedBefore = (float) invoke(bearing, "getAngularSpeed");
                     Object generatedSpeed = field(motor, "generatedSpeed");
                     invoke(generatedSpeed, "setValue", int.class, 0);
-                    finalStopReady = true;
+                    alignedStopReady = true;
                     RingWorldMod.LOGGER.info(
-                            "[create-bearing] durable final ordinary stop requested serverAngle={} "
+                            "[create-bearing] " + phase + " ordinary stop requested serverAngle={} "
                                     + "speedBefore={} createAlignmentOwnsRestoration=true",
                             angle, speedBefore);
                 });
             } finally {
-                finalStopCheckPending = false;
+                alignedStopCheckPending = false;
             }
         });
     }
@@ -1017,11 +1080,11 @@ public final class RingCreate610BearingFixture {
                     + " actual=" + backend());
             return;
         }
-        if (RingCreate610MixinPlugin.appliedServerMixinCount() != 4
-                || RingCreate610MixinPlugin.appliedClientMixinCount() != 8) {
+        if (RingCreate610MixinPlugin.machineServerMixinCount() != 4
+                || RingCreate610MixinPlugin.machineClientMixinCount() != RingCreate610MixinPlugin.expectedMachineClientMixinCount()) {
             finish(client, false, "mixin counts changed server="
-                    + RingCreate610MixinPlugin.appliedServerMixinCount() + " client="
-                    + RingCreate610MixinPlugin.appliedClientMixinCount());
+                    + RingCreate610MixinPlugin.machineServerMixinCount() + " client="
+                    + RingCreate610MixinPlugin.machineClientMixinCount());
             return;
         }
         finish(client, true, "backend=" + backend() + " realBearing=true glued=true "
@@ -1240,7 +1303,7 @@ public final class RingCreate610BearingFixture {
             float yaw, float pitch) {
         RingGeometry geometry = ClientRingState.geometry();
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
-        RingObjectTransform anchor = RingObjectTransform.fromCameraRelative(
+        RingObjectTransform anchor = RingDistortionTuning.object(
                 geometry, camera, entity.getX() - camera.x,
                 entity.getY() - camera.y, entity.getZ() - camera.z);
         double angle = anchor.tangentAngleRadians();

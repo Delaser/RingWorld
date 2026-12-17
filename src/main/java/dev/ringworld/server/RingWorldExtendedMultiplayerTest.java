@@ -4,6 +4,7 @@ import com.mojang.datafixers.util.Either;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingPortalDestinationBounds;
+import dev.ringworld.world.RingWorldSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -89,6 +90,19 @@ final class RingWorldExtendedMultiplayerTest {
         playerA = currentPlayer(world, "RingTesterA", playerA);
         playerB = currentPlayer(world, "RingTesterB", playerB);
         ticks++;
+        if (stage >= 6 && stage <= 11 && ((playerA != null && !playerA.isAlive())
+                || (playerB != null && !playerB.isAlive()))) {
+            RingWorldMod.LOGGER.error("[multiplayer-extended] result=false reason=unexpected-death stage={} aliveA={} aliveB={}",
+                    stage, playerA != null && playerA.isAlive(), playerB != null && playerB.isAlive());
+            finish(world, geometry, playerA, playerB);
+            return true;
+        }
+        if (stage < 12 && ticks >= TIMEOUT_TICKS && (playerA == null || playerB == null)) {
+            RingWorldMod.LOGGER.error("[multiplayer-extended] result=false reason=missing-player-timeout stage={} presentA={} presentB={}",
+                    stage, playerA != null, playerB != null);
+            finish(world, geometry, playerA, playerB);
+            return true;
+        }
         switch (stage) {
             case 0 -> prepareFixture(world, geometry, playerA, playerB, priorPassed);
             case 1 -> awaitFixture(world, geometry, playerA, playerB);
@@ -276,6 +290,9 @@ final class RingWorldExtendedMultiplayerTest {
         seamNavigator.setPersistenceRequired();
         seamNavigator.setInvulnerable(true);
         seamNavigator.setPos(circumference - 5.5, 120.0, 15.5);
+        // Own only this tagged fixture MOVE input; vanilla follows the original path.
+        ((dev.ringworld.mixin.MobFixtureGoalsAccessor)seamNavigator).ringworld$fixtureGoals()
+                .addGoal(0, new RingFixtureNavigationGoal());
         world.addFreshEntity(seamNavigator);
         seamNavigator.setOnGround(true);
         navigationStarted = false;
@@ -506,6 +523,7 @@ final class RingWorldExtendedMultiplayerTest {
                     lowRawTarget, false, overworld.getWorldBorder());
             Optional<BlockPos> highFound = overworld.getPortalForcer().findClosestPortalPosition(
                     highRawTarget, false, overworld.getWorldBorder());
+            int rimThickness = RingWorldSettings.get(overworld).wallStyle().thicknessBlocks();
             boolean routing = seamFound.isPresent()
                     && Math.abs(geometry.shortestCircumferenceDelta(
                             overworldNetherPortal.getX(), seamFound.get().getX())) <= 16.0
@@ -517,8 +535,10 @@ final class RingWorldExtendedMultiplayerTest {
                     && highFound.get().getX() < geometry.circumferenceBlocks()
                     && Math.abs(geometry.shortestCircumferenceDelta(targetX, lowFound.get().getX())) <= 16.0
                     && Math.abs(geometry.shortestCircumferenceDelta(targetX, highFound.get().getX())) <= 16.0
-                    && RingPortalDestinationBounds.isSafePortalBlock(geometry, lowFound.get())
-                    && RingPortalDestinationBounds.isSafePortalBlock(geometry, highFound.get());
+                    && RingPortalDestinationBounds.isSafePortalBlock(
+                            geometry, lowFound.get(), rimThickness)
+                    && RingPortalDestinationBounds.isSafePortalBlock(
+                            geometry, highFound.get(), rimThickness);
             if (!routing) {
                 RingWorldMod.LOGGER.error(
                         "[multiplayer-extended] multi-lap Nether portal routing result=false seamFound={} lowCreated={} highCreated={} lowFound={} highFound={}",
@@ -570,7 +590,8 @@ final class RingWorldExtendedMultiplayerTest {
                         expectedOverworldPortalReturn.getX(), playerA.getX())) < 16.0
                 && Math.abs(expectedOverworldPortalReturn.getZ() - playerA.getZ()) < 16.0
                 && RingPortalDestinationBounds.isSafePortalBlock(
-                        geometry, playerA.blockPosition())
+                        geometry, playerA.blockPosition(),
+                        RingWorldSettings.get(overworld).wallStyle().thicknessBlocks())
                 && RingWorldMultiplayerTest.clientPassed("A", "nether_return");
         if (returned) {
             netherPortalPassed = outboundPortalWaitPassed && netherPortalRoutingPassed;

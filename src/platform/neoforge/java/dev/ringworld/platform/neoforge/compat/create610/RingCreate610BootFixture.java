@@ -17,7 +17,10 @@ public final class RingCreate610BootFixture {
     public static void tick(MinecraftServer server) {
         if (complete) return;
         String mode = System.getProperty(PROPERTY);
-        if (mode == null || server.overworld() == null || ++readyTicks < 20) return;
+        if (mode == null || server.overworld() == null) return;
+        if (RingCreate610TrainGraphFixture.requested()
+                && !RingCreate610TrainGraphFixture.complete()) return;
+        if (++readyTicks < 20) return;
 
         try {
             switch (mode) {
@@ -28,7 +31,7 @@ public final class RingCreate610BootFixture {
             complete = true;
             RingWorldMod.LOGGER.info(
                     "[create-compat-boot] PASS mode={} appliedServerMixins={} appliedClientMixins={}",
-                    mode, RingCreate610MixinPlugin.appliedServerMixinCount(),
+                    mode, serverMixinCount(),
                     RingCreate610MixinPlugin.appliedClientMixinCount());
         } catch (Throwable failure) {
             complete = true;
@@ -36,6 +39,12 @@ public final class RingCreate610BootFixture {
         } finally {
             server.halt(false);
         }
+    }
+
+    private static int serverMixinCount() {
+        return RingCreate610TrainGraphFixture.requested()
+                ? RingCreate610MixinPlugin.appliedServerMixinCount()
+                : RingCreate610MixinPlugin.machineServerMixinCount();
     }
 
     private static void verifyAbsent() {
@@ -56,12 +65,33 @@ public final class RingCreate610BootFixture {
             throw new IllegalStateException("exact Create tuple did not enable its strict mixin config");
         }
         RingCreate610ServerFixture.verify(server.overworld());
-        if (RingCreate610MixinPlugin.appliedServerMixinCount() != 4) {
-            throw new IllegalStateException("expected four strict server mixins, observed "
-                    + RingCreate610MixinPlugin.appliedServerMixinCount());
+        if (RingCreate610TrainGraphFixture.requested()) {
+            ensureAllStrictCommonTargetsTransformed();
+        }
+        int expectedServerMixins = RingCreate610TrainGraphFixture.requested()
+                ? RingCreate610MixinPlugin.expectedServerMixinCount() : 4;
+        if (RingCreate610TrainGraphFixture.requested()
+                && !RingCreate610TrainGraphFixture.passed()) {
+            throw new IllegalStateException("native Create train graph fixture failed");
+        }
+        if (serverMixinCount() != expectedServerMixins) {
+            throw new IllegalStateException("expected " + expectedServerMixins
+                    + " strict server mixins, observed "
+                    + serverMixinCount());
         }
         if (RingCreate610MixinPlugin.appliedClientMixinCount() != 0) {
             throw new IllegalStateException("dedicated server applied client compatibility mixins");
+        }
+    }
+
+    /** Force resolution of lazy targets only for the explicit compatibility checks. */
+    public static void ensureAllStrictCommonTargetsTransformed() {
+        for (String target : RingCreate610MixinPlugin.commonTargetNames()) {
+            try {
+                Class.forName(target, false, RingCreate610BootFixture.class.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException("Missing Create target " + target, e);
+            }
         }
     }
 

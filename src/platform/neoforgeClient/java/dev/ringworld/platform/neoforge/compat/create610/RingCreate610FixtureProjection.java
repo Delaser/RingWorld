@@ -1,10 +1,11 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.world.RingGeometry;
 import java.util.List;
 import net.minecraft.world.phys.Vec3;
 
-/** Curved physical-ring aiming and projection math for disposable Create fixtures. */
+/** Active camera projection math for disposable Create fixtures. */
 final class RingCreate610FixtureProjection {
     private static final double NEAR_DEPTH = 0.05;
 
@@ -16,13 +17,18 @@ final class RingCreate610FixtureProjection {
             double verticalFovDegrees) {
         if (targetIntrinsic.isEmpty()) throw new IllegalArgumentException("target points are empty");
         List<Vec3> local = targetIntrinsic.stream()
-                .map(point -> geometry.toCameraLocal(point, cameraIntrinsic))
+                .map(point -> cameraLocal(geometry, cameraIntrinsic, point))
                 .toList();
         Vec3 center = boundsCenter(local);
         float yaw = (float) (Math.toDegrees(Math.atan2(-center.x, center.z)) + yawOffsetDegrees);
         float pitch = (float) -Math.toDegrees(Math.atan2(center.y, Math.hypot(center.x, center.z)));
         return new Aim(yaw, pitch, projectCameraLocal(local, center, yaw, pitch,
                 viewportWidth, viewportHeight, verticalFovDegrees));
+    }
+
+    static Vec3 cameraLocal(RingGeometry geometry, Vec3 camera, Vec3 point) {
+        return RingDistortionTuning.object(geometry, camera, point.x - camera.x,
+                point.y - camera.y, point.z - camera.z).cameraLocalPosition();
     }
 
     static Projection projectCameraLocal(

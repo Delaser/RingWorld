@@ -1,0 +1,50 @@
+package dev.ringworld.platform.neoforge.mixin;
+
+import java.util.List;
+import java.util.Set;
+import org.objectweb.asm.tree.ClassNode;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+import org.spongepowered.asm.mixin.injection.selectors.ElementNode;
+import org.spongepowered.asm.mixin.injection.selectors.ISelectorContext;
+import org.spongepowered.asm.mixin.injection.selectors.ITargetSelector;
+import org.spongepowered.asm.mixin.injection.selectors.ITargetSelectorDynamic;
+import org.spongepowered.asm.mixin.injection.selectors.MatchResult;
+import org.spongepowered.asm.mixin.injection.selectors.TargetSelector;
+
+/**
+ * Mixin excludes already merged callbacks from plural selectors, including
+ * regexes. Select one named callback without depending on its generated id.
+ * The two injectors separately match the exact physics math descriptors.
+ */
+public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
+    @ITargetSelectorDynamic.SelectorId(namespace = "ringworld", value = "attachment")
+    public record Attachment(String suffix) implements ITargetSelectorDynamic {
+        public static Attachment parse(String input, ISelectorContext context) {
+            if (!input.equals("tick") && !input.equals("pre")) throw new IllegalArgumentException(input);
+            return new Attachment("$sable$" + input);
+        }
+
+        @Override public ITargetSelector next() { return null; }
+        @Override public ITargetSelector configure(Configure mode, String... args) { return this; }
+        @Override public ITargetSelector validate() { return this; }
+        @Override public ITargetSelector attach(ISelectorContext context) { return this; }
+        @Override public int getMinMatchCount() { return 0; }
+        @Override public int getMaxMatchCount() { return 1; }
+
+        @Override public <T> MatchResult match(ElementNode<T> node) {
+            String name = node.getName();
+            return name != null && name.startsWith("handler$") && name.endsWith(suffix)
+                    && node.getDesc().startsWith("(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;")
+                    ? MatchResult.EXACT_MATCH : MatchResult.NONE;
+        }
+    }
+
+    @Override public void onLoad(String pkg) { TargetSelector.register(Attachment.class, "ringworld"); }
+    @Override public String getRefMapperConfig() { return null; }
+    @Override public boolean shouldApplyMixin(String target, String mixin) { return true; }
+    @Override public void acceptTargets(Set<String> own, Set<String> other) {}
+    @Override public List<String> getMixins() { return null; }
+    @Override public void preApply(String target, ClassNode node, String mixin, IMixinInfo info) {}
+    @Override public void postApply(String target, ClassNode node, String mixin, IMixinInfo info) {}
+}

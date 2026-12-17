@@ -1,0 +1,106 @@
+package dev.ringworld.client.render;
+
+import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingTerrainAtlas;
+import dev.ringworld.world.RingWallStyle;
+import dev.ringworld.world.RingWallPattern;
+import java.util.Random;
+import java.util.concurrent.CancellationException;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RingWallRowsTest {
+    private static RingTerrainAtlas terrain() {
+        var atlas = new RingTerrainAtlas(new RingGeometry(128, 2048), 19L, 2);
+        for (int z = 0; z < atlas.rows(); z++) {
+            for (int x = 0; x < atlas.columns(); x++) {
+                if (x % 7 != 2) atlas.putCell(x, z, 54 + (z + x) % 23, 0x446630);
+            }
+        }
+        return atlas;
+    }
+
+    @Test
+    void allFacesAndMipsMatchTheOriginalIndependentStripBuilder() {
+        // Recorded from the full-size NativeImage builder before streaming.
+        // Include partial terrain, repeated rows, singleton and odd mip widths.
+        assertEquals(0x748d56d27d4bd04bL, hash(RingWallStyle.DEFAULT, 1, 7));
+        assertEquals(0x665ea1886d713699L, hash(RingWallStyle.DEFAULT, 264, 197));
+        assertEquals(0x82d775021ad9d1f7L, hash(RingWallStyle.DEFAULT, 2097, 160));
+        assertLegacyRim();
+        assertEquals(0x57c10f815bf4bb79L, hash(RingWallStyle.custom(1,
+                RingWallStyle.Palette.INDUSTRIAL, RingWallStyle.Pattern.ENGINEERED, 100), 264, 197));
+        assertEquals(0xe0b6bb0fb7459a49L, hash(RingWallStyle.custom(32,
+                RingWallStyle.Palette.ALLOY, RingWallStyle.Pattern.PANELS, 20), 264, 197));
+    }
+
+    private static long hash(RingWallStyle style, int columns, int height) {
+        int[] palette = new int[100];
+        Random random = new Random(42);
+        for (int i = 0; i < palette.length; i++) palette[i] = random.nextInt(0x1000000);
+        int rows = Integer.highestOneBit(height - 1) * 2;
+        int n = Integer.numberOfTrailingZeros(rows) + 1;
+        int[][] levels = new int[n][];
+        boolean[][] written = new boolean[n][];
+        for (int i = 0; i < n; i++) {
+            written[i] = new boolean[(4 * rows) >> i];
+            levels[i] = new int[written[i].length * Math.max(1, columns >> i)];
+        }
+        RingWallTexture.writeRows(terrain(), style, Long.MIN_VALUE + 2191L, -64, height - 64, columns,
+                rows, palette, () -> false, (level, y, pixels, start) -> {
+                    assertFalse(written[level][y]);
+                    written[level][y] = true;
+                    int width = Math.max(1, columns >> level);
+                    System.arraycopy(pixels, start, levels[level], y * width, width);
+                });
+        long hash = 0xCBF29CE484222325L;
+        for (int i = 0; i < n; i++) {
+            for (boolean row : written[i]) assertTrue(row);
+            for (int color : levels[i]) hash = (hash ^ color) * 0x100000001B3L;
+        }
+        return hash;
+    }
+
+    @Test
+    void precomputedPanelsAgreeWithGenerationOnBothSidesOfTheWrap() {
+        for (var pattern : RingWallStyle.Pattern.values()) {
+            var style = RingWallStyle.custom(12, RingWallStyle.Palette.INDUSTRIAL, pattern, 15);
+            for (int x : new int[]{-2049, -1, 0, 3, 66, 67, 1513, 2047, 2048}) {
+                for (int depth : new int[]{0, 11}) {
+                    var column = RingWallPattern.materialColumn(style, x, depth, 2048, 177L);
+                    for (int y = -64; y < 144; y++) {
+                        assertEquals(RingWallPattern.materialRoll(style, x, y, depth, 2048, 177L), column.applyAsInt(y));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void cancelledBuildStopsBeforeEmittingAnotherBaseRow() {
+        int[] written = {0};
+        assertThrows(CancellationException.class, () -> RingWallTexture.writeRows(
+                terrain(), RingWallStyle.DEFAULT, 1L, -64, 96, 512, 256, new int[100],
+                () -> written[0] != 0, (level, y, row, start) -> written[0]++));
+        assertEquals(2, written[0]);
+    }
+    private static void assertLegacyRim() {
+        var atlas = terrain();
+        var geom = atlas.geometry();
+        var style = RingWallStyle.LEGACY;
+        int[] palette = new int[100];
+        java.util.Arrays.setAll(palette, i -> i);
+        RingWallTexture.writeRows(atlas, style, 0, -64, 133, 264, 256, palette, () -> false,
+                (level, y, pixels, start) -> {
+                    if (level != 0) return;
+                    int strip = y / 256, depth = strip < 2 ? style.thicknessBlocks() - 1 : 0;
+                    int z = strip % 2 == 0 ? geom.minWidthZ() + depth : geom.maxWidthZ() - depth;
+                    int worldY = -64 + (int)(((y % 256) + 0.5) * 197 / 256);
+                    for (int col = 0; col < 264; col++) {
+                        int x = (int)((col + 0.5) * geom.circumferenceBlocks() / 264);
+                        assertEquals(RingWallPattern.legacyMaterialRoll(x, worldY, z), pixels[start + col] & 255);
+                    }
+                });
+    }
+}

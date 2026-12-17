@@ -4,6 +4,10 @@ This file is the first-stop operating guide for coding agents working in this
 repository. Read it before changing topology, networking, world generation, or
 rendering. Detailed design documents live under [`docs/`](docs/README.md).
 
+The local Minecraft 1.21.1 1.5 beta backport has separate source and runtime
+evidence in the [port ledger](versions/mc1.21.1/MAINLINE_1_5_BETA_PORT.md).
+Use its pinned reference and dedicated branch for beta work.
+
 Last playable code audit: 2026-07-28, covering the final Minecraft 1.21.11
 implementation identified in the private development archive as
 `mc-1.21.11-final` at commit `2c98650`. That pre-public ref is provenance only
@@ -174,6 +178,102 @@ secondary worktree can make Loom regenerate local remapped modules with
 nondeterministic archive bytes and trip strict verification. For a same-source
 release rebuild, reuse the reviewed project cache; otherwise treat the new
 artifacts as a deliberate dependency update and review every changed pin.
+
+### 1.4 backport intake, 15 October 2026
+
+Latest owner override, 17 October: stop and drastically simplify acceptance.
+Preserve completed functionality, UI, visual and save/reopen evidence. Do not
+resume historical benchmark matrices, hour-long soaks, repeated closure
+matrices or additional diagnostic infrastructure. Finish the final Java 21
+dual build, runtime metadata/licence/checksum verification and local staging,
+and retain the known Large-world stall limitations in the release notes.
+The original strict performance screen was not passed; the owner accepted
+that limitation under the reduced scope. The longer acceptance requirements
+below describe the earlier plan and do not override this later instruction.
+No upload or public-server change is authorized. See the final section of
+`versions/mc1.21.1/IMPLEMENTATION_1_4_2026-10-15.md`.
+
+Implementation is now owner-authorized, in order: 1.21.1 then 1.20.1
+Fabric/Forge. Follow `versions/mc1.21.1/IMPLEMENTATION_1_4_2026-10-15.md` for
+current changes/evidence and continue diagnosis/retesting through acceptance.
+Do not publish or modify the public server under this build authorization.
+
+The internal 1.21.1 acceptance build now uses `1.4.0+mc1.21.1` metadata.
+It is not qualified or published. The latest three Fabric Large comparison
+pairs still flag increased rare client stalls and a client P95 ratio of 1.1081
+against the 1.10 limit. After correcting a host-specific JFR clock-rate mismatch
+against matching native GC identities, eleven of thirteen long frames contain
+whole-mesh GPU upload samples. Exact packed-byte mesh reuse passes 1,509 dual
+unit cases. Mesh reuse and staged publication pass both native cache/noon
+smokes; the next ordinary Large run still has one full-GC stall. A diagnostic
+four-processor profile worsens that pause and is not adopted. Cache-only native
+storage now passes 1,587 dual unit cases; actual release on disconnect and
+ordinary Large validation remain pending. Preserve
+the uncalibrated diagnostic records, but do not use them for stack attribution.
+Preserve prior diagnostic identities and failed attempts. Read the active
+handoff before launching tests and never reopen archived hardlinked test
+worlds in place; make independent copies for reproduction.
+
+The first allocation-candidate NeoForge noon fixture was closed normally after
+extended readiness oscillation and remains failed diagnostic evidence. Its
+projection-only successor quiesces natural block mutations in disposable
+screenshot worlds and adds an independent stage deadline. It retains all
+readiness/image assertions and requires fresh native proof. Do not carry this
+visual quiescence into ordinary performance/default/soak worlds.
+
+Keep both keys and values weak in `RingClientChunkMaps`. Vanilla private storage
+retains its owning client manager; strong values defeat weak keys and retain
+closed client/integrated-server worlds. The live manager owns its current
+storage. `scripts/test_client_chunk_map_lifecycle.py` compiles the actual registry
+with minimal type stubs and tests abandoned cycles, live storage and replacement.
+Native repeated-reopen/resource and seam/teleport checks remain required; this
+bounded ownership regression alone is not runtime qualification.
+
+Both loader adapters must call `RingWorldServer.onServerStopped` after normal
+world shutdown. A level-unload callback alone did not retire `WORLD_GEOMETRY`:
+JFR found closed Overworlds retaining eleven integrated servers after ten reopens.
+Final cleanup removes geometry and pending legacy-rim entries only for the stopped
+server. Keep the earlier unload cleanup and the existing Atlas durability order.
+`scripts/test_server_world_cache_lifecycle.py` tests the actual final cleanup
+method; native repeated reopen/resource checks must verify the platform hooks.
+
+The [dual-version plan](docs/BACKPORT_1_4_DUAL_VERSION_PLAN_2026-10-15.md)
+audits published 1.4 source `1533878` against the local 1.3 checkpoint `8f1fe43`.
+The initial 1.21.1 intake builds, 1,085 Java cases, both 26-capture creation gates and
+both 13-capture Atlas UI gates pass as fresh baseline evidence. They do not
+qualify 1.4. The owner confirmed the planned 1.20.1 Java 17 Fabric/Forge lane;
+it is a documented version-specific loader exception, not implemented support.
+The 1.21.1 target remains Fabric/NeoForge. Do not advertise either new port.
+
+The owner requested resuming at check 15, preserving completed evidence. Both
+loaders subsequently complete all 26 packaged graphical verifiers, but manual
+review finds the cloud fixture's lower two camera heights inside stone/dirt.
+Retain those original captures and diagnostic passes without crediting them as
+cloud visual acceptance. Repair and repeat only clouds on both loaders. Its
+fixture must choose a server-verified open column, retain one column for all
+six Fancy/Fast below/inside/above views, and prove actual client eye air,
+collision clearance, altitude and Creative flight before each screenshot.
+Do not clear terrain, change cloud projection, or relax readiness to get a pass.
+
+Terrain weather reveal uses the shared `RingSurfaceWeather` policy, separately
+from celestial `1 - rain` alpha: full rain retains 0.55, clear weather remains
+exactly one, and the existing live/Atlas handoff shares that envelope. Do not
+restore a zero-reveal rain assertion or alter opaque coverage, generation fog,
+underwater exclusion or readiness to make rain visible. The shared rain verifier
+requires three ordered full-rain/drawn-proxy observations. The packaged visual
+diagnostic adapter pins 60 FPS with VSync off and records that presentation
+profile; its raw frame windows are diagnostic, not paired performance acceptance.
+See the implementation ledger for the fourteen focused native runs and retained
+unaffected evidence. Full release acceptance remains pending.
+
+Before adding multi-request pregeneration, replace the current server-thread
+public `getChunkFuture` boundary: pinned 1.21.1 bytecode confirms it enters
+`managedBlock`. Preserve the local unloaded-cell/overflow fairness fix when
+merging the upstream 1.4 Atlas service. The target is Atlas 11; old format-10
+cache evidence cannot qualify it. Keep all ten 26.x release fixture families,
+exact packaged candidates, independent disk checks and the plan's feature/
+performance/reliability gates. `validate_backport_acceptance_plan.py` checks
+planning coverage only and deliberately cannot certify or execute a build.
 
 For any later Modrinth or CurseForge build, use the fail-closed local staging procedure in
 [`docs/MODRINTH_RELEASE.md`](docs/MODRINTH_RELEASE.md). It stages only the

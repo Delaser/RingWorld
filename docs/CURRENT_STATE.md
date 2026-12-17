@@ -1,5 +1,20 @@
 # Current state
 
+The December 1 Minecraft 1.21.1 1.5 beta source checkpoint covers Fabric and
+NeoForge. Both loader source sets compile in direct Java 21 probes, and 174
+focused standalone tests pass. Packaged and in-game acceptance await a shared
+build slot. See the [1.5 beta port ledger](../versions/mc1.21.1/MAINLINE_1_5_BETA_PORT.md).
+
+Local 1.21.1 development update (2026-09-07): the newer generation, Atlas and
+wall-editor features from `27bb33d` are ported on
+`codex/mc1211-new-feature-parity`. Both loaders pass the expanded in-world
+smoke and 19-capture creation fixture. See the
+[new feature parity checkpoint](../versions/mc1.21.1/NEW_FEATURE_PARITY_2026-09-07.md).
+The preceding [public-main audit](../versions/mc1.21.1/MAINLINE_PARITY_2026-09-07.md)
+retains its narrower `e058c69` scope. This adds no support, publication or
+release qualification claim.
+The older cross-line records below retain their historical scope.
+
 Last audited: 2026-08-24 against public `main`, the 1.0 release branch, and
 the public `port/mc-1.21.1` backport branch.
 The final

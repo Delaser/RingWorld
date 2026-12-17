@@ -426,6 +426,19 @@ large teleport may make the old and new client chunk-array windows disjoint;
 the client then clears and re-keys its chunk map before accepting packets in
 the new chart.
 
+The client chunk registry must own neither the manager nor its private storage.
+Vanilla storage retains its manager, including through loaded chunks and their
+level. Weak keys with strong storage values therefore retain disconnected worlds.
+`RingClientChunkMaps` uses weak keys and weak values; the live vanilla manager
+already strongly owns its current storage. Replacing storage updates that
+association without extending the lifetime of the previous client chart.
+
+Server geometry and pending legacy-rim caches are also session-owned. Their
+level-unload removal is followed by final, server-scoped removal from both
+loader `SERVER_STOPPED` callbacks. This covers geometry consulted during world
+closing without moving cleanup ahead of normal saves or removing another
+server's active entries.
+
 ## World generation
 
 ### Periodic terrain noise

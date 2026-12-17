@@ -1,6 +1,8 @@
 package dev.ringworld.mixin;
 
 import dev.ringworld.world.RingGenerationBoundary;
+import dev.ringworld.world.RingIndustrialElementPlacement;
+import net.minecraft.world.level.levelgen.Heightmap;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingWorldGeneratorAccess;
 import net.minecraft.world.level.StructureManager;
@@ -21,7 +23,15 @@ abstract class ChunkGeneratorMixin {
         RingWorldGeneratorAccess access = ringworld$access();
         if (access == null) return;
         RingGeometry geometry = access.ringworld$getGeometry();
-        if (geometry == null || !RingGenerationBoundary.isExterior(chunk, geometry)) return;
+        if (geometry == null) return;
+        if (!RingGenerationBoundary.isExterior(chunk, geometry)) {
+            if (world.getLevel().dimension() == net.minecraft.world.level.Level.OVERWORLD
+                    && access.ringworld$getGenerationSettings().valleyRiver()) {
+                var field = access.ringworld$riverField(world.getLevel().getChunkSource().randomState());
+                dev.ringworld.world.RingRiverWater.fill(chunk, field, ((ChunkGenerator)(Object)this).getSeaLevel());
+            }
+            return;
+        }
         // An adjacent interior feature can spill a few blocks into this chunk
         // before its own feature stage. Clear those off-thread, then leave the
         // exterior empty without scheduling live chunk updates.
@@ -36,7 +46,15 @@ abstract class ChunkGeneratorMixin {
         if (access == null) return;
         RingGeometry geometry = access.ringworld$getGeometry();
         if (geometry != null) {
-            RingGenerationBoundary.installRim(chunk, geometry, access.ringworld$getWallHeight());
+            RingGenerationBoundary.installRim(chunk, geometry, access.ringworld$getWallHeight(),
+                    access.ringworld$getWallStyle(), world.getSeed());
+            RingGenerationBoundary.installUnderside(chunk, geometry,
+                    access.ringworld$getWallStyle(), world.getSeed());
+            RingIndustrialElementPlacement.install(chunk, geometry, access.ringworld$getWallHeight(),
+                    access.ringworld$getWallStyle(), world.getSeed(), (x, z) ->
+                            ((ChunkGenerator)(Object)this).getBaseHeight(x, z,
+                                    Heightmap.Types.WORLD_SURFACE_WG, world,
+                                    world.getLevel().getChunkSource().randomState()));
         }
     }
 

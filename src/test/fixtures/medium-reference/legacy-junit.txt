@@ -1,0 +1,24 @@
+Reusable Atlas sampling: 488 allocated bytes for 200,000 points
+
+Test run finished after 5418 ms
+[         5 containers found      ]
+[         0 containers skipped    ]
+[         5 containers started    ]
+[         0 containers aborted    ]
+[         5 containers successful ]
+[         0 containers failed     ]
+[        43 tests found           ]
+[         0 tests skipped         ]
+[        43 tests started         ]
+[         0 tests aborted         ]
+[        35 tests successful      ]
+[         8 tests failed          ]
+
+[9] Fixture[step=2, dense=true, detailed=true, top=64, vertices=98304, digest=ab6ff454e71daedd0d3b0444711dee32a270c5cc01b77248c2b88422bad43d56] org.opentest4j.AssertionFailedError: expected: <ab6ff454e71daedd0d3b0444711dee32a270c5cc01b77248c2b88422bad43d56> but was: <6387af399c1acfcc47f31a4c411fa25f4802a61a09565230fedb67bd53139f9b>
+[10] Fixture[step=2, dense=true, detailed=true, top=128, vertices=141312, digest=a9715b2eb4a9fc62329f8bbf89d57f2d92c2e6eb19c3d4f10fa0fd5091fb4f90] org.opentest4j.AssertionFailedError: expected: <a9715b2eb4a9fc62329f8bbf89d57f2d92c2e6eb19c3d4f10fa0fd5091fb4f90> but was: <7387ee7393c7697b6e02f248c6f8201f484202d44090e5acd1d16e03e56a9a14>
+[12] Fixture[step=2, dense=true, detailed=false, top=128, vertices=141312, digest=04256c222371d47ea622c955bccd1a890c81c2387b8df141057b29a14e816685] org.opentest4j.AssertionFailedError: expected: <04256c222371d47ea622c955bccd1a890c81c2387b8df141057b29a14e816685> but was: <28ce30bb1f5775c173617ac29e955928cf734816519e66c44ff73e91a5d757a2>
+[13] Fixture[step=2, dense=false, detailed=true, top=64, vertices=98304, digest=0984fc5de8efc8b18e9355d94a1d9c8cdde8ba16ddf2d4a191afe4acf837339f] org.opentest4j.AssertionFailedError: expected: <0984fc5de8efc8b18e9355d94a1d9c8cdde8ba16ddf2d4a191afe4acf837339f> but was: <6e639115d048907dd5e2269163afc08c2c43ab04f77c65837ce6ddc0113861ba>
+[14] Fixture[step=2, dense=false, detailed=true, top=128, vertices=141312, digest=9377f6914b1f77d07d036357d07afdc6a9624bcba183dd0a7233af917d732a64] org.opentest4j.AssertionFailedError: expected: <9377f6914b1f77d07d036357d07afdc6a9624bcba183dd0a7233af917d732a64> but was: <cbc71e2c13d166d09a32764e7494ab47ffe8740ac04d77fa29836707c7d7ba81>
+[16] Fixture[step=2, dense=false, detailed=false, top=128, vertices=141312, digest=22e7bd9dbb5aea2d02b6c13350e2af5efda2a0328e2de6020671c5b19d07a40e] org.opentest4j.AssertionFailedError: expected: <22e7bd9dbb5aea2d02b6c13350e2af5efda2a0328e2de6020671c5b19d07a40e> but was: <76d393a6ffd448cb1ad42b8bd04bc5b4adb9ac5d41e51c16047532a8f71cc1bd>
+source step 2, complete fixture true org.opentest4j.AssertionFailedError: expected: <4636754883540680704> but was: <4639657594238009344>
+source step 2, complete fixture false org.opentest4j.AssertionFailedError: expected: <4628222673309138944> but was: <-4597260425870966784>

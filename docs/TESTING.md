@@ -2450,3 +2450,69 @@ candidate runtime evidence.
 | Proxy brighter/greener at night | `Sampler2` lightmap binding and full-sky texel coordinates in `ring_surface.fsh` |
 | Rim collides but is invisible | Boundary `BuiltChunk.shouldBuild`, exterior-neighbour exception, section rebuild |
 | Server hitching | Atlas generation future and pending chunk tasks |
+
+### 1.21.1 / 1.4 cloud-camera review
+
+The packaged graphical adapters complete 26 native cases on each loader from
+the resumed `cf5fe1c` candidate and explicitly retained earlier evidence.
+Manual review still rejects the cloud fixture's below/inside views: at its
+fixed X=1192 column, independently decoded source Anvil data contains stone at
+eye Y=88 and dirt at Y=106. PNG decoding and `CAPTURE COMPLETE` cannot certify
+that scene. Preserve the original terminals and captures.
+
+The repaired cloud-only fixture selects an open column using the authoritative
+Atlas and native world heightmap, then checks all three player volumes on the
+server. Before each of the six screenshots it requires a loaded client chunk,
+an air eye block, collision clearance, the expected eye height/column and
+Creative flight. The packaged driver requires ordered native `[cloud-camera]`
+proofs for both Fancy and Fast. Re-run only clouds on both loaders and inspect
+the actual images. Native validation of this repair is pending.
+
+### Client chunk registry ownership regression
+
+Run `python -m unittest scripts/test_client_chunk_map_lifecycle.py` with JDK17
+or newer available through `JAVA_HOME` or PATH. It compiles the actual
+`RingClientChunkMaps` and interface with minimal Minecraft type stubs. Storage
+points back to its owner. Bounded GC must collect an abandoned cycle, preserve
+a live manager's current storage and release replaced storage. The old
+strong-value registry fails the abandoned-cycle case; weak values pass all three.
+A separate Windows/Linux CI job runs this check. It does not launch Minecraft
+or qualify graphical/platform compatibility.
+
+Native explicit-collection diagnostics follow normal disconnect and worker
+convergence. Interpret actual GC/NMT/OS records separately from ordinary frame
+and tick performance. Raw client-session teardown did not catch the registry's
+strong-value retention path. The 1.4 implementation ledger records its native
+reproduction and the required focused reruns.
+
+`python -m unittest scripts/test_server_world_cache_lifecycle.py` executes the
+actual final-stop cleanup method with small owner/level stubs. Its four cases
+cover collection of an owned server/world graph, late cache repopulation,
+preservation of another server and idempotence. Both loader builds compile the
+complete class; native repeated reopens must independently exercise the final
+server-stop callbacks. The source-level harness does not qualify those hooks.
+
+### 1.21.1 / 1.4 rain visibility and capture presentation
+
+`RingSurfaceWeatherTest` verifies the exact clear value of one, visible/faded
+full-rain value of 0.55, continuous bounded interpolation and malformed-input
+safety. Celestial alpha remains separate. The packaged projection verifier
+requires three ordered full-rain/drawn-proxy observations and rejects hidden
+or unfaded terrain; its image-detail and continuity checks are unchanged.
+
+The packaged client adapter normalizes `maxFps:60` and `enableVsync:false`,
+removing duplicate inherited values while preserving unrelated options. Its
+identity records `controlledPresentation`. This is the same function used in
+the fourteen reviewed native weather/control runs, including Fancy 16-chunk
+and Fabulous 28-chunk full-rain views on both loaders. It is a reproducible
+visual diagnostic profile, not a claim about ordinary/default performance or
+the separate deliberate FPS-backoff stimuli.
+
+Eight clear/streaming/foliage controls pass alongside the four production rain
+cells. The two additional fresh-world horizon fixtures cover ground/elevated
+rain/thunder, resource reload and dimension controls, but finish with partial
+Atlas caches. All 80 native screenshots and four labelled derived foliage
+images were reviewed. Raw frame files remain diagnostics; paired performance,
+soak and complete release qualification are separate. Exact hashes, retained
+failures and evidence limits are in the
+[1.4 implementation ledger](../versions/mc1.21.1/IMPLEMENTATION_1_4_2026-10-15.md).

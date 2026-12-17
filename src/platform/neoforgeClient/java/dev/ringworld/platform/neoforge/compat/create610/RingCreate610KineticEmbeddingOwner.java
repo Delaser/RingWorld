@@ -5,8 +5,10 @@ import dev.engine_room.flywheel.api.visual.Visual;
 import dev.engine_room.flywheel.api.visualization.VisualEmbedding;
 import dev.engine_room.flywheel.api.visualization.VisualizationContext;
 import dev.ringworld.RingWorldMod;
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.world.RingGeometry;
 import java.util.Map;
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -14,10 +16,15 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
-/** Per-Flywheel-storage owner of standalone Create kinetic child embeddings. */
+/** Per-storage owner of root embeddings for registered world block visuals. */
 public final class RingCreate610KineticEmbeddingOwner {
+    /** A visual which projects its own instance poses must keep its parent in native space. */
+    public interface ProjectsInstances { }
+
     private final RingCreate610OwnedStateTable<Object, State> states =
             new RingCreate610OwnedStateTable<>(State::deleteEmbedding);
+    private FrameInputs lastFrame;
+    private long frameRevision;
     private long identityUpdates;
     private long curvedUpdates;
     private long malformedUpdates;
@@ -80,9 +87,14 @@ public final class RingCreate610KineticEmbeddingOwner {
     public void update(
             Map<Object, Visual> nativeVisuals, RenderContext context,
             Vec3i renderOrigin, RingGeometry geometry) {
-        for (Map.Entry<Object, State> entry : states.entriesSnapshot()) {
+        var entries = states.entriesSnapshot();
+        if (entries.isEmpty()) return;
+        Vec3 camera = context.camera().getPosition();
+        beginFrame(camera, renderOrigin, geometry);
+        for (Map.Entry<Object, State> entry : entries) {
             Object owner = entry.getKey();
             State state = entry.getValue();
+            if (states.get(owner) != state) continue;
             if (nativeVisuals.get(owner) != state.visual
                     || !(owner instanceof BlockEntity blockEntity)
                     || blockEntity.isRemoved()
@@ -91,8 +103,7 @@ public final class RingCreate610KineticEmbeddingOwner {
                 states.release(owner);
                 continue;
             }
-            apply(state, blockEntity.getBlockPos(), context.camera().getPosition(),
-                    renderOrigin, geometry);
+            apply(state, blockEntity.getBlockPos(), camera, renderOrigin, geometry);
         }
     }
 
@@ -101,12 +112,36 @@ public final class RingCreate610KineticEmbeddingOwner {
             Vec3i renderOrigin, RingGeometry geometry) {
         State state = states.get(owner);
         if (state == null) throw new IllegalStateException("missing owned embedding");
+        beginFrame(camera, renderOrigin, geometry);
         apply(state, anchor, camera, renderOrigin, geometry);
+    }
+
+    private record FrameInputs(Vec3 camera, int originX, int originY, int originZ,
+                               RingGeometry geometry, boolean correction, int correctionChunks) { }
+
+    private void beginFrame(Vec3 camera, Vec3i origin, RingGeometry geometry) {
+        FrameInputs current = new FrameInputs(camera, origin.getX(), origin.getY(), origin.getZ(),
+                geometry, RingDistortionTuning.enabled(), RingDistortionTuning.chunks());
+        if (!current.equals(lastFrame)) {
+            frameRevision++;
+            lastFrame = current;
+        }
     }
 
     private void apply(
             State state, BlockPos anchor, Vec3 camera,
             Vec3i renderOrigin, RingGeometry geometry) {
+        // Retain native ownership and deletion, but never project the same geometry twice.
+        // Each new visual starts with its own identity embedding, including on recreation.
+        if (state.visual instanceof ProjectsInstances) return;
+        if (state.revision == frameRevision && Objects.equals(state.anchor, anchor)) return;
+        updateEmbedding(state, anchor, camera, renderOrigin, geometry);
+        state.revision = frameRevision;
+        state.anchor = anchor == null ? null : anchor.immutable();
+    }
+
+    private void updateEmbedding(
+            State state, BlockPos anchor, Vec3 camera, Vec3i renderOrigin, RingGeometry geometry) {
         if (geometry == null) {
             setIdentity(state);
             return;
@@ -124,7 +159,7 @@ public final class RingCreate610KineticEmbeddingOwner {
             if (!malformedWarningEmitted) {
                 malformedWarningEmitted = true;
                 RingWorldMod.LOGGER.warn(
-                        "Create kinetic visual received malformed curved embedding inputs; "
+                        "Flywheel block visual received malformed curved embedding inputs; "
                                 + "using the native identity transform for this frame");
             }
             return;
@@ -181,13 +216,13 @@ public final class RingCreate610KineticEmbeddingOwner {
             int visualIdentity, int embeddingIdentity, boolean curved,
             Matrix4f pose) {
         public boolean finitePose() {
-            float[] values = pose.get(new float[16]);
-            for (float value : values) if (!Float.isFinite(value)) return false;
-            return true;
+            return pose.isFinite();
         }
     }
 
     private static final class State {
+        private long revision = -1;
+        private BlockPos anchor;
         private Visual visual;
         private final VisualEmbedding embedding;
         private final RingCreate610KineticEmbeddingTransformState transform =

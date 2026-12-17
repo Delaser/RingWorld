@@ -6,6 +6,7 @@ import dev.ringworld.world.RingMonumentResolution;
 import dev.ringworld.world.RingStrongholdPlacement;
 import dev.ringworld.world.RingStructureStateAccess;
 import dev.ringworld.world.RingStructurePolicy;
+import dev.ringworld.world.RingStructureDensity;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntBinaryOperator;
@@ -44,6 +45,8 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
 
     @Unique private volatile @Nullable RingGeometry ringworld$geometry;
     @Unique private volatile boolean ringworld$guaranteeStronghold;
+    @Unique private volatile boolean ringworld$increaseStructureDensity;
+    @Unique private volatile boolean ringworld$finiteGrid;
     @Unique private volatile @Nullable List<ChunkPos> ringworld$strongholdPositions;
     @Unique private volatile RingMonumentResolution ringworld$monument = RingMonumentResolution.disabled();
     @Unique private volatile @Nullable StructurePlacement ringworld$monumentPlacement;
@@ -54,11 +57,13 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
     @Unique private volatile boolean ringworld$monumentCompatible = true;
 
     @Override
-    public void ringworld$setStructurePolicy(RingGeometry geometry, RingStructurePolicy policy, int generatorSeaLevel,
+    public void ringworld$setStructurePolicy(RingGeometry geometry, RingStructurePolicy policy, boolean finiteGrid, int generatorSeaLevel,
                                              Climate.Sampler periodicClimateSampler,
                                              IntBinaryOperator oceanFloorHeight) {
         ringworld$geometry = geometry;
         ringworld$guaranteeStronghold = policy.guaranteesStronghold();
+        ringworld$increaseStructureDensity = policy.increasesStructureDensity();
+        ringworld$finiteGrid = finiteGrid;
         ringworld$strongholdPositions = null;
         ringworld$monument = policy.oceanMonument();
         ringworld$monumentSeaLevel = generatorSeaLevel;
@@ -137,6 +142,29 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
         return ringworld$monument.status() == RingMonumentResolution.Status.SATISFIED && ringworld$monumentCompatible
                 && placement == ringworld$monumentPlacement && candidate != null
                 && candidate.chunkX() == chunkX && candidate.chunkZ() == chunkZ;
+    }
+
+    @Override
+    public boolean ringworld$isAdditionalStructureCandidate(Object placement, int chunkX, int chunkZ) {
+        RingGeometry geometry = ringworld$geometry;
+        if (!ringworld$increaseStructureDensity || geometry == null
+                || !(placement instanceof RandomSpreadStructurePlacement randomSpread)) return false;
+        for (Holder<StructureSet> holder : possibleStructureSets) {
+            StructureSet set = holder.value();
+            if (set.placement() != placement) continue;
+            var key = holder.unwrapKey().orElse(null);
+            if (key == null || !"minecraft".equals(key.location().getNamespace())) return false;
+            if (holder.unwrapKey().filter(BuiltinStructureSets.OCEAN_MONUMENTS::equals).isPresent()) return false;
+            if (ringworld$finiteGrid) {
+                return RingStructureDensity.finiteCandidate(levelSeed, geometry, key.location().getPath(),
+                        randomSpread.spacing(), randomSpread.separation(), chunkX, chunkZ)
+                        && RingStructureDensity.clearOfVanilla(levelSeed, geometry, randomSpread, chunkX, chunkZ);
+            }
+            int stableSalt = key.location().toString().hashCode();
+            return RingStructureDensity.isAdditionalCandidate(levelSeed, geometry, stableSalt,
+                    randomSpread.spacing(), randomSpread.separation(), chunkX, chunkZ);
+        }
+        return false;
     }
 
     @Unique

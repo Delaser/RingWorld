@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 final class RingCreate610OwnedStateTable<K, V> {
     private final IdentityHashMap<K, V> values = new IdentityHashMap<>();
     private final Consumer<V> deleter;
+    private List<Map.Entry<K, V>> snapshot;
     private long created;
     private long deleted;
     private long failedDeletes;
@@ -46,22 +47,26 @@ final class RingCreate610OwnedStateTable<K, V> {
 
     void register(K owner, V replacement) {
         V previous = values.put(owner, replacement);
+        if (previous != replacement) snapshot = null;
         if (previous != null && previous != replacement) delete(previous);
     }
 
     void release(K owner) {
         V previous = values.remove(owner);
+        if (previous != null) snapshot = null;
         if (previous != null) delete(previous);
     }
 
     void releaseSuppressing(K owner, Throwable primary) {
         V previous = values.remove(owner);
+        if (previous != null) snapshot = null;
         if (previous != null) discardSuppressing(previous, primary);
     }
 
     void releaseAll() {
         List<V> removed = new ArrayList<>(values.values());
         values.clear();
+        snapshot = null;
         Throwable aggregate = null;
         for (V value : removed) {
             try {
@@ -87,9 +92,12 @@ final class RingCreate610OwnedStateTable<K, V> {
     }
 
     List<Map.Entry<K, V>> entriesSnapshot() {
-        return values.entrySet().stream()
-                .map(entry -> Map.entry(entry.getKey(), entry.getValue()))
-                .toList();
+        if (snapshot == null) {
+            snapshot = values.entrySet().stream()
+                    .map(entry -> Map.entry(entry.getKey(), entry.getValue()))
+                    .toList();
+        }
+        return snapshot;
     }
 
     Counters counters() {

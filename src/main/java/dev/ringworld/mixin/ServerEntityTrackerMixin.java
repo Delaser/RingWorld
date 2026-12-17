@@ -3,6 +3,7 @@ package dev.ringworld.mixin;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkCoordinates;
+import dev.ringworld.world.RingChunkFilter;
 import dev.ringworld.world.RingEntityTracking;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingWorldConfig;
@@ -32,11 +33,11 @@ abstract class ServerEntityTrackerMixin {
     private Vec3 ringworld$periodicTrackingDelta(Vec3 playerPosition, Vec3 entityPosition,
                                                   ServerPlayer player) {
         ServerLevel world = player.serverLevel();
-        if (world.dimension() != Level.OVERWORLD) return playerPosition.subtract(entityPosition);
+        if (!RingWorldServer.periodic(world)) return playerPosition.subtract(entityPosition);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         return new Vec3(geometry.shortestCircumferenceDelta(entityPosition.x, playerPosition.x),
                 playerPosition.y - entityPosition.y,
-                playerPosition.z - entityPosition.z);
+                geometry.deltaZ(entityPosition.z, playerPosition.z));
     }
 
     /**
@@ -62,7 +63,7 @@ abstract class ServerEntityTrackerMixin {
         boolean vanillaChunkTracked = ((ChunkMapAccessor) (Object) chunkMap)
                 .ringworld$isChunkTracked(player, chunkX, chunkZ);
         ServerLevel world = player.serverLevel();
-        if (vanillaChunkTracked || world.dimension() != Level.OVERWORLD) {
+        if (vanillaChunkTracked || !RingWorldServer.periodic(world)) {
             return vanillaChunkTracked;
         }
 
@@ -70,9 +71,12 @@ abstract class ServerEntityTrackerMixin {
         int canonicalChunkX = RingChunkCoordinates.wrapChunkX(chunkX, geometry);
         boolean canonicalChunkWatched =
                 player.getChunkTrackingView().contains(canonicalChunkX, chunkZ);
+        boolean exteriorChunkWatched = geometry.isExteriorChunkZ(chunkZ)
+                && player.getChunkTrackingView() instanceof RingChunkFilter filter
+                && filter.containsEntity(canonicalChunkX, chunkZ);
         boolean remainPaired = RingEntityTracking.shouldRemainPaired(
-                false, seenBy.contains(player.connection), canonicalChunkWatched);
-        if (remainPaired && RingWorldConfig.load().testMode()) {
+                false, seenBy.contains(player.connection), canonicalChunkWatched, exteriorChunkWatched);
+        if (remainPaired && !exteriorChunkWatched && RingWorldConfig.load().testMode()) {
             RingWorldMod.LOGGER.info(
                     "[multiplayer] preserved pending entity pairing id={} type={} canonicalChunk={},{} player={}",
                     entity.getId(), entity.getType(), canonicalChunkX, chunkZ,

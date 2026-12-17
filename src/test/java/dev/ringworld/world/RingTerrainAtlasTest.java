@@ -21,8 +21,99 @@ class RingTerrainAtlasTest {
     private static final long HASH = 0x1234_5678_9ABC_DEF0L;
 
     @Test
+    void cacheIdentityTracksContentAcrossCopiesAndRestart(@TempDir Path dir) throws Exception {
+        var first = new RingTerrainAtlas(GEOMETRY, HASH);
+        first.putCell(3, 0, 60, 42, 2, 11, 4);
+        var fork = first.snapshot();
+        fork.putCell(3, 0, 60, 42, 2, 12, 4);
+        first.advanceRevision();
+        fork.advanceRevision();
+        var path = dir.resolve("cache.gz");
+        first.save(path);
+        assertTrue(RingTerrainAtlas.loadMatchingCache(path, GEOMETRY, HASH, fork.revision(), 1, fork.contentFingerprint()).isEmpty());
+        assertTrue(RingTerrainAtlas.loadMatchingCache(path, GEOMETRY, HASH, first.revision(), 1, first.contentFingerprint()).isPresent());
+        fork.putCell(3, 0, 60, 42, 2, 11, 4);
+        assertEquals(first.contentFingerprint(), fork.contentFingerprint());
+        fork.invalidateCell(3, 0);
+        assertEquals(0L, fork.contentFingerprint());
+        assertTrue(fork.populatedTiles().isEmpty());
+        assertEquals(1, first.populatedTiles().cardinality());
+    }
+
+    @Test
+    void partialChunkCountsFollowSnapshotRepairAndReload(@TempDir Path dir) throws Exception {
+        var geometry = new RingGeometry(144, 2048);
+        var live = new RingTerrainAtlas(geometry, HASH, 8);
+        live.putCell(0, 0, 70, 1);
+        var checkpoint = live.snapshot();
+        live.putCell(1, 0, 70, 1);
+        assertEquals(1, live.presentChunkCount());
+        assertEquals(0, checkpoint.presentChunkCount());
+        live.copyCheckpointCells(checkpoint, 1, 1);
+        checkpoint.finishCheckpointCopy(live);
+        assertEquals(1, checkpoint.presentChunkCount());
+        live.invalidateCell(0, 0);
+        assertEquals(0, live.presentChunkCount());
+        assertEquals(1, checkpoint.presentChunkCount());
+        Path path = dir.resolve("partial.gz");
+        checkpoint.save(path);
+        assertEquals(1, RingTerrainAtlas.load(path, geometry, HASH).presentChunkCount());
+        live.copyCheckpointCells(checkpoint, 0, 1);
+        assertEquals(0, checkpoint.presentChunkCount());
+    }
+
+    @Test
+    void anUnavailableDirtyCellStaysMissingAfterCheckpointAndIsRetried(@TempDir Path dir) throws Exception {
+        var atlas = new RingTerrainAtlas(GEOMETRY, HASH, 1);
+        atlas.putCell(8, 7, 91, 0x123456);
+        var before = atlas.snapshot();
+        assertTrue(atlas.invalidateCell(8, 7));
+        assertFalse(atlas.invalidateCell(8, 7));
+        assertTrue(before.hasCell(8, 7));
+        assertEquals(0, atlas.presentCount());
+        Path path = dir.resolve("atlas.gz");
+        atlas.save(path);
+        var reopened = RingTerrainAtlas.load(path, GEOMETRY, HASH);
+        assertFalse(reopened.hasCell(8, 7));
+        assertFalse(reopened.isChunkPresent(0, 0));
+    }
+
+    @Test
+    void sharedPagesStayIndependentThroughCheckpointWritesAndClear() {
+        RingTerrainAtlas original = new RingTerrainAtlas(GEOMETRY, HASH);
+        original.putCell(1023, 0, 80, 0x010203);
+        original.putCell(0, 1, 81, 0x123456);
+        RingTerrainAtlas first = original.snapshot();
+        RingTerrainAtlas second = first.snapshot();
+        first.putCell(0, 1, 82, 0xffffff);
+        original.clear();
+        original.copyCheckpointCells(first, 1023, 2);
+        assertEquals(0, first.presentCount());
+        assertEquals(0x010203, second.cellColor(1023, 0));
+        assertEquals(0x123456, second.cellColor(0, 1));
+        second.putCell(1023, 0, 77, 0xaabbcc);
+        assertFalse(original.hasCell(1023, 0));
+        assertFalse(first.hasCell(1023, 0));
+    }
+
+    @Test
+    void fixedMasterIdentityMatchesQualificationReader() {
+        var production = new RingWorldSettings(256, 16384, -4161752564562038919L,
+                160, 64, 4, 5);
+        assertEquals("99266ba30dab5309", Long.toUnsignedString(
+                RingTerrainAtlas.worldHash(production), 16));
+        var legacy = new RingWorldSettings(416, 2048, 155_088_888L, 160, 64, 4, 3);
+        assertEquals("1954828054372612691", Long.toUnsignedString(RingTerrainAtlas.worldHash(legacy)));
+        var current = new RingWorldSettings(256, 16384, -7617918596273893784L, 160, 64, 4,
+                new RingWallStyle(7, RingWallStyle.Palette.fromId(4), RingWallStyle.Pattern.fromId(3), 10, 1),
+                RingWorldGenerationSettings.DEFAULT.withAtlasFidelity(RingAtlasFidelity.VERY_HIGH), 5);
+        assertEquals("12595855380162204875", Long.toUnsignedString(RingTerrainAtlas.worldHash(current)));
+        assertEquals(1, new RingTerrainAtlas(legacy.geometry(), RingTerrainAtlas.worldHash(legacy)).sampleStep());
+    }
+
+    @Test
     void samplesContinuouslyAcrossCircumferenceSeam() {
-        RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         int z = GEOMETRY.minWidthZ() + 4;
         atlas.putBlockSample(4, z, 80, 0x204060);
         atlas.putBlockSample(1_020, z, 80, 0x204060);
@@ -37,31 +128,33 @@ class RingTerrainAtlasTest {
 
     @Test
     void bilinearlyInterpolatesRealHeightAndColour() {
-        RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         int z0 = GEOMETRY.minWidthZ() + 4;
-        atlas.putBlockSample(4, z0, 64, 0x000000);
-        atlas.putBlockSample(12, z0, 96, 0x804020);
-        atlas.putBlockSample(4, z0 + 8, 96, 0x408020);
-        atlas.putBlockSample(12, z0 + 8, 128, 0xC0C040);
+        atlas.putBlockSample(4, z0, 64, 0x000000, 0);
+        atlas.putBlockSample(12, z0, 96, 0x804020, 4);
+        atlas.putBlockSample(4, z0 + 8, 96, 0x408020, 8);
+        atlas.putBlockSample(12, z0 + 8, 128, 0xC0C040, 12);
 
         RingTerrainAtlas.SurfaceSample center = atlas.sample(8, z0 + 4);
 
         assertEquals(96.0, center.height(), 1.0e-9);
         assertEquals(0x606020, center.color());
+        assertEquals(6.0, center.blockLight(), 1.0e-9);
         assertEquals(1.0, center.coverage(), 1.0e-9);
     }
 
     @Test
     void tileAndDiskRoundTripsPreserveMissingCells(@TempDir Path directory) throws Exception {
-        RingTerrainAtlas source = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas source = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         int z = GEOMETRY.minWidthZ() + 4;
-        source.putBlockSample(4, z, 77, 0xABCDEF);
+        source.putBlockSample(4, z, 77, 0xABCDEF, 13);
 
-        RingTerrainAtlas tiled = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas tiled = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         assertTrue(tiled.applyTile(0, 0, source.encodeTile(0, 0)));
         assertFalse(tiled.applyTile(0, 0, source.encodeTile(0, 0)));
         assertEquals(1, tiled.presentCount());
         assertEquals(0xABCDEF, tiled.sample(4, z).color());
+        assertEquals(13.0, tiled.sample(4, z).blockLight(), 1.0e-9);
         assertFalse(tiled.isComplete());
 
         Path cache = directory.resolve("atlas.rwat.gz");
@@ -69,12 +162,31 @@ class RingTerrainAtlasTest {
         RingTerrainAtlas loaded = RingTerrainAtlas.load(cache, GEOMETRY, HASH);
         assertEquals(tiled.presentCount(), loaded.presentCount());
         assertEquals(77.0, loaded.sample(4, z).height(), 1.0e-9);
+        assertEquals(13, loaded.cellBlockLight(0, 0));
         assertFalse(loaded.hasCell(1, 0));
     }
 
     @Test
+    void staleCacheSkipsCellBodyButMatchingRevisionRequiresIt(@TempDir Path directory) throws Exception {
+        RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        Path cache = directory.resolve("client.rwat.gz");
+        atlas.save(cache);
+        assertTrue(RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 0).isPresent());
+        byte[] header;
+        try (var input = new java.util.zip.GZIPInputStream(Files.newInputStream(cache))) {
+            header = input.readNBytes(44);
+        }
+        try (var output = new GZIPOutputStream(Files.newOutputStream(cache))) {
+            output.write(header);
+        }
+        assertTrue(RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 1).isEmpty());
+        assertThrows(java.io.EOFException.class,
+                () -> RingTerrainAtlas.loadIfRevisionMatches(cache, GEOMETRY, HASH, 0));
+    }
+
+    @Test
     void committedRevisionSurvivesDiskAndRejectsRollback(@TempDir Path directory) throws Exception {
-        RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         assertTrue(atlas.commitRevision(4L));
         assertFalse(atlas.commitRevision(4L));
         assertFalse(atlas.commitRevision(3L));
@@ -89,9 +201,9 @@ class RingTerrainAtlasTest {
 
     @Test
     void revisionedTileBatchConvergesIdenticallyOnMultipleClients() throws Exception {
-        RingTerrainAtlas server = new RingTerrainAtlas(GEOMETRY, HASH);
-        RingTerrainAtlas first = new RingTerrainAtlas(GEOMETRY, HASH);
-        RingTerrainAtlas second = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas server = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        RingTerrainAtlas first = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        RingTerrainAtlas second = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         int z = GEOMETRY.minWidthZ() + 4;
         server.putBlockSample(4, z, 201, 0xF6D03D);
         server.advanceRevision();
@@ -109,20 +221,44 @@ class RingTerrainAtlasTest {
 
     @Test
     void snapshotIsIndependentFromLaterLiveUpdates() {
-        RingTerrainAtlas live = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas live = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         int z = GEOMETRY.minWidthZ() + 4;
-        live.putBlockSample(4, z, 80, 0x123456);
+        live.putBlockSample(4, z, 80, 0x123456, 4);
         live.advanceRevision();
 
         RingTerrainAtlas snapshot = live.snapshot();
-        live.putBlockSample(4, z, 96, 0xABCDEF);
+        live.putBlockSample(4, z, 96, 0xABCDEF, 12);
         live.advanceRevision();
 
         assertEquals(80, snapshot.cellHeight(0, 0));
         assertEquals(0x123456, snapshot.cellColor(0, 0));
+        assertEquals(4, snapshot.cellBlockLight(0, 0));
         assertEquals(1L, snapshot.revision());
         assertEquals(96, live.cellHeight(0, 0));
+        assertEquals(12, live.cellBlockLight(0, 0));
         assertEquals(2L, live.revision());
+    }
+
+    @Test
+    void completedChunkCountRemainsExactAcrossSamplingStepsAndClear() {
+        for (int step : new int[]{1, 2, 4, 8}) {
+            RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH, step);
+            assertEquals(0, atlas.presentChunkCount());
+            int z0 = GEOMETRY.minWidthZ();
+            for (int z = 0; z < GEOMETRY.widthBlocks(); z += step) {
+                for (int x = 0; x < GEOMETRY.circumferenceBlocks(); x += step) {
+                    if (x != 0 || z != 0) atlas.putBlockSample(x, z0 + z, 70, 0x556677);
+                }
+            }
+            long total = (long)GEOMETRY.circumferenceChunks() * GEOMETRY.widthChunks();
+            assertFalse(atlas.isComplete());
+            assertEquals(total - 1, atlas.presentChunkCount());
+            atlas.putBlockSample(0, z0, 70, 0x556677);
+            assertTrue(atlas.isComplete());
+            assertEquals(total, atlas.presentChunkCount());
+            atlas.clear();
+            assertEquals(0, atlas.presentChunkCount());
+        }
     }
 
     @Test
@@ -130,8 +266,8 @@ class RingTerrainAtlasTest {
         RingTerrainAtlas atlas = new RingTerrainAtlas(GEOMETRY, HASH);
         int firstZ = GEOMETRY.minWidthZ();
         assertFalse(atlas.isChunkPresent(0, 0));
-        for (int z = 4; z < 16; z += 8) {
-            for (int x = 4; x < 16; x += 8) {
+        for (int z = RingTerrainAtlas.SAMPLE_STEP_BLOCKS / 2; z < 16; z += RingTerrainAtlas.SAMPLE_STEP_BLOCKS) {
+            for (int x = RingTerrainAtlas.SAMPLE_STEP_BLOCKS / 2; x < 16; x += RingTerrainAtlas.SAMPLE_STEP_BLOCKS) {
                 atlas.putBlockSample(x, firstZ + z, 70, 0x556677);
             }
         }
@@ -141,32 +277,54 @@ class RingTerrainAtlasTest {
 
     @Test
     void incompleteServerTileCannotEraseMoreCompleteClientCache() throws Exception {
-        RingTerrainAtlas cached = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas cached = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         int z = GEOMETRY.minWidthZ() + 4;
-        cached.putBlockSample(4, z, 91, 0x123456);
-        RingTerrainAtlas emptyServer = new RingTerrainAtlas(GEOMETRY, HASH);
+        cached.putBlockSample(4, z, 91, 0x123456, 9);
+        RingTerrainAtlas emptyServer = new RingTerrainAtlas(GEOMETRY, HASH, 8);
 
         assertFalse(cached.applyTile(0, 0, emptyServer.encodeTile(0, 0)));
 
         assertEquals(1, cached.presentCount());
         assertEquals(91.0, cached.sample(4, z).height(), 1.0e-9);
         assertEquals(0x123456, cached.sample(4, z).color());
+        assertEquals(9, cached.cellBlockLight(0, 0));
     }
 
     @Test
     void tileApplyReportsChangedPresentCells() throws Exception {
-        RingTerrainAtlas source = new RingTerrainAtlas(GEOMETRY, HASH);
-        RingTerrainAtlas client = new RingTerrainAtlas(GEOMETRY, HASH);
+        RingTerrainAtlas source = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        RingTerrainAtlas client = new RingTerrainAtlas(GEOMETRY, HASH, 8);
         int z = GEOMETRY.minWidthZ() + 4;
-        source.putBlockSample(4, z, 80, 0x112233);
+        source.putBlockSample(4, z, 80, 0x112233, 2);
 
         assertTrue(client.applyTile(0, 0, source.encodeTile(0, 0)));
         assertFalse(client.applyTile(0, 0, source.encodeTile(0, 0)));
 
-        source.putBlockSample(4, z, 81, 0x445566);
+        source.putBlockSample(4, z, 81, 0x445566, 14);
         assertTrue(client.applyTile(0, 0, source.encodeTile(0, 0)));
         assertEquals(81.0, client.sample(4, z).height());
         assertEquals(0x445566, client.sample(4, z).color());
+        assertEquals(14, client.cellBlockLight(0, 0));
+    }
+
+    @Test
+    void rejectsOutOfRangeBlockLight() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new RingTerrainAtlas(GEOMETRY, HASH, 8)
+                        .putCell(0, 0, 70, 0x123456, 16));
+    }
+
+    @Test
+    void packedTileByteKeepsWaterSeparateFromLight() throws Exception {
+        RingTerrainAtlas source = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        source.putCell(0, 0, 70, 0x123456, 15);
+        byte[] tile = source.encodeTile(0, 0);
+        // Formats 10 and 11 pack water above the four-bit light value.
+        tile[9] = 16;
+        RingTerrainAtlas target = new RingTerrainAtlas(GEOMETRY, HASH, 8);
+        target.applyTile(0, 0, tile);
+        assertEquals(0, target.cellBlockLight(0, 0));
+        assertEquals(1, target.cellWaterCoverage(0, 0));
     }
 
     @Test
@@ -370,7 +528,7 @@ class RingTerrainAtlasTest {
         try (DataOutputStream output = new DataOutputStream(new GZIPOutputStream(
                 new BufferedOutputStream(Files.newOutputStream(legacy))))) {
             output.writeInt(0x52574154);
-            output.writeInt(RingTerrainAtlas.FORMAT_VERSION - 1);
+            output.writeInt(6);
         }
 
         RingTerrainAtlas.StorageLoad storage =

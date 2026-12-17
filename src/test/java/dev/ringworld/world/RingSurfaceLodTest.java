@@ -2,6 +2,7 @@ package dev.ringworld.world;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -65,6 +66,43 @@ class RingSurfaceLodTest {
     }
 
     @Test
+    void wallMipChainKeepsFourFacesSeparateDownToOneRowEach() {
+        int width = 16;
+        int rowsPerFace = 8;
+        int[] colors = {0xFFAA1100, 0xFF22BB00, 0xFF0033CC, 0xFFDDEEFF};
+        int[] pixels = new int[width * rowsPerFace * 4];
+        for (int face = 0; face < 4; face++) {
+            java.util.Arrays.fill(pixels, face * width * rowsPerFace,
+                    (face + 1) * width * rowsPerFace, colors[face]);
+        }
+        while (rowsPerFace > 1) {
+            pixels = RingSurfaceLod.buildNextMipArgb(pixels, width, rowsPerFace * 4);
+            width = Math.max(1, width >> 1);
+            rowsPerFace >>= 1;
+            for (int face = 0; face < 4; face++) {
+                for (int pixel = face * width * rowsPerFace;
+                     pixel < (face + 1) * width * rowsPerFace; pixel++) {
+                    assertEquals(colors[face], pixels[pixel]);
+                }
+            }
+        }
+    }
+
+    @Test
+    void oddMipIncludesTheLastRowAndSharesTheMiddleColumnByArea() {
+        // 5 -> 2 splits the middle column equally and includes the entire final column.
+        int[] terrain = {0, 0, 0xff640000, 0, 0xff000064};
+        assertArrayEquals(new int[]{0x33140000, 0x99140028},
+                RingSurfaceLod.buildNextMipRgbLight(terrain, 5, 1));
+        assertArrayEquals(new int[]{0x33640000, 0x99210043},
+                RingSurfaceLod.buildNextMipArgb(terrain, 5, 1));
+        int[] corner = new int[9];
+        corner[8] = 0xffaabbcc;
+        assertArrayEquals(new int[]{0x1c131517}, RingSurfaceLod.buildNextMipRgbLight(corner, 3, 3));
+        assertArrayEquals(new int[]{0x1caabbcc}, RingSurfaceLod.buildNextMipArgb(corner, 3, 3));
+    }
+
+    @Test
     void onePixelMipRemainsStable() {
         assertEquals(0xFFA0B0C0,
                 RingSurfaceLod.buildNextMipArgb(new int[]{0xFFA0B0C0}, 1, 1)[0]);
@@ -92,5 +130,27 @@ class RingSurfaceLodTest {
 
         assertEquals(0x404080C0,
                 RingSurfaceLod.buildNextMipArgb(source, 2, 2)[0]);
+    }
+
+    @Test
+    void blockLightMapsToIndependentTextureAlpha() {
+        assertEquals(0, RingSurfaceLod.blockLightAlpha(0.0));
+        assertEquals(128, RingSurfaceLod.blockLightAlpha(7.5));
+        assertEquals(255, RingSurfaceLod.blockLightAlpha(15.0));
+        assertEquals(0, RingSurfaceLod.blockLightAlpha(-1.0));
+        assertEquals(255, RingSurfaceLod.blockLightAlpha(16.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> RingSurfaceLod.blockLightAlpha(Double.NaN));
+    }
+
+    @Test
+    void lightMipDoesNotUseIlluminationAsTerrainOpacity() {
+        int[] source = {
+                0xFF804020, 0x00604020,
+                0x00402010, 0x00200000
+        };
+
+        assertEquals(0x40502814,
+                RingSurfaceLod.buildNextMipRgbLight(source, 2, 2)[0]);
     }
 }

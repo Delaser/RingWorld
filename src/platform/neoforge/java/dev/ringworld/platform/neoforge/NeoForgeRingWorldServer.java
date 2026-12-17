@@ -6,6 +6,7 @@ import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.server.RingWorldStrongholdTest;
 import dev.ringworld.server.RingTerrainAtlasServer;
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610BootFixture;
+import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrainGraphFixture;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -15,6 +16,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -69,6 +71,7 @@ public final class NeoForgeRingWorldServer {
 
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
+        RingCreate610TrainGraphFixture.tick(event.getServer());
         RingCreate610BootFixture.tick(event.getServer());
         HeadlessPrewarmCoordinator.tick(event.getServer());
         NeoForgeRingWorldNetworking.expireAcknowledgements(event.getServer());
@@ -89,7 +92,13 @@ public final class NeoForgeRingWorldServer {
 
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
+        RingTerrainAtlasServer.serverStopping(event.getServer());
         HeadlessPrewarmCoordinator.serverStopping(event.getServer());
+    }
+
+    @SubscribeEvent
+    public void onServerStopped(ServerStoppedEvent event) {
+        RingWorldServer.onServerStopped(event.getServer());
     }
 
     @SubscribeEvent

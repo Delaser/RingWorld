@@ -16,6 +16,10 @@ uniform vec4 RingWorldCamera;
 uniform vec4 RingWorldAtmosphere;
 uniform vec4 RingWorldAtmosphere2;
 uniform vec4 RingWorldCloudOffset;
+uniform vec4 RingWorldDistortion;
+
+#moj_import <ringworld_projection.glsl>
+#moj_import <ringworld_depth.glsl>
 
 out vec2 texCoord0;
 out float vertexDistance;
@@ -23,18 +27,6 @@ out vec4 vertexColor;
 out float ringIntrinsicWorldZ;
 
 const float TAU = 6.28318530717958647692;
-
-vec3 curveCloudPosition(vec3 flatPos) {
-    float baseRadius = float(RingWorldLayout.y) / TAU;
-    float cameraRadius = baseRadius + RingWorldVertical.x - RingWorldCamera.y;
-    float vertexRadius = cameraRadius - flatPos.y;
-    float angle = TAU * flatPos.x / float(RingWorldLayout.y);
-    return vec3(
-        vertexRadius * sin(angle),
-        cameraRadius - vertexRadius * cos(angle),
-        flatPos.z
-    );
-}
 
 void main() {
     vec3 shaderPosition = Position;
@@ -50,7 +42,7 @@ void main() {
             Position.y + RingWorldCloudOffset.y,
             (Position.z - RingWorldCloudOffset.z) * 12.0
         );
-        vec3 curved = curveCloudPosition(flatPos);
+        vec3 curved = ring_project_position(RingWorldCamera.xyz + flatPos, RingWorldCamera.xyz);
         shaderPosition = vec3(
             curved.x / 12.0 + RingWorldCloudOffset.x,
             curved.y - RingWorldCloudOffset.y,
@@ -60,10 +52,13 @@ void main() {
         float visibility = 1.0 - smoothstep(
             RingWorldAtmosphere.w, RingWorldAtmosphere2.x,
             length(flatPos.xz));
-        vertexColor.a *= visibility;
+        vertexColor.a *= visibility * (1.0 - RingWorldCamera.w);
     }
 
     gl_Position = ProjMat * ModelViewMat * vec4(shaderPosition, 1.0);
+    if (RingWorldLayout.x == 1) {
+        gl_Position.z = ring_cloud_clip_z(gl_Position, ProjMat);
+    }
     texCoord0 = UV0;
     vertexDistance = fog_distance(flatPos, FogShape);
 }

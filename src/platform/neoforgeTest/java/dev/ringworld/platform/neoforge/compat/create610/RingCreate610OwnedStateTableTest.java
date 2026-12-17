@@ -73,6 +73,25 @@ class RingCreate610OwnedStateTableTest {
     }
 
     @Test
+    void cachedEntriesRemainStableAcrossReplacementAndRemoval() {
+        var table = new RingCreate610OwnedStateTable<Object, Object>(ignored -> { });
+        Object owner = new Object();
+        Object initial = new Object();
+        Object replacement = new Object();
+        table.register(owner, initial);
+        var firstFrame = table.entriesSnapshot();
+        table.register(owner, initial);
+        assertSame(firstFrame, table.entriesSnapshot());
+
+        table.register(owner, replacement);
+        var secondFrame = table.entriesSnapshot();
+        table.release(owner);
+        assertEquals(0, table.entriesSnapshot().size());
+        assertSame(initial, firstFrame.getFirst().getValue());
+        assertSame(replacement, secondFrame.getFirst().getValue());
+    }
+
+    @Test
     void replacementFailureLeavesOnlyNewOwner() {
         Object oldValue = new Object();
         Object newValue = new Object();
@@ -87,6 +106,40 @@ class RingCreate610OwnedStateTableTest {
         assertThrows(IllegalStateException.class, () -> table.register(owner, replacement));
         assertSame(newValue, table.get(owner));
         assertEquals(new RingCreate610OwnedStateTable.Counters(1, 2, 0, 1),
+                table.counters());
+    }
+
+    @Test
+    void kineticAndTrackOwnersCoexistAndReleaseByIdentity() {
+        RingCreate610OwnedStateTable<Object, String> table =
+                new RingCreate610OwnedStateTable<>(ignored -> { });
+        Object kineticOwner = new Object();
+        Object trackOwner = new Object();
+        String kineticGeneration = new String("kinetic-generation-1");
+        String trackGeneration = new String("track-generation-1");
+        table.register(kineticOwner,
+                table.createInitialized(() -> kineticGeneration, ignored -> { }));
+        table.register(trackOwner,
+                table.createInitialized(() -> trackGeneration, ignored -> { }));
+
+        assertSame(kineticGeneration, table.get(kineticOwner));
+        assertSame(trackGeneration, table.get(trackOwner));
+        assertEquals(new RingCreate610OwnedStateTable.Counters(2, 2, 0, 0),
+                table.counters());
+
+        String replacement = new String("track-generation-2");
+        table.register(trackOwner,
+                table.createInitialized(() -> replacement, ignored -> { }));
+        assertSame(kineticGeneration, table.get(kineticOwner));
+        assertSame(replacement, table.get(trackOwner));
+        assertEquals(new RingCreate610OwnedStateTable.Counters(2, 3, 1, 0),
+                table.counters());
+
+        table.release(kineticOwner);
+        assertEquals(new RingCreate610OwnedStateTable.Counters(1, 3, 2, 0),
+                table.counters());
+        table.releaseAll();
+        assertEquals(new RingCreate610OwnedStateTable.Counters(0, 3, 3, 0),
                 table.counters());
     }
 }

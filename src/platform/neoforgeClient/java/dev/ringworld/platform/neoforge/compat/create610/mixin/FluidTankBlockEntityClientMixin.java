@@ -16,11 +16,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Keeps a tank controller in the owner's transient client presentation chart. */
+/** Keeps the tank or vault controller in the owner's transient client presentation chart. */
 @Pseudo
-@Mixin(targets = "com.simibubi.create.content.fluids.tank.FluidTankBlockEntity", remap = false)
+@Mixin(targets = {"com.simibubi.create.content.fluids.tank.FluidTankBlockEntity",
+        "com.simibubi.create.content.logistics.vault.ItemVaultBlockEntity"}, remap = false)
 abstract class FluidTankBlockEntityClientMixin {
-    @Shadow private BlockPos controller;
+    @Shadow(remap = false) protected BlockPos controller;
     @Unique private boolean ringworld$clientControllerRepairPending;
 
     @Inject(method = "read(Lnet/minecraft/nbt/CompoundTag;"

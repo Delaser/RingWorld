@@ -3,6 +3,7 @@ package dev.ringworld.server;
 import com.mojang.datafixers.util.Pair;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingMacroTerrain;
 import dev.ringworld.world.RingGenerationBoundary;
 import dev.ringworld.world.RingStrongholdPlacement;
 import dev.ringworld.world.RingMonumentPlacement;
@@ -60,6 +61,8 @@ public final class RingWorldStrongholdTest {
     private static int ticks;
     private static boolean finished;
     private static boolean worldgenMatrixPrepared;
+    private static int surveyChunk;
+    private static boolean heightsVerified;
 
     private RingWorldStrongholdTest() { }
 
@@ -79,15 +82,104 @@ public final class RingWorldStrongholdTest {
             return;
         }
         if (ticks < (worldgenMatrixPrepared ? 40 : 20)) return;
-        finished = true;
         try {
+            String columns = System.getProperty("ringworld.testRiverColumns");
+            if (columns != null) {
+                String[] selected = columns.split(",");
+                verifyRiverColumn(server.overworld(), Integer.parseInt(selected[surveyChunk++]));
+                if (surveyChunk == selected.length) {
+                    RingWorldMod.LOGGER.info("[river-column-test] PASS columns={}", selected.length);
+                    finished = true;
+                }
+                return;
+            }
+            if (Boolean.getBoolean("ringworld.testRiverLap") && advanceSurvey(server.overworld())) return;
+            finished = true;
             verify(server);
             RingWorldMod.LOGGER.info("[stronghold-test] PASS");
         } catch (Throwable failure) {
+            finished = true;
             RingWorldMod.LOGGER.error("[stronghold-test] FAILED", failure);
         } finally {
-            server.halt(false);
+            if (finished) server.halt(false);
         }
+    }
+
+    /** Optional focused survey. Do not report a full lap or stronghold pass here. */
+    private static void verifyRiverColumn(ServerLevel world, int column) {
+        var source = world.getChunkSource();
+        var access = (dev.ringworld.world.RingWorldGeneratorAccess) source.getGenerator();
+        if (!access.ringworld$getGenerationSettings().valleyRiver()) {
+            throw new IllegalStateException("River survey requires a valley river");
+        }
+        var field = access.ringworld$riverField(source.randomState());
+        int sea = world.getSeaLevel();
+        int start = Math.multiplyExact(column, 16);
+        if (start < 0 || start >= access.ringworld$getGeometry().circumferenceBlocks()) {
+            throw new IllegalArgumentException("Expected a canonical river chunk column");
+        }
+        // Force the adjacent banks to full status for independent structure and loot checks on disk.
+        if (Boolean.getBoolean("ringworld.testRiverBanks")) {
+            int bank = (int)Math.round(field.riverCenterZ(start + 8)) >> 4;
+            for (int cz = bank - 2; cz <= bank + 2; cz++) {
+                if (cz >= access.ringworld$getGeometry().minChunkZ()
+                        && cz <= access.ringworld$getGeometry().maxChunkZ()) world.getChunk(column, cz);
+            }
+        }
+        int control = 0, frozen = 0, bankControl = 0, bankFrozen = 0, unsafe = 0;
+        var centres = new java.util.StringJoiner(",");
+        for (int x = start; x < start + 16; x++) {
+            int z = (int) Math.round(field.riverCenterZ(x));
+            centres.add(Integer.toString(z));
+            for (int dz = -6; dz <= 6; dz++) {
+                BlockPos water = new BlockPos(x, sea - 1, z + dz);
+                world.getChunk(x >> 4, (z + dz) >> 4);
+                var biome = world.getBiome(water).value();
+                boolean vanilla = biome.shouldFreeze(world, water, true);
+                boolean actual = biome.shouldFreeze(world, water);
+                if (Math.abs(dz) > 2) {
+                    if (vanilla) bankControl++;
+                    if (actual) bankFrozen++;
+                    if (vanilla != actual) throw new IllegalStateException("Changed bank at " + water);
+                    continue;
+                }
+                if (vanilla) control++;
+                if (actual) frozen++;
+                for (int dy = -1; dy <= 4; dy++) {
+                    BlockPos pos = water.above(dy);
+                    var state = world.getBlockState(pos);
+                    if ((dy <= 0 && (!state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)
+                            || state.is(Blocks.BUBBLE_COLUMN))) || !state.getCollisionShape(world, pos).isEmpty()) {
+                        if (unsafe++ == 0) RingWorldMod.LOGGER.warn("Blocked river at {} by {}", pos, state);
+                        break;
+                    }
+                }
+            }
+        }
+        String result = "LANE X=" + start + " Z=" + centres + " control=" + control + " frozen=" + frozen
+                + " bank=" + bankControl + "/" + bankFrozen + " unsafe=" + unsafe;
+        RingWorldMod.LOGGER.info("{}", result);
+        if (frozen != 0 || unsafe != 0) throw new IllegalStateException(result);
+    }
+
+    /** Allow the server to tick between groups of survey chunks. */
+    private static boolean advanceSurvey(ServerLevel world) {
+        RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (!RingWorldSettings.get(world).generationSettings().valleyRiver()
+                || (long)geometry.circumferenceChunks() * geometry.widthChunks() > 1024) return false;
+        if (!heightsVerified) {
+            verifyPeriodicHeightQueries(world, geometry);
+            heightsVerified = true;
+            return true;
+        }
+        int total = geometry.circumferenceChunks() * geometry.widthChunks();
+        if (surveyChunk >= total) return false;
+        int end = Math.min(surveyChunk + 8, total);
+        for (; surveyChunk < end; surveyChunk++) {
+            world.getChunk(surveyChunk / geometry.widthChunks(),
+                    geometry.minChunkZ() + surveyChunk % geometry.widthChunks());
+        }
+        return true;
     }
 
     private static void verify(MinecraftServer server) {
@@ -95,7 +187,8 @@ public final class RingWorldStrongholdTest {
         if (world == null) throw new IllegalStateException("Overworld is unavailable");
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         boolean worldgenMatrix = Boolean.getBoolean("ringworld.worldgenMatrix");
-        verifyPeriodicHeightQueries(world, geometry);
+        if (!heightsVerified) verifyPeriodicHeightQueries(world, geometry);
+        verifyOptionalGeneration(world, geometry);
         if (worldgenMatrix) verifySeamWorldgenSample(world, geometry);
         verifyFiniteRims(world, geometry);
         if (!RingStructurePolicy.get(world).guaranteesStronghold()) {
@@ -217,6 +310,75 @@ public final class RingWorldStrongholdTest {
                 eye.getDeltaMovement().x);
     }
 
+    private static void verifyOptionalGeneration(ServerLevel world, RingGeometry geometry) {
+        RingWorldSettings settings = RingWorldSettings.get(world);
+        RingStructurePolicy policy = RingStructurePolicy.get(world);
+        if (settings.generationSettings().moreStructures() != policy.increasesStructureDensity()) {
+            throw new IllegalStateException("saved structure-density policy does not match world settings");
+        }
+        if (!settings.generationSettings().continuousRiver()) return;
+        boolean valley = settings.generationSettings().valleyRiver();
+        RingMacroTerrain macro;
+        if (valley) {
+            var source = world.getChunkSource();
+            var access = (dev.ringworld.world.RingWorldGeneratorAccess)source.getGenerator();
+            macro = access.ringworld$riverField(source.randomState());
+        } else {
+            macro = new RingMacroTerrain(geometry, settings.generatorSeed(), settings.generationSettings());
+        }
+        int samples = valley && Boolean.getBoolean("ringworld.testRiverLap")
+                ? geometry.circumferenceBlocks() : 8;
+        if (valley && Boolean.getBoolean("ringworld.testRiverLap")) {
+            for (int start = 0; start < samples; start += 128) {
+                var row = new java.util.StringJoiner(",");
+                for (int x = start; x < Math.min(start + 128, samples); x++) {
+                    row.add(Long.toString(Math.round(macro.riverCenterZ(x))));
+                }
+                RingWorldMod.LOGGER.info("[stronghold-test] river X={} Z={}", start, row);
+            }
+        }
+        int riverBiomes = 0;
+        int seaLevel = world.getSeaLevel();
+        for (int sample = 0; sample < samples; sample++) {
+            int x = (int)((long)sample * geometry.circumferenceBlocks() / samples);
+            int z = (int)Math.round(macro.riverCenterZ(x));
+            world.getChunk(x >> 4, z >> 4);
+            if (world.getBiome(new BlockPos(x, seaLevel, z)).is(BiomeTags.IS_RIVER)) riverBiomes++;
+            if (valley) {
+                for (int offset = -1; offset <= 1; offset++) {
+                    BlockPos water = new BlockPos(x, seaLevel - 1, z + offset);
+                    if (world.getBlockState(water).is(Blocks.BUBBLE_COLUMN)) {
+                        throw new IllegalStateException("bubble column in river passage at " + water);
+                    }
+                    if (!world.getFluidState(water).is(net.minecraft.tags.FluidTags.WATER)) {
+                        throw new IllegalStateException("dry river passage at " + water);
+                    }
+                    for (int dy = 0; dy <= 3; dy++) {
+                        BlockPos pos = water.above(dy);
+                        if (!world.getBlockState(pos).getCollisionShape(world, pos).isEmpty()) {
+                            throw new IllegalStateException("blocked river passage at " + pos
+                                    + " with " + world.getBlockState(pos));
+                        }
+                    }
+                }
+                continue;
+            }
+            int height = world.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
+            if (height > seaLevel + 2) {
+                throw new IllegalStateException("continuous river rose above its channel at "
+                        + x + "," + z + ": " + height
+                        + "; top=" + world.getBlockState(new BlockPos(x, height - 1, z))
+                        + ", sea=" + world.getBlockState(new BlockPos(x, seaLevel, z))
+                        + ", bed=" + world.getBlockState(new BlockPos(x, seaLevel - 7, z)));
+            }
+        }
+        if (settings.generationSettings().legacyRiver() && riverBiomes != 8) {
+            throw new IllegalStateException("continuous river biome coverage was " + riverBiomes + "/8");
+        }
+        RingWorldMod.LOGGER.info("[stronghold-test] continuous river={}/{} channel samples, riverBiomes={}, moreStructures={}",
+                samples, samples, riverBiomes, policy.increasesStructureDensity());
+    }
+
     /**
      * Generates a bounded strip on both canonical sides of the seam and
      * audits ordinary biome, carver, feature, structure, reference, loot, and
@@ -292,8 +454,9 @@ public final class RingWorldStrongholdTest {
         Set<String> referenceKeys = new HashSet<>();
         var structureRegistry = world.registryAccess().registryOrThrow(Registries.STRUCTURE);
 
-        int interiorMinimumZ = geometry.minWidthZ() + RingGenerationBoundary.RIM_THICKNESS;
-        int interiorMaximumZ = geometry.maxWidthZ() - RingGenerationBoundary.RIM_THICKNESS;
+        int rimThickness = RingWorldSettings.get(world).wallStyle().thicknessBlocks();
+        int interiorMinimumZ = geometry.minWidthZ() + rimThickness;
+        int interiorMaximumZ = geometry.maxWidthZ() - rimThickness;
         int[] highSideHeights = new int[interiorMaximumZ - interiorMinimumZ + 1];
         int[] lowSideHeights = new int[highSideHeights.length];
 

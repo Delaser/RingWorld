@@ -4,96 +4,158 @@ import dev.ringworld.RingWorldBuildIdentity;
 import dev.ringworld.world.AtlasPregenerationAction;
 import dev.ringworld.world.AtlasPregenerationStatus;
 import dev.ringworld.world.AtlasPregenerationView;
+import dev.ringworld.world.RingLodQuality;
 import dev.ringworld.world.RingTerrainNoiseMapping;
-import java.util.Optional;
+import dev.ringworld.world.RingTerrainPreviewHud;
+import dev.ringworld.world.RingWorldMapLayout;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Responsive, non-pausing map/progress screen for the single atlas service. */
+/** Non-pausing generation progress, shared world policy and local display controls. */
 public final class RingWorldMapScreen extends Screen {
-    private final Screen parent;
-    private long requestedWorldHash = Long.MIN_VALUE;
+    private enum Page { GENERATION, WORLD, DISPLAY }
+    private Page page = Page.GENERATION;
+    private boolean showDetails;
+    private RingWorldMapLayout layout;
+    private AtlasPregenerationStatus buttonStatus;
+    private AtlasPregenerationStatus displayed;
+    private AtlasPregenerationView formatted;
+    private boolean outsideBuilding;
+    private boolean canBuild;
+    private int retryTicks;
 
     public RingWorldMapScreen(Screen parent) {
-        super(Component.literal("RingWorld Map"));
-        this.parent = parent;
+        super(Component.literal("RingWorld"));
     }
 
     public static boolean canOpen() {
-        return ClientRingState.geometry() != null && AtlasPregenerationClientState.canRequestCurrent();
+        return ClientRingState.geometry() != null;
     }
 
     @Override
-    public boolean isPauseScreen() {
-        // Replacing PauseScreen with this explicitly non-pausing screen lets
-        // an integrated server tick while its owner watches live progress.
-        return false;
-    }
+    public boolean isPauseScreen() { return false; }
 
     @Override
     protected void init() {
+        layout = new RingWorldMapLayout(width, height);
+        AtlasPregenerationClientState.requestCurrent();
+        retryTicks = 20;
         rebuild();
     }
 
     @Override
     public void tick() {
-        Optional<AtlasPregenerationStatus> current = AtlasPregenerationClientState.status();
-        if (current.isEmpty()) AtlasPregenerationClientState.requestCurrent();
-        if (current.isPresent() && current.get().worldHash() != requestedWorldHash) {
-            requestedWorldHash = current.get().worldHash();
-            AtlasPregenerationClientState.request(requestedWorldHash);
+        AtlasPregenerationStatus status = AtlasPregenerationClientState.status().orElse(null);
+        // Control replies and progress updates already carry an authoritative snapshot.
+        // Retry only when the initial snapshot has not arrived.
+        if (status == null && --retryTicks <= 0) {
+            AtlasPregenerationClientState.requestCurrent();
+            retryTicks = 20;
         }
-        rebuildIfActionsChanged(current);
+        if (!AtlasPregenerationView.sameControls(buttonStatus, status)
+                || outsideBuilding != ClientRingState.outsideBuilding()
+                || canBuild != ClientRingState.canControlBuilding()) rebuild();
     }
 
-    private String lastActions = "";
-    private void rebuildIfActionsChanged(Optional<AtlasPregenerationStatus> current) {
-        String actions = current.map(value -> AtlasPregenerationView.from(value).actions().toString()).orElse("loading");
-        if (!actions.equals(lastActions)) rebuild();
+    private AtlasPregenerationView view(AtlasPregenerationStatus status) {
+        if (status != displayed) {
+            formatted = AtlasPregenerationView.from(status);
+            displayed = status;
+        }
+        return formatted;
     }
 
     private void rebuild() {
         clearWidgets();
-        Optional<AtlasPregenerationStatus> current = AtlasPregenerationClientState.status();
-        if (current.isPresent()) {
-            AtlasPregenerationStatus status = current.get();
-            requestedWorldHash = status.worldHash();
-            AtlasPregenerationClientState.request(status.worldHash());
-            AtlasPregenerationView view = AtlasPregenerationView.from(status);
-            lastActions = view.actions().toString();
-            int y = Math.min(height - 74, 190);
-            if (view.actions().contains(AtlasPregenerationAction.START)) {
-                addRenderableWidget(Button.builder(Component.literal(status.progress().state().isTerminal()
-                                ? "Retry Generate Entire Ring" : "Generate Entire Ring"), button -> confirmStart(status))
-                        .bounds(width / 2 - 100, y, 200, 20).build());
-                y += 24;
+        buttonStatus = AtlasPregenerationClientState.status().orElse(null);
+        outsideBuilding = ClientRingState.outsideBuilding();
+        canBuild = ClientRingState.canControlBuilding();
+        int panel = layout.panel(), left = layout.left();
+        int third = (panel - 12) / 3;
+        addRenderableWidget(Button.builder(Component.literal("Generation"
+                        + (page == Page.GENERATION ? " *" : "")), button -> {
+                    page = Page.GENERATION; rebuild();
+                }).bounds(left, 36, third, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Display"
+                        + (page == Page.DISPLAY ? " *" : "")), button -> {
+                    page = Page.DISPLAY; rebuild();
+                }).bounds(left + panel - third, 36, third, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("World"
+                        + (page == Page.WORLD ? " *" : "")), button -> {
+                    page = Page.WORLD; rebuild();
+                }).bounds(left + third + 6, 36, panel - 2 * (third + 6), 20).build());
+        if (page == Page.WORLD) {
+            Button building = Button.builder(Component.literal("Outside building: "
+                    + (ClientRingState.outsideBuilding() ? "On" : "Off")), button -> {
+                RingClientPayloadTransport.send(new dev.ringworld.net.RingBuildingControlPayload(
+                        ClientRingState.layoutFingerprint(), !ClientRingState.outsideBuilding()));
+            }).bounds(left, 94, panel, 20).build();
+            building.active = ClientRingState.canControlBuilding();
+            addRenderableWidget(building);
+        } else if (page == Page.DISPLAY) {
+            RingLodQuality[] levels = RingLodQuality.values();
+            int gap = 4, each = (panel - gap * 2) / 3;
+            for (int i = 0; i < levels.length; i++) {
+                RingLodQuality level = levels[i];
+                addRenderableWidget(Button.builder(Component.literal(level.label()
+                                + (RingClientLodTuning.quality() == level ? " *" : "")), button -> {
+                            RingClientLodTuning.select(level); rebuild();
+                        }).bounds(left + i * (each + gap), 85,
+                                i == levels.length - 1 ? panel - i * (each + gap) : each, 20).build());
             }
-            if (view.actions().contains(AtlasPregenerationAction.PAUSE)) {
-                addRenderableWidget(controlButton("Pause", AtlasPregenerationAction.PAUSE, status, y)); y += 24;
-            }
-            if (view.actions().contains(AtlasPregenerationAction.RESUME)) {
-                addRenderableWidget(controlButton("Resume", AtlasPregenerationAction.RESUME, status, y)); y += 24;
-            }
-            if (view.actions().contains(AtlasPregenerationAction.CANCEL)) {
-                addRenderableWidget(controlButton("Cancel", AtlasPregenerationAction.CANCEL, status, y)); y += 24;
-            }
+            addRenderableWidget(Button.builder(Component.literal("Nearby block correction: "
+                            + (RingDistortionTuning.enabled() ? "On" : "Off")), button -> {
+                        RingDistortionTuning.select(!RingDistortionTuning.enabled()); rebuild();
+                    }).bounds(left, layout.correctionY(), panel, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Correction distance: "
+                            + RingDistortionTuning.chunks() + " chunks each way"), button -> {
+                        RingDistortionTuning.distance(RingDistortionTuning.chunks() % 8 + 1); rebuild();
+                    }).bounds(left, layout.distanceY(), panel, 20).build());
+            addRenderableWidget(Button.builder(Component.literal(
+                            showDetails ? "Hide detail information" : "Detail information"),
+                    button -> { showDetails = !showDetails; rebuild(); })
+                    .bounds(left, layout.detailButtonY(), panel, 20).build());
         } else {
-            lastActions = "loading";
+            AtlasPregenerationStatus status = buttonStatus;
+            if (status != null && !(showDetails && layout.compactTechnical())) {
+                var actions = view(status).actions();
+                int y = RingWorldMapLayout.ACTION_Y;
+                if (actions.contains(AtlasPregenerationAction.START)) {
+                    addRenderableWidget(Button.builder(Component.literal(status.progress().state().isTerminal()
+                                    ? "Retry Generate Entire Ring" : "Generate Entire Ring"),
+                            button -> confirmStart(status)).bounds(left, y, panel, 20).build());
+                }
+                if (actions.contains(AtlasPregenerationAction.PAUSE)) {
+                    addRenderableWidget(controlButton("Pause", AtlasPregenerationAction.PAUSE,
+                            status, left, y, layout.actionWidth()));
+                }
+                if (actions.contains(AtlasPregenerationAction.RESUME)) {
+                    addRenderableWidget(controlButton("Resume", AtlasPregenerationAction.RESUME,
+                            status, left, y, layout.actionWidth()));
+                }
+                if (actions.contains(AtlasPregenerationAction.CANCEL)) {
+                    addRenderableWidget(Button.builder(Component.literal("Stop generation..."),
+                            button -> confirmStop(status)).bounds(layout.stopX(), layout.stopY(),
+                            layout.actionWidth(), 20).build());
+                }
+            }
+            addRenderableWidget(Button.builder(Component.literal(
+                            showDetails ? "Hide technical details" : "Technical details"),
+                    button -> { showDetails = !showDetails; rebuild(); })
+                    .bounds(left, layout.technicalY(), panel, 20).build());
         }
-        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-                .bounds(width / 2 - 100, height - 28, 200, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Return to game"), button -> onClose())
+                .bounds(width / 2 - 85, layout.returnY(), 170, 20).build());
     }
 
     private Button controlButton(String label, AtlasPregenerationAction action,
-                                 AtlasPregenerationStatus status, int y) {
-        return Button.builder(Component.literal(label), button -> {
-                    AtlasPregenerationClientState.control(status.worldHash(), action);
-                    rebuild();
-                })
-                .bounds(width / 2 - 100, y, 200, 20).build();
+                                 AtlasPregenerationStatus status, int x, int y, int w) {
+        return Button.builder(Component.literal(label),
+                button -> AtlasPregenerationClientState.control(status.worldHash(), action))
+                .bounds(x, y, w, 20).build();
     }
 
     private void confirmStart(AtlasPregenerationStatus status) {
@@ -103,64 +165,132 @@ public final class RingWorldMapScreen extends Screen {
         }, Component.literal("Generate Entire Ring?"),
                 Component.literal("This generates and saves %,d canonical terrain chunks. "
                         .formatted(status.canonicalChunks())
-                        + "It can take time and will create real region files on disk."),
+                        + "It can take time and create real region files on disk."),
                 Component.literal("Generate"), Component.literal("Back")));
     }
 
-    /** Package-local hook for the opt-in real-client GUI-scale regression. */
+    private void confirmStop(AtlasPregenerationStatus status) {
+        minecraft.setScreen(new ConfirmScreen(confirmed -> {
+            if (confirmed) AtlasPregenerationClientState.control(status.worldHash(), AtlasPregenerationAction.CANCEL);
+            minecraft.setScreen(this);
+        }, Component.literal("Stop generation?"),
+                Component.literal("Already generated chunks remain saved."),
+                Component.literal("Stop"), Component.literal("Back")));
+    }
+
+    void openDisplayForAutomation() { page = Page.DISPLAY; rebuild(); }
+    void openWorldForAutomation() { page = Page.WORLD; rebuild(); }
+    void openGenerationForAutomation() { page = Page.GENERATION; rebuild(); }
+    void toggleTechnicalForAutomation() { showDetails = !showDetails; rebuild(); }
+
+    void cycleDetailForAutomation() {
+        RingClientLodTuning.select(RingClientLodTuning.quality().next());
+        if (page == Page.DISPLAY) rebuild();
+    }
     void openStartConfirmationForAutomation() {
         AtlasPregenerationClientState.status().ifPresent(this::confirmStart);
     }
-
-    /** Package-local build identity hook for the real menu fixture. */
-    String buildLabelForAutomation() {
-        return RingWorldBuildIdentity.displayLabel();
-    }
-
-    /** Package-local saved-world identity hook for the real menu fixture. */
+    String buildLabelForAutomation() { return RingWorldBuildIdentity.displayLabel(); }
     String worldgenLabelForAutomation() {
-        return worldgenLabel();
+        int mapping = ClientRingState.terrainNoiseMapping();
+        return "Worldgen: " + RingTerrainNoiseMapping.diagnosticName(mapping) + " (" + mapping + ")";
     }
 
     @Override
-    public void onClose() {
-        // Do not return to PauseScreen: this is intentionally a backgroundable
-        // integrated-server workflow, so Done resumes normal play immediately.
-        minecraft.setScreen(null);
+    public void onClose() { minecraft.setScreen(null); }
+
+    private void backdrop(GuiGraphics g, int top, int bottom) {
+        g.fill(layout.left(), top, layout.left() + layout.panel(), bottom, 0xA0101C21);
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float deltaTicks) {
-        super.render(context, mouseX, mouseY, deltaTicks);
-        int center = width / 2;
-        context.drawCenteredString(font, title, center, 18, 0xFFFFFFFF);
-        context.drawCenteredString(font, Component.literal(RingWorldBuildIdentity.displayLabel()),
-                center, 30, 0xFF909090);
-        Optional<AtlasPregenerationStatus> current = AtlasPregenerationClientState.status();
-        if (current.isEmpty()) {
-            context.drawCenteredString(font, Component.literal("Requesting authoritative generation status…"), center, 55, 0xFFD0D0D0);
+    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        super.render(g, mouseX, mouseY, delta);
+        int center = width / 2, left = layout.left() + 6;
+        g.drawCenteredString(font, title, center, 11, 0xFFFFFFFF);
+        if (page == Page.WORLD) {
+            backdrop(g, 62, 86);
+            backdrop(g, 119, canBuild ? 154 : 178);
+            g.drawString(font, Component.literal("Building beyond the side walls"), left, 69, 0xFFE5ECE5);
+            g.drawString(font, Component.literal("Shared by everyone in this world."), left, 126, 0xFFB4C4BA);
+            g.drawString(font, Component.literal("Turning off keeps existing builds."), left, 139, 0xFFB4C4BA);
+            if (!canBuild)
+                g.drawString(font, Component.literal("Only the owner or a gamemaster can change this."),
+                        left, 163, 0xFFFFD060);
             return;
         }
-        AtlasPregenerationView view = AtlasPregenerationView.from(current.get());
-        String[] lines = {
-                worldgenLabel(), "Dimensions: " + view.dimensions(), view.chunks(), view.cells(),
-                "State: " + view.state(), "Elapsed: " + view.elapsed(),
-                "Rate: " + view.rate(), "ETA: " + view.eta()
-        };
-        for (int i = 0; i < lines.length; i++) {
-            context.drawCenteredString(font, Component.literal(lines[i]), center, 43 + i * 15, 0xFFD0D0D0);
+        if (page == Page.DISPLAY) {
+            backdrop(g, 62, 80);
+            g.drawString(font, Component.literal("Distant terrain detail"), left, 67, 0xFFE5ECE5);
+            backdrop(g, 109, 138);
+            if (!showDetails || !layout.compactDisplay()) {
+                g.drawString(font, Component.literal("Applies to this player immediately."), left, 113, 0xFFB4C4BA);
+                g.drawString(font, Component.literal("Other players can choose differently."), left, 125, 0xFFB4C4BA);
+            }
+            if (showDetails) {
+                int y = layout.detailTextY();
+                if (!layout.compactDisplay()) backdrop(g, y - 4, y + 25);
+                g.drawString(font, Component.literal("Low samples every 8 blocks, Medium every 2."),
+                        left, y, 0xFFB4C4BA);
+                g.drawString(font, Component.literal("High uses every block in the source Atlas."),
+                        left, y + 12, 0xFFB4C4BA);
+            }
+            return;
         }
-        if (!current.get().canControl()) {
-            context.drawCenteredString(font, Component.literal("Read-only: ask the owner or a gamemaster to control generation."),
-                    center, 162, 0xFFFFD060);
-        } else if (!view.error().isEmpty()) {
-            context.drawCenteredString(font, Component.literal(view.error()), center, 162, 0xFFFF8080);
+        AtlasPregenerationStatus status = AtlasPregenerationClientState.status().orElse(null);
+        if (status == null) {
+            backdrop(g, 69, 100);
+            g.drawCenteredString(font, Component.literal("Requesting generation status..."),
+                    center, 80, 0xFFD0D0D0);
+            return;
         }
-    }
-
-    private static String worldgenLabel() {
-        int mapping = ClientRingState.terrainNoiseMapping();
-        return "Worldgen: " + RingTerrainNoiseMapping.diagnosticName(mapping)
-                + " (" + mapping + ")";
+        AtlasPregenerationView view = view(status);
+        if (!(showDetails && layout.compactTechnical())) {
+            backdrop(g, 61, 143);
+            g.drawString(font, Component.literal("Entire-ring generation · " + view.dimensions()),
+                    left, 67, 0xFFE5ECE5);
+            g.drawString(font, Component.literal(view.state() + " · " + view.chunks()),
+                    left, 81, 0xFFA6CC91);
+            int barWidth = layout.panel() - 12;
+            g.fill(left, 97, left + barWidth, 105, 0xFF253638);
+            long total = status.progress().totalCells();
+            int done = total == 0 ? barWidth : (int)(barWidth * Math.min(total,
+                    status.progress().presentCells()) / total);
+            g.fill(left, 97, left + done, 105, 0xFFA6CC91);
+            g.drawString(font, Component.literal("ETA: " + view.eta()), left, 114, 0xFFB4C4BA);
+            if (!status.canControl()) {
+                g.drawString(font, Component.literal("Read-only: ask the owner or gamemaster."),
+                        left, 128, 0xFFFFD060);
+            } else if (!view.error().isEmpty()) {
+                String error = view.error();
+                if (font.width(error) > barWidth) {
+                    if (mouseX >= left && mouseX < left + barWidth && mouseY >= 126 && mouseY < 140) {
+                        g.renderTooltip(font, font.split(Component.literal(error), Math.max(100, width / 2 - 20)),
+                                mouseX, mouseY);
+                    }
+                    error = font.plainSubstrByWidth(error, barWidth - font.width("…")) + "…";
+                }
+                g.drawString(font, Component.literal(error), left, 128, 0xFFFF9080);
+            } else {
+                g.drawString(font, Component.literal("Generated chunks remain saved."),
+                        left, 128, 0xFFB4C4BA);
+            }
+        }
+        if (showDetails) {
+            var entries = RingTerrainPreviewHud.entries(ClientRingState.terrainPreviewStage());
+            int y = layout.previewY() - 60;
+            backdrop(g, y - 6, layout.previewY() + layout.previewRows() * 12 + 2);
+            g.drawString(font, Component.literal(worldgenLabelForAutomation()), left, y, 0xFFB4C4BA);
+            g.drawString(font, Component.literal(view.cells()), left, y + 12, 0xFFB4C4BA);
+            g.drawString(font, Component.literal("Elapsed: " + view.elapsed()), left, y + 24, 0xFFB4C4BA);
+            g.drawString(font, Component.literal(view.rate()), left, y + 36, 0xFFB4C4BA);
+            g.drawString(font, Component.literal(RingWorldBuildIdentity.displayLabel()),
+                    left, y + 48, 0xFFB4C4BA);
+            for (int i = 0; i < entries.size(); i++) {
+                var entry = entries.get(i);
+                g.drawString(font, Component.literal(entry.name() + ": " + entry.state().label()),
+                        layout.previewX(i), layout.previewLine(i), 0xFFB4C4BA);
+            }
+        }
     }
 }

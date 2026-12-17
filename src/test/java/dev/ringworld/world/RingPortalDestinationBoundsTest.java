@@ -2,15 +2,35 @@ package dev.ringworld.world;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 class RingPortalDestinationBoundsTest {
     private static final RingGeometry MEDIUM = new RingGeometry(256, 16_384);
     private static final RingGeometry SMALL = new RingGeometry(128, 2_048);
+
+    @Test
+    void canonicalArrivalKeepsFractionalOverworldPositionAndFiniteZ() {
+        var arrival = RingPortalDestinationBounds.canonicalArrival(SMALL, new Vec3(-9.5, 96.125, -5.5));
+        assertEquals(new Vec3(2038.5, 96.125, -5.5), arrival);
+        assertSame(arrival, RingPortalDestinationBounds.canonicalArrival(SMALL, arrival));
+        assertEquals(new Vec3(0.5, 92, 0), RingPortalDestinationBounds.canonicalArrival(
+                SMALL, new Vec3(2048.5, 92, 0)));
+    }
+
+    @Test
+    void canonicalArrivalWrapsBothAxesAtTorusCorners() {
+        var torus = SMALL.netherTorus();
+        assertEquals(new Vec3(2047.5, 92, 1023.75), RingPortalDestinationBounds.canonicalArrival(
+                torus, new Vec3(-0.5, 92, -0.25)));
+        assertEquals(new Vec3(0, -12.5, 0.125), RingPortalDestinationBounds.canonicalArrival(
+                torus, new Vec3(4096, -12.5, 2048.125)));
+    }
 
     @Test
     void wrapsPositiveAndNegativeMultiLapTargetsAfterVanillaScaling() {
@@ -46,6 +66,40 @@ class RingPortalDestinationBoundsTest {
         assertTrue(RingPortalDestinationBounds.isSafePortalBlock(SMALL, new BlockPos(0, 70, 55)));
         assertFalse(RingPortalDestinationBounds.isSafePortalBlock(SMALL, new BlockPos(0, 70, -57)));
         assertFalse(RingPortalDestinationBounds.isSafePortalBlock(SMALL, new BlockPos(0, 70, 56)));
+    }
+
+    @Test
+    void safePortalAndCreationBoundsUseTheSavedWallThickness() {
+        assertEquals(-60, RingPortalDestinationBounds.safePortalMinZ(SMALL, 1));
+        assertEquals(59, RingPortalDestinationBounds.safePortalMaxZ(SMALL, 1));
+        assertEquals(-44, RingPortalDestinationBounds.safeAnchorMinZ(SMALL, 1));
+        assertEquals(43, RingPortalDestinationBounds.safeAnchorMaxZ(SMALL, 1));
+
+        assertEquals(-29, RingPortalDestinationBounds.safePortalMinZ(SMALL, 32));
+        assertEquals(28, RingPortalDestinationBounds.safePortalMaxZ(SMALL, 32));
+        assertEquals(-13, RingPortalDestinationBounds.safeAnchorMinZ(SMALL, 32));
+        assertEquals(12, RingPortalDestinationBounds.safeAnchorMaxZ(SMALL, 32));
+        assertEquals(-13, RingPortalDestinationBounds.normalizeSearchAnchor(
+                SMALL, new BlockPos(0, 80, -50_000), 32).getZ());
+        assertEquals(12, RingPortalDestinationBounds.normalizeSearchAnchor(
+                SMALL, new BlockPos(0, 80, 50_000), 32).getZ());
+        assertTrue(RingPortalDestinationBounds.isSafePortalBlock(
+                SMALL, new BlockPos(0, 70, -29), 32));
+        assertFalse(RingPortalDestinationBounds.isSafePortalBlock(
+                SMALL, new BlockPos(0, 70, -30), 32));
+    }
+
+    @Test
+    void lookupKeepsAnExactSafeRimPortalWhileCreationKeepsItsSweepClear() {
+        for (int z : List.of(-56, 55)) {
+            var target = new BlockPos(2048, 70, z);
+            var portal = new BlockPos(0, 70, z);
+            var lookup = RingPortalDestinationBounds.existingPortalAnchor(SMALL, target, 5);
+            var creation = RingPortalDestinationBounds.normalizeSearchAnchor(SMALL, target, 5);
+            assertEquals(portal, lookup);
+            assertEquals(0.0, RingPortalDestinationBounds.periodicDistanceSquared(SMALL, lookup, portal));
+            assertEquals(256.0, RingPortalDestinationBounds.periodicDistanceSquared(SMALL, lookup, creation));
+        }
     }
 
     @Test

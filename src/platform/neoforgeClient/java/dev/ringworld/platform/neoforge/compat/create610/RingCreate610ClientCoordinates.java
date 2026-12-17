@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
+import dev.ringworld.server.RingNether;
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.world.RingBlockCoordinates;
 import dev.ringworld.world.RingGeometry;
@@ -19,7 +20,7 @@ public final class RingCreate610ClientCoordinates {
         return geometry == null || canonical == null || reference == null
                 ? canonical
                 : RingBlockCoordinates.nearestImageBlockPos(
-                        canonical, reference.getX(), geometry);
+                        canonical, reference.getX(), reference.getZ(), geometry);
     }
 
     public static BlockPos nearestController(BlockEntity owner, BlockPos canonical) {
@@ -27,7 +28,7 @@ public final class RingCreate610ClientCoordinates {
         return geometry == null || owner == null || canonical == null
                 ? canonical
                 : RingBlockCoordinates.nearestImageBlockPos(
-                        canonical, owner.getBlockPos().getX(), geometry);
+                        canonical, owner.getBlockPos().getX(), owner.getBlockPos().getZ(), geometry);
     }
 
     /** Returns null only when the owning client geometry is not available yet. */
@@ -36,7 +37,7 @@ public final class RingCreate610ClientCoordinates {
         return geometry == null || owner == null || canonical == null
                 ? null
                 : RingBlockCoordinates.nearestImageBlockPos(
-                        canonical, owner.getBlockPos().getX(), geometry);
+                        canonical, owner.getBlockPos().getX(), owner.getBlockPos().getZ(), geometry);
     }
 
     public static BlockPos canonicalController(BlockEntity owner, BlockPos presentation) {
@@ -51,14 +52,14 @@ public final class RingCreate610ClientCoordinates {
         Level level = owner.getLevel();
         Minecraft client = Minecraft.getInstance();
         return level != null && level.isClientSide
-                && level == client.level && level.dimension() == Level.OVERWORLD;
+                && level == client.level && RingNether.periodic(level.dimension());
     }
 
     private static RingGeometry owningOverworldGeometry(Level level) {
         Minecraft client = Minecraft.getInstance();
-        if (level == null || level != client.level || level.dimension() != Level.OVERWORLD) {
+        if (level == null || level != client.level || !RingNether.periodic(level.dimension())) {
             return null;
         }
-        return ClientRingState.geometry();
+        return ClientRingState.terrainGeometry();
     }
 }

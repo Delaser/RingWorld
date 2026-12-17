@@ -3,6 +3,9 @@ package dev.ringworld.client;
 import dev.ringworld.world.RingDimensionReport;
 import dev.ringworld.world.RingWorldConfig;
 import dev.ringworld.world.RingWorldCreationUiModel;
+import dev.ringworld.world.RingWallStyle;
+import dev.ringworld.world.RingSkyProfile;
+import dev.ringworld.world.RingWorldGenerationSettings;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -10,6 +13,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.network.chat.Component;
 
 /** Pre-creation editor and cost preview for immutable RingWorld layout. */
@@ -33,12 +37,21 @@ public final class RingWorldCreationScreen extends Screen {
     private EditBox widthField;
     private EditBox wallHeightField;
     private boolean requestOceanMonument;
+    private RingWallStyle wallStyle;
+    private RingSkyProfile.Backdrop skyBackdrop;
+    private RingSkyProfile.LightSource sunStyle;
+    private RingWorldGenerationSettings generationSettings;
     private Button smallButton;
     private Button mediumButton;
     private Button largeButton;
     private Button savedConfigButton;
     private Button monumentButton;
+    private Button wallPresetButton;
+    private Button skyBackdropButton;
+    private Button sunStyleButton;
+    private Button generationButton;
     private Button applyButton;
+    private Button seedPreviewButton;
     @Nullable private RingDimensionReport report;
     private java.util.List<String> validationMessages = java.util.List.of();
 
@@ -58,6 +71,14 @@ public final class RingWorldCreationScreen extends Screen {
                 ? Integer.toString(config.wallHeightBlocks()) : wallHeightField.getValue();
         boolean draftMonument = circumferenceField == null
                 ? config.requestOceanMonument() : requestOceanMonument;
+        RingWallStyle draftWallStyle = circumferenceField == null
+                ? config.wallStyle() : wallStyle;
+        RingSkyProfile.Backdrop draftSkyBackdrop = circumferenceField == null
+                ? config.skyProfile().backdrop() : skyBackdrop;
+        RingSkyProfile.LightSource draftSunStyle = circumferenceField == null
+                ? config.skyProfile().lightSource() : sunStyle;
+        RingWorldGenerationSettings draftGenerationSettings = circumferenceField == null
+                ? config.generationSettings() : generationSettings;
         Layout layout = layout();
         int presetGap = 4;
         int presetWidth = (layout.contentWidth() - presetGap * 2) / 3;
@@ -85,28 +106,63 @@ public final class RingWorldCreationScreen extends Screen {
                 layout.fieldY(), fieldWidth, "Rim height",
                 draftWallHeight);
         requestOceanMonument = draftMonument;
+        wallStyle = draftWallStyle;
+        skyBackdrop = draftSkyBackdrop;
+        sunStyle = draftSunStyle;
+        generationSettings = draftGenerationSettings;
 
-        int resetWidth = Math.max(76, layout.contentWidth() / 3);
+        int optionGap = 4;
+        int optionWidth = (layout.contentWidth() - optionGap * 5) / 6;
+        wallPresetButton = addRenderableWidget(Button.builder(wallPresetMessage(),
+                button -> minecraft.setScreen(new RingWallStyleScreen(this, wallStyle,
+                        selected -> {
+                            wallStyle = selected;
+                            minecraft.setScreen(this);
+                        })))
+                .bounds(layout.contentLeft(), layout.optionY(), optionWidth, 20).build());
+        skyBackdropButton = addRenderableWidget(Button.builder(skyBackdropMessage(), button -> {
+            skyBackdrop = skyBackdrop.next();
+            button.setMessage(skyBackdropMessage());
+        }).bounds(layout.contentLeft() + optionWidth + optionGap,
+                layout.optionY(), optionWidth, 20).build());
+        sunStyleButton = addRenderableWidget(Button.builder(sunStyleMessage(), button -> {
+            sunStyle = sunStyle.next();
+            button.setMessage(sunStyleMessage());
+        }).bounds(layout.contentLeft() + (optionWidth + optionGap) * 2,
+                layout.optionY(), optionWidth, 20).build());
+        generationButton = addRenderableWidget(Button.builder(generationMessage(), button ->
+                minecraft.setScreen(
+                        new RingWorldGenerationScreen(this, report == null ? null : report.geometry(),
+                                generationSettings, selected -> {
+                            generationSettings = selected;
+                            minecraft.setScreen(this);
+                        })))
+                .bounds(layout.contentLeft() + (optionWidth + optionGap) * 3,
+                        layout.optionY(), optionWidth, 20).build());
         monumentButton = addRenderableWidget(Button.builder(monumentMessage(),
                 button -> {
                     requestOceanMonument = !requestOceanMonument;
                     button.setMessage(monumentMessage());
                 })
-                .bounds(layout.contentLeft(), layout.optionY(),
-                        layout.contentWidth() - resetWidth - 6, 20).build());
+                .bounds(layout.contentLeft() + (optionWidth + optionGap) * 4,
+                        layout.optionY(), optionWidth, 20).build());
         savedConfigButton = addRenderableWidget(Button.builder(Component.literal("Reset"),
                 button -> restoreSavedConfig())
-                .bounds(layout.contentLeft() + layout.contentWidth() - resetWidth,
-                        layout.optionY(), resetWidth, 20).build());
+                .bounds(layout.contentLeft() + (optionWidth + optionGap) * 5,
+                        layout.optionY(), optionWidth, 20).build());
 
         int actionGap = 6;
-        int actionWidth = (layout.contentWidth() - actionGap) / 2;
+        int actionWidth = (layout.contentWidth() - actionGap * 2) / 3;
         applyButton = addRenderableWidget(Button.builder(Component.literal("Use layout"),
                 button -> apply())
                 .bounds(layout.contentLeft(), layout.actionY(), actionWidth, 20).build());
+        seedPreviewButton = addRenderableWidget(Button.builder(Component.literal("Seed preview"),
+                button -> openSeedPreview())
+                .bounds(layout.contentLeft() + actionWidth + actionGap,
+                        layout.actionY(), actionWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Back"),
                 button -> onClose())
-                .bounds(layout.contentLeft() + actionWidth + actionGap,
+                .bounds(layout.contentLeft() + (actionWidth + actionGap) * 2,
                         layout.actionY(), actionWidth, 20).build());
         updateReport();
     }
@@ -137,24 +193,86 @@ public final class RingWorldCreationScreen extends Screen {
         requestOceanMonument = saved.requestOceanMonument()
                 && report != null && report.isValid()
                 && RingWorldCreationUiModel.monumentAvailable(report.geometry());
+        wallStyle = saved.wallStyle();
+        skyBackdrop = saved.skyProfile().backdrop();
+        sunStyle = saved.skyProfile().lightSource();
+        generationSettings = saved.generationSettings();
+        wallPresetButton.setMessage(wallPresetMessage());
+        skyBackdropButton.setMessage(skyBackdropMessage());
+        sunStyleButton.setMessage(sunStyleMessage());
+        generationButton.setMessage(generationMessage());
+        updateReport();
         monumentButton.setMessage(monumentMessage());
+    }
+
+    private Component wallPresetMessage() {
+        String label = RingWallStyle.Preset.find(wallStyle)
+                .map(RingWallStyle.Preset::label).orElse("Custom");
+        if (layout().compact()) {
+            label = switch (RingWallStyle.Preset.matching(wallStyle)) {
+                case WEATHERED_FORTIFICATION -> "Wthr";
+                case ANCIENT_MASONRY -> "Anc";
+                case NATURAL_ESCARPMENT -> "Rock";
+                case RING_ALLOY -> "Alloy";
+                case INDUSTRIAL_SUPERSTRUCTURE -> "Ring";
+                case OVERGROWN_RUIN -> "Ruin";
+                case CLEAN_MONOLITH -> "Mono";
+                case NETHER_FORTRESS -> "Neth";
+                case OBSIDIAN_BASTION -> "Obsi";
+                case TIMBER_RAMPART -> "Wood";
+            };
+            if (RingWallStyle.Preset.find(wallStyle).isEmpty()) label = "Custom";
+        }
+        return Component.literal("Rim: " + label);
+    }
+
+    private Component skyBackdropMessage() {
+        String label = layout().compact() && skyBackdrop == RingSkyProfile.Backdrop.ATMOSPHERE
+                ? "Atm" : skyBackdrop.label();
+        return Component.literal(layout().compact() ? "Sky:" + label : "Sky: " + label);
+    }
+
+    private Component sunStyleMessage() {
+        String label = layout().compact() ? switch (sunStyle) {
+            case SMALL -> "Sm";
+            case LARGE -> "Lg";
+            case NONE -> "No";
+        } : sunStyle.label();
+        return Component.literal(layout().compact() ? "Sun:" + label : "Sun: " + label);
+    }
+
+    private RingSkyProfile skyProfile() {
+        return new RingSkyProfile(skyBackdrop, sunStyle, RingSkyProfile.FORMAT_VERSION);
+    }
+
+    private Component generationMessage() {
+        if (layout().compact()) return Component.literal("Gen");
+        String label = generationSettings.layout().label();
+        if (generationSettings.continuousRiver()) label += "+R";
+        if (generationSettings.moreStructures()) label += "+S";
+        return Component.literal("Gen: " + label);
     }
 
     private Component monumentMessage() {
         if (report != null && report.isValid()
                 && !RingWorldCreationUiModel.monumentAvailable(report.geometry())) {
-            return Component.literal("Monument: needs 160 width");
+            return Component.literal(layout().compact()
+                    ? "Mon: N/A" : "Monument: needs 160 width");
         }
-        return Component.literal(RingWorldCreationUiModel.monumentChoice(requestOceanMonument));
+        return Component.literal(layout().compact()
+                ? "Mon: " + (requestOceanMonument ? "On" : "Off")
+                : RingWorldCreationUiModel.monumentChoice(requestOceanMonument));
     }
 
     private void updateReport() {
         if (applyButton == null || circumferenceField == null) return;
         RingWorldCreationUiModel.Validation validation = RingWorldCreationUiModel.validate(
-                circumferenceField.getValue(), widthField.getValue(), wallHeightField.getValue());
+                circumferenceField.getValue(), widthField.getValue(), wallHeightField.getValue(),
+                wallStyle, generationSettings);
         report = validation.report();
         validationMessages = validation.messages();
         applyButton.active = validation.canApply();
+        if (seedPreviewButton != null) seedPreviewButton.active = validation.canApply();
         if (monumentButton != null && report != null && report.isValid()) {
             boolean available = RingWorldCreationUiModel.monumentAvailable(report.geometry());
             if (!available) requestOceanMonument = false;
@@ -164,6 +282,13 @@ public final class RingWorldCreationScreen extends Screen {
             monumentButton.active = true;
             monumentButton.setMessage(monumentMessage());
         }
+    }
+
+    private void openSeedPreview() {
+        if (report == null || !report.isValid() || !(parent instanceof LayoutButtonOwner owner)) {
+            return;
+        }
+        minecraft.setScreen(new RingSeedPreviewScreen(this, owner, report.geometry(), generationSettings));
     }
 
     private void apply() {
@@ -177,7 +302,8 @@ public final class RingWorldCreationScreen extends Screen {
             }
         }, Component.literal("Use this RingWorld?"),
                 Component.literal(RingWorldCreationUiModel.confirmationCopy(
-                        confirmedReport, requestOceanMonument)),
+                        confirmedReport, requestOceanMonument, wallStyle, skyProfile(),
+                        generationSettings)),
                 Component.literal("Use layout"), Component.literal("Back")));
     }
 
@@ -186,7 +312,8 @@ public final class RingWorldCreationScreen extends Screen {
             RingWorldConfig.saveBootstrapLayout(
                     confirmedReport.geometry().widthBlocks(),
                     confirmedReport.geometry().circumferenceBlocks(),
-                    confirmedReport.wallHeightBlocks(), requestOceanMonument);
+                    confirmedReport.wallHeightBlocks(), wallStyle, skyProfile(),
+                    generationSettings, requestOceanMonument);
             if (parent instanceof LayoutButtonOwner owner) {
                 owner.ringworld$refreshLayoutButton();
             }
@@ -359,6 +486,45 @@ public final class RingWorldCreationScreen extends Screen {
         savedConfigButton.onPress();
     }
 
+    void ringworld$automationOpenRimEditor() {
+        wallPresetButton.onPress();
+    }
+
+    void ringworld$automationOpenSeedPreview() {
+        seedPreviewButton.onPress();
+    }
+
+    void ringworld$automationOpenGeneration() {
+        generationButton.onPress();
+    }
+
+    RingWorldGenerationSettings ringworld$automationGenerationSettings() {
+        return generationSettings;
+    }
+
+    void ringworld$automationSetGenerationSettings(RingWorldGenerationSettings settings) {
+        generationSettings = settings;
+        generationButton.setMessage(generationMessage());
+        updateReport();
+    }
+
+    void ringworld$automationCycleSky() {
+        skyBackdropButton.onPress();
+    }
+
+    void ringworld$automationCycleSun() {
+        sunStyleButton.onPress();
+    }
+
+    boolean ringworld$automationHasWallStyle(RingWallStyle expected) {
+        return wallStyle.equals(expected);
+    }
+
+    boolean ringworld$automationHasSkyProfile(
+            RingSkyProfile.Backdrop backdrop, RingSkyProfile.LightSource lightSource) {
+        return skyBackdrop == backdrop && sunStyle == lightSource;
+    }
+
     void ringworld$automationSetLayout(int circumference, int width, int wallHeight) {
         circumferenceField.setValue(Integer.toString(circumference));
         widthField.setValue(Integer.toString(width));
@@ -404,11 +570,26 @@ public final class RingWorldCreationScreen extends Screen {
     public interface LayoutButtonOwner {
         void ringworld$refreshLayoutButton();
 
+        /** Pending seed text retained by the version-specific creation UI. */
+        String ringworld$seedText();
+
+        /** Seed resolved by the version-specific creation context. */
+        long ringworld$resolvedSeed();
+
+        /** Updates only the pending creation seed; it does not create a world. */
+        void ringworld$setSeedText(String seed);
+        void ringworld$setPreviewSeedText(String seed);
+        boolean ringworld$hasAppliedPreviewSeed();
+
+        /** Immutable-input source for a detached preview generator snapshot. */
+        WorldCreationContext ringworld$creationContext();
+
         /** True after the real Create World footer widget has been initialized. */
         boolean ringworld$layoutButtonReadyForAutomation();
 
         /** Opens the actual footer button for the menu-only graphical fixture. */
         void ringworld$openLayoutEditorForAutomation();
+        void ringworld$openNewEditorForAutomation();
 
         /** Reads the actual footer label after an accepted confirmation. */
         Component ringworld$layoutButtonMessageForAutomation();

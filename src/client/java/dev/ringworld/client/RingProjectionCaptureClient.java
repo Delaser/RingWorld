@@ -11,6 +11,7 @@ import net.minecraft.client.GraphicsStatus;
 import dev.ringworld.client.compat.Screenshot;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.server.level.ChunkTrackingView;
+import net.minecraft.world.level.GameRules;
 
 /**
  * Opt-in, non-destructive visual probe for the projection directions and
@@ -58,19 +59,25 @@ public final class RingProjectionCaptureClient {
     private CaptureEnvironment selectedEnvironment;
     private GraphicsStatus selectedGraphicsStatus;
     private boolean captureStageArmed;
+    private final RingCaptureDeadline captureDeadline =
+            new RingCaptureDeadline(java.util.concurrent.TimeUnit.SECONDS.toNanos(120));
     private float capturePitch;
     private long lastFrameNanos;
     private long totalFrameNanos;
     private long maxFrameNanos;
     private int frameSamples;
+    private final RingFrameEvidence rawFrames = new RingFrameEvidence();
     private int slowFrames;
     private int streamingStableTicks;
+    private final RingIntegratedCaptureControl.PlayerSafety playerSafety =
+            new RingIntegratedCaptureControl.PlayerSafety();
 
     public boolean tick(Minecraft client) {
         if (!Boolean.getBoolean(ENABLE_PROPERTY)) return false;
         applyFocusPolicy(client);
         if (stage >= 4) return true;
         if (!ensureWorldOpen(client)) return true;
+        if (!playerSafety.ensure(client, detail -> finish(client, false, detail))) return true;
         if (stage == 3) {
             if (Boolean.getBoolean(STREAMING_EDGE_PROPERTY)) {
                 return drainStreamingCapture(client);
@@ -84,7 +91,8 @@ public final class RingProjectionCaptureClient {
 
         RingGeometry geometry = ClientRingState.geometry();
         var atlas = ClientRingState.terrainAtlas();
-        if (geometry == null || atlas == null || !atlas.isComplete()) {
+        if (geometry == null || atlas == null || !atlas.isComplete()
+                || !RingSurfaceTextureRenderer.captureReady()) {
             if (!waitingLogged) {
                 waitingLogged = true;
                 RingWorldMod.LOGGER.info(
@@ -102,6 +110,10 @@ public final class RingProjectionCaptureClient {
         if (!ensureCaptureSetup(client, geometry)) return true;
         if (Boolean.getBoolean(STREAMING_EDGE_PROPERTY)) {
             return tickStreamingEdgeCapture(client, geometry, atlas);
+        }
+        if (captureStageArmed && captureDeadline.expired(System.nanoTime())) {
+            finish(client, false, "capture stage did not reach a stable window within 120 seconds");
+            return true;
         }
         int effectiveViewDistanceChunks = client.options.getEffectiveRenderDistance();
         int cameraChunkX = (int)Math.floor(client.player.getX()) >> 4;
@@ -152,6 +164,21 @@ public final class RingProjectionCaptureClient {
         client.player.setXRot(capturePitch);
         if (++settleTicks < CAPTURE_SETTLE_TICKS) return true;
         settleTicks = 0;
+
+        if (selectedEnvironment() == CaptureEnvironment.RAIN) {
+            float rain = client.level.getRainLevel(1.0F);
+            float reveal = RingSurfaceTextureRenderer.legacyProxyRevealScale();
+            float expectedReveal = dev.ringworld.world.RingSurfaceWeather.reveal(rain);
+            float proxyDrawn = RingSurfaceTextureRenderer.legacyProxyDrawnThisFrame();
+            if (rain < 0.99F || !Float.isFinite(reveal)
+                    || Math.abs(reveal - expectedReveal) > 0.002F || proxyDrawn < 0.5F) {
+                finish(client, false, "rain capture requires visible, weather-faded Atlas coverage");
+                return true;
+            }
+            RingWorldMod.LOGGER.info(
+                    "[projection-rain-visibility] stage={}, rain={}, revealScale={}, proxyDrawn={}",
+                    stage, rain, reveal, proxyDrawn);
+        }
 
         if (stage == 0) {
             Screenshot.grab(
@@ -436,6 +463,7 @@ public final class RingProjectionCaptureClient {
             totalFrameNanos += elapsed;
             maxFrameNanos = Math.max(maxFrameNanos, elapsed);
             frameSamples++;
+            rawFrames.record(elapsed);
             if (elapsed > 50_000_000L) slowFrames++;
         }
         lastFrameNanos = now;
@@ -522,7 +550,14 @@ public final class RingProjectionCaptureClient {
         }
         int viewDistance = projectionViewDistanceChunks();
         CaptureEnvironment environment = selectedEnvironment();
-        double targetX = geometry.circumferenceBlocks() / 4.0;
+        double targetX = Double.parseDouble(System.getProperty(
+                "ringworld.projectionCameraX",
+                Double.toString(geometry.circumferenceBlocks() / 4.0)));
+        if (!Double.isFinite(targetX) || targetX < 0.0
+                || targetX >= geometry.circumferenceBlocks()) {
+            finish(client, false, "projectionCameraX must be inside the canonical circumference");
+            return false;
+        }
         double targetZ = 0.5;
         if (!captureSetupRequested) {
             captureSetupRequested = true;
@@ -530,6 +565,17 @@ public final class RingProjectionCaptureClient {
                     context -> {
                         RingIntegratedCaptureControl.normalizeEnvironment(
                                 context, environment.timeTicks, environment.raining);
+                        // These copied-world screenshots require a stable ten-second
+                        // view. Natural block ticks and sheep grass edits can keep
+                        // restarting section compilation even when coverage is safe.
+                        // Ordinary gameplay/performance fixtures keep their own rules.
+                        context.world().getGameRules().getRule(GameRules.RULE_RANDOMTICKING)
+                                .set(0, context.server());
+                        context.world().getGameRules().getRule(GameRules.RULE_MOBGRIEFING)
+                                .set(false, context.server());
+                        RingWorldMod.LOGGER.info(
+                                "[projection-capture] disposable visual quiescence: "
+                                        + "randomTickSpeed=0, mobGriefing=false");
                         RingIntegratedCaptureControl.teleport(
                                 context, targetX, CAPTURE_CAMERA_Y, targetZ);
                     },
@@ -591,6 +637,7 @@ public final class RingProjectionCaptureClient {
         }
         resetFrameMetrics();
         captureStageArmed = true;
+        captureDeadline.start(System.nanoTime());
     }
 
     private static int contiguousLoadedChunks(Minecraft client, int cameraChunkX,
@@ -604,6 +651,7 @@ public final class RingProjectionCaptureClient {
     }
 
     private void completeCaptureStage(String label) {
+        rawFrames.write("projection-" + label, frameSamples);
         double averageMillis = frameSamples == 0
                 ? 0.0 : totalFrameNanos / 1_000_000.0 / frameSamples;
         RingWorldMod.LOGGER.info(
@@ -615,6 +663,7 @@ public final class RingProjectionCaptureClient {
     }
 
     private void completeStreamingCapture() {
+        rawFrames.write("projection-streaming-fallback", frameSamples);
         double averageMillis = frameSamples == 0
                 ? 0.0 : totalFrameNanos / 1_000_000.0 / frameSamples;
         RingWorldMod.LOGGER.info(
@@ -626,6 +675,7 @@ public final class RingProjectionCaptureClient {
     }
 
     private void resetFrameMetrics() {
+        rawFrames.reset();
         lastFrameNanos = 0L;
         totalFrameNanos = 0L;
         maxFrameNanos = 0L;

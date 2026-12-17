@@ -2,6 +2,9 @@ package dev.ringworld.net;
 
 import dev.ringworld.world.RingWorldSettings;
 import dev.ringworld.world.RingTerrainNoiseMapping;
+import dev.ringworld.world.RingSkyProfile;
+import dev.ringworld.world.RingWallStyle;
+import dev.ringworld.world.RingAtlasFidelity;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -42,22 +45,61 @@ class RingSettingsHandshakeTest {
         RingSettingsPayload changedWall = new RingSettingsPayload(payload.width(),
                 payload.circumference(), payload.seed(), payload.wallHeight() + 16,
                 payload.surfaceReferenceY(), payload.terrainNoiseMapping(),
+                payload.wallStyle(), payload.skyProfile(),
                 payload.formatVersion(), payload.fingerprint());
         RingSettingsPayload changedMapping = new RingSettingsPayload(payload.width(),
                 payload.circumference(), payload.seed(), payload.wallHeight(),
                 payload.surfaceReferenceY(), RingTerrainNoiseMapping.LEGACY_AXIAL,
+                payload.wallStyle(), payload.skyProfile(),
                 payload.formatVersion(), payload.fingerprint());
-        RingSettingsPayload unknownMapping = new RingSettingsPayload(payload.width(),
+        RingSettingsPayload changedStyle = new RingSettingsPayload(payload.width(),
                 payload.circumference(), payload.seed(), payload.wallHeight(),
-                payload.surfaceReferenceY(), 99,
+                payload.surfaceReferenceY(), payload.terrainNoiseMapping(),
+                RingWallStyle.Preset.CLEAN_MONOLITH.style(), payload.skyProfile(),
                 payload.formatVersion(), payload.fingerprint());
 
         assertFalse(RingSettingsHandshake.hasMatchingPayloadFingerprint(changedWall));
         assertFalse(RingSettingsHandshake.hasMatchingPayloadFingerprint(changedMapping));
-        assertFalse(RingSettingsHandshake.hasMatchingPayloadFingerprint(unknownMapping));
+        assertFalse(RingSettingsHandshake.hasMatchingPayloadFingerprint(changedStyle));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new RingSettingsPayload(payload.width(), payload.circumference(),
+                        payload.seed(), payload.wallHeight(), payload.surfaceReferenceY(), 99,
+                        payload.wallStyle(), payload.skyProfile(), payload.formatVersion(),
+                        payload.fingerprint()));
         assertFalse(RingSettingsHandshake.accepts(settings,
                 new RingSettingsAckPayload(payload.formatVersion(), payload.fingerprint() ^ 1L)));
         assertFalse(RingSettingsHandshake.accepts(settings,
                 new RingSettingsAckPayload(payload.formatVersion() + 1, payload.fingerprint())));
+    }
+
+    @ParameterizedTest(name = "{0}: sky is synchronized but excluded from terrain identity")
+    @MethodSource("layouts")
+    void skyProfileDoesNotChangeTheLayoutFingerprint(
+            String name, int circumference, int width, int wallHeight) {
+        RingWorldSettings settings = new RingWorldSettings(width, circumference,
+                0x5EEDL, wallHeight, RingWorldSettings.FORMAT_VERSION);
+        RingSkyProfile sky = new RingSkyProfile(
+                RingSkyProfile.Backdrop.NIGHT, RingSkyProfile.LightSource.LARGE,
+                RingSkyProfile.FORMAT_VERSION);
+        RingSettingsPayload payload = RingSettingsHandshake.payloadFor(settings, sky);
+
+        assertTrue(RingSettingsHandshake.hasMatchingPayloadFingerprint(payload));
+        assertTrue(RingSettingsHandshake.accepts(settings,
+                RingSettingsHandshake.acknowledgementFor(payload)));
+    }
+
+    @ParameterizedTest(name = "{0}: generation policy is synchronized and fingerprinted")
+    @MethodSource("layouts")
+    void generationPolicyChangesAreRejected(
+            String name, int circumference, int width, int wallHeight) {
+        RingWorldSettings settings = new RingWorldSettings(width, circumference,
+                0x5EEDL, wallHeight, RingWorldSettings.FORMAT_VERSION);
+        RingSettingsPayload payload = RingSettingsHandshake.payloadFor(settings);
+        RingSettingsPayload changed = new RingSettingsPayload(payload.width(),
+                payload.circumference(), payload.seed(), payload.wallHeight(),
+                payload.surfaceReferenceY(), payload.terrainNoiseMapping(), payload.wallStyle(),
+                payload.skyProfile(), payload.generationSettings().withAtlasFidelity(RingAtlasFidelity.HIGH),
+                payload.formatVersion(), payload.fingerprint());
+        assertFalse(RingSettingsHandshake.hasMatchingPayloadFingerprint(changed));
     }
 }

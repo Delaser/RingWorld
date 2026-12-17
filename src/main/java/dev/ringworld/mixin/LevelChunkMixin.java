@@ -131,13 +131,17 @@ abstract class LevelChunkMixin {
 
     private BlockPos canonical(BlockPos position) {
         if (!(level instanceof ServerLevel serverLevel)
-                || serverLevel.dimension() != Level.OVERWORLD) {
+                || !RingWorldServer.periodic(serverLevel)) {
             return position;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
+        // Preserve the exact coordinates of a provider-owned, non-ring chunk.
+        var ownerChunk = ((LevelChunk)(Object)this).getPos();
+        if (ownerChunk.x == (position.getX() >> 4) && ownerChunk.z == (position.getZ() >> 4)
+                && dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, ownerChunk.x, ownerChunk.z)) return position;
         int canonicalX = geometry.wrapBlockX(position.getX());
-        return canonicalX == position.getX()
+        return canonicalX == position.getX() && geometry.wrapBlockZ(position.getZ()) == position.getZ()
                 ? position
-                : new BlockPos(canonicalX, position.getY(), position.getZ());
+                : new BlockPos(canonicalX, position.getY(), geometry.wrapBlockZ(position.getZ()));
     }
 }

@@ -16,10 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class BoundedRegionArrayMixin {
     @Shadow @Final private int minX;
     @Shadow @Final private int sizeX;
+    @Shadow @Final private int minZ;
+    @Shadow @Final private int sizeZ;
+    @Unique private int ringworld$widthChunks;
     @Unique private int ringworld$circumferenceChunks;
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ringworld$markPeriodicRegion(CallbackInfo ci) {
+        ringworld$widthChunks = RingRegionContext.activeWidth();
         ringworld$circumferenceChunks = RingRegionContext.activeCircumferenceChunks();
     }
 
@@ -30,6 +34,16 @@ abstract class BoundedRegionArrayMixin {
         int projected = x - Math.floorDiv(x - minX, circumference) * circumference;
         if (projected < minX) projected += circumference;
         if (projected >= minX + sizeX) projected -= circumference;
+        return projected;
+    }
+
+    @ModifyVariable(method = {"get", "contains"}, at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$projectPeriodicZIntoRegion(int z) {
+        int circumference = ringworld$widthChunks;
+        if (circumference <= 0 || (z >= minZ && z < minZ + sizeZ)) return z;
+        int projected = z - Math.floorDiv(z - minZ, circumference) * circumference;
+        if (projected < minZ) projected += circumference;
+        if (projected >= minZ + sizeZ) projected -= circumference;
         return projected;
     }
 }

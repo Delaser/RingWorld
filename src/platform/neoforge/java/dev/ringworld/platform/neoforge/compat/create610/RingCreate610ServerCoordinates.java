@@ -1,5 +1,6 @@
 package dev.ringworld.platform.neoforge.compat.create610;
 
+import dev.ringworld.server.RingNether;
 import dev.ringworld.server.RingBlockEntityLoadContext;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingBlockCoordinates;
@@ -44,7 +45,7 @@ public final class RingCreate610ServerCoordinates {
 
     private static RingGeometry attachedOverworldGeometry(Level level) {
         if (!(level instanceof ServerLevel serverLevel)
-                || serverLevel.dimension() != Level.OVERWORLD) {
+                || !RingNether.periodic(serverLevel.dimension())) {
             return null;
         }
         return RingWorldServer.geometryFor(serverLevel);

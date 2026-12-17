@@ -28,6 +28,23 @@ class Create610CompatibilityDecisionTest {
     }
 
     @Test
+    void worldVisualsUseTheExactFlywheelAbiIndependentlyOfCreate() {
+        assertTrue(Create610CompatibilityDecision.matchesFlywheel("1.21.1", "21.1.239", "1.0.6"));
+        assertFalse(Create610CompatibilityDecision.matchesFlywheel("1.21.2", "21.1.239", "1.0.6"));
+        assertFalse(Create610CompatibilityDecision.matchesFlywheel("1.21.1", "21.1.238", "1.0.6"));
+        assertFalse(Create610CompatibilityDecision.matchesFlywheel("1.21.1", "21.1.239", "1.0.7"));
+        assertFalse(Create610CompatibilityDecision.matchesFlywheel("1.21.1", "21.1.239", null));
+        assertFalse(Create610CompatibilityDecision.evaluate("1.21.1", "21.1.239", null, "1.0.6").enabled());
+    }
+
+    @Test
+    void newerLoaderStillRequiresExactModAbis() {
+        assertTrue(Create610CompatibilityDecision.evaluate("1.21.1", "21.1.247", "6.0.10", "1.0.6").enabled());
+        assertUnqualified("1.21.1", "21.1.246", "6.0.10", "1.0.6");
+        assertUnqualified("1.21.1", "21.1.247", "6.0.10", "1.0.7");
+    }
+
+    @Test
     void everyVersionBoundaryFailsClosed() {
         assertUnqualified("1.21.2", "21.1.239", "6.0.10", "1.0.6");
         assertUnqualified("1.21.1", "21.1.238", "6.0.10", "1.0.6");

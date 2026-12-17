@@ -2,7 +2,10 @@ package dev.ringworld.platform.neoforge.compat.create610.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import dev.engine_room.flywheel.api.visualization.VisualEmbedding;
+import dev.engine_room.flywheel.api.visualization.VisualizationManager;
+import dev.engine_room.flywheel.impl.visualization.VisualManagerImpl;
+import dev.engine_room.flywheel.lib.visualization.VisualizationHelper;
 import dev.engine_room.flywheel.api.visual.Visual;
 import dev.engine_room.flywheel.api.visualization.VisualizationContext;
 import dev.engine_room.flywheel.impl.visualization.storage.BlockEntityStorage;
@@ -18,7 +21,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
-/** Gives exact Create world kinetic visuals an identity-owned child environment. */
+/** Owns one child environment for each registered visual in the active world block storage. */
 @Mixin(targets = "dev.engine_room.flywheel.impl.visualization.storage.Storage", remap = false)
 abstract class StorageKineticEmbeddingMixin implements RingCreate610KineticEmbeddingAccess {
     private static final String ADD =
@@ -36,7 +39,7 @@ abstract class StorageKineticEmbeddingMixin implements RingCreate610KineticEmbed
     private void ringworld$wrapAdd(
             VisualizationContext context, Object object, float partialTick,
             Operation<Void> original) {
-        if (!ringworld$eligible(object) || visuals.get(object) != null) {
+        if (!ringworld$eligible(context, object) || visuals.get(object) != null) {
             original.call(context, object, partialTick);
             return;
         }
@@ -58,7 +61,7 @@ abstract class StorageKineticEmbeddingMixin implements RingCreate610KineticEmbed
     private Visual ringworld$wrapRecreate(
             VisualizationContext context, float partialTick, Object object, Visual oldVisual,
             Operation<Visual> original) {
-        if (!ringworld$eligible(object)) {
+        if (!ringworld$eligible(context, object)) {
             Throwable primary = null;
             try {
                 return original.call(context, partialTick, object, oldVisual);
@@ -129,10 +132,16 @@ abstract class StorageKineticEmbeddingMixin implements RingCreate610KineticEmbed
     }
 
     @Unique
-    private boolean ringworld$eligible(Object object) {
-        return (Object) this instanceof BlockEntityStorage
-                && object instanceof KineticBlockEntity kinetic
-                && RingCreate610ClientCoordinates.isOwningClientLevel(kinetic);
+    private boolean ringworld$eligible(VisualizationContext context, Object object) {
+        if (!((Object) this instanceof BlockEntityStorage) || context instanceof VisualEmbedding
+                || !(object instanceof BlockEntity owner)
+                || !RingCreate610ClientCoordinates.isOwningClientLevel(owner)
+                || VisualizationHelper.getVisualizer(owner) == null) return false;
+        // A preview or virtual manager may refer to a real block entity. Only wrap the
+        // live level's root storage. Visuals can create nested embeddings of their own.
+        VisualizationManager manager = VisualizationManager.get(owner.getLevel());
+        return manager != null && manager.blockEntities() instanceof VisualManagerImpl<?, ?> blocks
+                && blocks.getStorage() == (Object) this;
     }
 
     @Unique

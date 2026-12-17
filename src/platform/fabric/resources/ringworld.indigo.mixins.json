@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "dev.ringworld.platform.fabric.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "refmap": "client-ringworld-refmap.json",
+  "client": ["IndigoDripstoneOffsetMixin"],
+  "injectors": {"defaultRequire": 1}
+}
