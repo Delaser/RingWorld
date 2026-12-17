@@ -293,7 +293,7 @@ public record RingWorldConfig(int widthBlocks, int circumferenceBlocks, int wall
                     properties.getProperty("moreStructures", "false"));
             return new RingWorldGenerationSettings(
                     fidelity, layout, river, structures,
-                    RingWorldGenerationSettings.FORMAT_VERSION);
+                    river || structures ? RingWorldGenerationSettings.FORMAT_VERSION : 1);
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException(
                     "atlasFidelity or worldLayout names an unsupported generation preset",

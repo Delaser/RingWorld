@@ -477,3 +477,66 @@ remove the synchronous full-Atlas save stall. The checkpoint implementation now
 uses bounded worker persistence; see `SERVER_ATLAS_CHECKPOINTS.md` for current
 semantics and separate same-world performance evidence. Cancellation tests wait
 for durable asynchronous cancellation before asserting termination/replacement.
+
+## Moving client on Fabric 26.4
+
+Two local dedicated servers used separate fresh 2,048 × 128 rings, seed 297.
+A muted client at five chunks and a 60 FPS cap held forward in creative flight
+across the seam. The server started background generation after login. Timings
+run from activation through verified completion. Client frame intervals come
+from render-frame callbacks. Tick intervals include the wait between ticks.
+
+| Setting | Cells already present at tick one | Seconds | Mean FPS | Frame p99 | Frames over 50 ms | Tick interval p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Auto | 30,464 | 22.07 | 59.47 | 17.86 ms | 1 of 1,314 | 60.51 ms |
+| One request | 32,768 | 100.30 | 59.70 | 17.52 ms | 2 of 5,988 | 54.60 ms |
+
+Both saved files independently contained 262,144 cells across 1,024 complete
+chunks. Neither client received position corrections during flight. The longer
+single-request session covered more distance. This is one pair on a dedicated
+server with a capped client, so it cannot establish a general speedup or the
+integrated server's local FPS response. The comparison used development JAR
+`4fd90477ae8b84cd0000dc231050bd56a3d2dd82da0122d7d137516a778bebc9`.
+
+These runs exposed a progress reporting error. A background handle could sit
+idle while player exploration populated cells. Starting its timer without
+resetting the cell baseline overstated the rate and shortened the ETA. The
+service now records the current population at activation and resume. This
+changes the calculation only, leaving concurrency limits unchanged.
+
+With the corrected rate calculation, a fresh automatic run recorded 30,720
+cells at the first tick. The completed estimate of 10,665.236 cells/s over
+21.69891 s accounts for exactly the 231,424 remaining cells after rounding.
+The saved file contained all 1,024 chunks. The client saw zero corrections
+and averaged 59.37 FPS with two frame intervals over 50 ms out of 1,297.
+A previous client launch exited before login and supplied no timing samples.
+
+## Integrated play on Fabric 26.4
+
+For #253, two separate integrated clients opened seed 297 using the same
+2,048 × 128 settings. Each started with fresh terrain and no saved Atlas.
+The creative player held forward through the seam during background
+generation. Both windows stayed focused and unpaused at a five-chunk
+view distance and 60 FPS cap. The test used the development Fabric JAR
+`413052892447355ec3509e6e7b0b3a71edc35bccd8cedcd59f7a7f60fe38c050`.
+Both runs had 32,768 cells already present when the timer started.
+
+| Setting | Active generation | Mean FPS | Frame p99 | Frames over 50 ms | Tick interval p95 | Peak working set |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Auto | 22.50 s | 59.3 | 23.71 ms | 0 / 1,344 | 60.16 ms | 2,387 MiB |
+| One request | 100.14 s | 59.6 | 17.88 ms | 0 / 5,975 | 54.65 ms | 1,798 MiB |
+
+The service timer counts 229,376 newly covered cells in each run. Tick
+intervals include waiting for the next tick. Peak memory covers the whole
+client process. Auto was 4.45 times as fast in this pair, with higher memory
+use and longer tail frame and tick intervals. The serial player travelled
+farther in the longer run. Neither player received position corrections.
+
+After normal disconnect, both saves held 262,144 Atlas cells and 1,024 lit,
+full chunks. All 24,576 biome sections, six structure starts (type, chunk and
+piece count) and 347 references matched. Both contained 142 block entities
+with loot tables and the same 16 ore families in section palettes. The
+OCEAN_FLOOR heightmaps differed in 24,060 of 262,144 columns. Leaves were
+the top block on one or both sides of 23,930 differences. This comparison
+includes normal Minecraft decoration and live ticks over different durations.
+It does not establish block identity, a general speedup or release qualification.

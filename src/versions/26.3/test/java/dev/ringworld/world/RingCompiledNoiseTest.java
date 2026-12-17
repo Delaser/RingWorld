@@ -43,8 +43,8 @@ class RingCompiledNoiseTest {
     @Test
     void archipelagoAndRiverMatchScalarResultsAcrossEveryStridedColumn() {
         var geometry = new RingGeometry(256, 16384);
-        var settings = RingWorldGenerationSettings.DEFAULT.withLayout(RingWorldLayout.ARCHIPELAGO)
-                .withContinuousRiver(true);
+        var settings = new RingWorldGenerationSettings(
+                RingAtlasFidelity.BALANCED, RingWorldLayout.ARCHIPELAGO, true, false, 1);
         var router = new NoiseRouter(new CoordinateLeaf(true), new CoordinateLeaf(true),
                 new CoordinateLeaf(true), new CoordinateLeaf(true), new CoordinateLeaf(true),
                 new CoordinateLeaf(true), new CoordinateLeaf(true), new CoordinateLeaf(true));

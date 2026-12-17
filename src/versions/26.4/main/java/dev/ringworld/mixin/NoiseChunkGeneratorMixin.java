@@ -118,6 +118,11 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess, dev
     }
 
     @Override
+    public dev.ringworld.world.RingMacroTerrain ringworld$riverField(RandomState state) {
+        return ((RingRandomStateAccess)(Object)state).ringworld$riverField();
+    }
+
+    @Override
     public synchronized Climate.Sampler ringworld$getPeriodicClimateSampler(RandomState state) {
         if (ringworld$geometry != null) ((RingRandomStateAccess)(Object)state).ringworld$configureNoise(
                 ringworld$geometry, ringworld$terrainNoiseMapping, ringworld$generationSettings,

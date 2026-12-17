@@ -17,5 +17,6 @@ public interface RingWorldGeneratorAccess {
     boolean ringworld$guaranteesStronghold();
     void ringworld$setGenerationSettings(RingWorldGenerationSettings settings, long generatorSeed);
     RingWorldGenerationSettings ringworld$getGenerationSettings();
+    RingMacroTerrain ringworld$riverField(RandomState randomState);
     Climate.Sampler ringworld$getPeriodicClimateSampler(RandomState randomState);
 }

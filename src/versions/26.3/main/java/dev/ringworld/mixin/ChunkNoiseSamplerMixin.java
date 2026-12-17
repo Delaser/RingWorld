@@ -18,8 +18,13 @@ abstract class ChunkNoiseSamplerMixin implements RingRandomStateAccess {
             RingWorldGenerationSettings settings, long seed, int seaLevel, NoiseRouter router) {
         if (ringworld$samplers != null && ringworld$samplers.mapper().matches(
                 geometry, mapping, settings, seed, seaLevel, router)) return;
-        ringworld$samplers = new RingCompiledSamplers(
-                new RingNoiseRouter(geometry, mapping, settings, seed, seaLevel, router));
+        RingNoiseRouter mapper = new RingNoiseRouter(geometry, mapping, settings, seed, seaLevel, router);
+        ringworld$samplers = new RingCompiledSamplers(mapper);
+        // Compile the actual periodic biome samplers before planning the route.
+        if (settings.valleyRiver()) mapper.planRiver(RingClimateSampler.create((RandomState)(Object)this));
+    }
+    @Override public RingMacroTerrain ringworld$riverField() {
+        return ringworld$samplers.mapper().riverField();
     }
     @ModifyVariable(method = "getSampler", at = @At("HEAD"), argsOnly = true)
     private DensityFunction ringworld$periodicFunction(DensityFunction function) {

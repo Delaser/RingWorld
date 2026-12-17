@@ -489,6 +489,8 @@ loom {
 			name "RingWorld Stronghold Test Server"
 			runDir qualificationRunDirectory("run-stronghold-test")
 			vmArg "-Dringworld.strongholdTest=true"
+			vmArg "-Dringworld.testRiverLap=" + providers.gradleProperty("ringTestRiverLap")
+					.orElse("false").get()
 			vmArg "-Dringworld.worldgenMatrix=" + providers.gradleProperty("ringWorldgenMatrix")
 					.orElse("false").get()
 			vmArg "-Dringworld.strongholdTestResume=" + providers.gradleProperty("ringStrongholdTestResume")
@@ -516,6 +518,7 @@ loom {
 // the same common sources can be compiled by the future NeoForge module.
 sourceSets.main.java.srcDir 'src/platform/fabric/java'
 sourceSets.client.java.srcDir 'src/platform/fabricClient/java'
+sourceSets.client.resources.srcDir 'src/platform/fabricClient/resources'
 apply from: 'gradle/version-sources.gradle'
 sourceSets.main.java.srcDir new File(ringSourceAbiDirectory, 'main/java')
 sourceSets.client.java.srcDir new File(ringSourceAbiDirectory, 'client/java')

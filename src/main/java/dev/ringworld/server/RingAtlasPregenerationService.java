@@ -1049,12 +1049,7 @@ public final class RingAtlasPregenerationService {
             if (state == AtlasPregenerationState.RUNNING) transition(AtlasPregenerationState.PAUSED);
         }
         private void resumeOnServerThread() {
-            if (state == AtlasPregenerationState.PAUSED) {
-                startingPresentCells = owner.atlas.presentCount();
-                rateElapsedNanos = 0L;
-                rateStartedNanos = System.nanoTime();
-                transition(AtlasPregenerationState.RUNNING);
-            }
+            if (state == AtlasPregenerationState.PAUSED) transition(AtlasPregenerationState.RUNNING);
         }
         private void requestCancelOnServerThread() {
             if (!state.isTerminal()) cancelRequested = true;
@@ -1265,8 +1260,16 @@ public final class RingAtlasPregenerationService {
             if (state == AtlasPregenerationState.RUNNING && target != AtlasPregenerationState.RUNNING) {
                 rateElapsedNanos += Math.max(0L, System.nanoTime() - rateStartedNanos);
             }
+            // The idle handle may predate a player loading thousands of cells.
+            // Start the numerator and timer together, just as on resume.
+            if (target == AtlasPregenerationState.RUNNING) {
+                if (state == AtlasPregenerationState.IDLE || state == AtlasPregenerationState.PAUSED) {
+                    startingPresentCells = owner.atlas.presentCount();
+                    rateElapsedNanos = 0L;
+                }
+                rateStartedNanos = System.nanoTime();
+            }
             state = target;
-            if (target == AtlasPregenerationState.RUNNING) rateStartedNanos = System.nanoTime();
             notifyProgress();
         }
         private void notifyProgress() {

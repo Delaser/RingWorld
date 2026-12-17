@@ -26,6 +26,7 @@
     "ClientChunkMapMixin",
     "DripstoneShapeMixin",
     "DripstoneModelMixin",
+    "compat.DripstoneRendererMixin",
     "ClientConnectionMixin",
     "ClientPlayNetworkHandlerMixin",
     "ChunkBuilderBuiltChunkMixin",

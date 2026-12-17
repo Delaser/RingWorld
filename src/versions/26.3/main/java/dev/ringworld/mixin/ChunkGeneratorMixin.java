@@ -23,7 +23,14 @@ abstract class ChunkGeneratorMixin {
         RingWorldGeneratorAccess access = ringworld$access();
         if (access == null) return;
         RingGeometry geometry = access.ringworld$getGeometry();
-        if (geometry == null || !RingGenerationBoundary.isExterior(chunk, geometry)) return;
+        if (geometry == null) return;
+        if (!RingGenerationBoundary.isExterior(chunk, geometry)) {
+            if (access.ringworld$getGenerationSettings().valleyRiver()) {
+                var field = access.ringworld$riverField(world.getLevel().getChunkSource().randomState());
+                dev.ringworld.world.RingRiverWater.fill(chunk, field, ((ChunkGenerator)(Object)this).getSeaLevel());
+            }
+            return;
+        }
         // An adjacent interior feature can spill a few blocks into this chunk
         // before its own feature stage. Clear those off-thread, then leave the
         // exterior empty without scheduling live chunk updates.
@@ -57,7 +64,7 @@ abstract class ChunkGeneratorMixin {
             net.minecraft.world.level.levelgen.RandomState state, ChunkAccess originalChunk) {
         RingWorldGeneratorAccess access = ringworld$access();
         if (access == null || access.ringworld$getGeometry() == null
-                || !access.ringworld$getGenerationSettings().continuousRiver()) {
+                || !access.ringworld$getGenerationSettings().legacyRiver()) {
             chunk.fillBiomesFromNoise(resolver);
             return;
         }

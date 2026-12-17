@@ -1,0 +1,6 @@
+{
+  "required": true,
+  "package": "dev.ringworld.platform.fabric.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["IndigoDripstoneMixin"]
+}

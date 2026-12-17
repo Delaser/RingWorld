@@ -42,7 +42,7 @@ abstract class NetherPortalMixin {
         return destination.getWorldBorder().clampToBounds(pos.getX(), pos.getY(), pos.getZ());
     }
 
-    @Inject(method = "getDimensionTransitionFromExit", at = @At("RETURN"))
+    @Inject(method = "getDimensionTransitionFromExit", at = @At("RETURN"), cancellable = true)
     private static void ringworld$linkFrames(Entity entity, BlockPos entry, BlockUtil.FoundRectangle exit,
             ServerLevel destination, TeleportTransition.PostTeleportTransition post, CallbackInfoReturnable<TeleportTransition> cir) {
         if (cir.getReturnValue() == null || RingNether.geometry(destination.getServer()) == null
@@ -51,5 +51,13 @@ abstract class NetherPortalMixin {
         var b = ringworld$frame(destination, exit.minCorner);
         RingTorusPortals.get(source).remember(a, b);
         RingTorusPortals.get(destination).remember(b, a);
+
+        // A nearby exit can be found through the seam. Canonicalizing only the
+        // saved frame still sends that temporary image in the arrival packet.
+        // Leave relative axes, orientation and exit velocity to Minecraft.
+        var transition = cir.getReturnValue();
+        var ring = RingWorldServer.geometryFor(destination);
+        var pos = RingTorusPortals.arrival(ring, transition.position(), transition.relatives());
+        if (pos != transition.position()) cir.setReturnValue(transition.withPosition(pos));
     }
 }

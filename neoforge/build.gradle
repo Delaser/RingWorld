@@ -208,6 +208,8 @@ neoForge {
             server()
             gameDirectory = qualificationRunFile('run-stronghold-test')
             systemProperty 'ringworld.strongholdTest', 'true'
+            systemProperty 'ringworld.testRiverLap',
+                    providers.gradleProperty('ringTestRiverLap').orElse('false').get()
             systemProperty 'ringworld.worldgenMatrix',
                     providers.gradleProperty('ringWorldgenMatrix').orElse('false').get()
             systemProperty 'ringworld.strongholdTestResume',

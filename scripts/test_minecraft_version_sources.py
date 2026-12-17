@@ -62,6 +62,22 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         client = json.loads((selected / "ringworld.client.mixins.json").read_text())
         self.assertIn("LocatorWaypointImageMixin", client["client"])
 
+    def test_dripstone_model_and_collision_share_the_canonical_seed_on_all_abis(self):
+        for abi in ("26.1", "26.2", "26.3", "26.4"):
+            path = VERSION_ROOT / abi / "main/resources/ringworld.client.mixins.json"
+            if not path.exists():
+                path = ROOT / "src/main/resources/ringworld.client.mixins.json"
+            registered = json.loads(path.read_text())["client"]
+            for name in ("DripstoneShapeMixin", "DripstoneModelMixin", "compat.DripstoneRendererMixin"):
+                self.assertEqual(registered.count(name), 1, (abi, name))
+                source = ROOT / "src/client/java/dev/ringworld/client/mixin" / (name.replace(".", "/") + ".java")
+                self.assertIn("ClientRingState.dripstoneOffsetPosition(state, position)", source.read_text())
+
+        metadata = json.loads((ROOT / "src/main/resources/fabric.mod.json").read_text())
+        self.assertIn({"config": "ringworld.indigo.mixins.json", "environment": "client"}, metadata["mixins"])
+        indigo = ROOT / "src/platform/fabricClient/java/dev/ringworld/platform/fabric/mixin/IndigoDripstoneMixin.java"
+        self.assertIn("ClientRingState.dripstoneOffsetPosition(state, position)", indigo.read_text())
+
     def test_axis_flight_registers_once_on_every_abi(self):
         for abi in ("26.1", "26.2", "26.3", "26.4"):
             for name, key, required in (
