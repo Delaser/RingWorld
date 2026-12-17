@@ -28,7 +28,7 @@ public final class RingHorizonCaptureClient {
         client.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER).set(0.0);
         if (++ticks > 6_000) return fail(client, "timeout stage=" + stage);
         if (client.level == null || client.player == null) {
-            if (!client.isGameLoadFinished() || creating) return true;
+            if (client.getOverlay() != null || creating) return true;
             if (!opening && client.screen instanceof TitleScreen) {
                 opening = true;
                 CreateWorldScreen.openFresh(client, client.screen);
@@ -37,7 +37,7 @@ public final class RingHorizonCaptureClient {
                 creator.setName("RingWorld Horizon Regression");
                 creator.setSeed("259");
                 creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-                creator.setAllowCommands(true);
+                creator.setAllowCheats(true);
                 creating = true;
                 ((CreateWorldScreenInvoker) screen).ringworld$createLevel();
             }

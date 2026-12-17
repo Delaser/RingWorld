@@ -3,6 +3,7 @@ package dev.ringworld.client;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.net.RingTerrainAtlasMetadataPayload;
 import dev.ringworld.net.RingTerrainPreviewPayload;
+import dev.ringworld.world.RingBlockCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingPosition;
 import dev.ringworld.world.RingSkyProfile;
@@ -13,9 +14,12 @@ import dev.ringworld.world.RingWallStyle;
 import dev.ringworld.world.RingWorldSettings;
 import dev.ringworld.world.RingWorldGenerationSettings;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.Level;
+import net.minecraft.client.multiplayer.ClientLevel;
 import org.jetbrains.annotations.Nullable;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,6 +27,20 @@ import java.nio.file.Path;
 /** Client copy of the immutable settings received during login. */
 public final class ClientRingState {
     private static volatile RingGeometry geometry;
+    private static volatile RingGeometry nether;
+
+    public static void configureNether(boolean enabled) {
+        nether = enabled && geometry != null ? geometry.netherTorus() : null;
+        dev.ringworld.server.RingNether.setClientGeometry(nether);
+    }
+
+    @Nullable public static RingGeometry netherGeometry() { return nether; }
+
+    /** Terrain and packet mapping only. The Atlas and sky always use geometry(). */
+    @Nullable public static RingGeometry terrainGeometry() {
+        ClientLevel world = Minecraft.getInstance().level;
+        return world != null && world.dimension() == Level.NETHER ? nether : geometry(world);
+    }
     private static volatile int wallHeightBlocks;
     private static volatile int surfaceReferenceY;
     private static volatile int terrainNoiseMapping;
@@ -40,6 +58,7 @@ public final class ClientRingState {
     private static volatile long cameraSeamCrossings;
     private static volatile long seamCorrectionPackets;
     @Nullable private static volatile RingTerrainAtlas terrainAtlas;
+    @Nullable private static volatile Object pendingAtlasInstall;
     @Nullable private static volatile RingTerrainPreview terrainPreview;
     private static volatile int terrainPreviewStage = -1;
     private static volatile long serverAtlasWorldHash;
@@ -135,6 +154,7 @@ public final class ClientRingState {
         cameraSeamCrossings = 0;
         seamCorrectionPackets = 0;
         terrainAtlas = null;
+        pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
         serverAtlasWorldHash = 0L;
@@ -149,11 +169,21 @@ public final class ClientRingState {
         lastTerrainAtlasPublishMillis = 0L;
     }
 
+    /** The model and hitbox share the server seed on every periodic image. */
+    public static BlockPos dripstoneOffsetPosition(BlockState state, BlockPos position) {
+        if (!state.is(Blocks.POINTED_DRIPSTONE)) return position;
+        RingGeometry ring = terrainGeometry();
+        return ring == null ? position : RingBlockCoordinates.canonicalBlockPos(position, ring);
+    }
+
     @Nullable
     public static RingGeometry geometry() {
-        Minecraft client = Minecraft.getInstance();
-        return geometry != null && client.level != null
-                && client.level.dimension() == Level.OVERWORLD
+        return geometry(Minecraft.getInstance().level);
+    }
+
+    @Nullable
+    public static RingGeometry geometry(@Nullable ClientLevel world) {
+        return geometry != null && world != null && world.dimension() == Level.OVERWORLD
                 ? geometry : null;
     }
 
@@ -207,33 +237,36 @@ public final class ClientRingState {
 
     public static long seamCorrectionPackets() { return seamCorrectionPackets; }
 
-    /** Installs metadata and reuses a complete world-hash cache when available. */
-    public static boolean installTerrainAtlas(RingTerrainAtlasMetadataPayload metadata) {
+    private static final java.util.concurrent.ExecutorService CACHE_READER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(
+                    task -> {
+                        Thread reader = new Thread(task, "RingWorld Atlas cache reader");
+                        reader.setDaemon(true);
+                        return reader;
+                    });
+
+    /** Accept previews immediately. Request tiles once this session's cache check finishes. */
+    public static void installTerrainAtlas(RingTerrainAtlasMetadataPayload metadata,
+                                           java.util.function.Consumer<Boolean> requestTiles) {
+        installTerrainAtlas(metadata, requestTiles, CACHE_READER, Minecraft.getInstance());
+    }
+
+    static void installTerrainAtlas(RingTerrainAtlasMetadataPayload metadata,
+            java.util.function.Consumer<Boolean> requestTiles, java.util.concurrent.Executor reader,
+            java.util.concurrent.Executor client) {
         RingGeometry current = geometry;
         if (current == null || metadata.tileSize() != RingTerrainAtlas.TILE_SIZE
-                || metadata.sampleStep() != RingTerrainAtlas.SAMPLE_STEP_BLOCKS) return false;
-        RingTerrainAtlas replacement = null;
+                || metadata.sampleStep() != RingTerrainAtlas.SAMPLE_STEP_BLOCKS || metadata.revision() < 0L) return;
+        if (!RingTerrainAtlas.matchesGrid(current, metadata.sampleStep(), metadata.columns(), metadata.rows())) {
+            RingWorldMod.LOGGER.warn("Server RingWorld terrain atlas dimensions do not match ring geometry");
+            return;
+        }
         Path cache = cacheDirectory.resolve(
                 "terrain-" + Long.toUnsignedString(metadata.worldHash(), 16) + ".rwat.gz");
-        if (metadata.revision() < 0L) return false;
-        if (Files.exists(cache)) {
-            try {
-                replacement = RingTerrainAtlas.load(cache, current, metadata.worldHash());
-                if (!dev.ringworld.world.RingAtlasCacheIdentity.matches(metadata.revision(), metadata.contentFingerprint(),
-                        replacement.revision(), replacement.contentFingerprint())
-                        || replacement.sampleStep() != metadata.sampleStep()) replacement = null;
-            } catch (IOException exception) {
-                RingWorldMod.LOGGER.warn("Ignoring invalid client RingWorld terrain cache {}", cache, exception);
-            }
-        }
-        if (replacement == null) {
-            replacement = new RingTerrainAtlas(current, metadata.worldHash(), metadata.sampleStep());
-        }
-        if (replacement.columns() != metadata.columns() || replacement.rows() != metadata.rows()) {
-            RingWorldMod.LOGGER.warn("Server RingWorld terrain atlas dimensions do not match ring geometry");
-            return false;
-        }
-        terrainAtlas = replacement;
+        terrainAtlas = null;
+        // A repeated metadata packet is a new installation, even for an identical world.
+        Object install = new Object();
+        pendingAtlasInstall = install;
         serverAtlasWorldHash = metadata.worldHash();
         hasServerAtlasWorldHash = true;
         terrainAtlasCachePath = cache;
@@ -241,18 +274,39 @@ public final class ClientRingState {
         terrainAtlasRevision++;
         terrainAtlasDirty = false;
         terrainAtlasPendingRender = false;
-        RingWorldMod.LOGGER.info("[atlas-cache-identity] client revision={} content={} expected={} complete={}",
-                replacement.revision(), Long.toUnsignedString(replacement.contentFingerprint(), 16),
-                Long.toUnsignedString(metadata.contentFingerprint(), 16), replacement.isComplete());
-        RingWorldMod.LOGGER.info("RingWorld terrain atlas ready: {}/{} cached cells ({}%)",
-                replacement.presentCount(), replacement.cellCount(),
-                Math.round(replacement.completion() * 1000.0) / 10.0);
-        boolean cacheComplete = metadata.complete() && replacement.isComplete()
-                && dev.ringworld.world.RingAtlasCacheIdentity.matches(metadata.revision(), metadata.contentFingerprint(),
-                        replacement.revision(), replacement.contentFingerprint());
-        if (Boolean.getBoolean("ringworld.cacheIdentityTest"))
-            RingAtlasCacheIdentityTestClient.recordInstall(metadata, replacement, cacheComplete);
-        return cacheComplete;
+        reader.execute(() -> {
+            if (pendingAtlasInstall != install) return;
+            RingTerrainAtlas cached = null;
+            try {
+                if (Files.exists(cache)) {
+                    cached = RingTerrainAtlas.loadMatchingCache(cache, current, metadata.worldHash(),
+                            metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(null);
+                }
+            } catch (IOException exception) {
+                RingWorldMod.LOGGER.warn("Ignoring invalid client RingWorld terrain cache {}", cache, exception);
+            }
+            if (pendingAtlasInstall != install) return;
+            // Allocate the grid and initialize coverage only on the reader and only on a miss.
+            RingTerrainAtlas result = cached != null ? cached
+                    : new RingTerrainAtlas(current, metadata.worldHash(), metadata.sampleStep());
+            client.execute(() -> {
+                if (pendingAtlasInstall != install) return;
+                pendingAtlasInstall = null;
+                terrainAtlas = result;
+                terrainAtlasRevision++;
+                RingWorldMod.LOGGER.info("RingWorld terrain atlas ready: {}/{} cached cells ({}%)",
+                        result.presentCount(), result.cellCount(), Math.round(result.completion() * 1000.0) / 10.0);
+                boolean complete = metadata.complete() && result.isComplete()
+                        && dev.ringworld.world.RingAtlasCacheIdentity.matches(metadata.revision(), metadata.contentFingerprint(),
+                                result.revision(), result.contentFingerprint());
+                RingWorldMod.LOGGER.info("[atlas-cache-identity] client revision={} content={} expected={} complete={}",
+                        result.revision(), Long.toUnsignedString(result.contentFingerprint(), 16),
+                        Long.toUnsignedString(metadata.contentFingerprint(), 16), complete);
+                if (Boolean.getBoolean("ringworld.cacheIdentityTest"))
+                    RingAtlasCacheIdentityTestClient.recordInstall(metadata, result, complete);
+                requestTiles.accept(complete);
+            });
+        });
     }
 
     @Nullable static Path terrainAtlasCachePath() { return terrainAtlasCachePath; }
@@ -309,8 +363,7 @@ public final class ClientRingState {
     public static int terrainPreviewStage() { return terrainPreviewStage; }
 
     public static void installTerrainPreview(RingTerrainPreviewPayload payload) {
-        RingTerrainAtlas atlas = terrainAtlas;
-        if (atlas == null || atlas.worldHash() != payload.worldHash()) return;
+        if (!hasServerAtlasWorldHash || serverAtlasWorldHash != payload.worldHash()) return;
         try {
             RingTerrainPreviewStage stage = RingTerrainPreviewStage.fromWireValue(payload.stage());
             if (stage.wireValue() <= terrainPreviewStage) return;
@@ -354,7 +407,7 @@ public final class ClientRingState {
                 && cameraPosition == null
                 && cameraSeamCrossings == 0L
                 && seamCorrectionPackets == 0L
-                && terrainAtlas == null
+                && terrainAtlas == null && pendingAtlasInstall == null
                 && terrainPreview == null
                 && terrainPreviewStage == -1
                 && serverAtlasWorldHash == 0L
@@ -433,6 +486,7 @@ public final class ClientRingState {
     }
 
     public static void clear() {
+        configureNether(false);
         saveTerrainAtlasIfDue(true);
         CACHE_WRITER.discardReusableSnapshots();
         geometry = null;
@@ -452,6 +506,7 @@ public final class ClientRingState {
         cameraSeamCrossings = 0;
         seamCorrectionPackets = 0;
         terrainAtlas = null;
+        pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
         serverAtlasWorldHash = 0L;

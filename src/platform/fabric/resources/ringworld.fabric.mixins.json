@@ -1,7 +1,8 @@
 {
   "required": true,
   "package": "dev.ringworld.platform.fabric.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "mixins": ["FabricPlayerListMixin"],
+  "refmap": "ringworld.refmap.json",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": ["FabricPlayerListMixin", "FabricDigReachMixin", "FabricPacketReachMixin"],
   "injectors": {"defaultRequire": 1}
 }

@@ -5,6 +5,7 @@ import dev.ringworld.world.RingMonumentPlacement;
 import dev.ringworld.world.RingMonumentResolution;
 import dev.ringworld.world.RingStrongholdPlacement;
 import dev.ringworld.world.RingStructureStateAccess;
+import dev.ringworld.world.RingStructurePlacementAccess;
 import dev.ringworld.world.RingStructurePolicy;
 import dev.ringworld.world.RingStructureDensity;
 import java.util.List;
@@ -46,6 +47,7 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
     @Unique private volatile @Nullable RingGeometry ringworld$geometry;
     @Unique private volatile boolean ringworld$guaranteeStronghold;
     @Unique private volatile boolean ringworld$increaseStructureDensity;
+    @Unique private volatile boolean ringworld$finiteGrid;
     @Unique private volatile @Nullable List<ChunkPos> ringworld$strongholdPositions;
     @Unique private volatile RingMonumentResolution ringworld$monument = RingMonumentResolution.disabled();
     @Unique private volatile @Nullable StructurePlacement ringworld$monumentPlacement;
@@ -56,12 +58,13 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
     @Unique private volatile boolean ringworld$monumentCompatible = true;
 
     @Override
-    public void ringworld$setStructurePolicy(RingGeometry geometry, RingStructurePolicy policy, int generatorSeaLevel,
+    public void ringworld$setStructurePolicy(RingGeometry geometry, RingStructurePolicy policy, boolean finiteGrid, int generatorSeaLevel,
                                              Climate.Sampler periodicClimateSampler,
                                              IntBinaryOperator oceanFloorHeight) {
         ringworld$geometry = geometry;
         ringworld$guaranteeStronghold = policy.guaranteesStronghold();
         ringworld$increaseStructureDensity = policy.increasesStructureDensity();
+        ringworld$finiteGrid = finiteGrid;
         ringworld$strongholdPositions = null;
         ringworld$monument = policy.oceanMonument();
         ringworld$monumentSeaLevel = generatorSeaLevel;
@@ -82,9 +85,7 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
         if (geometry == null) return RingMonumentResolution.unsatisfied(
                 RingMonumentResolution.Reason.BUILTIN_REGISTRY_UNAVAILABLE);
         RingMonumentPlacement.SearchResult result = RingMonumentPlacement.findCandidate(levelSeed, geometry,
-                candidate -> ringworld$monumentPlacement.applyAdditionalChunkRestrictions(candidate.chunkX(), candidate.chunkZ(), levelSeed)
-                        && ringworld$monumentPlacement.applyInteractionsWithOtherStructures((ChunkGeneratorStructureState) (Object) this,
-                        candidate.chunkX(), candidate.chunkZ()) && ringworld$validMonumentCandidate(candidate));
+                candidate -> ringworld$allowsMonumentAt(candidate.chunkX(), candidate.chunkZ()) && ringworld$validMonumentCandidate(candidate));
         if (result.candidate() != null) return RingMonumentResolution.satisfied(result.candidate());
         if (result.checkedCandidates() == 0) return RingMonumentResolution.unsatisfied(
                 RingMonumentResolution.Reason.NO_CANDIDATE_IN_BOUNDS);
@@ -101,8 +102,7 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
             return false;
         }
         RingMonumentResolution.Candidate saved = ringworld$monument.candidate();
-        ringworld$monumentCompatible = saved != null && ringworld$monumentPlacement.applyAdditionalChunkRestrictions(saved.chunkX(), saved.chunkZ(), levelSeed)
-                && ringworld$monumentPlacement.applyInteractionsWithOtherStructures((ChunkGeneratorStructureState) (Object) this, saved.chunkX(), saved.chunkZ())
+        ringworld$monumentCompatible = saved != null && ringworld$allowsMonumentAt(saved.chunkX(), saved.chunkZ())
                 && ringworld$validMonumentCandidate(new RingMonumentPlacement.Candidate(saved.chunkX(), saved.chunkZ()));
         return ringworld$monumentCompatible;
     }
@@ -153,6 +153,11 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
             var key = holder.unwrapKey().orElse(null);
             if (key == null || !"minecraft".equals(key.location().getNamespace())) return false;
             if (holder.unwrapKey().filter(BuiltinStructureSets.OCEAN_MONUMENTS::equals).isPresent()) return false;
+            if (ringworld$finiteGrid) {
+                return RingStructureDensity.finiteCandidate(levelSeed, geometry, key.location().getPath(),
+                        randomSpread.spacing(), randomSpread.separation(), chunkX, chunkZ)
+                        && RingStructureDensity.clearOfVanilla(levelSeed, geometry, randomSpread, chunkX, chunkZ);
+            }
             int stableSalt = key.location().toString().hashCode();
             return RingStructureDensity.isAdditionalCandidate(levelSeed, geometry, stableSalt,
                     randomSpread.spacing(), randomSpread.separation(), chunkX, chunkZ);
@@ -175,6 +180,12 @@ abstract class ChunkGeneratorStructureStateMixin implements RingStructureStateAc
         ringworld$monumentPlacement = set.placement();
         ringworld$monumentStructure = structureHolder.value();
         return true;
+    }
+
+    @Unique
+    private boolean ringworld$allowsMonumentAt(int chunkX, int chunkZ) {
+        return ((RingStructurePlacementAccess) ringworld$monumentPlacement).ringworld$allowsCandidate(
+                (ChunkGeneratorStructureState) (Object) this, chunkX, chunkZ);
     }
 
     @Unique

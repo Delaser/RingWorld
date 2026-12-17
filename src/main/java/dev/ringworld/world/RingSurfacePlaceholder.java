@@ -18,6 +18,12 @@ public final class RingSurfacePlaceholder {
 
     public static Surface resolve(RingTerrainAtlas atlas, int targetColumns, int targetRows,
                                   RingTerrainPreview preview) {
+        return resolve(atlas, targetColumns, targetRows, preview, null);
+    }
+
+    /** All branches overwrite every texel and height, including newly missing cells. */
+    static Surface resolve(RingTerrainAtlas atlas, int targetColumns, int targetRows,
+                           RingTerrainPreview preview, Surface scratch) {
         if (targetColumns <= 0 || targetRows <= 0) {
             throw new IllegalArgumentException("placeholder dimensions must be positive");
         }
@@ -29,15 +35,18 @@ public final class RingSurfacePlaceholder {
         }
 
         int cells = Math.multiplyExact(targetColumns, targetRows);
-        int[] argb = new int[cells];
-        float[] heights = new float[cells];
-        if (preview == null) {
-            // Keep the initial ring coherent until the first seed preview arrives;
-            // scattered captured cells must not grow into coloured strips.
+        if (scratch != null && (scratch.columns() != targetColumns || scratch.rows() != targetRows
+                || scratch.argb().length != cells || scratch.heights().length != cells)) {
+            throw new IllegalArgumentException("placeholder scratch dimensions do not match");
+        }
+        int[] argb = scratch == null ? new int[cells] : scratch.argb();
+        float[] heights = scratch == null ? new float[cells] : scratch.heights();
+        if (preview == null && atlas.presentCount() == 0) {
             Arrays.fill(argb, 0xFF000000 | NEUTRAL_GREY);
             Arrays.fill(heights, (float)RingGeometry.SURFACE_Y);
             return new Surface(targetColumns, targetRows, argb, heights);
         }
+
         for (int row = 0; row < targetRows; row++) {
             int atlasRow = sampleIndex(row, targetRows, atlas.rows());
             for (int column = 0; column < targetColumns; column++) {
@@ -47,9 +56,12 @@ public final class RingSurfacePlaceholder {
                 if (realColor >= 0) {
                     argb[targetIndex] = 0xFF000000 | realColor;
                     heights[targetIndex] = atlas.cellHeight(atlasColumn, atlasRow);
+                } else if (preview == null) {
+                    argb[targetIndex] = 0xFF000000 | NEUTRAL_GREY;
+                    heights[targetIndex] = (float)RingGeometry.SURFACE_Y;
                 } else {
-                    // Sample directly at GPU resolution so a higher-resolution
-                    // preview is not first collapsed through the Atlas grid.
+                    // Sample directly at GPU resolution so the 4096x64 stage
+                    // is not first collapsed through the 2048x32 Atlas grid.
                     argb[targetIndex] = 0xFF000000
                             | preview.sampleColor(column, row, targetColumns, targetRows);
                     heights[targetIndex] = preview.sampleHeight(
@@ -60,7 +72,7 @@ public final class RingSurfacePlaceholder {
         return new Surface(targetColumns, targetRows, argb, heights);
     }
 
-    private static int sampleIndex(int targetIndex, int targetSize, int sourceSize) {
+    static int sampleIndex(int targetIndex, int targetSize, int sourceSize) {
         return Math.min(sourceSize - 1,
                 (int)(((long)targetIndex * 2L + 1L) * sourceSize / (targetSize * 2L)));
     }

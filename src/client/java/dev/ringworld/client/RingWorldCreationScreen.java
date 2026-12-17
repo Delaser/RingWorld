@@ -332,7 +332,7 @@ public final class RingWorldCreationScreen extends Screen {
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float deltaTicks) {
-        renderBackground(context, mouseX, mouseY, deltaTicks);
+        renderBackground(context);
         Layout layout = layout();
         context.fill(layout.panelLeft(), layout.panelTop(), layout.panelRight(),
                 layout.panelBottom(), PANEL_COLOR);

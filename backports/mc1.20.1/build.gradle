@@ -1,0 +1,47 @@
+ext.checkout = file('../..')
+def smokeId = providers.gradleProperty('ringSmokeId').getOrElse(UUID.randomUUID().toString())
+if (!(smokeId ==~ /[A-Za-z0-9][A-Za-z0-9_-]{0,80}/)) throw new GradleException('Invalid ringSmokeId')
+ext.optionalVisualRun = ".codex-tmp/optional-visual-smoke/$smokeId"
+subprojects {
+    group = 'dev.ringworld'
+    version = rootProject.mod_version
+    plugins.withId('java') {
+        base.archivesName = "ringworld-${project.name}"
+        java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+        repositories {
+            mavenCentral()
+            maven {
+                url = 'https://maven.createmod.net'
+                content { includeGroup 'dev.engine-room.flywheel' }
+            }
+            maven {
+                url = 'https://api.modrinth.com/maven'
+                content { includeGroup 'maven.modrinth' }
+            }
+        }
+        sourceSets.test.java.srcDir new File(rootProject.checkout, 'src/test/java')
+        sourceSets.test.resources.srcDir new File(rootProject.checkout, 'src/test/resources')
+        processResources {
+            inputs.properties(version: project.version, release_label: project.release_label)
+            filesMatching('ringworld-build.properties') {
+                expand version: project.version, release_label: project.release_label
+            }
+        }
+        tasks.withType(JavaCompile).configureEach {
+            options.release = 17
+            options.encoding = 'UTF-8'
+        }
+        dependencies {
+            testImplementation platform('org.junit:junit-bom:5.11.4')
+            testImplementation 'org.junit.jupiter:junit-jupiter'
+            testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        }
+        test {
+            useJUnitPlatform()
+            workingDir rootProject.checkout
+        }
+        jar {
+            from(new File(rootProject.checkout, 'LICENSE')) { rename { 'LICENSE-RINGWORLD.txt' } }
+        }
+    }
+}

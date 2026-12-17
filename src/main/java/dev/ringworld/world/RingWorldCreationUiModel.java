@@ -82,28 +82,28 @@ public final class RingWorldCreationUiModel {
             RingGeometry geometry = report.geometry();
             String costLabel = report.hasHighGenerationCost() ? "High cost" : "Pregen";
             List<String> metrics = new ArrayList<>(List.of(
-                    String.format(Locale.ROOT, "Lap: %,d÷%.3f = %s",
+                    String.format(Locale.ROOT, "Lap: %,dÃ·%.3f = %s",
                             geometry.circumferenceBlocks(),
                             RingDimensionReport.NORMAL_WALKING_SPEED_BLOCKS_PER_SECOND,
                             formatDuration(Math.round(report.normalWalkingLapSeconds()))),
-                    String.format(Locale.ROOT, "Radius: %,d÷2π ≈ %,.1f; D ≈ %,.1f",
+                    String.format(Locale.ROOT, "Radius: %,dÃ·2Ï€ â‰ˆ %,.1f; D â‰ˆ %,.1f",
                             geometry.circumferenceBlocks(), geometry.radius(),
                             report.diameterBlocks()),
-                    String.format(Locale.ROOT, "Opposite width: 2atan(%,d÷%,d) = %.2f°",
+                    String.format(Locale.ROOT, "Opposite width: 2atan(%,dÃ·%,d) = %.2fÂ°",
                             geometry.widthBlocks(), Math.round(report.diameterBlocks() * 2.0),
                             report.oppositeAngularWidthDegrees()),
-                    String.format(Locale.ROOT, "Chunks: %,d×%,d = %,d",
+                    String.format(Locale.ROOT, "Chunks: %,dÃ—%,d = %,d",
                             geometry.circumferenceChunks(), geometry.widthChunks(),
                             report.canonicalChunkCount()),
-                    String.format(Locale.ROOT, "Playable: %,d×%,d = %,d; rims %d",
+                    String.format(Locale.ROOT, "Playable: %,dÃ—%,d = %,d; rims %d",
                             geometry.circumferenceBlocks(), report.playableInteriorBlocks(),
                             report.playableInteriorAreaBlocks(), report.rimThicknessBlocks()),
-                    String.format(Locale.ROOT, "Atlas: %,d×%,d = %,d; %s",
+                    String.format(Locale.ROOT, "Atlas: %,dÃ—%,d = %,d; %s",
                             report.atlasColumns(), report.atlasRows(), report.atlasCellCount(),
                             formatDataSize(report.estimatedAtlasBytes())),
                     String.format(Locale.ROOT, "Heights: rim top Y%,d; clouds Y%,d",
                             report.wallTopYExclusive() - 1, report.cloudBaseY()),
-                    String.format(Locale.ROOT, "%s: %,d÷%,d×%,ds = %s; disk %s",
+                    String.format(Locale.ROOT, "%s: %,dÃ·%,dÃ—%,ds = %s; disk %s",
                             costLabel,
                             report.canonicalChunkCount(),
                             RingDimensionCostEstimate.REFERENCE_CANONICAL_CHUNKS,
@@ -118,7 +118,7 @@ public final class RingWorldCreationUiModel {
 
         /** One concise warning suitable for the compact screen's final line. */
         public static String compactWarning(RingDimensionReport report) {
-            return report == null || report.warnings().isEmpty() ? "" : report.warnings().getFirst();
+            return report == null || report.warnings().isEmpty() ? "" : report.warnings().get(0);
         }
 
         /** User-facing report errors, retained alongside field parsing errors. */
@@ -215,7 +215,7 @@ public final class RingWorldCreationUiModel {
         if (wallStyle == null) throw new IllegalArgumentException("wall style is required");
         if (skyProfile == null) throw new IllegalArgumentException("sky profile is required");
         return String.format(Locale.ROOT,
-                "New world: %,d × %,d; %s rims, %d thick; %s sky, %s sun; "
+                "New world: %,d Ã— %,d; %s rims, %d thick; %s sky, %s sun; "
                         + "%s, river %s, more structures %s; %s. Layout locks on first load.",
                 report.geometry().circumferenceBlocks(), report.geometry().widthBlocks(),
                 RingWallStyle.Preset.find(wallStyle).map(RingWallStyle.Preset::label).orElse("Custom"), wallStyle.thicknessBlocks(),

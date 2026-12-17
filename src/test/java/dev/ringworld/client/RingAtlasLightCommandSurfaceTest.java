@@ -24,12 +24,12 @@ class RingAtlasLightCommandSurfaceTest {
         List<Platform> present = new ArrayList<>();
         for (Platform candidate : List.of(
                 new Platform("dev/ringworld/client/RingWorldClient", "registerAtlasLightCommand", true),
-                new Platform("dev/ringworld/platform/neoforge/NeoForgeRingWorldClient",
+                new Platform("dev/ringworld/platform/forge/ForgeRingWorldClient",
                         "onRegisterClientCommands", false))) {
             if (isPresent(candidate.className())) present.add(candidate);
         }
         assertEquals(1, present.size(), "each loader test graph must expose one client adapter");
-        Platform platform = present.getFirst();
+        Platform platform = present.get(0);
         ClassSignals client = read(platform.className());
         MethodSignals registration = client.methodFamily(platform.registrationMethod());
         assertNotNull(registration);
@@ -45,7 +45,7 @@ class RingAtlasLightCommandSurfaceTest {
         } else {
             assertTrue(registration.calls("net/minecraft/commands/Commands", "literal"));
             assertTrue(registration.descriptor.contains(
-                    "net/neoforged/neoforge/client/event/RegisterClientCommandsEvent"));
+                    "net/minecraftforge/client/event/RegisterClientCommandsEvent"));
         }
         assertFalse(registration.callsTransport(),
                 "the client command must not use a payload or command-send path");

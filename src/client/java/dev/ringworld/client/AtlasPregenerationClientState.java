@@ -37,7 +37,7 @@ public final class AtlasPregenerationClientState {
         if (previous != null && previous.worldHash() == next.worldHash()
                 && previous.progress().state() != AtlasPregenerationState.COMPLETE
                 && next.progress().state() == AtlasPregenerationState.COMPLETE) {
-            SystemToast.add(client.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+            SystemToast.add(client.getToasts(), SystemToast.SystemToastIds.PERIODIC_NOTIFICATION,
                     Component.literal("RingWorld Map"), Component.literal("Entire Ring generation is complete."));
         }
     }
@@ -55,11 +55,6 @@ public final class AtlasPregenerationClientState {
                 || !RingClientPayloadTransport.canSend(RingAtlasPregenerationStatusRequestPayload.ID)) return false;
         request(hash);
         return true;
-    }
-
-    public static boolean canRequestCurrent() {
-        return (status != null || ClientRingState.hasServerAtlasWorldHash())
-                && RingClientPayloadTransport.canSend(RingAtlasPregenerationStatusRequestPayload.ID);
     }
 
     public static void control(long worldHash, AtlasPregenerationAction action) {

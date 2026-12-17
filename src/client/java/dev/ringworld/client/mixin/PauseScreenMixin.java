@@ -20,9 +20,7 @@ abstract class PauseScreenMixin extends Screen {
         if (!RingWorldMapScreen.canOpen()) return;
         addRenderableWidget(Button.builder(Component.literal("RingWorld Map"),
                         button -> minecraft.setScreen(new RingWorldMapScreen((Screen)(Object)this)))
-                // Keep this independent of vanilla's vertically packed menu.
-                // At GUI scale 4, adding another full-width row to that stack
-                // overlaps Save and Quit on a 1080p window.
-                .bounds(Math.max(4, width - 108), 6, 102, 20).build());
+                // Clear both the progress HUD and vanilla's top-right tutorial toast.
+                .bounds(6, 18, 102, 20).build());
     }
 }

@@ -51,7 +51,15 @@ import net.minecraft.world.level.biome.Biome;
 
 /** Supplies a periodic density router only to the Overworld's registered generator. */
 @Mixin(NoiseBasedChunkGenerator.class)
-abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
+abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess, dev.ringworld.world.RingNetherGenerator {
+    @Unique private RingGeometry ringworld$nether;
+
+    @Override public void ringworld$wrapNether(RandomState state, RingGeometry geometry, long seed) {
+        ringworld$nether = geometry;
+        ringworld$cachedRouter = null;
+        ringworld$cachedClimateSampler = null;
+    }
+
     @Shadow @Final private Holder<NoiseGeneratorSettings> settings;
     @Unique private @Nullable RingGeometry ringworld$geometry;
     @Unique private int ringworld$terrainNoiseMapping = RingTerrainNoiseMapping.CURRENT;
@@ -142,8 +150,13 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
     }
 
     @Override
+    public RingMacroTerrain ringworld$riverField(RandomState state) {
+        return RingNoiseRouter.riverField(ringworld$getOrCreatePeriodicRouter(state, state.router()));
+    }
+
+    @Override
     public synchronized Climate.Sampler ringworld$getPeriodicClimateSampler(RandomState noiseConfig) {
-        if (ringworld$geometry == null) return noiseConfig.sampler();
+        if (ringworld$geometry == null && ringworld$nether == null) return noiseConfig.sampler();
         NoiseRouter router = ringworld$getOrCreatePeriodicRouter(noiseConfig, noiseConfig.router());
         if (ringworld$cachedClimateNoiseConfig != noiseConfig || ringworld$cachedClimateSampler == null) {
             ringworld$cachedClimateNoiseConfig = noiseConfig;
@@ -153,7 +166,7 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
     }
 
     @Inject(method = "fillFromNoise", at = @At("HEAD"), cancellable = true)
-    private void ringworld$skipExteriorNoise(Blender blender, RandomState noiseConfig,
+    private void ringworld$skipExteriorNoise(java.util.concurrent.Executor executor, Blender blender, RandomState noiseConfig,
                                              StructureManager structures, ChunkAccess chunk,
                                              CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir) {
         if (ringworld$geometry != null && RingGenerationBoundary.isExterior(chunk, ringworld$geometry)) {
@@ -199,6 +212,11 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/WorldgenRandom;setLargeFeatureSeed(JII)V"))
     private void ringworld$periodicCarverSeed(WorldgenRandom random, long seed,
                                                int sourceChunkX, int sourceChunkZ) {
+        if (ringworld$nether != null) {
+            random.setLargeFeatureSeed(seed, Math.floorMod(sourceChunkX, ringworld$nether.circumferenceChunks()),
+                    ringworld$nether.wrapChunkZ(sourceChunkZ));
+            return;
+        }
         int seedChunkX = ringworld$geometry == null ? sourceChunkX
                 : RingTerrainNoiseMapping.carverSeedChunkX(
                         ringworld$geometry, ringworld$terrainNoiseMapping, sourceChunkX);
@@ -210,7 +228,7 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/RandomState;router()Lnet/minecraft/world/level/levelgen/NoiseRouter;"))
     private NoiseRouter ringworld$periodicBiomeRouter(RandomState noiseConfig) {
         NoiseRouter vanilla = noiseConfig.router();
-        if (ringworld$geometry == null) return vanilla;
+        if (ringworld$geometry == null && ringworld$nether == null) return vanilla;
         return ringworld$getOrCreatePeriodicRouter(noiseConfig, vanilla);
     }
 
@@ -219,7 +237,7 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/ChunkAccess;fillBiomesFromNoise(Lnet/minecraft/world/level/biome/BiomeResolver;Lnet/minecraft/world/level/biome/Climate$Sampler;)V"))
     private void ringworld$riverBiome(ChunkAccess chunk, BiomeResolver resolver, Climate.Sampler sampler) {
         RingGeometry geometry = ringworld$geometry;
-        if (geometry == null || !ringworld$generationSettings.continuousRiver()) {
+        if (geometry == null || !ringworld$generationSettings.legacyRiver()) {
             chunk.fillBiomesFromNoise(resolver, sampler);
             return;
         }
@@ -243,7 +261,7 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
         if (ringworld$cachedNoiseConfig != noiseConfig || ringworld$cachedRouter == null) {
             ringworld$cachedNoiseConfig = noiseConfig;
             ringworld$cachedRouter = RingNoiseRouter.wrap(
-                    vanilla, ringworld$geometry, ringworld$terrainNoiseMapping,
+                    vanilla, ringworld$nether != null ? ringworld$nether : ringworld$geometry, ringworld$terrainNoiseMapping,
                     ringworld$generationSettings, ringworld$generatorSeed, settings.value().seaLevel());
             ringworld$cachedClimateNoiseConfig = null;
             ringworld$cachedClimateSampler = null;
@@ -264,7 +282,7 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
             ChunkAccess chunk, RandomState noiseConfig, DensityFunctions.BeardifierOrMarker beardifying,
             NoiseGeneratorSettings settings, Aquifer.FluidPicker fluidLevelSampler,
             Blender blender) {
-        NoiseRouter override = ringworld$geometry == null ? null
+        NoiseRouter override = ringworld$geometry == null && ringworld$nether == null ? null
                 : ringworld$getOrCreatePeriodicRouter(noiseConfig, noiseConfig.router());
         return RingNoiseSamplingContext.withRouter(override,
                 () -> NoiseChunk.forChunk(chunk, noiseConfig, beardifying, settings, fluidLevelSampler, blender));
@@ -294,7 +312,7 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess {
             NoiseSettings noiseSettings, DensityFunctions.BeardifierOrMarker beardifying,
             NoiseGeneratorSettings settings, Aquifer.FluidPicker fluidLevelSampler,
             Blender blender) {
-        NoiseRouter override = ringworld$geometry == null ? null
+        NoiseRouter override = ringworld$geometry == null && ringworld$nether == null ? null
                 : ringworld$getOrCreatePeriodicRouter(noiseConfig, noiseConfig.router());
         return RingNoiseSamplingContext.withRouter(override,
                 () -> new NoiseChunk(cellCountXZ, noiseConfig, firstBlockX, firstBlockZ,

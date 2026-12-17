@@ -24,7 +24,23 @@ vec3 ring_trial_position(vec3 point, vec3 camera) {
 }
 
 // Canonical world coordinates to camera-local circumference, up and width.
+// Principal curvatures of the Nether torus, with a six-block level interaction zone.
+vec2 ring_torus_curvature(float cameraZ) {
+    float major = float(RingWorldLayout.y) / 6.28318530718;
+    float minor = float(RingWorldLayout.z) / 6.28318530718;
+    float c = cos(mod(cameraZ, float(RingWorldLayout.z)) / minor);
+    return vec2(c / max(major + minor * c, 96.0), 1.0 / minor);
+}
+
 vec3 ring_project_position(vec3 vertexCanonical, vec3 cameraCanonical) {
+    if (RingWorldLayout.x == 2) {
+        vec3 local = vertexCanonical - cameraCanonical;
+        vec2 d = max(abs(local.xz) - 6.0, vec2(0.0));
+        vec2 k = ring_torus_curvature(cameraCanonical.z);
+        vec2 lift = k * d * d / (sqrt(1.0 + k * k * d * d) + 1.0);
+        local.y += lift.x + lift.y;
+        return local;
+    }
     if (RingWorldDistortion.x > 0.5) return ring_trial_position(vertexCanonical, cameraCanonical);
     float circumference = float(RingWorldLayout.y);
     float baseRadius = circumference / (2.0 * 3.14159265358979323846);

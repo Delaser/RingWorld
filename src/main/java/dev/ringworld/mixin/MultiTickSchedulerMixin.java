@@ -30,8 +30,8 @@ abstract class MultiTickSchedulerMixin<T> implements RingTickSchedulerAccess {
         if (geometry == null) return tick;
         BlockPos pos = tick.pos();
         int x = geometry.wrapBlockX(pos.getX());
-        if (x == pos.getX()) return tick;
-        return new ScheduledTick<>(tick.type(), new BlockPos(x, pos.getY(), pos.getZ()),
+        if (x == pos.getX() && geometry.wrapBlockZ(pos.getZ()) == pos.getZ()) return tick;
+        return new ScheduledTick<>(tick.type(), new BlockPos(x, pos.getY(), geometry.wrapBlockZ(pos.getZ())),
                 tick.triggerTick(), tick.priority(), tick.subTickOrder());
     }
 
@@ -44,6 +44,6 @@ abstract class MultiTickSchedulerMixin<T> implements RingTickSchedulerAccess {
         RingGeometry geometry = ringworld$geometry;
         if (geometry == null) return pos;
         int x = geometry.wrapBlockX(pos.getX());
-        return x == pos.getX() ? pos : new BlockPos(x, pos.getY(), pos.getZ());
+        return x == pos.getX() && geometry.wrapBlockZ(pos.getZ()) == pos.getZ() ? pos : new BlockPos(x, pos.getY(), geometry.wrapBlockZ(pos.getZ()));
     }
 }

@@ -1,4 +1,22 @@
-# Minecraft 1.20.1 port intake
+# Minecraft 1.20.1 backport
+
+The active 1.5.0-beta.1 backport follows 26.x commit `815eed302feeb215adb0ea7913bd57fe6be9d3b7` and targets Java 17 on Fabric, Forge and NeoForge 47.1.106. The isolated build root is `backports/mc1.20.1`. The same Forge-family production JAR has run on both Forge 47.4.28 and NeoForge 47.1.106. See the [Java 17 compiler and Atlas evidence](BETA_SOURCE_CHECKPOINT.md) for the packaged 2048x128 integrated-client results, frame timings and scope.
+
+## Java 17 beta build
+
+Use Gradle 8.11.1 with the isolated project root and a Java 17 JDK. The official Gradle 8.11.1 binary distribution has SHA-256 `f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6`. The pinned 1.20.1 Iris and Sodium artifacts declare Loom 1.9.2, whose plugin API requires Gradle 8.11 or later.
+
+```sh
+gradle -p backports/mc1.20.1 :fabric:build :forge:build
+```
+
+Both loader builds pass all 828 cases on Java 17. Forge tests initialize the legacy network event listener lists before the native section-decoder cases. The [beta ledger](BETA_SOURCE_CHECKPOINT.md) records the package identities and native runs.
+
+## Packaged 1.5 beta qualification
+
+Fabric 0.16.14, Forge 47.4.28 and NeoForge 47.1.106 each passed independent first-stop, reopen and final-stop checks at 262,144/262,144 Atlas cells. Each client also passed the two Low-camera readiness checks and displayed 262,144 real Distant Horizons surface samples with flat DH terrain cancelled. The ledger records the noon/rain projections, shader-pack and dripstone runs. Scope is the packaged 2048x128 integrated fixture on this Windows host. On December 4 the unchanged Fabric and Forge clients paced at 60 Hz with VSync enabled. The original NeoForge loading overlay cleared the native swap interval while the option remained enabled. The replacement Forge-family JAR restores that preference when the overlay closes. The [VSync qualification](VSYNC_QUALIFICATION.md) records the display controls, both saved preferences and the independent timing gate.
+
+## Historical 1.4 intake
 
 Status on 15 October 2026: **planned; no build, runtime support or release claimed**.
 

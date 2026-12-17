@@ -73,7 +73,7 @@ public final class RingAtlasCacheWriter {
             if (snapshot == null || !snapshot.matches(atlas)) {
                 snapshot = new RingAtlasCacheImage(atlas,memoryFactory);
             }
-            try { atlas.copyCacheImageTo(snapshot); }
+            try { snapshot.captureForWriter(atlas); }
             catch(RuntimeException | Error failure) {
                 if(snapshot==candidate)abortPending(failure,false);
                 snapshot.close();
@@ -127,6 +127,7 @@ public final class RingAtlasCacheWriter {
             event.cells = write.snapshot().cellCount();
             event.begin();
             try {
+                write.snapshot().materializeOnWorker();
                 sink.save(path, write.snapshot());
                 event.success = true;
                 write.completion().complete(null);

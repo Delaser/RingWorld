@@ -18,16 +18,25 @@ class RingCompatibilityContractTest {
         assertEquals(1, RingWorldApi.API_VERSION);
 
         var conflicts = RingCompatibilityContract.findLoadedConflicts(
-                List.of("minecraft", "fabric-api", "SODIUM", "example-safe-mod"));
+                List.of("minecraft", "fabric-api", "CANVAS", "example-safe-mod"));
         assertEquals(1, conflicts.size());
-        assertEquals("sodium", conflicts.getFirst().modId());
-        assertEquals(RingCompatibilityContract.Area.RENDERER, conflicts.getFirst().area());
+        assertEquals("canvas", conflicts.get(0).modId());
+        assertEquals(RingCompatibilityContract.Area.RENDERER, conflicts.get(0).area());
     }
 
     @Test
-    void baselineFabricStackHasNoKnownConflict() {
-        assertTrue(RingCompatibilityContract.findLoadedConflicts(
-                List.of("minecraft", "fabricloader", "fabric-api", "ringworld")).isEmpty());
+    void optionalTerrainAdaptersAreNotUnconditionalConflicts() {
+        for (var ids : List.of(
+                List.of("minecraft", "fabricloader", "fabric-api", "ringworld", "sodium", "iris", "distanthorizons"),
+                List.of("minecraft", "forge", "ringworld", "embeddium", "oculus", "distanthorizons"),
+                List.of("minecraft", "neoforge", "ringworld", "embeddium", "oculus", "distanthorizons"))) {
+            assertTrue(RingCompatibilityContract.findLoadedConflicts(ids).isEmpty(), ids.toString());
+        }
+    }
+
+    @Test
+    void chunkSchedulersAreNotRejectedByName() {
+        assertTrue(RingCompatibilityContract.findLoadedConflicts(List.of("ringworld", "c2me")).isEmpty());
     }
 
     @Test
@@ -37,15 +46,31 @@ class RingCompatibilityContractTest {
     }
 
     @Test
-    void fabricMetadataAdvertisesTheSameCompatibilityApiVersion() throws Exception {
-        try (var stream = RingCompatibilityContractTest.class.getClassLoader()
-                .getResourceAsStream("fabric.mod.json")) {
-            if (stream == null) throw new IllegalStateException("fabric.mod.json is missing");
-            var root = JsonParser.parseReader(
-                    new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
-            assertEquals(RingCompatibilityContract.VERSION,
-                    root.getAsJsonObject("custom")
+    void activeMetadataAdvertisesTheSameCompatibilityApiVersion() throws Exception {
+        var loader = getClass().getClassLoader();
+        if (loader.getResource("dev/ringworld/platform/forge/ForgePlayChannels.class") != null) {
+            var files = loader.getResources("META-INF/mods.toml");
+            while (files.hasMoreElements()) {
+                try (var stream = files.nextElement().openStream()) {
+                    String metadata = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                    if (metadata.lines().noneMatch(line -> line.equals("modId=\"ringworld\""))) continue;
+                    assertTrue(metadata.lines().anyMatch(line -> line.equals(
+                            "\"ringworld:compatibility_api\"=" + RingCompatibilityContract.VERSION)));
+                    return;
+                }
+            }
+        } else {
+            var files = loader.getResources("fabric.mod.json");
+            while (files.hasMoreElements()) {
+                try (var stream = files.nextElement().openStream()) {
+                    var root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+                    if (!root.get("id").getAsString().equals("ringworld")) continue;
+                    assertEquals(RingCompatibilityContract.VERSION, root.getAsJsonObject("custom")
                             .get("ringworld:compatibility_api").getAsInt());
+                    return;
+                }
+            }
         }
+        throw new AssertionError("RingWorld loader metadata is missing");
     }
 }

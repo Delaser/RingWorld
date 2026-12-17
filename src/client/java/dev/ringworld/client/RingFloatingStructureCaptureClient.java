@@ -1,5 +1,10 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
+import dev.ringworld.client.compat.DhAtlasSupport;
+import dev.ringworld.client.render.RingSurfaceTextureRenderer;
+import dev.ringworld.world.RingLodQuality;
+import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.mixin.CreateWorldScreenInvoker;
 import dev.ringworld.world.RingGeometry;
@@ -42,10 +47,10 @@ public final class RingFloatingStructureCaptureClient {
         if (++ticks > 9000) throw new IllegalStateException("Atlas wall capture timed out at " + stage
                 + " screen=" + client.screen);
         if (client.level == null || client.player == null) {
-            if (!opening && client.isGameLoadFinished()
+            if (!opening && client.getOverlay() == null
                     && client.screen instanceof TitleScreen) {
                 opening = true;
-                client.createWorldOpenFlows().openWorld("Atlas Wall Review",
+                ClientWorldLifecycle.openWorld(client, "Atlas Wall Review",
                         () -> { throw new IllegalStateException("Atlas wall review cancelled"); });
             }
             return true;
@@ -55,6 +60,7 @@ public final class RingFloatingStructureCaptureClient {
         if (geometry == null || atlas == null || !atlas.isComplete()
                 || capturePending || client.screen != null) return true;
         client.options.hideGui = true;
+        if (Boolean.getBoolean("ringworld.captureDhHandoff")) return captureDhHandoff(client, atlas);
         boolean clouds = Boolean.getBoolean("ringworld.captureCloudAltitude");
         client.options.cloudStatus().set(clouds ? (stage < 3
                 ? net.minecraft.client.CloudStatus.FANCY : net.minecraft.client.CloudStatus.FAST)
@@ -139,15 +145,18 @@ public final class RingFloatingStructureCaptureClient {
             Vec3 eye = client.gameRenderer.getMainCamera().getPosition();
             BlockPos eyeBlock = BlockPos.containing(eye);
             if (!client.level.hasChunkAt(eyeBlock)) return true;
+            // The chosen server column and the camera can be a whole lap apart.
+            double columnError = geometry.shortestCircumferenceDelta(cloudCaptureX, eye.x);
             if (!client.level.getBlockState(eyeBlock).isAir() || !client.level.noCollision(client.player)
-                    || Math.abs(eye.x - cloudCaptureX) > 0.125 || Math.abs(eye.y - expectedEyeY) > 0.125
+                    || !Double.isFinite(columnError) || Math.abs(columnError) > 0.125
+                    || Math.abs(eye.y - expectedEyeY) > 0.125
                     || Math.abs(eye.z - 0.5) > 0.125 || !client.player.getAbilities().flying) {
                 throw new IllegalStateException("Native cloud capture camera is obstructed, displaced, or not flying");
             }
             if (!cloudCameraProofLogged) {
                 cloudCameraProofLogged = true;
-                RingWorldMod.LOGGER.info("[cloud-camera] stage={} mode={} base={} x={} eyeY={} z={} expectedEyeY={} serverVolumeClear=true clientEyeAir=true clientVolumeClear=true flying=true",
-                        stage, client.options.cloudStatus().get(), base, eye.x, eye.y, eye.z, expectedEyeY);
+                RingWorldMod.LOGGER.info("[cloud-camera] stage={} mode={} base={} x={} eyeY={} z={} expectedEyeY={} serverVolumeClear=true clientEyeAir=true clientVolumeClear=true flying=true serverX={} columnError={}",
+                        stage, client.options.cloudStatus().get(), base, eye.x, eye.y, eye.z, expectedEyeY, cloudCaptureX, columnError);
             }
         }
         capturePending = true;
@@ -167,6 +176,31 @@ public final class RingFloatingStructureCaptureClient {
         return true;
     }
 
+    private boolean captureDhHandoff(Minecraft client, RingTerrainAtlas serverAtlas) {
+        if (settle++ == 0) {
+            client.options.renderDistance().set(10);
+            client.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+            RingClientLodTuning.select(RingLodQuality.MEDIUM);
+        }
+        var source = DhAtlasSupport.displayedSource();
+        if (settle < 160 || source == null || source == serverAtlas || !source.isComplete()
+                || !DhAtlasSupport.flatDrawCancelledForCapture()
+                || !RingSurfaceTextureRenderer.captureReady() || !RingSurfaceTextureRenderer.displayReady()
+                || RingSurfaceTextureRenderer.legacyProxyDrawnThisFrame() < 0.5F) return true;
+        if (source.cellCount() != 262_144 || RingClientLodTuning.quality() != RingLodQuality.MEDIUM) {
+            throw new IllegalStateException("DH handoff requires the 262144-cell Medium fixture");
+        }
+        capturePending = true;
+        RingWorldMod.LOGGER.info("[dh-capture] displayed terrain cells={}/{} quality=medium ticks={} worldHash={}",
+                source.presentCount(), source.cellCount(), settle, Long.toUnsignedString(source.worldHash(), 16));
+        dev.ringworld.client.compat.Screenshot.grab(client.gameDirectory, "atlas-walls-dh-medium.png",
+                client.getMainRenderTarget(), 1, message -> client.execute(() -> {
+                    RingWorldMod.LOGGER.info("[dh-capture] screenshot {}", message.getString());
+                    client.stop();
+                }));
+        return true;
+    }
+
     /** Open the existing sample once, then hand control back to the player. */
     private boolean review(Minecraft client) {
         if (reviewReady) return false;
@@ -174,10 +208,10 @@ public final class RingFloatingStructureCaptureClient {
         client.options.pauseOnLostFocus = false;
         client.options.onboardAccessibility = false;
         if (client.level == null || client.player == null) {
-            if (!reviewOpening && client.isGameLoadFinished()
+            if (!reviewOpening && client.getOverlay() == null
                     && client.screen instanceof TitleScreen) {
                 reviewOpening = true;
-                client.createWorldOpenFlows().openWorld("RingWorld Floating Structure Study (1)",
+                ClientWorldLifecycle.openWorld(client, "RingWorld Floating Structure Study (1)",
                         () -> { throw new IllegalStateException("Floating study review cancelled"); });
             }
             return true;
@@ -213,7 +247,7 @@ public final class RingFloatingStructureCaptureClient {
         client.options.framerateLimit().set(60);
         if (++ticks > 9000) throw new IllegalStateException("Floating structure capture timed out at " + stage);
         if (client.level == null || client.player == null) {
-            if (!client.isGameLoadFinished() || creating) return true;
+            if (client.getOverlay() != null || creating) return true;
             if (!opening && client.screen instanceof TitleScreen) {
                 opening = true;
                 CreateWorldScreen.openFresh(client, client.screen);
@@ -221,7 +255,7 @@ public final class RingFloatingStructureCaptureClient {
                 screen.getUiState().setName("RingWorld Floating Structure Study");
                 screen.getUiState().setSeed("255");
                 screen.getUiState().setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-                screen.getUiState().setAllowCommands(true);
+                screen.getUiState().setAllowCheats(true);
                 creating = true;
                 ((CreateWorldScreenInvoker) screen).ringworld$createLevel();
             }

@@ -14,7 +14,7 @@ import org.objectweb.asm.Opcodes;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exact 1.21.1 descriptor and source guard for sky-profile fog matching. */
+/** Exact 1.20.1 descriptor and source guard for sky-profile fog matching. */
 class RingFogRenderingSourceContractTest {
     private static final String SETUP_COLOR_DESCRIPTOR =
             "(Lnet/minecraft/client/Camera;FLnet/minecraft/client/multiplayer/ClientLevel;IF)V";
@@ -38,7 +38,7 @@ class RingFogRenderingSourceContractTest {
                 }
             }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
-        assertTrue(found.get(), "official 1.21.1 setupColor descriptor changed");
+        assertTrue(found.get(), "official 1.20.1 setupColor descriptor changed");
     }
 
     @Test

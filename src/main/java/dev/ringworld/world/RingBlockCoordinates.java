@@ -31,12 +31,13 @@ public final class RingBlockCoordinates {
         return (int) result;
     }
 
-    /** Returns the canonical storage position while preserving Y and Z. */
+    /** Returns the canonical storage position. Only the toroidal Nether wraps Z. */
     public static BlockPos canonicalBlockPos(BlockPos position, RingGeometry geometry) {
         int canonicalX = canonicalBlockX(position.getX(), geometry);
-        return canonicalX == position.getX()
+        int z = geometry.wrapBlockZ(position.getZ());
+        return canonicalX == position.getX() && z == position.getZ()
                 ? position
-                : new BlockPos(canonicalX, position.getY(), position.getZ());
+                : new BlockPos(canonicalX, position.getY(), z);
     }
 
     /**
@@ -50,5 +51,14 @@ public final class RingBlockCoordinates {
         return imageX == position.getX()
                 ? position
                 : new BlockPos(imageX, position.getY(), position.getZ());
+    }
+
+    public static BlockPos nearestImageBlockPos(BlockPos position, double referenceX,
+                                                double referenceZ, RingGeometry geometry) {
+        BlockPos xImage = nearestImageBlockPos(position, referenceX, geometry);
+        if (!geometry.toroidal()) return xImage;
+        if (!Double.isFinite(referenceZ)) throw new IllegalArgumentException("Invalid reference Z");
+        int z = Math.toIntExact(Math.round(geometry.nearestImageZ(position.getZ(), referenceZ)));
+        return z == xImage.getZ() ? xImage : new BlockPos(xImage.getX(), xImage.getY(), z);
     }
 }

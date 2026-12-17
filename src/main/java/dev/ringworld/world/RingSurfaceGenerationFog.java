@@ -12,7 +12,14 @@ public final class RingSurfaceGenerationFog {
         return amount(atlasCompletion, false);
     }
 
-    /** A seed-derived preview remains hazy without being hidden by fallback fog. */
+    /** Haze follows the textures on screen, even if a newer preview has already arrived. */
+    public static float transition(float previousFog, float currentFog, float progress) {
+        if (progress >= 1.0F) return currentFog;
+        if (progress <= 0.0F) return previousFog;
+        return previousFog + (currentFog - previousFog) * progress;
+    }
+
+    /** A preview remains hazy while revealing the initial terrain colours. */
     public static float amount(double atlasCompletion, boolean hasSeedPreview) {
         double completion = Double.isFinite(atlasCompletion)
                 ? Math.max(0.0, Math.min(1.0, atlasCompletion)) : 0.0;

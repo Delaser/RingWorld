@@ -28,19 +28,25 @@ class RingOptionalVisualSmokeSourceContractTest {
         assertTrue(source.contains(
                 "Atlas completed before mandatory staged-preview capture"));
         assertTrue(source.contains(
-                "incompleteAtlas && !client.levelRenderer.hasRenderedAllSections()"));
+                "incompleteAtlas && !client.levelRenderer.hasRenderedAllChunks()"));
         assertFalse(source.contains("partial-preview skipped"));
     }
 
     @Test
-    void optionalPhaseOwnsEightBoundedCapturesAndRequiredRuntimeTransitions()
+    void optionalPhaseOwnsTenBoundedCapturesAndRequiredRuntimeTransitions()
             throws IOException {
         String source = read(
                 "src/client/java/dev/ringworld/client/AtlasPregenerationUiTestClient.java");
 
-        for (int index = 1; index <= 8; index++) {
+        for (int index = 1; index <= 10; index++) {
             assertTrue(source.contains(String.format("optional-visual-%02d-", index)));
         }
+        assertTrue(source.contains("28.5, 64.0, 11.5)"));
+        assertTrue(source.contains("31.5, 64.0, 18.5)"));
+        assertTrue(source.contains("++savedViewTicks < 160"));
+        assertTrue(source.contains("!displayReady || !compiled || !windowComplete"));
+        assertTrue(source.contains("savedViewTicks >= 600"));
+        assertTrue(source.contains("lastVisibleSectionsCompiled()"));
         assertTrue(source.contains("mixinRender=true shaderDraw=true"));
         assertTrue(source.contains("sendCommand(\"ringworld sky night\")"));
         assertTrue(source.contains("sendCommand(\"ringworld sun large\")"));
@@ -53,18 +59,21 @@ class RingOptionalVisualSmokeSourceContractTest {
 
     @Test
     void bothLoaderRunsUseTheSameOptInPropertyAndVerifier() throws IOException {
-        String fabric = read("build.gradle");
-        String neoForge = read("neoforge/build.gradle");
+        String fabric = read("backports/mc1.20.1/fabric/build.gradle");
+        String forge = read("backports/mc1.20.1/forge/build.gradle");
+        String verifier = read("backports/mc1.20.1/optional-visual.gradle");
 
         assertTrue(fabric.contains("optionalVisualSmokeClient"));
         assertTrue(fabric.contains("-Dringworld.optionalVisualSmoke=true"));
-        assertTrue(fabric.contains("verifyOptionalVisualSmokeOutputs"));
-        assertTrue(fabric.contains("optional-visual-01-partial-preview"));
-        assertTrue(fabric.contains("optional-visual-08-reopen-void-none"));
-        assertTrue(neoForge.contains("optionalVisualSmokeClient"));
-        assertTrue(neoForge.contains(
+        assertTrue(fabric.contains("apply from: rootProject.file('optional-visual.gradle')"));
+        assertTrue(verifier.contains("optional-visual-01-partial-preview"));
+        assertTrue(verifier.contains("optional-visual-08-reopen-void-none"));
+        assertTrue(verifier.contains("optional-visual-09-low-saved-view"));
+        assertTrue(verifier.contains("sectionsCompiled=true windowComplete=true floorStart=160.0 floorOpaque=160.0"));
+        assertTrue(forge.contains("optionalVisualSmokeClient"));
+        assertTrue(forge.contains(
                 "systemProperty 'ringworld.optionalVisualSmoke', 'true'"));
-        assertTrue(neoForge.contains("rootProject.ext.verifyOptionalVisualSmokeOutputs"));
+        assertTrue(forge.contains("apply from: rootProject.file('optional-visual.gradle')"));
     }
 
     private static String read(String relative) throws IOException {

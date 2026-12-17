@@ -23,6 +23,7 @@ final class RingAtlasCacheImage implements AutoCloseable {
     private ShortBuffer heights;
     private IntBuffer colors, sideColors;
     private ByteBuffer lights, presence;
+    private RingTerrainAtlas queuedPages;
     private long revision;
     private boolean closed;
 
@@ -53,19 +54,31 @@ final class RingAtlasCacheImage implements AutoCloseable {
                 && sampleStep==source.sampleStep();
     }
 
-    /** Caller-owned source capture; the writer's lock excludes active encoders. */
-    void capture(short[] sourceHeights,int[] sourceColors,int[] sourceSides,byte[] sourceLights,
-                 boolean[] sourcePresence,long sourceRevision) {
+    /** The caller only pins page references. The writer owns native channel copies and encoding. */
+    void captureForWriter(RingTerrainAtlas source) {
         requireOpen();
-        if(sourceHeights.length!=cells || sourceColors.length!=cells || sourceSides.length!=cells
-                || sourceLights.length!=cells || sourcePresence.length!=cells || sourceRevision<0)
-            throw new IllegalArgumentException("cache capture dimensions/revision differ");
-        heights.clear();heights.put(sourceHeights);
-        colors.clear();colors.put(sourceColors);
-        sideColors.clear();sideColors.put(sourceSides);
-        lights.clear();lights.put(sourceLights);
-        for(int i=0;i<cells;i++) presence.put(i,sourcePresence[i]?(byte)1:(byte)0);
-        revision=sourceRevision;
+        if (queuedPages == null) queuedPages = new RingTerrainAtlas(geometry, worldHash, sampleStep);
+        source.copySnapshotTo(queuedPages);
+        revision = queuedPages.revision();
+    }
+
+    void materializeOnWorker() {
+        requireOpen();
+        queuedPages.copyCacheImageTo(this);
+        // Keep only the reusable directory. Old pages can retire as soon as the copy finishes.
+        queuedPages.clear();
+    }
+
+    /** Copies an immutable page into the native channel buffers. */
+    void capturePage(int first, int count, short[] sourceHeights, int[] sourceColors,
+                     int[] sourceSides, byte[] sourceLights, boolean[] sourcePresence, long sourceRevision) {
+        requireOpen();
+        heights.put(first, sourceHeights, 0, count);
+        colors.put(first, sourceColors, 0, count);
+        sideColors.put(first, sourceSides, 0, count);
+        lights.put(first, sourceLights, 0, count);
+        for (int i = 0; i < count; i++) presence.put(first + i, sourcePresence[i] ? (byte)1 : (byte)0);
+        revision = sourceRevision;
     }
 
     RingGeometry geometry() { return geometry; }
@@ -115,6 +128,7 @@ final class RingAtlasCacheImage implements AutoCloseable {
     @Override public void close() {
         if(closed)return;
         closed=true;
+        queuedPages=null;
         heights=null;colors=null;sideColors=null;lights=null;presence=null;
         memory.close();
     }

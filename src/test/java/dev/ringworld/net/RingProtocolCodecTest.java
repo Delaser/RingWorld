@@ -9,9 +9,7 @@ import dev.ringworld.world.RingWallStyle;
 import dev.ringworld.world.RingWorldSettings;
 import io.netty.buffer.Unpooled;
 import java.util.Arrays;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -36,8 +34,8 @@ class RingProtocolCodecTest {
                 RingWorldSettings.FORMAT_VERSION);
         RingSettingsPayload payload = RingSettingsHandshake.payloadFor(settings, sky);
 
-        byte[] encoded = encode(RingSettingsPayload.CODEC, payload);
-        RegistryFriendlyByteBuf fields = wrapped(encoded);
+        byte[] encoded = encode(RingSettingsPayload.ID, payload);
+        FriendlyByteBuf fields = wrapped(encoded);
         try {
             assertEquals(payload.width(), fields.readVarInt());
             assertEquals(payload.circumference(), fields.readVarInt());
@@ -65,9 +63,9 @@ class RingProtocolCodecTest {
             fields.release();
         }
 
-        RingSettingsPayload decoded = decode(RingSettingsPayload.CODEC, encoded);
+        RingSettingsPayload decoded = decode(RingSettingsPayload.ID, encoded);
         assertEquals(payload, decoded);
-        assertTruncatedRejected(RingSettingsPayload.CODEC, payload);
+        assertTruncatedRejected(RingSettingsPayload.ID, payload);
     }
 
     @Test
@@ -78,7 +76,7 @@ class RingProtocolCodecTest {
                 RingTerrainNoiseMapping.CURRENT, RingWallStyle.LEGACY, sky,
                 RingWorldSettings.FORMAT_VERSION, 1L));
 
-        RegistryFriendlyByteBuf unknownPalette = buffer();
+        FriendlyByteBuf unknownPalette = buffer();
         try {
             unknownPalette.writeVarInt(256);
             unknownPalette.writeVarInt(2_048);
@@ -89,7 +87,7 @@ class RingProtocolCodecTest {
             unknownPalette.writeVarInt(5);
             unknownPalette.writeVarInt(99);
             assertThrows(IllegalArgumentException.class,
-                    () -> RingSettingsPayload.CODEC.decode(unknownPalette));
+                    () -> RingSettingsPayload.ID.decode(unknownPalette));
         } finally {
             unknownPalette.release();
         }
@@ -101,9 +99,9 @@ class RingProtocolCodecTest {
                 RingSkyProfile.Backdrop.VOID, RingSkyProfile.LightSource.NONE,
                 RingSkyProfile.FORMAT_VERSION);
         RingSkyProfilePayload payload = RingSkyProfilePayload.from(profile);
-        byte[] encoded = encode(RingSkyProfilePayload.CODEC, payload);
+        byte[] encoded = encode(RingSkyProfilePayload.ID, payload);
 
-        RegistryFriendlyByteBuf fields = wrapped(encoded);
+        FriendlyByteBuf fields = wrapped(encoded);
         try {
             assertEquals(profile.backdrop().id(), fields.readVarInt());
             assertEquals(profile.lightSource().id(), fields.readVarInt());
@@ -112,7 +110,7 @@ class RingProtocolCodecTest {
         } finally {
             fields.release();
         }
-        assertEquals(payload, decode(RingSkyProfilePayload.CODEC, encoded));
+        assertEquals(payload, decode(RingSkyProfilePayload.ID, encoded));
         assertEquals(profile, payload.profile());
         assertThrows(IllegalArgumentException.class,
                 () -> new RingSkyProfilePayload(99, 0, RingSkyProfile.FORMAT_VERSION));
@@ -120,7 +118,7 @@ class RingProtocolCodecTest {
                 () -> new RingSkyProfilePayload(0, 99, RingSkyProfile.FORMAT_VERSION));
         assertThrows(IllegalArgumentException.class,
                 () -> new RingSkyProfilePayload(0, 0, 99));
-        assertTruncatedRejected(RingSkyProfilePayload.CODEC, payload);
+        assertTruncatedRejected(RingSkyProfilePayload.ID, payload);
     }
 
     @Test
@@ -132,9 +130,9 @@ class RingProtocolCodecTest {
                 new short[] {48, 64, 72, 96});
         RingTerrainPreviewPayload payload = new RingTerrainPreviewPayload(
                 worldHash, RingTerrainPreviewStage.HIGH.wireValue(), preview.encode());
-        byte[] encoded = encode(RingTerrainPreviewPayload.CODEC, payload);
+        byte[] encoded = encode(RingTerrainPreviewPayload.ID, payload);
 
-        RegistryFriendlyByteBuf fields = wrapped(encoded);
+        FriendlyByteBuf fields = wrapped(encoded);
         try {
             assertEquals(worldHash, fields.readLong());
             assertEquals(RingTerrainPreviewStage.HIGH.wireValue(), fields.readVarInt());
@@ -145,7 +143,7 @@ class RingProtocolCodecTest {
             fields.release();
         }
 
-        RingTerrainPreviewPayload decoded = decode(RingTerrainPreviewPayload.CODEC, encoded);
+        RingTerrainPreviewPayload decoded = decode(RingTerrainPreviewPayload.ID, encoded);
         assertEquals(payload.worldHash(), decoded.worldHash());
         assertEquals(payload.stage(), decoded.stage());
         assertArrayEquals(payload.data(), decoded.data());
@@ -156,17 +154,17 @@ class RingProtocolCodecTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new RingTerrainPreviewPayload(worldHash, payload.stage(), new byte[] {1}));
 
-        RegistryFriendlyByteBuf oversized = buffer();
+        FriendlyByteBuf oversized = buffer();
         try {
             oversized.writeLong(worldHash);
             oversized.writeVarInt(RingTerrainPreviewStage.CURRENT.wireValue());
             oversized.writeVarInt(RingTerrainPreview.MAX_COMPRESSED_BYTES + 1);
             assertThrows(RuntimeException.class,
-                    () -> RingTerrainPreviewPayload.CODEC.decode(oversized));
+                    () -> RingTerrainPreviewPayload.ID.decode(oversized));
         } finally {
             oversized.release();
         }
-        assertTruncatedRejected(RingTerrainPreviewPayload.CODEC, payload);
+        assertTruncatedRejected(RingTerrainPreviewPayload.ID, payload);
     }
 
     @Test
@@ -179,8 +177,8 @@ class RingProtocolCodecTest {
                 () -> RingTerrainPreviewStage.fromWireValue(4));
 
         RingSettingsAckPayload acknowledgement = new RingSettingsAckPayload(4, 0x0102030405060708L);
-        byte[] encoded = encode(RingSettingsAckPayload.CODEC, acknowledgement);
-        RegistryFriendlyByteBuf fields = wrapped(encoded);
+        byte[] encoded = encode(RingSettingsAckPayload.ID, acknowledgement);
+        FriendlyByteBuf fields = wrapped(encoded);
         try {
             assertEquals(4, fields.readVarInt());
             assertEquals(0x0102030405060708L, fields.readLong());
@@ -188,8 +186,8 @@ class RingProtocolCodecTest {
         } finally {
             fields.release();
         }
-        assertEquals(acknowledgement, decode(RingSettingsAckPayload.CODEC, encoded));
-        assertTruncatedRejected(RingSettingsAckPayload.CODEC, acknowledgement);
+        assertEquals(acknowledgement, decode(RingSettingsAckPayload.ID, encoded));
+        assertTruncatedRejected(RingSettingsAckPayload.ID, acknowledgement);
     }
 
     @Test
@@ -198,10 +196,10 @@ class RingProtocolCodecTest {
         for (boolean enabled : new boolean[]{true, false}) {
             for (boolean canControl : new boolean[]{true, false}) {
                 var payload = new RingBuildingSettingsPayload(Long.MIN_VALUE, enabled, canControl);
-                byte[] bytes = encode(RingBuildingSettingsPayload.CODEC, payload);
+                byte[] bytes = encode(RingBuildingSettingsPayload.ID, payload);
                 assertEquals(10, bytes.length);
-                assertEquals(payload, decode(RingBuildingSettingsPayload.CODEC, bytes));
-                assertTruncatedRejected(RingBuildingSettingsPayload.CODEC, payload);
+                assertEquals(payload, decode(RingBuildingSettingsPayload.ID, bytes));
+                assertTruncatedRejected(RingBuildingSettingsPayload.ID, payload);
             }
         }
     }
@@ -211,10 +209,10 @@ class RingProtocolCodecTest {
         assertEquals("ringworld:building_control_v1", RingBuildingControlPayload.ID.id().toString());
         for (boolean enabled : new boolean[]{true, false}) {
             var payload = new RingBuildingControlPayload(Long.MAX_VALUE, enabled);
-            byte[] bytes = encode(RingBuildingControlPayload.CODEC, payload);
+            byte[] bytes = encode(RingBuildingControlPayload.ID, payload);
             assertEquals(9, bytes.length);
-            assertEquals(payload, decode(RingBuildingControlPayload.CODEC, bytes));
-            assertTruncatedRejected(RingBuildingControlPayload.CODEC, payload);
+            assertEquals(payload, decode(RingBuildingControlPayload.ID, bytes));
+            assertTruncatedRejected(RingBuildingControlPayload.ID, payload);
         }
     }
 
@@ -222,27 +220,28 @@ class RingProtocolCodecTest {
     void atlasMetadataBindsContentWithAnIndependentByteVector() {
         var payload = new RingTerrainAtlasMetadataPayload(0x0102030405060708L, 1, 2048, 128,
                 16, 262144, true, 42, 0xFEDCBA9876543210L);
-        byte[] bytes = encode(RingTerrainAtlasMetadataPayload.CODEC, payload);
+        byte[] bytes = encode(RingTerrainAtlasMetadataPayload.ID, payload);
         assertArrayEquals(java.util.HexFormat.of().parseHex(
                 "0102030405060708018010800110808010012afedcba9876543210"), bytes);
-        assertEquals(payload, decode(RingTerrainAtlasMetadataPayload.CODEC, bytes));
-        assertTruncatedRejected(RingTerrainAtlasMetadataPayload.CODEC, payload);
+        assertEquals(payload, decode(RingTerrainAtlasMetadataPayload.ID, bytes));
+        assertTruncatedRejected(RingTerrainAtlasMetadataPayload.ID, payload);
     }
 
     @Test
     void atlasRequestBindsContentWithAnIndependentByteVector() {
         var payload = new RingTerrainAtlasRequestPayload(0x0102030405060708L, 42, true, 0xFEDCBA9876543210L);
-        byte[] bytes = encode(RingTerrainAtlasRequestPayload.CODEC, payload);
+        byte[] bytes = encode(RingTerrainAtlasRequestPayload.ID, payload);
         assertArrayEquals(java.util.HexFormat.of().parseHex("01020304050607082a01fedcba9876543210"), bytes);
-        assertEquals(payload, decode(RingTerrainAtlasRequestPayload.CODEC, bytes));
-        assertTruncatedRejected(RingTerrainAtlasRequestPayload.CODEC, payload);
+        assertEquals(payload, decode(RingTerrainAtlasRequestPayload.ID, bytes));
+        assertTruncatedRejected(RingTerrainAtlasRequestPayload.ID, payload);
     }
 
-    private static <T> byte[] encode(
-            StreamCodec<RegistryFriendlyByteBuf, T> codec, T value) {
-        RegistryFriendlyByteBuf buffer = buffer();
+    private static <T extends RingPayload> byte[] encode(
+            RingPayload.Type<T> codec, T value) {
+        FriendlyByteBuf buffer = buffer();
         try {
-            codec.encode(buffer, value);
+            assertEquals(codec, value.type());
+            value.write(buffer);
             byte[] encoded = new byte[buffer.readableBytes()];
             buffer.getBytes(buffer.readerIndex(), encoded);
             return encoded;
@@ -251,9 +250,9 @@ class RingProtocolCodecTest {
         }
     }
 
-    private static <T> T decode(
-            StreamCodec<RegistryFriendlyByteBuf, T> codec, byte[] encoded) {
-        RegistryFriendlyByteBuf buffer = wrapped(encoded);
+    private static <T extends RingPayload> T decode(
+            RingPayload.Type<T> codec, byte[] encoded) {
+        FriendlyByteBuf buffer = wrapped(encoded);
         try {
             T value = codec.decode(buffer);
             assertEquals(0, buffer.readableBytes());
@@ -263,11 +262,11 @@ class RingProtocolCodecTest {
         }
     }
 
-    private static <T> void assertTruncatedRejected(
-            StreamCodec<RegistryFriendlyByteBuf, T> codec, T value) {
+    private static <T extends RingPayload> void assertTruncatedRejected(
+            RingPayload.Type<T> codec, T value) {
         byte[] encoded = encode(codec, value);
         byte[] truncated = Arrays.copyOf(encoded, encoded.length - 1);
-        RegistryFriendlyByteBuf buffer = wrapped(truncated);
+        FriendlyByteBuf buffer = wrapped(truncated);
         try {
             assertThrows(RuntimeException.class, () -> codec.decode(buffer));
         } finally {
@@ -275,11 +274,11 @@ class RingProtocolCodecTest {
         }
     }
 
-    private static RegistryFriendlyByteBuf buffer() {
-        return new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+    private static FriendlyByteBuf buffer() {
+        return new FriendlyByteBuf(Unpooled.buffer());
     }
 
-    private static RegistryFriendlyByteBuf wrapped(byte[] bytes) {
-        return new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(bytes), RegistryAccess.EMPTY);
+    private static FriendlyByteBuf wrapped(byte[] bytes) {
+        return new FriendlyByteBuf(Unpooled.wrappedBuffer(bytes));
     }
 }

@@ -47,14 +47,16 @@ class RingSurfacePlaceholderTest {
     }
 
     @Test
-    void absentPreviewKeepsPartialAtlasUniformUntilSeedPreviewArrives() {
+    void absentPreviewShowsCapturedCellsOverNeutralSurface() {
         RingGeometry geometry = new RingGeometry(128, 2_048);
-        RingTerrainAtlas atlas = new RingTerrainAtlas(geometry, 91L);
+        RingTerrainAtlas atlas = new RingTerrainAtlas(geometry, 91L, 8);
         atlas.putCell(32, 4, 83, 0x123456);
 
         RingSurfacePlaceholder.Surface surface = RingSurfacePlaceholder.resolve(atlas, 4, 2);
 
-        for (int index = 0; index < surface.argb().length; index++) {
+        assertEquals(0xFF123456, surface.argb()[0]);
+        assertEquals(83.0F, surface.heights()[0]);
+        for (int index = 1; index < surface.argb().length; index++) {
             assertEquals(0xFF000000 | RingSurfacePlaceholder.NEUTRAL_GREY,
                     surface.argb()[index]);
             assertEquals((float)RingGeometry.SURFACE_Y, surface.heights()[index]);
@@ -63,7 +65,7 @@ class RingSurfacePlaceholderTest {
 
     @Test
     void validatesPreviewIdentityAndKeepsCompleteAtlasOutOfPlaceholderPath() {
-        RingTerrainAtlas atlas = new RingTerrainAtlas(new RingGeometry(512, 32_768), 91L);
+        RingTerrainAtlas atlas = new RingTerrainAtlas(new RingGeometry(128, 2_048), 91L, 8);
         RingTerrainPreview wrong = new RingTerrainPreview(
                 92L, 1, 1, new int[]{0x123456}, new short[]{64});
         assertThrows(IllegalArgumentException.class,

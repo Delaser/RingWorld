@@ -25,7 +25,7 @@ public final class RingWallShaderStyle {
         List<Run> runs = runs(style, colorLookup);
         while (runs.size() > MAX_SHADER_MATERIALS) mergeSmallestAdjacentRun(runs);
         while (runs.size() < MAX_SHADER_MATERIALS) {
-            Run last = runs.getLast();
+            Run last = runs.get(runs.size() - 1);
             runs.add(new Run(100, 100, last.rgb()));
         }
         float[] palette = new float[16];

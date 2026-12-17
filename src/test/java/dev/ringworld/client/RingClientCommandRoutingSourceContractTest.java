@@ -12,19 +12,19 @@ class RingClientCommandRoutingSourceContractTest {
     private static final Path ROOT = findProjectRoot();
 
     @Test
-    void fabricAndNeoForgeUseTheSameServerFallbackBoundary() throws IOException {
+    void fabricAndForgeUseTheSameServerFallbackBoundary() throws IOException {
         String fabric = read(
                 "src/platform/fabricClient/java/dev/ringworld/client/RingWorldClient.java");
-        String neoForge = read("src/platform/neoforgeClient/java/dev/ringworld/platform/"
-                + "neoforge/NeoForgeRingWorldClient.java");
+        String forge = read("src/platform/forgeClient/java/dev/ringworld/platform/"
+                + "forge/ForgeRingWorldClient.java");
 
         assertTrue(fabric.contains(
                 "RingClientCommandRouting.withServerFallback("));
         assertTrue(fabric.contains(
                 "ClientCommandManager.literal(\"ringworld\").then(ringLights)"));
-        assertTrue(neoForge.contains(
+        assertTrue(forge.contains(
                 "RingClientCommandRouting.withServerFallback("));
-        assertTrue(neoForge.contains(
+        assertTrue(forge.contains(
                 "Commands.literal(\"ringworld\").then(ringLights)"));
     }
 

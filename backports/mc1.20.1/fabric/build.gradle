@@ -1,0 +1,70 @@
+plugins {
+    id 'fabric-loom' version '1.9.2'
+}
+
+def optionalVisualRunDir = rootProject.optionalVisualRun
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        ringworld {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+    mixin {
+        add sourceSets.main, 'ringworld.refmap.json'
+        add sourceSets.client, 'ringworld.client.refmap.json'
+    }
+    runs {
+        client { runDir 'run/client' }
+        optionalVisualSmokeClient {
+            client()
+            runDir optionalVisualRunDir
+            vmArg '-Dringworld.optionalVisualSmoke=true'
+            programArgs '--username', 'VisualSmoke', '--width', '1280', '--height', '720'
+        }
+        server { runDir 'run/server' }
+    }
+}
+
+def src = new File(rootProject.checkout, 'src')
+sourceSets {
+    main.java.srcDirs = [new File(src, 'main/java'), new File(src, 'platform/fabric/java')]
+    main.resources.srcDirs = [new File(src, 'main/resources'), new File(src, 'platform/fabric/resources')]
+    client.java.srcDirs = [new File(src, 'client/java'), new File(src, 'platform/fabricClient/java')]
+    client.resources.srcDirs = [new File(src, 'client/resources')]
+    test.compileClasspath += client.output + client.compileClasspath
+    test.runtimeClasspath += client.output + client.runtimeClasspath
+}
+
+dependencies {
+    modClientCompileOnly('dev.engine-room.flywheel:flywheel-fabric-api-1.20.1:1.0.5') { transitive = false }
+    modClientCompileOnly 'maven.modrinth:sodium:ryOMVRuG'
+    modClientCompileOnly 'maven.modrinth:iris:s5eFLITc'
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    clientCompileOnly "maven.modrinth:distanthorizonsapi:${dh_api_version}"
+}
+
+processResources {
+    inputs.properties(version: project.version, minecraft_version: minecraft_version)
+    filesMatching('fabric.mod.json') { expand(version: project.version, minecraft_version: project.minecraft_version) }
+}
+
+apply from: rootProject.file('optional-visual.gradle')
+
+// The common signature jar inherits Forge's additional entity data interface.
+// Only javac needs it. Neither Forge nor Create is bundled or required at runtime.
+repositories {
+    maven {
+        url = 'https://maven.minecraftforge.net/'
+        content { includeModule 'net.minecraftforge', 'forge' }
+    }
+}
+dependencies {
+    compileOnly('net.minecraftforge:forge:1.20.1-47.4.28:universal@jar') { transitive = false }
+}
+apply from: rootProject.file('create.gradle')

@@ -26,13 +26,16 @@ class RingTerrainAtlasSampleAllocationTest {
 
     @ParameterizedTest(name = "source step {0}, complete fixture {1}")
     @MethodSource("fixtures")
-    void immutableAndReusableSamplesMatchFrozenPriorJarBits(int step, boolean dense) throws Exception {
+    void immutableAndReusableSamplesMatchReferenceBits(int step, boolean dense) throws Exception {
         var atlas = fixture(step, dense);
         var scratch = new RingTerrainAtlas.MutableSurfaceSample();
-        try (var stream = getClass().getResourceAsStream("atlas-sampling-golden-v1.csv")) {
+        String file = step == 2 ? "atlas-sampling-step2-9abac63.csv" : "atlas-sampling-golden-v1.csv";
+        try (var stream = getClass().getResourceAsStream(file)) {
             assertNotNull(stream, "Frozen existing-jar vectors must be packaged in both loader test lanes");
             List<String> lines = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).lines().toList();
-            assertEquals("# frozenJarSha256=d3c2a43ef11c0ce08b106d4003d40b060ce1f597cf0f5f7203aee9701a8a2efc", lines.get(0));
+            assertEquals(step == 2 ? "# referenceCommit=9abac63d124b1941bab1117cdc6d0030cd526b5c"
+                    : "# frozenJarSha256=d3c2a43ef11c0ce08b106d4003d40b060ce1f597cf0f5f7203aee9701a8a2efc",
+                    lines.get(0));
             int checked = 0;
             for (String line : lines) {
                 if (line.startsWith("#")) continue;

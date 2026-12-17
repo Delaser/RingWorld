@@ -1,0 +1,18 @@
+# Atlas background and Create renders on 1.20.1
+
+The 1.20.1 rendering port preserves the earlier Flywheel rigid-pivot, shader ownership, visibility and wall-depth work. Both backports now share the same ring surface shaders and mesh code. Medium replacement faces have a safe decoding margin around the interpolated layer tag. Where a single lattice crest rises at least 16 blocks above both opposite neighbors and their heights agree within 12 blocks, the nearby underlay can descend to the higher neighboring floor. The original height returns before live terrain fades. Narrow natural pinnacles can also qualify. No saved Atlas, block, collision or server state changes.
+
+## Create and generic rendering
+
+* The vanilla graph refreshes recycled slots when the observer is detached. Its section traversal still yields to Sodium and Embeddium. The shared rigid attachment transform handles an endpoint and owner in different presentation charts.
+* The client plugin selects the exact Create 6.0.8 Forge-family and 6.0.8.1+build.1744-mc1.20.1 Fabric ABIs. The plugin checks the two native producer sequences before inserting any code. It uses their runtime vector type and does not require Create classes during plugin initialization.
+* The trailing contact is brought to the leading contact's nearest image just for the wheel angle calculation. Signed travel stays native. Coupling anchors are moved near the camera for intrinsic distance culling, then projected using each interpolated owner. The second head already includes that translation. Original anchor objects, simulation and saved graph remain untouched.
+* This is renderer support. The separate 1.21.1 railway graph, migration, scheduling and packet adapters are not installed on 1.20.1. A moving bearing across the seam does not establish a scheduled train crossing.
+
+## Windows checks
+
+Product commit `6162201356c9849b33f9914ece001f6538bc9d6d`. The two Java 17 builds each passed 838 tests. The packaged clients ran serially on Fabric Loader 0.17.2, Forge 47.4.28 and NeoForge 47.1.106, with the latter two using the same exact JAR. All three loaded a fresh copy of the complete Atlas in an isolated muted profile. Each rendered a powered 48-block assembly with Flywheel indirect, including its 40-block arm crossing canonical X=0, followed by views of a test bridge and forest with 262,144/262,144 cells. All saved and exited. The matching bridge views differed from Forge by mean absolute RGB differences of 0.247 for Fabric and 0.151 for NeoForge out of 255.
+
+Both original Create distributions passed ASM analysis of the modified methods. A first scratch check caught a debug label between the second head operand and the call. The final selector skips labels there. The live class exports from each client show one contact transform in updateAngles, two nearest-image transforms, two endpoint transforms and one second-head adjustment in renderAll. In the loaded client, the test passed a player as dimension owner for contacts and a moving contraption as the rigid owner. X=2047 relative to +1 became -1 and X=-2047 relative to -1 became +1. The two X images 2047 and -1 gave identical projected endpoints. These are controlled input checks on an active client. The visual fixture is a rotating assembly, not rolling stock.
+
+Local stage `dist/qualification/atlas-create-1.20.1-6162201` contains hashes, artifacts and a review folder with 21 screenshots plus the per-loader inputs, observations and receipt. Run folders `crest-g1`, `crest-f1`, `crest-n1` are under `.codex-tmp/create-long`. The initial offline Fabric attempt lacked three cache entries. The ordinary dependency resolver supplied them on the successful builds.

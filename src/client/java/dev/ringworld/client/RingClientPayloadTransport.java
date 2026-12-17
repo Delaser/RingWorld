@@ -1,17 +1,17 @@
 package dev.ringworld.client;
 
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import dev.ringworld.net.RingPayload;
 
 /** Loader-neutral outbound payload capability and delivery adapter for client code. */
 public final class RingClientPayloadTransport {
     private static Adapter adapter = new Adapter() {
         @Override
-        public boolean canSend(CustomPacketPayload.Type<?> type) {
+        public boolean canSend(RingPayload.Type<?> type) {
             return false;
         }
 
         @Override
-        public void send(CustomPacketPayload payload) {
+        public void send(RingPayload payload) {
             throw new IllegalStateException("RingWorld client payload transport is not configured");
         }
     };
@@ -23,17 +23,17 @@ public final class RingClientPayloadTransport {
         adapter = configuredAdapter;
     }
 
-    public static boolean canSend(CustomPacketPayload.Type<?> type) {
+    public static boolean canSend(RingPayload.Type<?> type) {
         return adapter.canSend(type);
     }
 
-    public static void send(CustomPacketPayload payload) {
+    public static void send(RingPayload payload) {
         adapter.send(payload);
     }
 
     /** Narrow loader-owned outbound payload capability and delivery adapter. */
     public interface Adapter {
-        boolean canSend(CustomPacketPayload.Type<?> type);
-        void send(CustomPacketPayload payload);
+        boolean canSend(RingPayload.Type<?> type);
+        void send(RingPayload payload);
     }
 }

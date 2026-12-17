@@ -18,7 +18,7 @@ public final class RingRuntimeFrameEvidence {
         if (writer == null) {
             // The native multiplayer fixture applies its options before login.
             // Startup remains separately timed; streaming and all later frames are retained.
-            if (client.player == null || client.level == null || !client.isGameLoadFinished()) return;
+            if (client.player == null || client.level == null || client.getOverlay() != null) return;
             var metadata = new JsonObject();
             String label = System.getProperty("ringworld.runtimeFrameLabel",
                     System.getProperty("ringworld.multiplayerTestRole", "client"));

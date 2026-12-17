@@ -4,6 +4,7 @@ import com.mojang.blaze3d.shaders.Uniform;
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.RingAtlasLightTuning;
 import dev.ringworld.client.render.RingCloudShaderState;
+import dev.ringworld.client.render.RingSectionShader;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.world.RingCloudBounds;
 import dev.ringworld.world.RingDimensionReport;
@@ -14,6 +15,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -25,7 +27,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * the GLSL compatibility layer mechanical and leaves unrelated shaders alone.
  */
 @Mixin(ShaderInstance.class)
-abstract class GlobalSettingsMixin {
+abstract class GlobalSettingsMixin implements RingSectionShader {
+    @Unique private boolean ringworld$applyingSection;
+
+    @Override
+    public boolean ringworld$setApplyingSection(boolean applying) {
+        boolean previous = ringworld$applyingSection;
+        ringworld$applyingSection = applying;
+        return previous;
+    }
+
     @Inject(method = "apply", at = @At("HEAD"))
     private void ringworld$publishLayout(CallbackInfo ci) {
         ShaderInstance shader = (ShaderInstance)(Object)this;
@@ -33,14 +44,24 @@ abstract class GlobalSettingsMixin {
         RingGeometry geometry = ClientRingState.geometry();
         Minecraft client = Minecraft.getInstance();
 
+        RingGeometry terrain = ClientRingState.terrainGeometry();
+        if (terrain != null && terrain.toroidal() && shader.CHUNK_OFFSET != null) {
+            Vec3 eye = client.gameRenderer.getMainCamera().getPosition();
+            set(shader, "RingWorldLayout", ringworld$applyingSection ? 2 : 0,
+                    terrain.circumferenceBlocks(), terrain.widthBlocks(), 0);
+            set(shader, "RingWorldCamera", (float)eye.x, (float)eye.y, (float)eye.z, 0.0F);
+            return;
+        }
         int active = geometry == null ? 0 : 1;
         int circumference = geometry == null ? 0 : geometry.circumferenceBlocks();
         int ringWidth = geometry == null ? 0 : geometry.widthBlocks();
         int wallHeight = geometry == null ? 0 : ClientRingState.wallHeightBlocks();
-        set(shader, "RingWorldLayout", active, circumference, ringWidth, wallHeight);
+        // The same terrain program also draws BLOCK buffers with a curved object pose.
+        boolean posedBuffer = shader.CHUNK_OFFSET != null && !ringworld$applyingSection;
+        set(shader, "RingWorldLayout", posedBuffer ? 0 : active, circumference, ringWidth, wallHeight);
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
         set(shader, "RingWorldCamera", (float)camera.x, (float)camera.y,
-                (float)camera.z, 0.0F);
+                (float)camera.z, dev.ringworld.client.RingDistortionTuning.axisBlend(geometry, camera));
         var correction = geometry == null ? null
                 : dev.ringworld.client.RingDistortionTuning.projection(geometry, camera);
         set(shader, "RingWorldDistortion",
@@ -96,6 +117,8 @@ abstract class GlobalSettingsMixin {
         set(shader, "RingWorldLegacyProxyRevealScale",
                 geometry == null ? 1.0F
                         : RingSurfaceTextureRenderer.legacyProxyRevealScale());
+        set(shader, "RingWorldLegacyGenerationFog",
+                geometry == null ? 0.0F : RingSurfaceTextureRenderer.legacyProxyGenerationFog());
         set(shader, "RingWorldLegacyProxyDrawn",
                 geometry == null ? 1.0F
                         : RingSurfaceTextureRenderer.legacyProxyDrawnThisFrame());
@@ -108,6 +131,13 @@ abstract class GlobalSettingsMixin {
                 profile == null ? 0.0F : profile.visualProfileVersion(),
                 cloudBounds == null ? 0.0F : (float)cloudBounds.minimumZ(),
                 cloudBounds == null ? 0.0F : (float)cloudBounds.maximumZ());
+        Uniform waterReady = shader.getUniform("RingWorldWaterReady");
+        if (waterReady != null) {
+            int surface = active == 1 ? RingSurfaceTextureRenderer.waterSurfaceTexture() : 0;
+            waterReady.set(surface == 0 ? 0.0F : 1.0F);
+            shader.setSampler("RingWorldSurface", surface == 0
+                    ? com.mojang.blaze3d.systems.RenderSystem.getShaderTexture(0) : surface);
+        }
         waterBounds(shader, client, "RingWorldWaterStill", "block/water_still", active == 1);
         waterBounds(shader, client, "RingWorldWaterFlow", "block/water_flow", active == 1);
         var atlasLight = RingAtlasLightTuning.profile();
@@ -117,7 +147,7 @@ abstract class GlobalSettingsMixin {
     }
 
     private static void waterBounds(ShaderInstance shader, Minecraft client, String uniform, String path, boolean active) {
-        var texture = net.minecraft.resources.ResourceLocation.withDefaultNamespace(path);
+        var texture = new net.minecraft.resources.ResourceLocation(path);
         var sprite = active && client.level != null ? client.getTextureAtlas(
                 net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS).apply(texture) : null;
         if (sprite == null || !sprite.contents().name().equals(texture)) {

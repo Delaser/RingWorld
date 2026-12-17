@@ -301,7 +301,7 @@ public final class RingWorldCreationUiTestClient {
                 client, NARROW_FRAMEBUFFER_WIDTH / 4, MINIMUM_SCALE_FOUR_LOGICAL_HEIGHT)
                 || !screen.ringworld$automationHasLayout(32_768, 512, 160)
                 || !screen.ringworld$automationMonumentRequested()
-                || !hasMetric(screen, "Lap: 32,768÷4.317 = 2h 06m")) {
+                || !hasMetric(screen, "Lap: 32,768Ã·4.317 = 2h 06m")) {
             fail(client, "the compact editor did not retain the Large draft at 320-wide scale 4");
             return;
         }
@@ -335,8 +335,8 @@ public final class RingWorldCreationUiTestClient {
                 || !screen.ringworld$automationHasLayout(2_048, 128, 160)
                 || screen.ringworld$automationMonumentAvailable()
                 || screen.ringworld$automationMonumentRequested()
-                || !hasMetric(screen, "Lap: 2,048÷4.317 = 7m 54s")
-                || !hasMetric(screen, "Chunks: 128×8 = 1,024")
+                || !hasMetric(screen, "Lap: 2,048Ã·4.317 = 7m 54s")
+                || !hasMetric(screen, "Chunks: 128Ã—8 = 1,024")
                 || !hasMetric(screen, "Small is experimental: portal may need mining")) {
             fail(client, "the Small preset or its live maths/monument state was incorrect");
             return;
@@ -355,7 +355,7 @@ public final class RingWorldCreationUiTestClient {
                         RingWorldSettings.DEFAULT_WIDTH,
                         RingWorldSettings.DEFAULT_WALL_HEIGHT)
                 || !screen.ringworld$automationMonumentAvailable()
-                || !hasMetric(screen, "Lap: 16,384÷4.317 = 1h 03m")) {
+                || !hasMetric(screen, "Lap: 16,384Ã·4.317 = 1h 03m")) {
             fail(client, "the Medium preset or its live maths was incorrect");
             return;
         }
@@ -369,7 +369,7 @@ public final class RingWorldCreationUiTestClient {
         RingWorldCreationScreen screen = creationScreen(client);
         if (screen == null || !screen.ringworld$automationCanApply()
                 || !screen.ringworld$automationHasLayout(32_768, 512, 160)
-                || !hasMetric(screen, "Lap: 32,768÷4.317 = 2h 06m")) {
+                || !hasMetric(screen, "Lap: 32,768Ã·4.317 = 2h 06m")) {
             fail(client, "the Large preset or its live maths was incorrect");
             return;
         }
@@ -412,12 +412,12 @@ public final class RingWorldCreationUiTestClient {
     private void captureConfirmationAndAccept(Minecraft client) {
         if (!(client.screen instanceof ConfirmScreen confirm)
                 || !"Use layout".equals(((ConfirmScreenAccessor) confirm)
-                        .ringworld$exitButtons().getFirst().getMessage().getString())) {
+                        .ringworld$exitButtons().get(0).getMessage().getString())) {
             fail(client, "the real layout confirmation screen was not opened");
             return;
         }
         capture(client, "creation-ui-16-confirm-layout-scale4", () -> {
-            ((ConfirmScreenAccessor) confirm).ringworld$exitButtons().getFirst()
+            ((ConfirmScreenAccessor) confirm).ringworld$exitButtons().get(0)
                     .onPress();
             armAndAdvance();
         });
@@ -581,7 +581,7 @@ public final class RingWorldCreationUiTestClient {
             fail(client, "cancel did not ask to discard the changed seed");
             return;
         }
-        ((ConfirmScreenAccessor)confirm).ringworld$exitButtons().getFirst()
+        ((ConfirmScreenAccessor)confirm).ringworld$exitButtons().get(0)
                 .onPress();
         if (client.screen != screen
                 || !"24680".equals(owner.ringworld$seedText())) {

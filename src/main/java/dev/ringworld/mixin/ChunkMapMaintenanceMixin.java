@@ -1,5 +1,6 @@
 package dev.ringworld.mixin;
 
+import dev.ringworld.server.RingAtlasPregenerationService;
 import dev.ringworld.server.RingChunkWorkContext;
 import dev.ringworld.server.RingChunkMaintenanceBudget;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
@@ -12,9 +13,7 @@ import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import dev.ringworld.server.RingChunkWriteTracker;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.level.ChunkPos;
-import java.util.concurrent.CompletableFuture;
+import dev.ringworld.server.RingChunkWriteAccess;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -24,18 +23,26 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Bound ordinary RingWorld chunk snapshot work; explicit save/flush paths stay vanilla. */
 @Mixin(ChunkMap.class)
-abstract class ChunkMapMaintenanceMixin {
+abstract class ChunkMapMaintenanceMixin implements RingChunkWriteAccess, RingChunkMaintenanceBudget.WritePressure {
     @Shadow @Final private ServerLevel level;
     @Shadow private volatile Long2ObjectLinkedOpenHashMap<ChunkHolder> visibleChunkMap;
     @Shadow @Final private Long2LongMap chunkSaveCooldowns;
     @Unique private final RingChunkWriteTracker ringworld$writes = new RingChunkWriteTracker();
     @Shadow @Final private LongSet toDrop;
+    @Shadow @Final private Long2ObjectLinkedOpenHashMap<ChunkHolder> pendingUnloads;
+
+    @Override public int ringworld$activeWrites() { return ringworld$writes.active(); }
+    @Override public long ringworld$unloadPressure() {
+        return RingChunkMaintenanceBudget.unloadPressure(toDrop.size(), pendingUnloads.size(), unloadQueue.size());
+    }
+
     @Shadow @Final private Queue<Runnable> unloadQueue;
     @Shadow private boolean saveChunkIfNeeded(ChunkHolder holder) { throw new AssertionError(); }
     @Unique private long[] ringworld$saveKeys;
@@ -120,10 +127,12 @@ abstract class ChunkMapMaintenanceMixin {
                 && (ringworld$tasks == 0 || System.nanoTime() - ringworld$start < ringworld$budget.nanos());
     }
 
-    @Redirect(method = "processUnloads", at = @At(value = "INVOKE", target = "Ljava/util/Queue;size()I"))
-    private int ringworld$boundedMandatoryDrain(Queue<Runnable> queue) {
-        int size = queue.size();
-        return ringworld$ordinaryTick ? Math.min(size, 2000) : size;
+    // Vanilla computes max(0, queueSize - 2000). Limit only that extra work
+    // during ordinary ticks. Other schedulers may own the queue size query.
+    @ModifyArg(method = "processUnloads", index = 1, at = @At(value = "INVOKE",
+            target = "Ljava/lang/Math;max(II)I", remap = false))
+    private int ringworld$boundedMandatoryDrain(int excess) {
+        return ringworld$ordinaryTick ? 0 : excess;
     }
 
     @Redirect(method = "processUnloads", at = @At(value = "INVOKE", target = "Lit/unimi/dsi/fastutil/longs/LongIterator;hasNext()Z", remap = false))
@@ -159,11 +168,9 @@ abstract class ChunkMapMaintenanceMixin {
         } else task.run();
     }
 
-    /** 1.21.1 has no native active-write counter; retain its original future and error handling. */
-    @Redirect(method = "save", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkMap;write(Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/nbt/CompoundTag;)Ljava/util/concurrent/CompletableFuture;"))
-    private CompletableFuture<Void> ringworld$trackWrite(ChunkMap map, ChunkPos position, CompoundTag data) {
-        if (level.dimension() != Level.OVERWORLD) return map.write(position, data);
-        return ringworld$writes.track(() -> map.write(position, data));
+    @Override
+    public RingChunkWriteTracker ringworld$chunkWrites() {
+        return level.dimension() == Level.OVERWORLD ? ringworld$writes : null;
     }
 
     /** Eager saves are the final loop in processUnloads on this Minecraft ABI. */
@@ -175,6 +182,7 @@ abstract class ChunkMapMaintenanceMixin {
 
     @Inject(method = "save", at = @At("HEAD"))
     private void ringworld$saveAttempt(ChunkAccess chunk, CallbackInfoReturnable<Boolean> cir) {
+        if (level.dimension() == Level.OVERWORLD) RingAtlasPregenerationService.captureSavingChunk(level, chunk);
         if (ringworld$ordinaryTick) ringworld$saves++;
     }
 }

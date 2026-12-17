@@ -1,23 +1,27 @@
 package dev.ringworld.net;
 
 import dev.ringworld.RingWorldMod;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /** Commits an atlas revision after every preceding changed tile has been sent. */
 public record RingTerrainAtlasRevisionPayload(long worldHash, long revision)
-        implements CustomPacketPayload {
+        implements RingPayload {
     public static final Type<RingTerrainAtlasRevisionPayload> ID = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(RingWorldMod.MOD_ID, "terrain_atlas_revision_v1"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, RingTerrainAtlasRevisionPayload> CODEC =
-            StreamCodec.composite(
-                    RingWireCodecs.LONG, RingTerrainAtlasRevisionPayload::worldHash,
-                    ByteBufCodecs.VAR_LONG, RingTerrainAtlasRevisionPayload::revision,
-                    RingTerrainAtlasRevisionPayload::new);
+            new ResourceLocation(RingWorldMod.MOD_ID, "terrain_atlas_revision_v1"), RingTerrainAtlasRevisionPayload::decode);
 
     @Override
-    public Type<? extends CustomPacketPayload> type() { return ID; }
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeLong(worldHash);
+        buffer.writeVarLong(revision);
+    }
+
+    private static RingTerrainAtlasRevisionPayload decode(FriendlyByteBuf buffer) {
+        return new RingTerrainAtlasRevisionPayload(
+                buffer.readLong(),
+                buffer.readVarLong());
+    }
+
+    @Override
+    public Type<? extends RingPayload> type() { return ID; }
 }

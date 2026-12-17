@@ -12,9 +12,8 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArgs;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 /** Keeps vanilla filled-map sampling in the map's nearest periodic X image. */
 @Mixin(MapItem.class)
@@ -36,13 +35,11 @@ abstract class MapItemMixin {
                 : RingMapCompassSupport.canonicalMapSampleChunkX(geometry, imageChunkX), chunkZ);
     }
 
-    @ModifyArgs(method = "update", at = @At(value = "INVOKE",
+    @ModifyArg(method = "update", index = 1, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/saveddata/maps/MapItemSavedData;checkBanners(Lnet/minecraft/world/level/BlockGetter;II)V"))
-    private void ringworld$canonicalBannerSampleX(Args args) {
-        BlockGetter level = args.get(0);
-        if (!(level instanceof Level mapLevel)) return;
-        RingGeometry geometry = geometry(mapLevel);
-        if (geometry != null) args.set(1, geometry.wrapBlockX(args.get(1)));
+    private int ringworld$canonicalBannerSampleX(BlockGetter level, int x, int z) {
+        RingGeometry geometry = level instanceof Level mapLevel ? geometry(mapLevel) : null;
+        return geometry == null ? x : geometry.wrapBlockX(x);
     }
 
     private static RingGeometry geometry(Level level) {

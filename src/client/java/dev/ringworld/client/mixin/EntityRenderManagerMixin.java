@@ -26,7 +26,7 @@ abstract class EntityRenderManagerMixin {
                                             float yaw, float tickProgress,
                                             PoseStack originalMatrices, MultiBufferSource buffers,
                                             int packedLight) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (geometry == null) {
             matrices.translate(x, y, z);

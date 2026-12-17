@@ -16,9 +16,9 @@ class RingWallStyleTest {
     void everyPresetRoundTripsThroughTheSavedCodec() {
         for (RingWallStyle.Preset preset : RingWallStyle.Preset.values()) {
             var encoded = RingWallStyle.CODEC.encodeStart(JsonOps.INSTANCE, preset.style())
-                    .getOrThrow();
+                    .result().orElseThrow();
             assertEquals(preset.style(), RingWallStyle.CODEC.parse(JsonOps.INSTANCE, encoded)
-                    .getOrThrow());
+                    .result().orElseThrow());
         }
     }
 

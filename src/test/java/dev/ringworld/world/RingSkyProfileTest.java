@@ -15,9 +15,9 @@ class RingSkyProfileTest {
                 RingSkyProfile profile = new RingSkyProfile(
                         backdrop, source, RingSkyProfile.FORMAT_VERSION);
                 var encoded = RingSkyProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile)
-                        .getOrThrow();
+                        .result().orElseThrow();
                 assertEquals(profile, RingSkyProfile.CODEC.parse(JsonOps.INSTANCE, encoded)
-                        .getOrThrow());
+                        .result().orElseThrow());
             }
         }
     }

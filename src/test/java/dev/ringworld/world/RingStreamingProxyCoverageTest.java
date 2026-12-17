@@ -130,7 +130,7 @@ final class RingStreamingProxyCoverageTest {
     }
 
     private static double smootherstep(double edge0, double edge1, double value) {
-        double t = Math.clamp((value - edge0) / Math.max(0.0001, edge1 - edge0),
+        double t = net.minecraft.util.Mth.clamp((value - edge0) / Math.max(0.0001, edge1 - edge0),
                 0.0, 1.0);
         return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
     }

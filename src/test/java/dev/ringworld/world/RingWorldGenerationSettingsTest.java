@@ -11,8 +11,8 @@ class RingWorldGenerationSettingsTest {
         RingWorldGenerationSettings original = new RingWorldGenerationSettings(
                 RingAtlasFidelity.VERY_HIGH, RingWorldLayout.ARCHIPELAGO,
                 true, true, RingWorldGenerationSettings.FORMAT_VERSION);
-        var json = RingWorldGenerationSettings.CODEC.encodeStart(JsonOps.INSTANCE, original).getOrThrow();
-        assertEquals(original, RingWorldGenerationSettings.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        var json = RingWorldGenerationSettings.CODEC.encodeStart(JsonOps.INSTANCE, original).result().orElseThrow();
+        assertEquals(original, RingWorldGenerationSettings.CODEC.parse(JsonOps.INSTANCE, json).result().orElseThrow());
     }
 
     @Test

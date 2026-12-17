@@ -12,6 +12,9 @@
   },
   "custom": {
     "ringworld:compatibility_api": 1,
+    "sodium:options": {
+      "mixin.features.render.world.clouds": false
+    },
     "lithium:options": {
       "mixin.ai.poi.tasks": false
     }
@@ -28,6 +31,7 @@
   },
   "mixins": [
     "ringworld.mixins.json",
+    "ringworld.create608.mixins.json",
     "ringworld.fabric.mixins.json",
     {
       "config": "ringworld.client.mixins.json",
@@ -37,7 +41,7 @@
   "depends": {
     "fabricloader": ">=0.16.14",
     "minecraft": "${minecraft_version}",
-    "java": ">=21",
+    "java": ">=17",
     "fabric-api": "*"
   }
 }

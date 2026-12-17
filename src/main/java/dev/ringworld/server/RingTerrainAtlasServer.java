@@ -26,27 +26,29 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import dev.ringworld.net.RingPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
+import java.util.LinkedHashSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 
 /** Loader-neutral command and streaming coordinator for the authoritative atlas service. */
 public final class RingTerrainAtlasServer {
@@ -59,17 +61,19 @@ public final class RingTerrainAtlasServer {
     }
     private static final int STREAM_TILES_PER_TICK = 8;
     private static final int PROGRESS_INTERVAL_TICKS = 20;
+    private static final Map<ServerLevel, Set<ServerGamePacketListenerImpl>> WAITING_FOR_ATLAS = new HashMap<>();
     private static final Map<UUID, ClientStream> STREAMS = new HashMap<>();
     private static final Map<UUID, ProgressObserver> PROGRESS_OBSERVERS = new HashMap<>();
     private static final Map<ServerLevel, PreviewJob> PREVIEW_JOBS = new WeakHashMap<>();
+    private static final Map<ServerLevel, Overview> OVERVIEWS = new WeakHashMap<>();
     private static final ExecutorService PREVIEW_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "RingWorld staged terrain preview");
         thread.setDaemon(true);
         return thread;
     });
     private static PayloadTransport transport = new PayloadTransport() {
-        @Override public boolean canSend(ServerPlayer player, CustomPacketPayload.Type<?> type) { return false; }
-        @Override public void send(ServerPlayer player, CustomPacketPayload payload) {
+        @Override public boolean canSend(ServerPlayer player, RingPayload.Type<?> type) { return false; }
+        @Override public void send(ServerPlayer player, RingPayload payload) {
             throw new IllegalStateException("RingWorld server payload transport is not configured");
         }
     };
@@ -103,6 +107,13 @@ public final class RingTerrainAtlasServer {
                                             ? "RingWorld Overworld is unavailable"
                                             : "RingWorld atlas: " + RingAtlasPregenerationService.status(world)), false);
                                     return world == null ? 0 : 1;
+                                }))
+                                .then(Commands.literal("recolour").executes(context -> {
+                                    ServerLevel world = context.getSource().getServer().getLevel(Level.OVERWORLD);
+                                    if (world == null) return 0;
+                                    String result = RingAtlasPregenerationService.recolour(world);
+                                    context.getSource().sendSuccess(() -> Component.literal("RingWorld Atlas " + result), false);
+                                    return 1;
                                 }))
                                 .then(Commands.literal("start").executes(context -> control(
                                         context.getSource().getServer().getLevel(Level.OVERWORLD),
@@ -268,16 +279,26 @@ public final class RingTerrainAtlasServer {
         return true;
     }
 
-    public static void load(ServerLevel world) { RingAtlasPregenerationService.load(world); }
+    public static void load(ServerLevel world) { load(world, true); }
     public static void load(ServerLevel world, boolean allowBackgroundAutostart) {
         RingAtlasPregenerationService.load(world, allowBackgroundAutostart);
+        Set<ServerGamePacketListenerImpl> waiting = WAITING_FOR_ATLAS.remove(world);
+        if (waiting == null) return;
+        for (ServerGamePacketListenerImpl connection : waiting) {
+            ServerPlayer player = connection.player;
+            if (world.getServer().getPlayerList().getPlayer(player.getUUID()) == player
+                    && player.connection == connection) sendMetadata(player);
+        }
     }
     public static void unload(ServerLevel world) {
+        WAITING_FOR_ATLAS.remove(world);
         RingAtlasPregenerationService.unload(world);
         STREAMS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PROGRESS_OBSERVERS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PreviewJob previewJob = PREVIEW_JOBS.remove(world);
         if (previewJob != null) previewJob.cancel();
+        Overview overview = OVERVIEWS.remove(world);
+        if (overview != null) overview.cancel();
     }
     public static void captureLoadedChunk(ServerLevel world, LevelChunk chunk) {
         RingAtlasPregenerationService.captureLoadedChunk(world, chunk);
@@ -305,9 +326,15 @@ public final class RingTerrainAtlasServer {
                     "RingWorld client terrain-atlas protocol is missing or out of date."));
             return;
         }
-        RingTerrainAtlas atlas;
-        try { atlas = RingAtlasPregenerationService.atlas(overworld); }
-        catch (IllegalStateException ignored) { return; }
+        // The geometry ACK is consumed exactly once. Deliver its metadata when the
+        // authoritative Atlas attaches if this connection acknowledged during load.
+        if (RingAtlasPregenerationService.active(overworld).isEmpty()) {
+            WAITING_FOR_ATLAS.computeIfAbsent(overworld, ignored -> new HashSet<>()).add(player.connection);
+            RingWorldMod.LOGGER.info("Deferring RingWorld Atlas metadata for {} until Overworld Atlas load",
+                    player.getName().getString());
+            return;
+        }
+        RingTerrainAtlas atlas = RingAtlasPregenerationService.atlas(overworld);
         sendBuildingSettings(player);
         RingWorldMod.LOGGER.info("[atlas-cache-identity] server revision={} content={} complete={}",
                 atlas.revision(), Long.toUnsignedString(atlas.contentFingerprint(), 16), atlas.isComplete());
@@ -430,20 +457,31 @@ public final class RingTerrainAtlasServer {
         try { atlas = RingAtlasPregenerationService.atlas(overworld); }
         catch (IllegalStateException ignored) { return; }
         if (atlas.worldHash() != worldHash || clientRevision < 0L) return;
-        Queue<RingAtlasPregenerationService.TileCoordinate> tiles = new ArrayDeque<>();
         boolean exactCompleteCache = cacheComplete && atlas.isComplete()
                 && dev.ringworld.world.RingAtlasCacheIdentity.matches(atlas.revision(), atlas.contentFingerprint(),
                         clientRevision, clientContentFingerprint);
-        if (!exactCompleteCache) {
-            for (int z = 0; z < atlas.tileRows(); z++) for (int x = 0; x < atlas.tileColumns(); x++) {
-                tiles.add(new RingAtlasPregenerationService.TileCoordinate(x, z));
+        ClientStream stream = new ClientStream(overworld, atlas,
+                exactCompleteCache ? clientRevision : -1L,
+                !exactCompleteCache && atlas.isComplete()
+                        ? RingAtlasTileOrder.around(atlas, player.getX(), player.getZ()) : null);
+        STREAMS.put(player.getUUID(), stream);
+        if (stream.awaitingOverview() && !Boolean.getBoolean("ringworld.disableSeedPreview")
+                && transport.canSend(player, RingTerrainPreviewPayload.ID)) {
+            try {
+                Overview job = OVERVIEWS.get(overworld);
+                if (job == null || !job.reusable(atlas)) {
+                    if (job != null) job.cancel();
+                    job = new Overview(atlas, PREVIEW_EXECUTOR);
+                    OVERVIEWS.put(overworld, job);
+                }
+                stream.attachOverview(job);
+            } catch (RuntimeException exception) {
+                RingWorldMod.LOGGER.warn("Could not start Atlas overview. Tile transfer continues", exception);
             }
         }
-        STREAMS.put(player.getUUID(), new ClientStream(overworld, tiles,
-                exactCompleteCache ? clientRevision : -1L));
-        if (!tiles.isEmpty()) {
-            RingWorldMod.LOGGER.info("Streaming {} RingWorld terrain atlas tiles (~{} KiB) to {}", tiles.size(),
-                    Math.max(1L, atlas.estimatedWireBytes() / 1_024L), player.getName().getString());
+        if (!exactCompleteCache) {
+            RingWorldMod.LOGGER.info("Streaming {} populated RingWorld terrain atlas tiles to {}",
+                    stream.initialTiles.cardinality(), player.getName().getString());
         }
     }
 
@@ -529,6 +567,10 @@ public final class RingTerrainAtlasServer {
     /** Fabric lifecycle adapter calls this on disconnect so old observer state cannot leak into a new session. */
     public static void clearPlayer(ServerPlayer player) {
         UUID playerId = player.getUUID();
+        WAITING_FOR_ATLAS.values().removeIf(waiting -> {
+            waiting.remove(player.connection);
+            return waiting.isEmpty();
+        });
         STREAMS.remove(playerId);
         PROGRESS_OBSERVERS.remove(playerId);
         var iterator = PREVIEW_JOBS.entrySet().iterator();
@@ -662,7 +704,7 @@ public final class RingTerrainAtlasServer {
         if (dirty.isEmpty()) return;
         for (ClientStream stream : STREAMS.values()) {
             if (stream.world != world) continue;
-            for (RingAtlasPregenerationService.TileCoordinate tile : dirty) if (stream.known.add(tile)) stream.tiles.add(tile);
+            for (RingAtlasPregenerationService.TileCoordinate tile : dirty) stream.queueChange(tile);
         }
     }
 
@@ -670,15 +712,26 @@ public final class RingTerrainAtlasServer {
         RingTerrainAtlas atlas;
         try { atlas = RingAtlasPregenerationService.atlas(world); }
         catch (IllegalStateException ignored) { return; }
+        Overview current = OVERVIEWS.get(world);
+        if (current != null && (!atlas.isComplete() || current.worldHash != atlas.worldHash())) {
+            OVERVIEWS.remove(world);
+            current.cancel();
+        }
+        TileBatch batch = null;
         for (ServerPlayer player : world.players()) {
             ClientStream stream = STREAMS.get(player.getUUID());
             if (stream == null || stream.world != world || !transport.canSend(player, RingTerrainAtlasTilePayload.ID)) continue;
-            for (int count = 0; count < STREAM_TILES_PER_TICK && !stream.tiles.isEmpty(); count++) {
-                RingAtlasPregenerationService.TileCoordinate tile = stream.tiles.remove();
-                stream.known.remove(tile);
-                transport.send(player, new RingTerrainAtlasTilePayload(atlas.worldHash(), tile.x(), tile.z(), atlas.encodeTile(tile.x(), tile.z())));
+            byte[] overview = stream.takeOverview(atlas);
+            if (overview != null && transport.canSend(player, RingTerrainPreviewPayload.ID)) {
+                sendPreviewPayload(player, atlas.worldHash(), overview, RingTerrainPreviewStage.CURRENT);
             }
-            if (stream.tiles.isEmpty() && atlas.isComplete()
+            for (int count = 0; count < STREAM_TILES_PER_TICK && stream.hasTiles(); count++) {
+                RingAtlasPregenerationService.TileCoordinate tile = stream.nextTile();
+                if (batch == null && world.players().size() > 1) batch = new TileBatch(atlas);
+                byte[] data = batch == null ? atlas.encodeTile(tile.x(), tile.z()) : batch.data(tile);
+                transport.send(player, new RingTerrainAtlasTilePayload(atlas.worldHash(), tile.x(), tile.z(), data));
+            }
+            if (!stream.hasTiles() && atlas.isComplete()
                     && !RingAtlasPregenerationService.hasPendingDirtyTiles(world)) {
                 if (stream.committedRevision != atlas.revision()
                         && transport.canSend(player, RingTerrainAtlasRevisionPayload.ID)) {
@@ -690,17 +743,105 @@ public final class RingTerrainAtlasServer {
         }
     }
 
-    private static final class ClientStream {
+    /** One world, one server tick. The two loader transports read these bytes
+     * without mutating them. Keep at most two players' tile budgets even if
+     * everyone is streaming a different area. */
+    static final class TileBatch {
+        private final RingTerrainAtlas atlas;
+        private final Map<RingAtlasPregenerationService.TileCoordinate, byte[]> encoded = new HashMap<>();
+        private long fingerprint;
+
+        TileBatch(RingTerrainAtlas atlas) {
+            this.atlas = atlas;
+            this.fingerprint = atlas.contentFingerprint();
+        }
+
+        byte[] data(RingAtlasPregenerationService.TileCoordinate tile) {
+            // A reentrant send hook can edit the world before a revision advances.
+            if (fingerprint != atlas.contentFingerprint()) {
+                encoded.clear();
+                fingerprint = atlas.contentFingerprint();
+            }
+            byte[] data = encoded.get(tile);
+            if (data != null) return data;
+            data = atlas.encodeTile(tile.x(), tile.z());
+            if (encoded.size() < 2 * STREAM_TILES_PER_TICK) encoded.put(tile, data);
+            return data;
+        }
+    }
+
+    static final class ClientStream {
         private final ServerLevel world;
-        private final Queue<RingAtlasPregenerationService.TileCoordinate> tiles;
-        private final Set<RingAtlasPregenerationService.TileCoordinate> known = new HashSet<>();
+        private final int columns;
+        private final java.util.BitSet initialTiles;
+        private final RingAtlasTileOrder order;
+        private int initialOrdinal;
+        private int nextInitialTile;
+        private boolean lastWasChange;
+        private final LinkedHashSet<RingAtlasPregenerationService.TileCoordinate> changes = new LinkedHashSet<>();
         private long committedRevision;
-        private ClientStream(ServerLevel world, Queue<RingAtlasPregenerationService.TileCoordinate> tiles,
-                             long committedRevision) {
+        private final boolean completeAtStart;
+        private Overview overview;
+
+        ClientStream(ServerLevel world, RingTerrainAtlas atlas, long committedRevision) {
+            this(world, atlas, committedRevision, null);
+        }
+
+        ClientStream(ServerLevel world, RingTerrainAtlas atlas, long committedRevision, RingAtlasTileOrder order) {
             this.world = world;
-            this.tiles = tiles;
+            this.columns = atlas.tileColumns();
+            this.completeAtStart = atlas.isComplete();
+            this.initialTiles = committedRevision >= 0 ? new java.util.BitSet() : atlas.populatedTiles();
+            this.order = committedRevision < 0 && atlas.isComplete() ? order : null;
+            nextInitialTile = this.order == null ? initialTiles.nextSetBit(0) : this.order.index(0);
             this.committedRevision = committedRevision;
-            this.known.addAll(tiles);
+        }
+
+        // Avoid preview traffic for a warm cache or less than two seconds of tiles.
+        boolean awaitingOverview() {
+            return committedRevision < 0 && completeAtStart
+                    && initialTiles.cardinality() >= STREAM_TILES_PER_TICK * 40;
+        }
+
+        void attachOverview(Overview job) {
+            if (awaitingOverview()) overview = job;
+        }
+
+        /** A slow worker never holds up a tile or publishes over a finished download. */
+        byte[] takeOverview(RingTerrainAtlas atlas) {
+            Overview pending = overview;
+            if (pending == null) return null;
+            if (!atlas.isComplete() || pending.worldHash != atlas.worldHash() || nextInitialTile < 0) {
+                overview = null;
+                return null;
+            }
+            if (!pending.task.isDone()) return null;
+            overview = null;
+            return pending.task.isCancelled() ? null : pending.encoded;
+        }
+
+        void queueChange(RingAtlasPregenerationService.TileCoordinate tile) {
+            // Pending initial tiles will be read live. Newly populated or already-sent tiles need delivery.
+            if (!initialTiles.get(tile.z() * columns + tile.x())) changes.add(tile);
+        }
+
+        boolean hasTiles() {
+            return nextInitialTile >= 0 || !changes.isEmpty();
+        }
+
+        RingAtlasPregenerationService.TileCoordinate nextTile() {
+            if (!changes.isEmpty() && (nextInitialTile < 0 || !lastWasChange)) {
+                lastWasChange = true;
+                var first = changes.iterator();
+                var tile = first.next();
+                first.remove();
+                return tile;
+            }
+            lastWasChange = false;
+            int index = nextInitialTile;
+            initialTiles.clear(index);
+            nextInitialTile = order == null ? initialTiles.nextSetBit(index + 1) : order.index(++initialOrdinal);
+            return new RingAtlasPregenerationService.TileCoordinate(index % columns, index / columns);
         }
     }
 
@@ -709,6 +850,36 @@ public final class RingTerrainAtlasServer {
         private long lastSentTick = Long.MIN_VALUE / 2;
         private AtlasPregenerationState state;
         private ProgressObserver(ServerLevel world) { this.world = world; }
+    }
+
+    /** One immutable worker snapshot per world. Do not retain a world in the worker. */
+    static final class Overview {
+        private final long worldHash;
+        private final long fingerprint;
+        private final FutureTask<Void> task;
+        private volatile byte[] encoded;
+
+        Overview(RingTerrainAtlas atlas, Executor executor) {
+            worldHash = atlas.worldHash();
+            fingerprint = atlas.contentFingerprint();
+            RingTerrainAtlas snapshot = atlas.snapshot();
+            task = new FutureTask<>(() -> {
+                try {
+                    encoded = RingTerrainPreview.fromAtlas(snapshot).encode();
+                } catch (IOException | RuntimeException exception) {
+                    RingWorldMod.LOGGER.warn("Could not prepare Atlas overview. Tile transfer continues", exception);
+                }
+                return null;
+            });
+            executor.execute(task);
+        }
+
+        boolean reusable(RingTerrainAtlas atlas) {
+            return atlas.isComplete() && worldHash == atlas.worldHash() && !task.isCancelled()
+                    && (!task.isDone() || (encoded != null && fingerprint == atlas.contentFingerprint()));
+        }
+
+        void cancel() { task.cancel(true); }
     }
 
     private static final class PreviewJob {
@@ -728,7 +899,7 @@ public final class RingTerrainAtlasServer {
 
     /** Narrow loader-owned payload capability and delivery adapter. */
     public interface PayloadTransport {
-        boolean canSend(ServerPlayer player, CustomPacketPayload.Type<?> type);
-        void send(ServerPlayer player, CustomPacketPayload payload);
+        boolean canSend(ServerPlayer player, RingPayload.Type<?> type);
+        void send(ServerPlayer player, RingPayload payload);
     }
 }

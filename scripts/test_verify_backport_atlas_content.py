@@ -38,6 +38,17 @@ class BackportAtlasContentTests(unittest.TestCase):
                 self.assertEqual(1, report['presentCells'])
                 self.assertEqual(str(cell_content_identity(index, -64, 0x123456, 0x74, 0xABCDEF)), report['contentFingerprint'])
             self.assertNotIn('contentFingerprint', verify(saved, atlas, require_complete=False))
+            # The 1.5 two-layer Atlas uses the upper byte of each RGB field.
+            top, side = 0x80123456, 0xFFABCDEF
+            layered = struct.pack('>BhIBI', 1, -64, top, 0x74, side)
+            atlas.write_bytes(gzip.compress(header + layered + absent * (cells - 1)))
+            with self.assertRaisesRegex(ValueError, "not durably complete"):
+                verify(saved, atlas)
+            result = verify(saved, atlas, require_complete=False, include_content_identity=True)
+            self.assertEqual(1, result['layeredCells'])
+            self.assertEqual(str(cell_content_identity(0, -64, top, 0x74, side)), result['contentFingerprint'])
+            atlas.write_bytes(gzip.compress(header + layered * cells))
+            self.assertEqual(cells, verify(saved, atlas)['presentCells'])
 
 
 if __name__ == '__main__': unittest.main()

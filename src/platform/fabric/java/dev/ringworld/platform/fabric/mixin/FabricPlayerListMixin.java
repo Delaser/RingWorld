@@ -4,7 +4,6 @@ import dev.ringworld.net.RingWorldNetworking;
 import dev.ringworld.platform.fabric.FabricHeadlessPlayerAdmission;
 import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.players.PlayerList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,7 +27,7 @@ abstract class FabricPlayerListMixin {
             at = @At("HEAD"),
             cancellable = true)
     private void ringworld$rejectHeadlessBeforePlayLogin(
-            Connection connection, ServerPlayer player, CommonListenerCookie cookie,
+            Connection connection, ServerPlayer player,
             CallbackInfo ci) {
         if (FabricHeadlessPlayerAdmission.rejectBeforePlayLogin(connection, player)) ci.cancel();
     }
@@ -41,7 +40,7 @@ abstract class FabricPlayerListMixin {
                     ordinal = 0,
                     shift = At.Shift.AFTER))
     private void ringworld$sendSettingsBeforeInitialWorldPackets(
-            Connection connection, ServerPlayer player, CommonListenerCookie cookie,
+            Connection connection, ServerPlayer player,
             CallbackInfo ci) {
         RingWorldNetworking.sendSettings(player);
     }

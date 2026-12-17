@@ -18,12 +18,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelRenderer.class)
 abstract class ExteriorEntityVisibilityMixin {
     @Redirect(method = "renderLevel", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiled(Lnet/minecraft/core/BlockPos;)Z"))
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;isChunkCompiled(Lnet/minecraft/core/BlockPos;)Z"))
     private boolean ringworld$visibleOutsideTerrain(LevelRenderer renderer, BlockPos pos) {
         RingGeometry geometry = ClientRingState.geometry();
         if (geometry != null && (pos.getZ() < geometry.minWidthZ()
                 || pos.getZ() > geometry.maxWidthZ())) return true;
-        return renderer.isSectionCompiled(pos);
+        return renderer.isChunkCompiled(pos);
     }
 
     // Dormant fixture evidence: records entry into the native model-render pass.

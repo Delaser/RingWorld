@@ -9,11 +9,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RingProtocolIdentityTest {
     @Test
     void settingsChannelsNameTheirCurrentWireLayout() {
-        assertEquals("ringworld:settings_v7", RingSettingsPayload.ID.id().toString());
+        assertEquals("ringworld:settings_v8", RingSettingsPayload.ID.id().toString());
         assertEquals("ringworld:settings_ack_v3", RingSettingsAckPayload.ID.id().toString());
         assertEquals("ringworld:sky_profile_v1", RingSkyProfilePayload.ID.id().toString());
         assertEquals("ringworld:terrain_preview_v2",
                 RingTerrainPreviewPayload.ID.id().toString());
+    }
+
+    @Test
+    void preAxisPeerWithEveryOtherChannelCannotJoin() {
+        var oldChannels = java.util.Set.of("ringworld:settings_v7", "ringworld:sky_profile_v1",
+                "ringworld:building_settings_v1", "ringworld:terrain_preview_v2");
+        assertFalse(RingProtocolCapabilities.supportsRequiredClientbound(
+                type -> oldChannels.contains(type.id().toString())));
     }
 
     @Test

@@ -6,7 +6,7 @@ import dev.ringworld.world.RingInteractionCoordinates;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQueryPacket;
+import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQuery;
 import net.minecraft.network.protocol.game.ServerboundJigsawGeneratePacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCommandBlockPacket;
@@ -27,7 +27,7 @@ abstract class ClientConnectionMixin {
             method = "send(Lnet/minecraft/network/protocol/Packet;)V",
             at = @At("HEAD"), argsOnly = true)
     private Packet<?> ringworld$canonicalizeOutboundPosition(Packet<?> packet) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) return packet;
         if (packet instanceof ServerboundPlayerActionPacket action) {
             return new ServerboundPlayerActionPacket(action.getAction(), canonical(action.getPos(), geometry),
@@ -40,9 +40,10 @@ abstract class ClientConnectionMixin {
                     RingInteractionCoordinates.canonicalizeBlockHit(
                             geometry, hit.getBlockPos().getX(), hitPosition.x);
             BlockHitResult canonicalHit = new BlockHitResult(
-                    new Vec3(canonical.hitX(), hitPosition.y, hitPosition.z),
+                    new Vec3(canonical.hitX(), hitPosition.y, hitPosition.z
+                            + (geometry.wrapBlockZ(hit.getBlockPos().getZ()) - hit.getBlockPos().getZ())),
                     hit.getDirection(), new BlockPos(canonical.blockX(),
-                            hit.getBlockPos().getY(), hit.getBlockPos().getZ()),
+                            hit.getBlockPos().getY(), geometry.wrapBlockZ(hit.getBlockPos().getZ())),
                     hit.isInside());
             return new ServerboundUseItemOnPacket(interaction.getHand(), canonicalHit, interaction.getSequence());
         }
@@ -51,8 +52,8 @@ abstract class ClientConnectionMixin {
             return new ServerboundSignUpdatePacket(canonical(sign.getPos(), geometry), sign.isFrontText(),
                     lines[0], lines[1], lines[2], lines[3]);
         }
-        if (packet instanceof ServerboundBlockEntityTagQueryPacket query) {
-            return new ServerboundBlockEntityTagQueryPacket(
+        if (packet instanceof ServerboundBlockEntityTagQuery query) {
+            return new ServerboundBlockEntityTagQuery(
                     query.getTransactionId(), canonical(query.getPos(), geometry));
         }
         if (packet instanceof ServerboundSetCommandBlockPacket commandBlock) {
@@ -74,8 +75,7 @@ abstract class ClientConnectionMixin {
             return new ServerboundSetJigsawBlockPacket(
                     canonical(jigsawBlock.getPos(), geometry), jigsawBlock.getName(),
                     jigsawBlock.getTarget(), jigsawBlock.getPool(), jigsawBlock.getFinalState(),
-                    jigsawBlock.getJoint(), jigsawBlock.getSelectionPriority(),
-                    jigsawBlock.getPlacementPriority());
+                    jigsawBlock.getJoint());
         }
         if (packet instanceof ServerboundJigsawGeneratePacket jigsawGenerate) {
             return new ServerboundJigsawGeneratePacket(
@@ -88,6 +88,6 @@ abstract class ClientConnectionMixin {
     }
 
     private static BlockPos canonical(BlockPos pos, RingGeometry geometry) {
-        return new BlockPos(geometry.wrapBlockX(pos.getX()), pos.getY(), pos.getZ());
+        return dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, geometry);
     }
 }

@@ -15,7 +15,15 @@ public final class RingClientLodTuning {
         RingSurfaceTextureRenderer.clear();
         return summary();
     }
-    public static void clearSession() { quality = RingLodQuality.MEDIUM; }
+    public static void clearSession() {
+        quality = RingLodQuality.MEDIUM;
+        RingLayerBand.setBandWidth(RingLayerBand.DEFAULT_BAND);
+    }
+    public static String band(Float width) {
+        if (width != null) RingLayerBand.setBandWidth(width);
+        return "Two-layer Atlas band: " + RingLayerBand.bandWidth() + "x"
+                + (quality.usesSplitSurface() ? "" : " (select Medium or High LOD to see it)");
+    }
     public static RingRenderProfile profile(RingGeometry geometry, double distance) {
         int limit = com.mojang.blaze3d.systems.RenderSystem.maxSupportedTextureSize();
         return quality.profile(geometry, distance, limit);

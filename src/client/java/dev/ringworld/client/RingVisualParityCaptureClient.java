@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingGenerationBoundary;
@@ -110,7 +111,7 @@ public final class RingVisualParityCaptureClient {
             client.player.setYRot(view.yaw);
             client.player.setXRot(view.pitch);
         }
-        if (!chunksAtViewReady(client, geometry, view) || !client.levelRenderer.hasRenderedAllSections()) {
+        if (!chunksAtViewReady(client, geometry, view) || !client.levelRenderer.hasRenderedAllChunks()) {
             if (++renderTicks > RENDER_TIMEOUT_TICKS) {
                 finish(client, false, "timed out rendering " + view.id + " position");
             }
@@ -154,7 +155,7 @@ public final class RingVisualParityCaptureClient {
         if (!seamArmed) {
             client.player.setYRot(view.yaw);
             client.player.setXRot(view.pitch);
-            if (!chunksAtViewReady(client, geometry, view) || !client.levelRenderer.hasRenderedAllSections()) {
+            if (!chunksAtViewReady(client, geometry, view) || !client.levelRenderer.hasRenderedAllChunks()) {
                 settleTicks = 0;
                 if (++renderTicks > RENDER_TIMEOUT_TICKS) {
                     finish(client, false, "timed out rendering the seam approach");
@@ -248,12 +249,12 @@ public final class RingVisualParityCaptureClient {
             finish(client, false, "timed out opening save '" + worldName() + "'");
             return false;
         }
-        if (!worldOpenRequested && client.isGameLoadFinished()
+        if (!worldOpenRequested && client.getOverlay() == null
                 && client.getSingleplayerServer() == null) {
             worldOpenRequested = true;
             RingWorldMod.LOGGER.info(
                     "[visual-parity-capture] opening copied save '{}' in-process", worldName());
-            client.createWorldOpenFlows().openWorld(worldName(),
+            ClientWorldLifecycle.openWorld(client, worldName(),
                     () -> finish(client, false, "save load cancelled for '" + worldName() + "'"));
         }
         return false;
@@ -315,7 +316,7 @@ public final class RingVisualParityCaptureClient {
         String configured = System.getProperty(VIEW_DISTANCE_PROPERTY,
                 Integer.toString(DEFAULT_VIEW_DISTANCE_CHUNKS)).trim();
         try {
-            return Math.clamp(Integer.parseInt(configured),
+            return net.minecraft.util.Mth.clamp(Integer.parseInt(configured),
                     MIN_VIEW_DISTANCE_CHUNKS, MAX_VIEW_DISTANCE_CHUNKS);
         } catch (NumberFormatException exception) {
             RingWorldMod.LOGGER.warn(

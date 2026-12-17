@@ -1,20 +1,25 @@
 package dev.ringworld.net;
 
 import dev.ringworld.RingWorldMod;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /** UI request; the server independently validates authority and world identity. */
 public record RingBuildingControlPayload(long fingerprint, boolean enabled)
-        implements CustomPacketPayload {
+        implements RingPayload {
     public static final Type<RingBuildingControlPayload> ID = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(RingWorldMod.MOD_ID, "building_control_v1"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, RingBuildingControlPayload> CODEC =
-            StreamCodec.composite(RingWireCodecs.LONG, RingBuildingControlPayload::fingerprint,
-                    ByteBufCodecs.BOOL, RingBuildingControlPayload::enabled,
-                    RingBuildingControlPayload::new);
-    @Override public Type<? extends CustomPacketPayload> type() { return ID; }
+            new ResourceLocation(RingWorldMod.MOD_ID, "building_control_v1"), RingBuildingControlPayload::decode);
+
+    @Override
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeLong(fingerprint);
+        buffer.writeBoolean(enabled);
+    }
+
+    private static RingBuildingControlPayload decode(FriendlyByteBuf buffer) {
+        return new RingBuildingControlPayload(
+                buffer.readLong(),
+                buffer.readBoolean());
+    }
+    @Override public Type<? extends RingPayload> type() { return ID; }
 }

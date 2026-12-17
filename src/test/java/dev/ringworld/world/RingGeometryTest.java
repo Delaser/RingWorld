@@ -297,7 +297,7 @@ class RingGeometryTest {
         RingTopology topology = new RingTopology(geometry);
         var windows = topology.canonicalWindows(new AABB(-10.0, 0.0, 0.0, 20_000.0, 1.0, 1.0));
         assertEquals(1, windows.size());
-        assertEquals(0.0, windows.getFirst().canonicalBox().minX, 1.0e-9);
-        assertEquals(15_552.0, windows.getFirst().canonicalBox().maxX, 1.0e-9);
+        assertEquals(0.0, windows.get(0).canonicalBox().minX, 1.0e-9);
+        assertEquals(15_552.0, windows.get(0).canonicalBox().maxX, 1.0e-9);
     }
 }

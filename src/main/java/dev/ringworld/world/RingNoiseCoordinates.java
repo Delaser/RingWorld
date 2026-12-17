@@ -68,7 +68,7 @@ public final class RingNoiseCoordinates {
 
     /** Horizontal noise X. The annular mapping deliberately depends on intrinsic Z. */
     public int noiseX(int sourceX, int sourceZ) {
-        int canonicalX = Math.floorMod(sourceX, circumference);
+        int canonicalX = column(sourceX);
         if (mappingVersion == RingTerrainNoiseMapping.LEGACY_AXIAL) {
             if (legacyRingX != null) return legacyRingX[canonicalX];
             return rounded(radius * Math.sin(angle(canonicalX)));
@@ -79,7 +79,7 @@ public final class RingNoiseCoordinates {
 
     /** Horizontal noise Z. */
     public int noiseZ(int sourceX, int sourceZ) {
-        int canonicalX = Math.floorMod(sourceX, circumference);
+        int canonicalX = column(sourceX);
         if (mappingVersion == RingTerrainNoiseMapping.LEGACY_AXIAL) {
             int offset = legacyRingZOffset != null
                     ? legacyRingZOffset[canonicalX]
@@ -99,6 +99,10 @@ public final class RingNoiseCoordinates {
     /** Legacy source-compatible helper retained while callers move to the joint transform. */
     public int ringZ(int sourceX, int sourceZ) {
         return noiseZ(sourceX, sourceZ);
+    }
+
+    private int column(int x) {
+        return x >= 0 && x < circumference ? x : Math.floorMod(x, circumference);
     }
 
     private double angle(int canonicalX) {

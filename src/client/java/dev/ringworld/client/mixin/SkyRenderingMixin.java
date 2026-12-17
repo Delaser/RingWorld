@@ -18,7 +18,6 @@ import dev.ringworld.world.RingSkyCycle;
 import dev.ringworld.world.RingSkyProfile;
 import dev.ringworld.world.RingSurfaceWeather;
 import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
@@ -42,11 +41,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Fixed toned centre-star plus the texture-backed complete-ring surface for 1.21.1. */
+/** Fixed toned centre-star plus the texture-backed complete-ring surface for 1.20.1. */
 @Mixin(LevelRenderer.class)
 abstract class SkyRenderingMixin {
     @Shadow @Final private static ResourceLocation SUN_LOCATION;
     @Shadow private VertexBuffer starBuffer;
+    @Shadow private int ticks;
 
     @Inject(method = "close", at = @At("TAIL"))
     private void ringworld$closeSkyGeometry(CallbackInfo ci) {
@@ -54,21 +54,20 @@ abstract class SkyRenderingMixin {
     }
 
     @Inject(
-            method = "renderSky(Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;FLnet/minecraft/client/Camera;ZLjava/lang/Runnable;)V",
+            method = "renderSky(Lcom/mojang/blaze3d/vertex/PoseStack;Lorg/joml/Matrix4f;FLnet/minecraft/client/Camera;ZLjava/lang/Runnable;)V",
             at = @At("HEAD"), cancellable = true)
     private void ringworld$renderProfileSky(
-            Matrix4f viewMatrix, Matrix4f projectionMatrix, float tickProgress,
+            PoseStack poseStack, Matrix4f projectionMatrix, float tickProgress,
             Camera camera, boolean renderBlocked, Runnable setupSkyFog, CallbackInfo ci) {
         RingGeometry geometry = ClientRingState.geometry();
         Minecraft client = Minecraft.getInstance();
         ClientLevel level = client.level;
-        if (geometry == null || level == null
+        if (camera != client.gameRenderer.getMainCamera() || dev.ringworld.client.RingShaderSupport.shadowView()
+                || geometry == null || level == null
                 || level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL) return;
 
         setupSkyFog.run();
         if (!renderBlocked && !skyBlockedByCamera(camera)) {
-            PoseStack poseStack = new PoseStack();
-            poseStack.mulPose(viewMatrix);
             RingSkyProfile profile = ClientRingState.skyProfile();
             RenderSystem.depthMask(false);
             // FogRenderer clears to the live backdrop at every height. Flat
@@ -110,22 +109,28 @@ abstract class SkyRenderingMixin {
 
     @Inject(method = "renderClouds", at = @At("HEAD"))
     private void ringworld$updateCloudTransform(PoseStack poseStack,
-                                                Matrix4f viewMatrix,
                                                 Matrix4f projectionMatrix,
                                                 float tickProgress,
                                                 double cameraX,
                                                 double cameraY,
                                                 double cameraZ,
                                                 CallbackInfo ci) {
-        RingCloudShaderState.update(tickProgress, cameraX, cameraY, cameraZ);
+        RingCloudShaderState.update(ticks + tickProgress, cameraX, cameraY, cameraZ);
+    }
+
+    @Redirect(method = "renderClouds", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShader(Ljava/util/function/Supplier;)V"))
+    private void ringworld$selectCloudShader(java.util.function.Supplier<ShaderInstance> vanilla) {
+        RenderSystem.setShader(ClientRingState.geometry() == null ? vanilla : RingCloudShaderState::shader);
     }
 
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void ringworld$beginRingSurfaceFrame(
-            DeltaTracker deltaTracker, boolean renderBlockOutline, Camera camera,
+            PoseStack poseStack, float tickProgress, long finishTime, boolean renderBlockOutline, Camera camera,
             GameRenderer gameRenderer, LightTexture lightTexture,
-            Matrix4f viewMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
-        if (ClientRingState.geometry() != null) {
+            Matrix4f projectionMatrix, CallbackInfo ci) {
+        if (camera == Minecraft.getInstance().gameRenderer.getMainCamera()
+                && !dev.ringworld.client.RingShaderSupport.shadowView() && ClientRingState.geometry() != null) {
             RingSurfaceTextureRenderer.beginLegacyProxyFrame();
         }
     }
@@ -143,12 +148,12 @@ abstract class SkyRenderingMixin {
             method = "renderLevel",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/LevelRenderer;compileSections(Lnet/minecraft/client/Camera;)V",
+                    target = "Lnet/minecraft/client/renderer/LevelRenderer;compileChunks(Lnet/minecraft/client/Camera;)V",
                     shift = At.Shift.AFTER))
     private void ringworld$renderRingAndSunAfterSectionSetup(
-            DeltaTracker deltaTracker, boolean renderBlockOutline, Camera camera,
+            PoseStack poseStack, float tickProgress, long finishTime, boolean renderBlockOutline, Camera camera,
             GameRenderer gameRenderer, LightTexture lightTexture,
-            Matrix4f viewMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
+            Matrix4f projectionMatrix, CallbackInfo ci) {
         RingGeometry geometry = ClientRingState.geometry();
         Minecraft client = Minecraft.getInstance();
         ClientLevel level = client.level;
@@ -157,23 +162,32 @@ abstract class SkyRenderingMixin {
                 && (level.effects().isFoggyAt(
                         Mth.floor(cameraPosition.x), Mth.floor(cameraPosition.y))
                     || client.gui.getBossOverlay().shouldCreateWorldFog());
-        if (geometry == null || level == null || renderBlocked
+        if (camera != client.gameRenderer.getMainCamera() || dev.ringworld.client.RingShaderSupport.shadowView()
+                || geometry == null || level == null || renderBlocked
                 || level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL
                 || skyBlockedByCamera(camera)) return;
 
-        float tickProgress = deltaTracker.getGameTimeDeltaPartialTick(false);
         float weatherAlpha = 1.0F - level.getRainLevel(tickProgress);
-        PoseStack poseStack = new PoseStack();
-        poseStack.mulPose(viewMatrix);
         // Terrain remains visible through rain haze. The renderer publishes
         // this same reveal to the Atlas and live-terrain handoff shaders.
-        float terrainReveal = RingSurfaceWeather.reveal(level.getRainLevel(tickProgress));
-        RingSurfaceTextureRenderer.render(poseStack, geometry, cameraPosition, terrainReveal);
+        float ringRain = RingSurfaceWeather.rain(level.getRainLevel(tickProgress));
+        PoseStack view = new PoseStack();
+        view.mulPoseMatrix(new Matrix4f(poseStack.last().pose()));
+        Runnable draw = () -> {
+            RingSurfaceTextureRenderer.render(view, geometry, cameraPosition, ringRain);
+            ringworld$drawCenterStar(view, geometry, cameraPosition, level, tickProgress, weatherAlpha);
+        };
+        if (!dev.ringworld.client.RingShaderSupport.defer(draw)) draw.run();
+    }
 
+    private static void ringworld$drawCenterStar(PoseStack poseStack, RingGeometry geometry,
+            Vec3 cameraPosition, ClientLevel level, float tickProgress, float weatherAlpha) {
         RingSkyProfile profile = ClientRingState.skyProfile();
         if (profile.lightSource() == RingSkyProfile.LightSource.NONE) return;
         RingSkyCycle.SunVisual visual = RingSkyCycle.sunVisual(
                 level.getDayTime() + tickProgress);
+        weatherAlpha *= 1.0F - dev.ringworld.client.RingDistortionTuning.axisBlend(geometry, cameraPosition);
+        if (weatherAlpha <= 0.0F) return;
         Vec3 starDirection = dev.ringworld.client.RingDistortionTuning.centerDirection(geometry, cameraPosition);
         float starTiltRadians = (float)Math.atan2(starDirection.z, starDirection.y);
 
@@ -189,18 +203,18 @@ abstract class SkyRenderingMixin {
         RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
                 GlStateManager.DestFactor.ONE, GlStateManager.SourceFactor.ONE,
                 GlStateManager.DestFactor.ZERO);
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        RenderSystem.setShader(RingSurfaceTextureRenderer::starShader);
         RenderSystem.setShaderTexture(0, SUN_LOCATION);
         RenderSystem.setShaderColor(visual.red(), visual.green(), visual.blue(),
                 weatherAlpha * visual.brightness()
                         * RingSkyCycle.sunAlphaScale(profile));
-        BufferBuilder vertices = Tesselator.getInstance().begin(
-                VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        vertices.addVertex(pose, -halfWidth, 100.0F, -halfWidth).setUv(0.0F, 0.0F);
-        vertices.addVertex(pose, halfWidth, 100.0F, -halfWidth).setUv(1.0F, 0.0F);
-        vertices.addVertex(pose, halfWidth, 100.0F, halfWidth).setUv(1.0F, 1.0F);
-        vertices.addVertex(pose, -halfWidth, 100.0F, halfWidth).setUv(0.0F, 1.0F);
-        BufferUploader.drawWithShader(vertices.buildOrThrow());
+        BufferBuilder vertices = Tesselator.getInstance().getBuilder();
+        vertices.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        vertices.vertex(pose, -halfWidth, 100.0F, -halfWidth).uv(0.0F, 0.0F).endVertex();
+        vertices.vertex(pose, halfWidth, 100.0F, -halfWidth).uv(1.0F, 0.0F).endVertex();
+        vertices.vertex(pose, halfWidth, 100.0F, halfWidth).uv(1.0F, 1.0F).endVertex();
+        vertices.vertex(pose, -halfWidth, 100.0F, halfWidth).uv(0.0F, 1.0F).endVertex();
+        BufferUploader.drawWithShader(vertices.end());
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.disableBlend();
         RenderSystem.defaultBlendFunc();

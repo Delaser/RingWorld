@@ -49,7 +49,8 @@ class RingAtlasChunkPresenceTest {
         assertCounts(loaded);
         assertEquals(wire.presentChunkCount(), loaded.presentChunkCount());
         atlas.clear();
-        assertEquals(0, atlas.presentChunkCount());
+        assertEquals(0, atlas.presentCount());
+        assertCounts(atlas);
         assertCounts(copy); // no shared derived storage
     }
 
@@ -77,26 +78,57 @@ class RingAtlasChunkPresenceTest {
         assertCounts(destination); // identical repairs do not change counters
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 4, 8, 16})
+    void halfChunkRimsUseTheChunksContainingPhysicalSampleCentres(int step) {
+        var atlas = new RingTerrainAtlas(GEOMETRY, 19L, step);
+        // The 144-block band starts at -72 and ends just before +72.
+        for (int boundary = -80; boundary <= 80; boundary += 16) {
+            int before = 0;
+            for (int row = 0; row < atlas.rows(); row++) {
+                if (sampleBlockZ(atlas, row) < boundary) before++;
+            }
+            assertEquals(before, atlas.firstSampleRowAt(boundary));
+        }
+        assertEquals(step == 16, atlas.isChunkPresent(0, 0));
+        assertFalse(atlas.isChunkPresent(0, GEOMETRY.widthChunks() - 1));
+        assertCounts(atlas);
+    }
+
+    private static int sampleBlockZ(RingTerrainAtlas atlas, int row) {
+        return GEOMETRY.minWidthZ() + row * atlas.sampleStep() + atlas.sampleStep() / 2;
+    }
+
     private static void fillChunk(RingTerrainAtlas atlas, int chunkX, int chunkRow) {
         int size = 16 / atlas.sampleStep();
-        for (int z = 0; z < size; z++) for (int x = 0; x < size; x++) {
-            atlas.putCell(chunkX * size + x, chunkRow * size + z, 80, 0x789abc);
+        int chunkZ = GEOMETRY.minChunkZ() + chunkRow;
+        for (int row = 0; row < atlas.rows(); row++) {
+            if (Math.floorDiv(sampleBlockZ(atlas, row), 16) != chunkZ) continue;
+            for (int x = 0; x < size; x++) atlas.putCell(chunkX * size + x, row, 80, 0x789abc);
         }
     }
 
     private static void assertCounts(RingTerrainAtlas atlas) {
-        long complete = 0;
-        int size = 16 / atlas.sampleStep();
-        for (int chunkX = 0; chunkX < GEOMETRY.circumferenceChunks(); chunkX++) {
-            for (int chunkRow = 0; chunkRow < GEOMETRY.widthChunks(); chunkRow++) {
-                boolean expected = true;
-                for (int z = 0; z < size; z++) for (int x = 0; x < size; x++) {
-                    expected &= atlas.hasCell(chunkX * size + x, chunkRow * size + z);
-                }
-                assertEquals(expected, atlas.isChunkPresent(chunkX, chunkRow));
-                if (expected) complete++;
+        int across = GEOMETRY.widthChunks();
+        int along = GEOMETRY.circumferenceChunks();
+        var missing = new boolean[along * across];
+        for (int row = 0; row < atlas.rows(); row++) {
+            int chunkRow = Math.floorDiv(sampleBlockZ(atlas, row), 16) - GEOMETRY.minChunkZ();
+            for (int x = 0; x < atlas.columns(); x++) {
+                if (atlas.hasCell(x, row)) continue;
+                int chunkX = (x * atlas.sampleStep() + atlas.sampleStep() / 2) / 16;
+                missing[chunkX * across + chunkRow] = true;
             }
         }
+        int complete = 0;
+        int firstMissing = missing.length;
+        for (int i = 0; i < missing.length; i++) {
+            boolean expected = !missing[i];
+            assertEquals(expected, atlas.isChunkPresent(i / across, i % across));
+            if (expected) complete++;
+            else firstMissing = Math.min(firstMissing, i);
+        }
         assertEquals(complete, atlas.presentChunkCount());
+        assertEquals(firstMissing, atlas.firstMissingChunkIndex());
     }
 }

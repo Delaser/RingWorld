@@ -26,7 +26,7 @@ public final class RingProjectionGpuProbe {
         try {
             String source;
             try (var stream = client.getResourceManager().getResourceOrThrow(
-                    ResourceLocation.withDefaultNamespace("shaders/include/ringworld_projection.glsl")).open()) {
+                    new ResourceLocation("shaders/include/ringworld_projection.glsl")).open()) {
                 source = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             }
             verify(source);

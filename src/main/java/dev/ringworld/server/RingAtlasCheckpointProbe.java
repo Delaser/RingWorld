@@ -53,7 +53,7 @@ final class RingAtlasCheckpointProbe {
             if (pending != null) {
                 writer.advance(atlas);
                 if (tick > submittedTick) {
-                    long[] times = server.getTickTimesNanos();
+                    long[] times = server.tickTimes;
                     observedTickMs = Math.max(observedTickMs,
                             times[Math.floorMod(tick - 1, times.length)] / 1e6);
                     tickObserved = true;

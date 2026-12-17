@@ -43,7 +43,7 @@ public final class RingSeedPreviewScreen extends Screen {
     private static final int BORDER_COLOR = 0xFF606872;
     private static final int LABEL_COLOR = 0xFFB8BDC5;
     private static final int ERROR_COLOR = 0xFFFF7070;
-    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
+    private static final ResourceLocation TEXTURE = new ResourceLocation(
             "ringworld", "dynamic/creation_seed_preview");
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "RingWorld creation seed preview");
@@ -174,7 +174,7 @@ public final class RingSeedPreviewScreen extends Screen {
         request = requests.begin();
         debounceTicks = 5;
         error = "";
-        state = texture == null ? "Preparing…" : "Updating…";
+        state = texture == null ? "Preparingâ€¦" : "Updatingâ€¦";
         if (running != null && !running.isDone()) {
             if (running.cancel(true)) automationCancellations++;
         }
@@ -199,7 +199,7 @@ public final class RingSeedPreviewScreen extends Screen {
         long previewRequest = request;
         long seed = editor == null ? owner.ringworld$resolvedSeed() : editor.resolvedDraftSeed();
         PreviewInput input = snapshot(owner.ringworld$creationContext());
-        state = "Generating from seed " + seed + "…";
+        state = "Generating from seed " + seed + "â€¦";
         running = WORKER.submit(() -> {
             long started = System.nanoTime();
             try {
@@ -284,7 +284,7 @@ public final class RingSeedPreviewScreen extends Screen {
                             preview.height(column, lower), preview.height(column, upper),
                             spacingX, spacingZ);
                     image.setPixelRGBA(displayColumn, row,
-                            FastColor.ABGR32.fromArgb32(0xFF000000 | shaded));
+                            dev.ringworld.world.RingSurfaceLod.swapRedBlue(0xFF000000 | shaded));
                 }
             }
             texture = new DynamicTexture(image);
@@ -336,7 +336,7 @@ public final class RingSeedPreviewScreen extends Screen {
             String applied = editor.selectedSeed().isBlank() ? "(random)" : editor.selectedSeed();
             String label = "Applied seed: " + applied;
             if (font.width(label) > panelWidth - 16)
-                label = font.plainSubstrByWidth(label, panelWidth - 32) + "…";
+                label = font.plainSubstrByWidth(label, panelWidth - 32) + "â€¦";
             graphics.drawString(font, Component.literal(label), left + 8, 83, LABEL_COLOR);
         }
 
@@ -372,8 +372,8 @@ public final class RingSeedPreviewScreen extends Screen {
                 graphics.renderOutline(selectionX, overviewY - 1, selectionWidth, 8, 0xFFFFE29B);
             }
         }
-        String status = editor == null ? state : state + " · "
-                + zoomBlocks(mapRight - mapLeft, mapHeight) + " × "
+        String status = editor == null ? state : state + " Â· "
+                + zoomBlocks(mapRight - mapLeft, mapHeight) + " Ã— "
                 + geometry.widthBlocks() + " blocks";
         graphics.drawString(font, Component.literal(status), mapLeft,
                 mapTop + mapHeight + 8, error.isEmpty() ? LABEL_COLOR : ERROR_COLOR);
@@ -382,12 +382,12 @@ public final class RingSeedPreviewScreen extends Screen {
                     mapTop + mapHeight + (editor == null ? 22 : 20), ERROR_COLOR);
         } else {
             graphics.drawCenteredString(font, Component.literal(
-                            "Approximate terrain · no chunks, structures, caves, or save created"),
+                            "Approximate terrain Â· no chunks, structures, caves, or save created"),
                     width / 2, mapTop + mapHeight + (editor == null ? 22 : 20), LABEL_COLOR);
         }
         if (editor == null || height >= 350) {
             graphics.drawCenteredString(font, Component.literal(
-                            "Full ring: %,d × %,d blocks · %s".formatted(
+                            "Full ring: %,d Ã— %,d blocks Â· %s".formatted(
                                     geometry.circumferenceBlocks(), geometry.widthBlocks(),
                                     aspectLabel())),
                     width / 2, mapTop + mapHeight + (editor == null ? 34 : 47), LABEL_COLOR);

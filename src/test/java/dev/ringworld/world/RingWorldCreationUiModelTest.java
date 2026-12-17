@@ -72,16 +72,16 @@ class RingWorldCreationUiModelTest {
                 Integer.toString(small.circumferenceBlocks()),
                 Integer.toString(small.widthBlocks()),
                 Integer.toString(small.wallHeightBlocks())).canApply());
-        assertTrue(RingWorldCreationUiModel.validate(
+        var smallMetrics = RingWorldCreationUiModel.validate(
                 Integer.toString(small.circumferenceBlocks()),
                 Integer.toString(small.widthBlocks()),
-                Integer.toString(small.wallHeightBlocks()))
-                .metricLines().getLast().startsWith("Small is experimental:"));
-        assertTrue(RingWorldCreationUiModel.validate(
+                Integer.toString(small.wallHeightBlocks())).metricLines();
+        assertTrue(smallMetrics.get(smallMetrics.size() - 1).startsWith("Small is experimental:"));
+        var largeMetrics = RingWorldCreationUiModel.validate(
                 Integer.toString(large.circumferenceBlocks()),
                 Integer.toString(large.widthBlocks()),
-                Integer.toString(large.wallHeightBlocks()))
-                .metricLines().getLast().startsWith("High cost:"));
+                Integer.toString(large.wallHeightBlocks())).metricLines();
+        assertTrue(largeMetrics.get(largeMetrics.size() - 1).startsWith("High cost:"));
     }
 
     @Test
@@ -128,14 +128,14 @@ class RingWorldCreationUiModelTest {
 
         assertTrue(validation.canApply());
         assertEquals(8, validation.metricLines().size());
-        assertEquals("Lap: 16,384÷4.317 = 1h 03m",
-                validation.metricLines().getFirst());
+        assertEquals("Lap: 16,384Ã·4.317 = 1h 03m",
+                validation.metricLines().get(0));
         assertTrue(validation.metricLines().stream().anyMatch(
-                line -> line.equals("Radius: 16,384÷2π ≈ 2,607.6; D ≈ 5,215.2")));
+                line -> line.equals("Radius: 16,384Ã·2Ï€ â‰ˆ 2,607.6; D â‰ˆ 5,215.2")));
         assertTrue(validation.metricLines().stream().anyMatch(
-                line -> line.equals("Opposite width: 2atan(256÷10,430) = 2.81°")));
-        assertTrue(validation.metricLines().stream().anyMatch(line -> line.contains("1,024×16")));
-        assertTrue(validation.metricLines().stream().anyMatch(line -> line.contains("16,384×256")));
+                line -> line.equals("Opposite width: 2atan(256Ã·10,430) = 2.81Â°")));
+        assertTrue(validation.metricLines().stream().anyMatch(line -> line.contains("1,024Ã—16")));
+        assertTrue(validation.metricLines().stream().anyMatch(line -> line.contains("16,384Ã—256")));
         assertTrue(validation.metricLines().stream().anyMatch(
                 line -> line.equals("Heights: rim top Y95; clouds Y104")));
         String confirmation = RingWorldCreationUiModel.confirmationCopy(validation.report(), true);

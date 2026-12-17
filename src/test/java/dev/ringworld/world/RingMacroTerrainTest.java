@@ -9,8 +9,8 @@ class RingMacroTerrainTest {
 
     @Test
     void riverIsContinuousAtTheCanonicalSeam() {
-        RingWorldGenerationSettings settings = RingWorldGenerationSettings.DEFAULT
-                .withContinuousRiver(true);
+        RingWorldGenerationSettings settings = new RingWorldGenerationSettings(
+                RingAtlasFidelity.BALANCED, RingWorldLayout.VANILLA, true, false, 1);
         RingMacroTerrain field = new RingMacroTerrain(GEOMETRY, 991L, settings);
         assertEquals(field.riverCenterZ(0.0), field.riverCenterZ(16_384.0), 1.0e-9);
         assertEquals(field.riverWidth(-0.25), field.riverWidth(16_383.75), 1.0e-9);

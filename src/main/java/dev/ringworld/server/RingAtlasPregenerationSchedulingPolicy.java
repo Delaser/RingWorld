@@ -9,4 +9,9 @@ final class RingAtlasPregenerationSchedulingPolicy {
     static boolean maySchedule(AtlasPregenerationState state) {
         return state == AtlasPregenerationState.RUNNING;
     }
+
+    /** Keep existing bounded requests only while the same job wants more terrain. */
+    static boolean mayHoldForStorage(AtlasPregenerationState state, boolean stopping, boolean complete) {
+        return maySchedule(state) && !stopping && !complete;
+    }
 }

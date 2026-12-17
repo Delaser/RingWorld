@@ -8,14 +8,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class RingBuildingSettingsTest {
     @Test void missingSavedOptionDefaultsToOn() {
         assertTrue(RingBuildingSettings.codecForTests().parse(JsonOps.INSTANCE, new JsonObject())
-                .getOrThrow().outsideBuilding());
+                .result().orElseThrow().outsideBuilding());
     }
     @Test void bothStatesSurviveStorageRoundTrip() {
         for (boolean enabled : new boolean[]{false, true}) {
             var encoded = RingBuildingSettings.codecForTests()
-                    .encodeStart(JsonOps.INSTANCE, new RingBuildingSettings(enabled)).getOrThrow();
+                    .encodeStart(JsonOps.INSTANCE, new RingBuildingSettings(enabled)).result().orElseThrow();
             assertEquals(enabled, RingBuildingSettings.codecForTests()
-                    .parse(JsonOps.INSTANCE, encoded).getOrThrow().outsideBuilding());
+                    .parse(JsonOps.INSTANCE, encoded).result().orElseThrow().outsideBuilding());
         }
     }
     @Test void malformedSavedOptionCannotSilentlyEnableOutsideBuilding() {

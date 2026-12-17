@@ -287,7 +287,7 @@ public final class RingWorldEditorScreen extends Screen {
         RingWorldCreationUiModel.Validation validation = validation();
         if (!validation.canApply()) {
             page = Page.RING;
-            notice = validation.messages().isEmpty() ? "Correct the ring size first." : validation.messages().getFirst();
+            notice = validation.messages().isEmpty() ? "Correct the ring size first." : validation.messages().get(0);
             rebuild();
             return;
         }
@@ -360,7 +360,7 @@ public final class RingWorldEditorScreen extends Screen {
         RingWorldCreationUiModel.Validation v = validation();
         if (!v.canApply()) {
             showProblem(Page.RING, v.messages().isEmpty()
-                    ? "Correct the ring size first." : v.messages().getFirst());
+                    ? "Correct the ring size first." : v.messages().get(0));
             return;
         }
         if (!monumentAvailable()) monument = false;
@@ -371,7 +371,7 @@ public final class RingWorldEditorScreen extends Screen {
                     validWallStyle(), new RingSkyProfile(backdrop, sun, RingSkyProfile.FORMAT_VERSION),
                     generation, monument);
             if (previewSeedUsed) owner.ringworld$setPreviewSeedText(selectedSeed);
-            else owner.ringworld$setSeedText(selectedSeed);
+            else if (!selectedSeed.equals(owner.ringworld$seedText())) owner.ringworld$setSeedText(selectedSeed);
             owner.ringworld$refreshLayoutButton();
             minecraft.setScreen(parent);
         } catch (RuntimeException exception) {
@@ -462,7 +462,7 @@ public final class RingWorldEditorScreen extends Screen {
         g.drawString(font, Component.literal("Width"), b.x() + each + 4, y, LABEL);
         g.drawString(font, Component.literal("Wall height"), b.x() + (each + 4) * 2, y, LABEL);
         RingWorldCreationUiModel.Validation v = validation();
-        String summary = !v.messages().isEmpty() ? v.messages().getFirst()
+        String summary = !v.messages().isEmpty() ? v.messages().get(0)
                 : !RingWorldCreationUiModel.monumentAvailable(v.report().geometry())
                 ? "Small is experimental: portal may need mining."
                 : p == RingWorldCreationUiModel.LARGE ? "Large may take longer to generate."

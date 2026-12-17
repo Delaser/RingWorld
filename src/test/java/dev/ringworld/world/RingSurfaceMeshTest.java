@@ -11,6 +11,34 @@ class RingSurfaceMeshTest {
     private static final long HASH = 0x4D45_5348L;
 
     @Test
+    void waterBackingRequiresFullCoverageAcrossTheWrappedFootprint() {
+        var geometry = new RingGeometry(128, 2048);
+        var atlas = new RingTerrainAtlas(geometry, HASH, 2);
+        int water = 0x335577;
+        for (int row = 0; row < atlas.rows(); row++) {
+            for (int col = 0; col < atlas.columns(); col++) {
+                atlas.putCell(col, row, 63, water, 0, water, 15);
+            }
+        }
+        var profile = RingLodQuality.MEDIUM.profile(geometry, 192);
+        var wet = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 1, profile);
+        int band = wet.bands() / 2;
+        int last = wet.segments() - 1;
+        assertTrue(wet.triangleVertex(last, band, 1).u() < 0);
+        assertTrue(wet.triangleVertex(0, band, 0).u() < 0);
+        long key = atlas.surfaceHeightFingerprint(0);
+
+        // A partial cell at X=0 contributes to both sides of the seam.
+        atlas.putCell(0, atlas.rows() / 2, 63, water, 0, water, 14);
+        assertNotEquals(key, atlas.surfaceHeightFingerprint(0));
+        var mixed = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 1, profile);
+        assertEquals(wet.vertexCount(), mixed.vertexCount());
+        assertTrue(mixed.triangleVertex(last, band, 1).u() >= 0);
+        assertTrue(mixed.triangleVertex(0, band, 0).u() >= 0);
+        assertTrue(mixed.triangleVertex(2, band, 0).u() < 0);
+    }
+
+    @Test
     void detailedProductionMeshSharesEveryAdjacentBandBoundaryExactly() {
         RingGeometry geometry = new RingGeometry(256, 16_384);
         RingSurfaceMesh.Mesh mesh = RingSurfaceMesh.build(
@@ -144,6 +172,33 @@ class RingSurfaceMeshTest {
         assertEquals(0x227722, atlas.sample(a.u() * 2048, a.v() * 128 - 64).color());
         assertNotEquals(mesh.triangleVertex(100, 64, 0).u(), mesh.triangleVertex(100, 64, 1).u());
         assertEquals(0xFFFFAA, atlas.sample(100.5, 0.5).color());
+    }
+
+    @Test
+    void mediumDryFacesRegainTextureButShorelinesAndDistinctRockKeepTheirUpperSample() {
+        var geometry = new RingGeometry(128, 2048);
+        var atlas = new RingTerrainAtlas(geometry, HASH, 2);
+        for (int row = 0; row < atlas.rows(); row++) {
+            for (int col = 0; col < atlas.columns(); col++) {
+                atlas.putCell(col, row, col < 512 ? 64 : 96, 0x227722);
+            }
+        }
+        var profile = RingLodQuality.MEDIUM.profile(geometry, 96);
+        var dry = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 0, RingWallStyle.DEFAULT, 0, profile, true);
+        assertNotEquals(dry.triangleVertex(255, 16, 0).u(), dry.triangleVertex(255, 16, 1).u());
+        long key = atlas.surfaceHeightFingerprint(0);
+        for (int color : new int[]{0x227722, net.minecraft.world.level.material.MapColor.SAND.col,
+                RingSurfaceLod.VANILLA_SAND_TOP_RGB}) {
+            atlas.putCell(510, 32, 64, color, 0, color, color == 0x227722 ? 1 : 0);
+            assertNotEquals(key, atlas.surfaceHeightFingerprint(0));
+            var shore = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 0, RingWallStyle.DEFAULT, 0, profile, true);
+            assertEquals(shore.triangleVertex(255, 16, 0).u(), shore.triangleVertex(255, 16, 1).u());
+        }
+        atlas.putCell(510, 32, 64, 0x227722);
+        for (int row = 0; row < atlas.rows(); row++) atlas.putCell(512, row, 96, 0x227722, 0, 0x666666, 0);
+        var rock = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 0, RingWallStyle.DEFAULT, 0, profile, true);
+        assertTrue(rock.triangleVertex(255, 16, 0).u() >= 2.0);
+        assertEquals(rock.triangleVertex(255, 16, 0).u(), rock.triangleVertex(255, 16, 1).u());
     }
 
     @Test

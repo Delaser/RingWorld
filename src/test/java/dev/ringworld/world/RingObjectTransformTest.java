@@ -1,5 +1,6 @@
 package dev.ringworld.world;
 
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
@@ -7,6 +8,58 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class RingObjectTransformTest {
     private static final double EPSILON = 1.0e-9;
+
+    @Test
+    void movingAttachmentTracksItsOwnTangentAcrossEitherSeamImage() {
+        RingGeometry geometry = new RingGeometry(416, 2048);
+        for (int sign : new int[]{-1, 1}) {
+            Vec3 eye = new Vec3(2048, 147, 3);
+            RingObjectTransform parent = RingObjectTransform.fromCameraRelative(
+                    geometry, eye, -5 * sign, -3, -3);
+            for (double t : new double[]{0, 0.125, 4.99, 5, 5.01, 9.875, 10}) {
+                RingObjectTransform target = RingObjectTransform.fromCameraRelative(
+                        geometry, eye, sign * (t - 5) - 2048, -2.0625, -2.5);
+                RingObjectTransform child = target.rigidRelativeTo(parent);
+                assertEquals(1.0, child.tangentScale(), EPSILON);
+                assertEquals(target.tangentAngleRadians(),
+                        (float) parent.tangentAngleRadians() + child.tangentAngleRadians(), EPSILON);
+                Vec3 position = parent.rigidAttachment(geometry, Vec3.ZERO, child.cameraLocalPosition());
+                assertEquals(0, target.cameraLocalPosition().distanceTo(position), EPSILON);
+            }
+        }
+    }
+
+    @Test
+    void rigidAttachmentUsesOwnerFrameAcrossTheSeamWithoutScalingTheOffset() {
+        RingGeometry geometry = new RingGeometry(416, 2048);
+        Vec3 owner = new Vec3(4.5, 121, 72.5);
+        Vec3 socket = new Vec3(2044.25, 121.5, 72);
+        for (double cameraX : new double[]{-42, 0, 2040, 4096}) {
+            Vec3 camera = new Vec3(cameraX, 123, 106);
+            RingObjectTransform pose = RingObjectTransform.fromCameraRelative(
+                    geometry, camera, owner.x - cameraX, -2, -33.5);
+            Vec3 point = pose.rigidAttachment(geometry, owner, socket);
+            assertVecEquals(point, pose.rigidAttachment(geometry, owner, socket.add(-2048, 0, 0)));
+            assertEquals(new Vec3(-8.25, .5, -.5).length(),
+                    point.distanceTo(pose.cameraLocalPosition()), EPSILON);
+            assertVecEquals(pose.rigidBounds(new AABB(-8.25, .5, -.5, -8.25, .5, -.5)).getCenter(), point);
+        }
+    }
+
+    @Test
+    void oppositeEndsOfALinkFollowIndependentOwnerRotations() {
+        RingGeometry geometry = new RingGeometry(416, 2048);
+        Vec3 camera = new Vec3(0, 122, 72);
+        for (int sign : new int[]{-1, 1}) {
+            Vec3 owner = new Vec3(7 * sign, 122, 72);
+            RingObjectTransform pose = RingObjectTransform.fromCameraRelative(
+                    geometry, camera, owner.x, 0, 0);
+            Vec3 point = pose.rigidAttachment(geometry, owner, new Vec3(sign, 122, 72));
+            double angle = (float)(7 * 2 * Math.PI / 2048);
+            assertVecEquals(pose.cameraLocalPosition().add(
+                    -6 * sign * Math.cos(angle), -6 * Math.sin(angle), 0), point);
+        }
+    }
 
     @Test
     void embedsAnchorAndTangentFrameFromTheSameIntrinsicPoint() {
@@ -37,6 +90,32 @@ final class RingObjectTransformTest {
         assertVecEquals(
                 geometry.toCameraLocal(new Vec3(2_048.25, 64.0, 0.0), camera),
                 transform.cameraLocalPosition());
+    }
+
+    @Test
+    void rigidCullingBoxEnclosesEachCornerOfAnOffCenterModelAtTheSeam() {
+        RingGeometry geometry = new RingGeometry(256, 2_048);
+        Vec3 camera = new Vec3(2_018.5, 115.0, -30.0);
+        AABB model = new AABB(-48, -3, 5, -12, 24, 17);
+        for (double dx : new double[]{96.0, 96.0 - 2_048.0, -677.0}) {
+            RingObjectTransform pose = RingObjectTransform.fromCameraRelative(geometry, camera, dx, -4, 17);
+            AABB actual = pose.rigidBounds(model);
+            double angle = (float)pose.tangentAngleRadians();
+            AABB expected = null;
+            for (double x : new double[]{model.minX, model.maxX})
+                for (double y : new double[]{model.minY, model.maxY})
+                    for (double z : new double[]{model.minZ, model.maxZ}) {
+                        Vec3 corner = pose.cameraLocalPosition().add(
+                                x * Math.cos(angle) - y * Math.sin(angle),
+                                x * Math.sin(angle) + y * Math.cos(angle), z);
+                        AABB point = new AABB(corner, corner);
+                        expected = expected == null ? point : expected.minmax(point);
+                    }
+            assertVecEquals(expected.getCenter(), actual.getCenter());
+            assertEquals(expected.getXsize(), actual.getXsize(), EPSILON);
+            assertEquals(expected.getYsize(), actual.getYsize(), EPSILON);
+            assertEquals(expected.getZsize(), actual.getZsize(), EPSILON);
+        }
     }
 
     @Test

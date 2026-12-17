@@ -39,10 +39,18 @@ class QualificationGradleIsolationTest(unittest.TestCase):
         for marker in (
             'def sourceSavesDirectory = qualificationRunFile("run/saves")',
             'def multiplayerHarnessDirectory = qualificationRunFile("run-multiplayer")',
-            'verifyFabricProjectionOutputs(qualificationRunFile("run-production-projection")',
             'verifyFabricVisualParityOutputs(qualificationRunFile("run-production-visual-parity"))',
         ):
             self.assertIn(marker, self.fabric)
+        # Both checks must use the same isolated projection run.
+        task = self.fabric.split('tasks.register("verifyProductionProjectionClient")', 1)[1]
+        task = task.split('tasks.register(', 1)[0]
+        self.assertRegex(
+            task,
+            r'def runDirectory = qualificationRunFile\("run-production-projection"\)\s+'
+            r'verifyFabricProjectionOutputs\(runDirectory,',
+        )
+        self.assertIn('new File(runDirectory, "logs/latest.log")', task)
         for marker in (
             "def neoForgeProjectionSourceSaves = qualificationRunFile('run-client/saves')",
             "def neoForgeMultiplayerRun = qualificationRunFile('run-multiplayer')",

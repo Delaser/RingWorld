@@ -14,7 +14,7 @@ final class RingWallPreviewSamples {
 
     static ResourceLocation texture(RingWallStyle.Palette palette, RingWallStyle.Pattern pattern) {
         if (!Arrays.asList(RingWallStyle.Pattern.selectableValues()).contains(pattern)) return null;
-        return ResourceLocation.fromNamespaceAndPath("ringworld", "textures/gui/wall_samples/wall-"
+        return new ResourceLocation("ringworld", "textures/gui/wall_samples/wall-"
                 + palette.name().toLowerCase(Locale.ROOT) + "-"
                 + pattern.name().toLowerCase(Locale.ROOT) + ".png");
     }

@@ -1,5 +1,6 @@
 package dev.ringworld.client;
 
+import dev.ringworld.client.compat.ClientWorldLifecycle;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.world.RingGeometry;
@@ -10,7 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.GraphicsStatus;
 import dev.ringworld.client.compat.Screenshot;
 import net.minecraft.client.gui.screens.PauseScreen;
-import net.minecraft.server.level.ChunkTrackingView;
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.world.level.GameRules;
 
 /**
@@ -140,13 +141,13 @@ public final class RingProjectionCaptureClient {
         }
         boolean streamingWindowComplete =
                 RingSurfaceTextureRenderer.legacyStreamingWindowComplete();
-        if (!client.levelRenderer.hasRenderedAllSections() || !streamingWindowComplete) {
+        if (!client.levelRenderer.hasRenderedAllChunks() || !streamingWindowComplete) {
             settleTicks = 0;
             if (renderReadyWaitTicks % 200 == 0) {
                 RingWorldMod.LOGGER.info(
                         "[projection-capture] waiting for complete 2-D drawable window: "
                                 + "renderedAllSections={}, streamingWindowComplete={}",
-                        client.levelRenderer.hasRenderedAllSections(),
+                        client.levelRenderer.hasRenderedAllChunks(),
                         streamingWindowComplete);
             }
             if (++renderReadyWaitTicks > RENDER_TIMEOUT_TICKS) {
@@ -424,7 +425,7 @@ public final class RingProjectionCaptureClient {
     private static StreamingWindowProbe probeStreamingWindow(
             Minecraft client, RingGeometry geometry, int cameraChunkX,
             int cameraChunkZ, int effectiveChunks) {
-        boolean renderedAllSections = client.levelRenderer.hasRenderedAllSections();
+        boolean renderedAllSections = client.levelRenderer.hasRenderedAllChunks();
         int missingChunks = 0;
         boolean missingNonXChunk = false;
         int firstMissingChunkX = cameraChunkX;
@@ -434,8 +435,8 @@ public final class RingProjectionCaptureClient {
              chunkX <= cameraChunkX + effectiveChunks; chunkX++) {
             for (int chunkZ = cameraChunkZ - effectiveChunks;
                  chunkZ <= cameraChunkZ + effectiveChunks; chunkZ++) {
-                if (!ChunkTrackingView.isInViewDistance(
-                        cameraChunkX, cameraChunkZ, effectiveChunks, chunkX, chunkZ)
+                if (!ChunkMap.isChunkInRange(
+                        chunkX, chunkZ, cameraChunkX, cameraChunkZ, effectiveChunks)
                         || geometry.isExteriorChunkZ(chunkZ)
                         || client.level.getChunkSource().hasChunk(chunkX, chunkZ)) {
                     continue;
@@ -481,12 +482,12 @@ public final class RingProjectionCaptureClient {
             finish(client, false, "timed out opening save '" + projectionWorld() + "'");
             return false;
         }
-        if (!worldOpenRequested && client.isGameLoadFinished()
+        if (!worldOpenRequested && client.getOverlay() == null
                 && client.getSingleplayerServer() == null) {
             worldOpenRequested = true;
             RingWorldMod.LOGGER.info("[projection-capture] opening copied save '{}' in-process",
                     projectionWorld());
-            client.createWorldOpenFlows().openWorld(projectionWorld(),
+            ClientWorldLifecycle.openWorld(client, projectionWorld(),
                     () -> finish(client, false,
                             "save load cancelled for '" + projectionWorld() + "'"));
         }
@@ -687,7 +688,7 @@ public final class RingProjectionCaptureClient {
         String configured = System.getProperty(VIEW_DISTANCE_PROPERTY,
                 Integer.toString(DEFAULT_VIEW_DISTANCE_CHUNKS)).trim();
         try {
-            return Math.clamp(Integer.parseInt(configured),
+            return net.minecraft.util.Mth.clamp(Integer.parseInt(configured),
                     MIN_VIEW_DISTANCE_CHUNKS, MAX_VIEW_DISTANCE_CHUNKS);
         } catch (NumberFormatException exception) {
             RingWorldMod.LOGGER.warn(

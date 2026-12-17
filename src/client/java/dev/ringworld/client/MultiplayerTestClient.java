@@ -106,7 +106,11 @@ public final class MultiplayerTestClient {
     private boolean performanceConnected;
     private boolean raidConnected;
 
+    private final TorusTransferTestClient torusTrip = Boolean.getBoolean("ringworld.torusTransferTest")
+            ? new TorusTransferTestClient() : null;
+
     public boolean tick(Minecraft client) {
+        if (torusTrip != null) return torusTrip.tick(client);
         if (role.isEmpty()) return false;
         if (Boolean.getBoolean("ringworld.raidTestClient") && raidConnected && client.level == null) {
             if (!RingWorldClientSession.isCleared()) {
@@ -124,7 +128,7 @@ public final class MultiplayerTestClient {
         if (Boolean.getBoolean("ringworld.offRingVisibilityTest")
                 && OffRingVisibilityTestClient.finishIfDisconnected(client)) return true;
         if (!optionsApplied) {
-            client.options.renderDistance().set(Math.clamp(Integer.getInteger(
+            client.options.renderDistance().set(net.minecraft.util.Mth.clamp(Integer.getInteger(
                     "ringworld.multiplayerTestViewDistanceChunks", 2), 2, 32));
             client.options.simulationDistance().set(5);
             client.options.enableVsync().set(false);
@@ -156,7 +160,7 @@ public final class MultiplayerTestClient {
             }
             return true;
         }
-        if (!readySent && client.isGameLoadFinished()) {
+        if (!readySent && client.getOverlay() == null) {
             if (Boolean.getBoolean("ringworld.multiplayerDifferentLod")) {
                 var selected = role.equals("A") ? dev.ringworld.world.RingLodQuality.LOW
                         : dev.ringworld.world.RingLodQuality.HIGH;
@@ -221,7 +225,7 @@ public final class MultiplayerTestClient {
         // still running. Joining a world before it finishes can let random
         // display ticks request particle sprite providers whose prepared
         // sprite list has not been installed yet.
-        if (!client.isGameLoadFinished()) {
+        if (client.getOverlay() != null) {
             menuTicks = 0;
             return;
         }
@@ -247,13 +251,12 @@ public final class MultiplayerTestClient {
         int port = Integer.getInteger("ringworld.multiplayerTestPort", 25566);
         String addressText = "127.0.0.1:" + port;
         ServerData server = new ServerData("RingWorld automated multiplayer", addressText,
-                ServerData.Type.OTHER);
+                false);
         connectionRequested = true;
         ServerAddress address = ServerAddress.parseString(addressText);
         RingWorldMod.LOGGER.info("[multiplayer:{}] connecting to {} from {}; resolved={}", role, addressText,
                 parent.getClass().getSimpleName(), ServerNameResolver.DEFAULT.resolveAddress(address));
-        // A non-null cookie store marks this as a 1.21 server-transfer login.
-        ConnectScreen.startConnecting(parent, client, address, server, false, null);
+        ConnectScreen.startConnecting(parent, client, address, server, false);
     }
 
     private void runSeamScenario(Minecraft client) {
@@ -559,7 +562,7 @@ public final class MultiplayerTestClient {
         }
         if (!vehicleSeen) {
             if (boat.getPassengers().size() != 1) return;
-            Entity passenger = boat.getPassengers().getFirst();
+            Entity passenger = boat.getPassengers().get(0);
             vehicleSeen = true;
             vehicleId = boat.getId();
             vehiclePassengerId = passenger.getId();
@@ -582,7 +585,7 @@ public final class MultiplayerTestClient {
             previousVehicleYaw = boat.getYRot();
             previousVehiclePitch = boat.getXRot();
             Entity passenger = boat.getPassengers().size() == 1
-                    ? boat.getPassengers().getFirst()
+                    ? boat.getPassengers().get(0)
                     : null;
             if (boat.getId() != vehicleId || passenger == null
                     || passenger.getId() != vehiclePassengerId
