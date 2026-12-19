@@ -46,6 +46,8 @@ Gravity and ordinary Minecraft movement stay familiar. The End stays
 unchanged. New worlds default to a [Nether torus](docs/NETHER_TORUS_PROTOTYPE.md).
 The Nether wraps in two directions. Travel along its Z axis for a shortcut
 around the Overworld ring. Linked portals remember their return frames.
+With standard structure generation enabled, new Nether tori always have
+a fortress with a blaze spawner, even on the smallest ring.
 
 Turn **Nether torus** off in the Terrain tab before creating a world for an
 ordinary Nether. Dedicated servers can set `netherTorus=false` in
