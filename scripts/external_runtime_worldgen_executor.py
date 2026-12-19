@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from qualification_host import is_path_link
 import re
 import shutil
 import stat
@@ -389,16 +390,16 @@ class ExternalForwardUpgradeResult:
 
 def _regular_tree(source: Path, root: Path, label: str) -> None:
     """Reject symlinks/special files before copying a qualification save."""
-    if not source.is_absolute() or not is_within(source, root) or source.is_symlink() or not source.is_dir():
+    if not source.is_absolute() or not is_within(source, root) or is_path_link(source) or not source.is_dir():
         raise WorldgenExecutionError(label + " must be a contained regular directory")
     _assert_no_symlink_components(source, root, label)
     for directory, names, files in os.walk(source, followlinks=False):
         current = Path(directory)
-        if current.is_symlink() or not current.is_dir():
+        if is_path_link(current) or not current.is_dir():
             raise WorldgenExecutionError(label + " contains an unsafe directory")
         for name in (*names, *files):
             child = current / name
-            if child.is_symlink() or not child.is_file() and not child.is_dir():
+            if is_path_link(child) or not child.is_file() and not child.is_dir():
                 raise WorldgenExecutionError(label + " contains an unsafe entry")
 
 

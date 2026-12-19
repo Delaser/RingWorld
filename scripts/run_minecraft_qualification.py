@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 import os
 from pathlib import Path, PurePosixPath
+from qualification_host import is_path_link
 import re
 import shutil
 import stat
@@ -264,7 +265,7 @@ def validate_gradle_dependency_cache(
         raise InvocationError("--gradle-dependency-cache must be an absolute path")
     if not cache.exists() or not cache.is_dir():
         raise InvocationError("--gradle-dependency-cache must name an existing directory")
-    if cache.is_symlink():
+    if is_path_link(cache):
         raise InvocationError("--gradle-dependency-cache must not be a symlink")
     resolved = cache.resolve(strict=True)
     if cache != resolved:

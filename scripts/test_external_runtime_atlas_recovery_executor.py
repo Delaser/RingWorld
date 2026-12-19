@@ -8,6 +8,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
+from qualification_test_paths import directory_link
 import struct
 import sys
 import tempfile
@@ -323,7 +324,7 @@ class ExternalRuntimeAtlasRecoveryExecutorTest(unittest.TestCase):
             external = Path(outside) / "data"
             external.mkdir()
             (external / "settings.dat").write_bytes(b"not allowed")
-            (root / "dimensions").symlink_to(external, target_is_directory=True)
+            directory_link((root / "dimensions"), external)
             with self.assertRaises(AtlasRecoveryExecutionError):
                 _read_regular(root / "dimensions/settings.dat", root, "settings")
 

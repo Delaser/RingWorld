@@ -3,6 +3,7 @@
 from dataclasses import replace
 import hashlib
 from pathlib import Path
+from qualification_test_paths import long_tree_tempdir
 import tempfile
 import unittest
 import zipfile
@@ -106,7 +107,7 @@ class ExternalGraphicalCreationUiTest(unittest.TestCase):
         self.assertEqual("creation-ui-17-footer-applied-scale4.png", CAPTURES[-1])
 
     def test_executor_accepts_only_complete_self_reported_fixture(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with long_tree_tempdir() as temporary:
             root = Path(temporary)
             cell = self.cell("neoforge")
             paths = QualificationPaths.from_cell(root, cell, "20260813T120000Z-123456789abc")
