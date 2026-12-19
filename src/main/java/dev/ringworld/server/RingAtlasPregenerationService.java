@@ -23,6 +23,7 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Util;
+import net.minecraft.util.thread.TaskScheduler;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.ChunkPos;
@@ -45,6 +46,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 
 /**
  * The single server-thread owner of a RingWorld Overworld terrain atlas.
@@ -109,6 +111,7 @@ public final class RingAtlasPregenerationService {
                         || storage.status() == RingTerrainAtlas.StorageStatus.INVALID_LEGACY);
         RingRegionUpgradeScan.enable(world.getChunkSource().chunkMap.chunkScanner());
         WORLDS.put(world, state);
+        ((RingAtlasLightBatch.Owner) world).ringworld$lightMailbox().open();
         if (allowBackgroundAutostart && RingWorldConfig.load().pregenerateTerrainAtlas()) {
             pregenerate(world, AtlasPregenerationOptions.backgroundDefaults(), NOOP_LISTENER);
         } else {
@@ -260,6 +263,7 @@ public final class RingAtlasPregenerationService {
         long elapsed = System.nanoTime() - captureStart;
         state.captureBudget.afterTickCapture(world.getServer().getTickCount(), captured, elapsed);
         if (Boolean.getBoolean("ringworld.atlasCaptureTimings")) recordCaptureTimings(state, captured, elapsed);
+        ((RingAtlasLightBatch.Owner) world).ringworld$lightMailbox().drain(false);
         refreshPublishedLight(world, state, 1);
         processRecaptures(world, state);
         if (!state.stopping && state.recolour != null && !state.recolour.complete()) {
@@ -327,6 +331,7 @@ public final class RingAtlasPregenerationService {
     }
 
     private static void drainBeforeStop(ServerLevel world, WorldState state) {
+        ((RingAtlasLightBatch.Owner) world).ringworld$lightMailbox().drain(true);
         state.stopping = true;
         if (Boolean.getBoolean("ringworld.atlasCaptureTimings") && state.captureNanos > 0) logCaptureWindow(state);
         refreshPublishedLight(world, state, state.lightChunks.size());
@@ -601,6 +606,20 @@ public final class RingAtlasPregenerationService {
         state.captureNanos = state.maxCaptureNanos = state.maxObservedTickNanos = 0;
     }
 
+    // MinecraftServer.execute may run inline on the submitting worker during stop.
+    // Preview, frame and job controls are optional once the owner starts shutdown.
+    static void enqueueWhileRunning(MinecraftServer server, Runnable action) {
+        enqueueWhileRunning(server, server::isRunning, action);
+    }
+
+    static <T extends Runnable> void enqueueWhileRunning(
+            TaskScheduler<T> owner, BooleanSupplier running, Runnable action) {
+        if (!running.getAsBoolean()) return;
+        owner.schedule(owner.wrapRunnable(() -> {
+            if (running.getAsBoolean()) action.run();
+        }));
+    }
+
     /** Local integrated-client feedback only; no remote-player packets or world access off-thread. */
     public static void reportLocalFrameRate(MinecraftServer server, int fps, int target) {
         if (fps <= 0 || target <= 0) return;
@@ -615,7 +634,7 @@ public final class RingAtlasPregenerationService {
             state.hasFrameFeedback = true;
         };
         if (server.isSameThread()) update.run();
-        else server.execute(update);
+        else enqueueWhileRunning(server, update);
     }
 
     static int inFlightChunks(ServerLevel world) {
@@ -1043,7 +1062,7 @@ public final class RingAtlasPregenerationService {
         private void addListener(AtlasPregenerationListener listener) { listeners.add(listener); }
         private void enqueue(Runnable action) {
             if (world.getServer().isSameThread()) action.run();
-            else world.getServer().execute(action);
+            else enqueueWhileRunning(world.getServer(), action);
         }
         private void pauseOnServerThread() {
             if (state == AtlasPregenerationState.RUNNING) transition(AtlasPregenerationState.PAUSED);
