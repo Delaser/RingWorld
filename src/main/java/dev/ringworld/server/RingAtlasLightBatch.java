@@ -1,24 +1,54 @@
 package dev.ringworld.server;
 
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import java.util.ArrayDeque;
 import java.util.concurrent.Executor;
-import java.util.function.BooleanSupplier;
 
 /** One lighting writer hands off distinct column coordinates after each publication. */
 public final class RingAtlasLightBatch {
+    public interface Owner {
+        Mailbox ringworld$lightMailbox();
+    }
+
+    /**
+     * A stopping server may execute submitted tasks inline on the lighting thread.
+     * Only the level owner drains this mailbox, including the last published batch
+     * before its Atlas checkpoint. No task runs under the producer lock.
+     */
+    public static final class Mailbox implements Executor {
+        private ArrayDeque<Runnable> pending;
+        private boolean open;
+
+        public synchronized void open() { open = true; }
+
+        @Override public synchronized void execute(Runnable task) {
+            if (!open) return;
+            if (pending == null) pending = new ArrayDeque<>();
+            pending.addLast(task);
+        }
+
+        public void drain(boolean close) {
+            ArrayDeque<Runnable> ready;
+            synchronized (this) {
+                if (close) open = false;
+                ready = pending;
+                pending = null;
+            }
+            if (ready != null) ready.forEach(Runnable::run);
+        }
+    }
+
     @FunctionalInterface
     public interface ColumnConsumer {
         void accept(int x, int z);
     }
 
     private final Executor owner;
-    private final BooleanSupplier running;
     private final ColumnConsumer consumer;
     private LongLinkedOpenHashSet columns;
 
-    public RingAtlasLightBatch(Executor owner, BooleanSupplier running, ColumnConsumer consumer) {
+    public RingAtlasLightBatch(Executor owner, ColumnConsumer consumer) {
         this.owner = owner;
-        this.running = running;
         this.consumer = consumer;
     }
 
@@ -33,9 +63,6 @@ public final class RingAtlasLightBatch {
         // Transfer ownership before dispatch, including when the executor runs inline.
         columns = null;
         owner.execute(() -> {
-            // Once the server stops accepting tasks its executor can run inline on
-            // the lighting worker. Never enter the server-owned Atlas from there.
-            if (!running.getAsBoolean()) return;
             var iterator = batch.iterator();
             while (iterator.hasNext()) {
                 long key = iterator.nextLong();

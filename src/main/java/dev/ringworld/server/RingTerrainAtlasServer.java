@@ -314,7 +314,7 @@ public final class RingTerrainAtlasServer {
                 if (job.cancelled) return;
                 byte[] encoded = RingTerrainPreview.fromAtlas(snapshot).encode();
                 if (job.cancelled) return;
-                server.execute(() -> {
+                RingAtlasPregenerationService.enqueueWhileRunning(server, () -> {
                     if (job.cancelled || PREVIEW_JOBS.get(world) != job) return;
                     job.latestData = encoded;
                     job.latestStage = RingTerrainPreviewStage.CURRENT;
@@ -339,7 +339,7 @@ public final class RingTerrainAtlasServer {
                     if (preview == null || job.cancelled) return;
                     byte[] encoded = preview.encode();
                     if (job.cancelled) return;
-                    server.execute(() -> publishPreview(world, job, stage, encoded));
+                    RingAtlasPregenerationService.enqueueWhileRunning(server, () -> publishPreview(world, job, stage, encoded));
                 }
             } catch (CancellationException ignored) {
                 RingWorldMod.LOGGER.info("Cancelled staged RingWorld seed preview for {}", job.worldHash);
