@@ -56,13 +56,24 @@ If absent, the mod creates it at startup.
 
 | Property | Default | Validation/meaning |
 | --- | ---: | --- |
-| `widthBlocks` | 256 | At least 256, divisible by 16, sufficient rim interior, and within atlas/axis budgets |
+| `netherTorus` | true | New layouts only. Set to false for an unbounded Nether. |
+| `widthBlocks` | 256 | At least 128, divisible by 16, sufficient rim interior, and within atlas/axis budgets |
 | `circumferenceBlocks` | 16384 | Power-of-two; exactly 1,024 chunks and 32 region widths; large enough for 64 blocks of radial clearance above the build top (2,016 aligned playable minimum for vanilla bounds; 1,024 is structural-only) |
 | `wallHeightBlocks` | 160 | At least 32; measured from world minimum Y; wall and cloud top must fit the build range |
 | `testMode` | false | Enables destructive local automated harness |
 | `testViewDistanceChunks` | 28 | Initial live/LOD capture distance for the local harness; 2–32 |
 | `pregenerateTerrainAtlas` | true | Generates missing canonical surface chunks in background |
 | `requestOceanMonument` | false | New-world-only opt-in guarantee; saves a deterministic satisfied/unsatisfied result before generation |
+
+Use **Terrain → Nether torus** in Create World. The older layout editor
+offers the same switch in World generation. A JVM option such as
+`-Dringworld.netherTorus=false` locks the switch for this launch without
+changing the preference in the file. The option only affects new layouts.
+Opening an older unmarked world leaves it unmarked, even if its Nether is
+still unexplored. Existing Nether region, entity or POI files also prevent
+automatic marking. Back up the entire save, including `ringworld-torus-v1`
+in the world root and each dimension's portal links. Never add, edit or remove
+the marker to switch an existing save. Restore from backup if it is damaged.
 
 The config record is cached for the process lifetime. Restart after manually
 editing the file. The in-game editor updates both the file and process cache
@@ -703,7 +714,7 @@ F3 replaces the normal position section in the Overworld with:
   tick.
 - Nether and End should remain usable even if Overworld-specific rendering is
   unavailable; a missing dimension guard is a bug.
-- Nether travel can span any number of effective RingWorld laps. On return,
+- In an unmarked Nether, travel can span many RingWorld laps. On return,
   vanilla first scales the Nether coordinates by 8; RingWorld then wraps X and
   clamps only an out-of-band Z target to the nearest portal-safe interior
   latitude. Existing safe canonical portals are reused across the X seam.

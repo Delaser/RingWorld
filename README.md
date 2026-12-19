@@ -37,9 +37,11 @@ The ring has a finite width, with tall cobblestone and mossy-cobblestone walls
 along both sides. The walls are breakable. If you really want to climb over
 one and throw yourself into the void, the mod will not stop you.
 
-Gravity and ordinary Minecraft movement stay familiar. The Nether and End
-also remain normal dimensions. Nether portals return to a safe matching point
-on the finite Overworld ring, including after very long Nether journeys.
+Gravity and ordinary Minecraft movement stay familiar. New worlds use a
+Nether that wraps in both horizontal directions. It keeps its roof and caves,
+and portals provide shortcuts around the ring. Choose **Terrain → Nether
+torus → Off** before creation for an unbounded Nether. Existing saves keep
+their original topology. The End stays vanilla.
 
 ## The important bits
 
