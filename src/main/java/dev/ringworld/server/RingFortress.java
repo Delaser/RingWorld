@@ -24,6 +24,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
+import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.level.levelgen.structure.structures.NetherFortressPieces;
 import net.minecraft.world.level.levelgen.structure.structures.NetherFortressStructure;
 
@@ -41,7 +42,7 @@ record RingFortress(ChunkGeneratorStructureState state, StructureStart start, St
             var fortress = find(set, BuiltinStructures.FORTRESS);
             var bastion = find(set, BuiltinStructures.BASTION_REMNANT);
             if (fortress == null || !(fortress.value() instanceof NetherFortressStructure)
-                    || bastion == null) break;
+                    || bastion == null || !(bastion.value() instanceof JigsawStructure)) break;
 
             // Prefer a slot that would already have a fortress, using vanilla's
             // first weighted draw. Check actual pieces before accepting a layout.
