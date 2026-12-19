@@ -254,6 +254,12 @@ Nether X. Presets retain the 8:1 travel scale. Custom dimensions use a whole
 number of cycles so equivalent positions resolve to the same destination.
 Save each dimension's `ringworld_torus_portals.dat` with its chunks.
 
+Nether structure starts keep canonical keys even when their bounding boxes
+extend across a seam. During chunk load, `TorusReferenceLoadMixin` presents
+the nearest image to the vanilla eight-chunk reference validator. Accepted
+references return to canonical coordinates before entering the chunk. A
+reference already missing from an older save is not reconstructed.
+
 For unmarked worlds the Nether is infinite. After vanilla applies its dimension
 scale to a Nether-to-Overworld target, the destination Overworld
 `PortalForcer` applies the finite-ring policy before either POI lookup or
