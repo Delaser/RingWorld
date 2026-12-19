@@ -1,12 +1,54 @@
 package dev.ringworld.world;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.HashSet;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingTorusTest {
+    @Test void netherReferencesAreLocalOnlyWhileValidating() {
+        var ring = new RingGeometry(128, 2048).netherTorus();
+        var owner = new ChunkPos(66, 59);
+        var tag = new CompoundTag();
+        var refs = new CompoundTag();
+        long fortress = ChunkPos.asLong(66, 2);
+        long distant = ChunkPos.asLong(66, 4);
+        refs.putLongArray("minecraft:fortress", new long[]{fortress, distant});
+        tag.put("References", refs);
+        var view = RingStructureWindow.referenceView(tag, owner, ring);
+        assertNotSame(tag, view);
+        assertArrayEquals(new long[]{fortress, distant}, refs.getLongArray("minecraft:fortress"));
+        var images = view.getCompound("References").getLongArray("minecraft:fortress");
+        assertEquals(7, new ChunkPos(images[0]).getChessboardDistance(owner));
+        assertEquals(9, new ChunkPos(images[1]).getChessboardDistance(owner));
+        var accepted = new LongOpenHashSet(new long[]{images[0]});
+        assertEquals(new LongOpenHashSet(new long[]{fortress}),
+                RingStructureWindow.canonicalReferences(accepted, ring));
+        assertSame(tag, RingStructureWindow.referenceView(tag, new ChunkPos(66, 3), ring));
+        assertSame(tag, RingStructureWindow.referenceView(tag, owner, new RingGeometry(128, 2048)));
+    }
+
+    @Test void cornerReferenceRetainsOneOwnerAndTheVanillaDistanceLimit() {
+        var ring = new RingGeometry(128, 2048).netherTorus();
+        var tag = new CompoundTag();
+        var refs = new CompoundTag();
+        long start = ChunkPos.asLong(120, 56);
+        refs.putLongArray("minecraft:fortress", new long[]{ChunkPos.asLong(-1, -1), start});
+        tag.put("References", refs);
+        var owner = new ChunkPos(0, 0);
+        var view = RingStructureWindow.referenceView(tag, owner, ring);
+        long[] images = view.getCompound("References").getLongArray("minecraft:fortress");
+        assertEquals(1, images.length);
+        long image = images[0];
+        assertEquals(ChunkPos.asLong(-8, -8), image);
+        assertEquals(8, new ChunkPos(image).getChessboardDistance(owner));
+        assertEquals(new LongOpenHashSet(new long[]{start}),
+                RingStructureWindow.canonicalReferences(new LongOpenHashSet(new long[]{image, start}), ring));
+    }
+
     @Test void blockOffsetSeedUsesOnlyThePeriodicAxes() {
         var overworld = new RingGeometry(128, 2048);
         var torus = overworld.netherTorus();
