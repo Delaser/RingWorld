@@ -7,6 +7,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.client.RingClientLodTuning;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingWaterColor;
@@ -92,6 +93,7 @@ public final class RingSurfaceTextureRenderer {
     private static long bufferedWorldHash;
     private static int bufferedAtlasRevision = -1;
     private static boolean bufferedMeshDetailed;
+    private static RingSurfaceMeshRefreshPolicy.Preview bufferedPreview;
     private static RingSurfaceMeshBytes bufferedMeshIdentity;
     private static long bufferedMeshHeightFingerprint =
             RingSurfaceBuildSnapshot.NO_DETAILED_HEIGHT_FINGERPRINT;
@@ -186,6 +188,17 @@ public final class RingSurfaceTextureRenderer {
         legacyStreamingOpaqueFromBlocks = (float)streamingCoverage.opaqueFromBlocks();
         shader.safeGetUniform("RingWorldAtlasContrast").set(dev.ringworld.client.RingAtlasContrast.strength());
         shader.safeGetUniform("RingWorldLayerBand").set(dev.ringworld.world.RingLayerBand.bandWidth());
+        // The CPU Atlas can complete several frames before its GPU mesh replaces the preview.
+        // Leave the previous bounds in force through texture-only uploads.
+        if (bufferedPreview != null && bufferedPreview.needsBacking(
+                legacyStreamingWindowComplete, camera.y, camera.z)) {
+            double radius = RingDistortionTuning.enabled()
+                    ? RingDistortionTuning.projection(geometry, camera).referenceRadius() : geometry.radius();
+            shader.safeGetUniform("RingWorldPreviewRim").set(
+                    (float)bufferedPreview.floorY(), bufferedPreview.chordScale(radius));
+        } else {
+            shader.safeGetUniform("RingWorldPreviewRim").set(0.0F, 0.0F);
+        }
         Uniform legacyStreaming = shader.getUniform("RingWorldLegacyStreaming");
         if (legacyStreaming != null) {
             legacyStreaming.set(
@@ -365,6 +378,7 @@ public final class RingSurfaceTextureRenderer {
             bufferedMeshDetailed = build.snapshot().atlas().isComplete();
             bufferedMeshHeightFingerprint = build.snapshot().heightFingerprint();
             bufferedMeshIdentity = build.meshIdentity();
+            bufferedPreview = build.preview();
         }
         return build.snapshot();
     }
@@ -462,7 +476,9 @@ public final class RingSurfaceTextureRenderer {
             if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
             return new TextureBuild(preparedSnapshot,
                     RingSurfaceGenerationFog.amount(source.completion(), preview != null),
-                    owner.build(frame, width, height, generation, () -> generation != textureBuildGeneration), packed, inputs.wallStyle(), wallImages, wallKey, meshIdentity);
+                    owner.build(frame, width, height, generation, () -> generation != textureBuildGeneration), packed, inputs.wallStyle(), wallImages, wallKey, meshIdentity,
+                    meshIdentity == null ? null : RingSurfaceMeshRefreshPolicy.preview(
+                            atlas.geometry(), atlas.isComplete(), inputs.referenceY(), inputs.wallThickness()));
         } catch (RuntimeException | Error exception) {
             if (packed != null) packed.close();
             if (wallImages != null) for (NativeImage image : wallImages) image.close();
@@ -691,7 +707,8 @@ public final class RingSurfaceTextureRenderer {
     private record TextureBuild(RingSurfaceBuildSnapshot snapshot, float fog,
                                 RingSurfaceStaging.Images images, RingSurfaceGpu.PackedMesh mesh,
                                 RingWallShaderStyle.Encoded wallStyle, NativeImage[] wallImages, RingWallTexture.ContentKey wallKey,
-                                RingSurfaceMeshBytes meshIdentity) implements AutoCloseable {
+                                RingSurfaceMeshBytes meshIdentity,
+                                RingSurfaceMeshRefreshPolicy.Preview preview) implements AutoCloseable {
         @Override
         public void close() {
             try { images.close(); } finally {
@@ -885,6 +902,7 @@ public final class RingSurfaceTextureRenderer {
         bufferedWorldHash = 0L;
         bufferedAtlasRevision = -1;
         bufferedMeshDetailed = false;
+        bufferedPreview = null;
         bufferedMeshIdentity = null;
         bufferedMeshHeightFingerprint =
                 RingSurfaceBuildSnapshot.NO_DETAILED_HEIGHT_FINGERPRINT;

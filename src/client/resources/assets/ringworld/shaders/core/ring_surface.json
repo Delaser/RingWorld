@@ -21,6 +21,7 @@
     { "name": "RingWorldHandoff", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
     { "name": "RingWorldDetail", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
     { "name": "RingWorldAtmosphere", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+    { "name": "RingWorldPreviewRim", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
     { "name": "RingWorldLegacyStreaming", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
     { "name": "RingWorldAtlasLight", "type": "float", "count": 4, "values": [ 1.0, 2.0, 1.25, 0.0 ] }
   ]
