@@ -36,6 +36,13 @@ and portals provide shortcuts around the ring. Choose **Terrain → Nether
 torus → Off** before creation for an unbounded Nether. Existing saves keep
 their original topology. The End stays vanilla.
 
+New torus worlds with structures enabled include at least one Nether
+fortress with a blaze spawner. You can leave **More structures** off.
+Turning off Minecraft's **Generate Structures** also turns off this
+guarantee. Existing worlds keep their original generation rules. Data
+packs that change fortress placement or eligible biomes can override the
+guarantee.
+
 ## The important bits
 
 - **A real gameplay loop.** The first and last blocks of the circumference
