@@ -383,7 +383,10 @@ public final class RingSurfaceTextureRenderer {
         Minecraft client = Minecraft.getInstance();
         int worldBottomY = client.level == null ? RingDimensionReport.VANILLA_OVERWORLD_BOTTOM_Y
                 : client.level.getMinBuildHeight();
-        MeshInputs meshInputs = new MeshInputs(ClientRingState.surfaceReferenceY(),
+        double displayY = RingSurfaceMeshRefreshPolicy.displayReferenceY(
+                snapshot.isComplete(), ClientRingState.surfaceReferenceY(),
+                client.level == null ? Integer.MIN_VALUE : client.level.getSeaLevel());
+        MeshInputs meshInputs = new MeshInputs(displayY,
                 worldBottomY + ClientRingState.wallHeightBlocks(), ClientRingState.wallHeightBlocks(),
                 ClientRingState.wallStyle().thicknessBlocks(),
                 RingWallShaderStyle.encode(ClientRingState.wallStyle(), ClientRingState.generatorSeed(), client.level),
@@ -806,7 +809,7 @@ public final class RingSurfaceTextureRenderer {
         }
     }
 
-    private record MeshInputs(int referenceY, int wallTopY, int wallHeightBlocks, int wallThickness,
+    private record MeshInputs(double referenceY, int wallTopY, int wallHeightBlocks, int wallThickness,
                               RingWallShaderStyle.Encoded wallStyle, boolean sameAtlas,
                               boolean hasMesh, boolean detailed, long fingerprint, RingSurfaceMeshBytes meshIdentity,
                               dev.ringworld.world.RingWallStyle savedStyle, long seed, int bottomY, int[] palette, RingWallTexture.ContentKey previousWallKey,
