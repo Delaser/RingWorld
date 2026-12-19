@@ -2,12 +2,14 @@ package dev.ringworld.mixin;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingAtlasLightBatch;
+import dev.ringworld.server.RingEntityReadExecutor;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingRaidSupport;
 import dev.ringworld.world.RingTickSchedulerAccess;
 import dev.ringworld.world.RingTicketStorageAccess;
+import java.util.concurrent.Executor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Position;
 import net.minecraft.server.level.DistanceManager;
@@ -27,6 +29,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -45,6 +48,17 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
     @Shadow @Final private LevelTicks<Fluid> fluidTicks;
     @Shadow @Final private PersistentEntitySectionManager<Entity> entityManager;
 
+    @Unique private volatile boolean ringworld$periodicEntityReads;
+
+    @ModifyArg(method = "<init>", index = 2, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/chunk/storage/EntityStorage;<init>("
+                    + "Lnet/minecraft/world/level/chunk/storage/SimpleRegionStorage;"
+                    + "Lnet/minecraft/server/level/ServerLevel;Ljava/util/concurrent/Executor;)V"))
+    private Executor ringworld$entityReadOwner(Executor executor) {
+        var server = ((ServerLevel) (Object) this).getServer();
+        return RingEntityReadExecutor.guard(executor, server, server::isSameThread, () -> ringworld$periodicEntityReads);
+    }
+
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ringworld$attachTickSchedulerGeometry(CallbackInfo ci) {
         ServerLevel world = (ServerLevel) (Object) this;
@@ -52,6 +66,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
                 ? RingWorldServer.attachTickSchedulerGeometry(world)
                 : dev.ringworld.server.RingNether.attach(world);
         if (geometry == null) return;
+        ringworld$periodicEntityReads = true;
         ((RingTicketStorageAccess) world.getChunkSource()).ringworld$bindTickets(geometry);
         ((RingEntityManagerAccess) entityManager).ringworld$setGeometry(geometry);
         ((RingTickSchedulerAccess) blockTicks).ringworld$setGeometry(geometry);
