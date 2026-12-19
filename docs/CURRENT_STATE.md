@@ -1,5 +1,9 @@
 # Current state
 
+**Current backport target** · [RingWorld 1.6 for Minecraft 1.20.1](../versions/mc1.20.1/QUALIFICATION_1_6.md).
+The 1.5 beta remains a development checkpoint. Earlier reports below describe
+the indicated revisions. A version change alone grants no release approval.
+
 Local 1.21.1 development update (2026-09-07): the newer generation, Atlas and
 wall-editor features from `27bb33d` are ported on
 `codex/mc1211-new-feature-parity`. Both loaders pass the expanded in-world

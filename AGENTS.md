@@ -4,6 +4,11 @@ This file is the first-stop operating guide for coding agents working in this
 repository. Read it before changing topology, networking, world generation, or
 rendering. Detailed design documents live under [`docs/`](docs/README.md).
 
+For the Minecraft 1.20.1 backport, use Java 17 and `backports/mc1.20.1/gradle.properties`.
+The [1.6 qualification plan](versions/mc1.20.1/QUALIFICATION_1_6.md) identifies current
+inputs, loader combinations and save checks. The following checkpoints are
+historical. Keep prior beta evidence separate from 1.6 qualification.
+
 Last playable code audit: 2026-07-28, covering the final Minecraft 1.21.11
 implementation identified in the private development archive as
 `mc-1.21.11-final` at commit `2c98650`. That pre-public ref is provenance only
