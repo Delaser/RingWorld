@@ -105,6 +105,32 @@ abstract class ChunkRegionMixin {
         return ringworld$geometry == null ? z : ringworld$geometry.nearestChunkZ(z, center.getPos().z());
     }
 
+    // A wrapping structure uses its original piece coordinates. Check the
+    // nearest image against vanilla's unchanged step radius and height limits.
+    @ModifyVariable(method = "ensureCanWrite", at = @At("HEAD"), argsOnly = true)
+    private BlockPos ringworld$localWritePosition(BlockPos pos) {
+        var ring = ringworld$geometry;
+        if (ring == null || !ring.toroidal()) return pos;
+        var origin = center.getPos();
+        int dx = pos.getX() - origin.getMinBlockX();
+        int dz = pos.getZ() - origin.getMinBlockZ();
+        if (Math.abs(dx) < ring.circumferenceBlocks() / 2 && Math.abs(dz) < ring.widthBlocks() / 2) return pos;
+        return new BlockPos((int) ring.nearestImageX(pos.getX(), origin.getMinBlockX()), pos.getY(),
+                (int) ring.nearestImageZ(pos.getZ(), origin.getMinBlockZ()));
+    }
+
+    // 26.2+ uses this shared chunk test for both read diagnostics and writes.
+    // Present the nearest local image and retain vanilla's generation-step radius.
+    @ModifyVariable(method = "isWithinWriteZone(II)Z", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
+    private int ringworld$localRadiusX(int x) {
+        return ringworld$geometry == null || !ringworld$geometry.toroidal() ? x : ringworld$localChunkImage(x);
+    }
+
+    @ModifyVariable(method = "isWithinWriteZone(II)Z", at = @At("HEAD"), argsOnly = true, ordinal = 1, require = 0)
+    private int ringworld$localRadiusZ(int z) {
+        return ringworld$geometry == null || !ringworld$geometry.toroidal() ? z : ringworld$localChunkZ(z);
+    }
+
     @ModifyVariable(method = "addFreshEntity", at = @At("HEAD"), argsOnly = true)
     private Entity ringworld$canonicalGeneratedEntity(Entity entity) {
         RingGeometry geometry = ringworld$geometry;

@@ -57,8 +57,12 @@ the same policy. There is no Nether Atlas, distant mesh or centre crossing.
 The Overworld keeps its Atlas and axis flight.
 
 Terrain sampling blends periodic images near both boundaries, including
-the four-way corner. Structures, pathfinding goals and third-party features
-can still depend on absolute coordinates. The historical checks below describe
+the four-way corner. New structure pieces keep their original coordinates
+while the placement window follows them across the seam. References use
+canonical chunk keys and the normal eight-chunk limit measured across both
+periods. Existing generated chunks are left as saved, including any pieces
+omitted by the prototype. Pathfinding goals and third-party features can
+still depend on absolute coordinates. The historical checks below describe
 the original 26.4 implementation and their specific test conditions.
 Overworld centre flight also works in multiplayer when both peers support
 the [axis-flight protocol](AXIS_FLIGHT.md).
@@ -79,6 +83,22 @@ stand, saved, then reopened a copy with the creation preference inverted.
 The source at (0, 125, 0) led to (1023, 96, 0) and returned to
 (0.5, 125, 0.5). Both frame maps persisted. Stopped region, entity and
 POI headers contained no out-of-range Nether chunks.
+
+For a structure regression, use a fresh 2,048 by 128 ring with seed
+`-2162056627494116761` and inspect Nether fortress start chunk (66, 2).
+Compute the expected reference locations from the generated box. Its size
+can vary with generation order. Check that the part below Z=0 places
+Nether bricks at the far side of the torus and that both structure and
+piece queries identify them. Force the inspected chunks to save, reopen
+with the creation preference off and repeat the queries and disk check.
+
+The 26.4 Fabric control without this fix kept 49 of 56 references and
+placed no bricks in the wrapped pieces. The corrected run kept 156 of
+156 references, including 48 across the seam. All 1,142 sampled bricks
+passed both queries before and after restart. A separate copy of chunk
+(66, 63) with two extra reference keys rejected (66, 66) as noncanonical
+and (66, 8) at a wrapped distance of nine chunks. Both produced the
+expected vanilla warnings and all valid keys survived the next save.
 
 On 26.4 the older prototype created a frame at Y118. The 1.6 server
 preserved that exact link on both upgrade checks. An unmarked 1.5 save
