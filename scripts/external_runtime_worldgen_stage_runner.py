@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import os
 from pathlib import Path
+from qualification_host import is_path_link
 import queue
 import re
 import socket
@@ -113,15 +114,15 @@ def _read_lines(source: BinaryIO, destination: "queue.Queue[bytes | None]") -> N
 
 
 def _regular_directory(path: Path, root: Path, label: str) -> None:
-    if not path.is_absolute() or not is_within(path, root) or path.is_symlink() or not path.is_dir():
+    if not path.is_absolute() or not is_within(path, root) or is_path_link(path) or not path.is_dir():
         raise ExternalRuntimeWorldgenStageError(f"{label} is not a contained regular directory")
     relative = path.resolve(strict=False).relative_to(root.resolve(strict=False))
     current = root
-    if root.is_symlink() or not root.is_dir():
+    if is_path_link(root) or not root.is_dir():
         raise ExternalRuntimeWorldgenStageError("worldgen containment root is unsafe")
     for part in relative.parts:
         current /= part
-        if current.is_symlink() or not current.is_dir():
+        if is_path_link(current) or not current.is_dir():
             raise ExternalRuntimeWorldgenStageError(f"{label} traverses an unsafe directory")
 
 

@@ -44,6 +44,7 @@
     "TorusPendingTicksAccessor",
     "TorusStructureStartMixin",
     "TorusStructureReferencesMixin",
+    "TorusReferenceLoadMixin",
     "TorusStructureQueryMixin",
     "ProjectileUtilMixin",
     "RaidFixtureAccessor",

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from qualification_test_paths import directory_link
 import socket
 import sys
 import tempfile
@@ -113,7 +114,7 @@ listener.close()
             root = Path(directory)
             plan, _, logs = self._plan(root)
             linked_runtime = root / "linked-runtime"
-            linked_runtime.symlink_to(plan.runtime_root, target_is_directory=True)
+            directory_link(linked_runtime, plan.runtime_root)
             unsafe = ExternalRuntimeWorldgenStagePlan(
                 plan.name, linked_runtime, plan.argv, linked_runtime, plan.timeout_seconds, plan.localhost_port, plan.markers,
             )

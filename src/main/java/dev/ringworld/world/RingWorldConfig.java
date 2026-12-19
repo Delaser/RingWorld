@@ -18,10 +18,35 @@ public record RingWorldConfig(int widthBlocks, int circumferenceBlocks, int wall
                               RingWorldGenerationSettings generationSettings,
                               boolean testMode, int testViewDistanceChunks,
                               boolean pregenerateTerrainAtlas,
-                              boolean requestOceanMonument) {
+                              boolean requestOceanMonument, boolean netherTorus) {
+    public static final String NETHER_OVERRIDE = "ringworld.netherTorus";
     private static final String FILE_NAME = "ringworld.properties";
     private static Path configDirectory = Path.of("config");
     private static RingWorldConfig loaded;
+
+    /** Command-line choices apply only during creation and never overwrite the saved preference. */
+    public static boolean netherTorusOverridden() {
+        return System.getProperty(NETHER_OVERRIDE) != null;
+    }
+
+    public boolean effectiveNetherTorus() {
+        return effectiveNetherTorus(netherTorus);
+    }
+
+    public static boolean effectiveNetherTorus(boolean configured) {
+        String override = System.getProperty(NETHER_OVERRIDE);
+        return override == null ? configured : parseNetherTorus(override);
+    }
+
+    static boolean configuredNetherTorus(Properties properties) {
+        return parseNetherTorus(properties.getProperty("netherTorus", "true"));
+    }
+
+    private static boolean parseNetherTorus(String value) {
+        if ("true".equalsIgnoreCase(value.strip())) return true;
+        if ("false".equalsIgnoreCase(value.strip())) return false;
+        throw new IllegalArgumentException("netherTorus must be true or false");
+    }
 
     /** Platform bootstrap must provide its authoritative configuration directory before loading. */
     public static synchronized void configureDirectory(Path directory) {
@@ -65,6 +90,7 @@ public record RingWorldConfig(int widthBlocks, int circumferenceBlocks, int wall
             properties.setProperty("testViewDistanceChunks", "28");
             properties.setProperty("pregenerateTerrainAtlas", "true");
             properties.setProperty("requestOceanMonument", "false");
+            properties.setProperty("netherTorus", "true");
             try {
                 Files.createDirectories(path.getParent());
                 try (Writer writer = Files.newBufferedWriter(path)) {
@@ -97,7 +123,8 @@ public record RingWorldConfig(int widthBlocks, int circumferenceBlocks, int wall
         }
         loaded = new RingWorldConfig(width, circumference, wallHeight, wallStyle, skyProfile,
                 generationSettings,
-                testMode, testViewDistance, pregenerateTerrainAtlas, requestOceanMonument);
+                testMode, testViewDistance, pregenerateTerrainAtlas, requestOceanMonument,
+                configuredNetherTorus(properties));
         RingWorldMod.LOGGER.info("RingWorld bootstrap settings: width={}, circumference={}, wallHeight={}, wallStyle={}, skyProfile={}, testMode={}, testViewDistance={}, pregenerateTerrainAtlas={}, requestOceanMonument={}",
                 width, circumference, wallHeight, wallStyle, skyProfile, testMode,
                 testViewDistance, pregenerateTerrainAtlas, requestOceanMonument);
@@ -135,6 +162,15 @@ public record RingWorldConfig(int widthBlocks, int circumferenceBlocks, int wall
             RingWallStyle wallStyle, RingSkyProfile skyProfile,
             RingWorldGenerationSettings generationSettings,
             boolean requestOceanMonument) {
+        return saveBootstrapLayout(widthBlocks, circumferenceBlocks, wallHeightBlocks,
+                wallStyle, skyProfile, generationSettings, requestOceanMonument, load().netherTorus());
+    }
+
+    public static synchronized RingWorldConfig saveBootstrapLayout(
+            int widthBlocks, int circumferenceBlocks, int wallHeightBlocks,
+            RingWallStyle wallStyle, RingSkyProfile skyProfile,
+            RingWorldGenerationSettings generationSettings,
+            boolean requestOceanMonument, boolean netherTorus) {
         if (wallStyle == null) throw new IllegalArgumentException("wall style is required");
         if (skyProfile == null) throw new IllegalArgumentException("sky profile is required");
         if (generationSettings == null) {
@@ -150,7 +186,7 @@ public record RingWorldConfig(int widthBlocks, int circumferenceBlocks, int wall
                 widthBlocks, circumferenceBlocks, wallHeightBlocks, wallStyle, skyProfile,
                 generationSettings,
                 current.testMode(), current.testViewDistanceChunks(),
-                current.pregenerateTerrainAtlas(), effectiveMonumentRequest);
+                current.pregenerateTerrainAtlas(), effectiveMonumentRequest, netherTorus);
         Properties properties = new Properties();
         properties.setProperty("widthBlocks", Integer.toString(widthBlocks));
         properties.setProperty("circumferenceBlocks", Integer.toString(circumferenceBlocks));
@@ -175,6 +211,7 @@ public record RingWorldConfig(int widthBlocks, int circumferenceBlocks, int wall
         properties.setProperty("pregenerateTerrainAtlas",
                 Boolean.toString(current.pregenerateTerrainAtlas()));
         properties.setProperty("requestOceanMonument", Boolean.toString(effectiveMonumentRequest));
+        properties.setProperty("netherTorus", Boolean.toString(netherTorus));
         Path path = configPath();
         try {
             Files.createDirectories(path.getParent());
