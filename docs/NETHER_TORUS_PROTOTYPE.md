@@ -21,6 +21,19 @@ invalid marker or one without its RingWorld settings stops loading.
 Restore a consistent backup before retrying. Always preserve the marker,
 both dimensions and their portal links together when copying a save.
 
+New tori with structure generation enabled also store a
+`ringworld-fortress-v1` marker beside the torus marker. Preserve both.
+An older save without this extra marker keeps its original structure
+placement. Existing chunks and player changes are never repaired on load.
+
+For the standard Nether, RingWorld reserves one of Minecraft's normal
+Nether complex sites for a fortress with a blaze spawner. It prefers a
+fortress that already has a spawner room. If the surveyed sites would all
+produce bastions or lack a throne room, only one site changes. The room
+generates with the rest of the fortress when its chunks are first explored.
+This works independently of Increased Structures. Disabling structures or
+using custom structure sets or biome restrictions can prevent the guarantee.
+
 The Overworld's saved circumference C is also the Nether X period. The
 Nether Z period W is eight times the Overworld width. Each axis uses
 one canonical interval starting at zero. Client chunks and player positions

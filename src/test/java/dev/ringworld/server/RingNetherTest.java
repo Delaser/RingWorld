@@ -58,4 +58,30 @@ class RingNetherTest {
         }
         assertThrows(IllegalStateException.class, () -> RingNether.marked(root));
     }
+
+    @Test void onlyNewEnabledStructureWorldsGetAFortressPolicy() throws IOException {
+        for (boolean torus : new boolean[] {false, true}) {
+            for (boolean structures : new boolean[] {false, true}) {
+                Path folder = Files.createDirectory(root.resolve(torus + "-" + structures));
+                Path marker = folder.resolve("ringworld-torus-v1");
+                RingNether.initialize(marker, folder.resolve("the_nether"), torus, structures);
+                assertEquals(torus, RingNether.marked(marker));
+                assertEquals(torus && structures, RingNether.marked(RingNether.fortressMarker(marker), "fortress-v1"));
+            }
+        }
+    }
+
+    @Test void noRetrofitOrSilentReinterpretation() throws IOException {
+        var marker = root.resolve("ringworld-torus-v1");
+        var nether = root.resolve("the_nether");
+        var policy = RingNether.fortressMarker(marker);
+        Files.writeString(Files.createDirectories(nether.resolve("region")).resolve("r.0.0.mca"), "old");
+        RingNether.initialize(marker, nether, true, true);
+        assertFalse(Files.exists(policy));
+        Files.writeString(marker, "torus-v1");
+        assertFalse(RingNether.marked(policy, "fortress-v1"));
+        Files.writeString(policy, "future");
+        assertThrows(IllegalStateException.class, () -> RingNether.marked(policy, "fortress-v1"));
+        assertTrue(RingNether.marked(marker));
+    }
 }
