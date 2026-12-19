@@ -1,17 +1,25 @@
-# Experimental Nether torus for 26.4
+# Nether torus for RingWorld 1.6
 
-Use a disposable new world. Install the same prototype as the only
-RingWorld JAR on the server and each client, or play in singleplayer. Keep the world with this branch.
-Other builds do not understand
-the saved Nether topology.
+All supported 26.x versions on Fabric and NeoForge use the same torus
+topology. Install matching RingWorld builds on both sides of a connection.
 
 ## World ownership
 
-Only the 26.4 prototype includes the activation resource. Creating new
-RingWorld settings on an integrated or dedicated server writes a world-local
-`ringworld-torus-v1` marker if no existing Nether regions are present.
-Existing worlds without that marker keep the ordinary Nether. Preserve the
-marker, both dimensions and their portal links together when copying a save.
+**Nether torus** defaults to **On** for new RingWorld worlds. Change it in
+the Terrain tab or the World generation screen before creating a world.
+On a dedicated server, set `netherTorus=false` in `config/ringworld.properties`
+before the first start for an ordinary Nether. A launch override of
+`-Dringworld.netherTorus=true` or `false` locks the control without changing
+the saved preference. Neither setting changes an existing world.
+
+Creating new RingWorld settings with this option enabled writes a
+world-local `ringworld-torus-v1` file containing `torus-v1` only if the
+Nether region, entities and POI stores are empty. Existing saves without
+that marker keep the ordinary Nether, even if nobody has visited it.
+Saves marked by the original 26.4 prototype retain their topology. An
+invalid marker or one without its RingWorld settings stops loading.
+Restore a consistent backup before retrying. Always preserve the marker,
+both dimensions and their portal links together when copying a save.
 
 The Overworld's saved circumference C is also the Nether X period. The
 Nether Z period W is eight times the Overworld width. Each axis uses
@@ -46,14 +54,41 @@ Only loaded terrain is rendered in the Nether. Local curvature approximates
 the two principal curvatures of a torus, with a six-block flat area around
 the camera. Ordinary Nether fog limits the visible distance. The roof has
 the same policy. There is no Nether Atlas, distant mesh or centre crossing.
-The Overworld keeps its Atlas and the axis-flight prototype.
+The Overworld keeps its Atlas and axis flight.
 
 Terrain sampling blends periodic images near both boundaries, including
-the four-way corner. This experiment does not guarantee seamless placement
-of every structure, pathfinding goal or third-party feature. The dedicated portal checks below cover two players on 26.4 NeoForge.
-Renderer mods, other versions and release qualification remain separate work.
+the four-way corner. Structures, pathfinding goals and third-party features
+can still depend on absolute coordinates. The historical checks below describe
+the original 26.4 implementation and their specific test conditions.
 Overworld centre flight also works in multiplayer when both peers support
 the [axis-flight protocol](AXIS_FLIGHT.md).
+
+## 1.6 regression checks
+
+The 26.x unit suites cover both periodic axes, noise sampling, portal
+routing, landing height, marker validation and storage guards. The menu
+fixture starts without a `netherTorus` property, checks the default, clicks
+the toggle in both creation interfaces and verifies draft, Apply and
+Cancel behaviour. Its final disposable bootstrap configuration must retain
+`netherTorus=false`.
+
+Dedicated Fabric checks on 26.1, 26.2, 26.3 and 26.4 used seed 297 with a
+2,048 by 128 Overworld. They read the same test block through nine periodic
+images, exercised Minecraft's portal destination routine with an armour
+stand, saved, then reopened a copy with the creation preference inverted.
+The source at (0, 125, 0) led to (1023, 96, 0) and returned to
+(0.5, 125, 0.5). Both frame maps persisted. Stopped region, entity and
+POI headers contained no out-of-range Nether chunks.
+
+On 26.4 the older prototype created a frame at Y118. The 1.6 server
+preserved that exact link on both upgrade checks. An unmarked 1.5 save
+retained its ordinary Nether and a test block after the same upgrade.
+An explicit opt-out on 26.1 also survived restarting with the option on.
+
+A separate 26.4 Fabric server with two Survival clients completed eight
+portal transfers including a server restart. All three linked pairs
+survived. These focused checks cover the tested Fabric installations.
+Full release qualification and native NeoForge checks are separate.
 
 ## Hand check
 

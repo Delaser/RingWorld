@@ -10,7 +10,8 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
+import dev.ringworld.world.RingWorldConfig;
 
 /** New-world terrain options; render detail is a separate client choice. */
 public final class RingWorldGenerationScreen extends RingGuiScreen {
@@ -21,19 +22,21 @@ public final class RingWorldGenerationScreen extends RingGuiScreen {
 
     private final Screen parent;
     private final @Nullable RingGeometry geometry;
-    private final Consumer<RingWorldGenerationSettings> apply;
+    private final BiConsumer<RingWorldGenerationSettings, Boolean> apply;
     private RingWorldGenerationSettings settings;
     private Button riverButton;
     private Button structuresButton;
+    private boolean netherTorus;
 
     public RingWorldGenerationScreen(
             Screen parent, @Nullable RingGeometry geometry,
-            RingWorldGenerationSettings initial,
-            Consumer<RingWorldGenerationSettings> apply) {
+            RingWorldGenerationSettings initial, boolean netherTorus,
+            BiConsumer<RingWorldGenerationSettings, Boolean> apply) {
         super(Component.literal("World generation"));
         this.parent = parent;
         this.geometry = geometry;
         this.settings = initial;
+        this.netherTorus = netherTorus;
         this.apply = apply;
     }
 
@@ -49,9 +52,15 @@ public final class RingWorldGenerationScreen extends RingGuiScreen {
             refresh();
         }).bounds(layout.left() + 12, layout.top() + 72, layout.width() - 24, 20).build());
 
+        Button torus = addRenderableWidget(Button.builder(torusMessage(), button -> {
+            netherTorus = !netherTorus;
+            button.setMessage(torusMessage());
+        }).bounds(layout.left() + 12, layout.top() + 106, layout.width() - 24, 20).build());
+        torus.active = System.getProperty(RingWorldConfig.NETHER_OVERRIDE) == null;
+
         int gap = 8;
         int actionWidth = (layout.width() - 24 - gap) / 2;
-        addRenderableWidget(Button.builder(Component.literal("Apply"), button -> apply.accept(settings))
+        addRenderableWidget(Button.builder(Component.literal("Apply"), button -> apply.accept(settings, netherTorus))
                 .bounds(layout.left() + 12, layout.bottom() - 30, actionWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> onClose())
                 .bounds(layout.left() + 12 + actionWidth + gap,
@@ -61,6 +70,12 @@ public final class RingWorldGenerationScreen extends RingGuiScreen {
     private void refresh() {
         riverButton.setMessage(riverMessage());
         structuresButton.setMessage(structuresMessage());
+    }
+
+    private Component torusMessage() {
+        boolean enabled = System.getProperty(RingWorldConfig.NETHER_OVERRIDE) == null
+                ? netherTorus : RingWorldConfig.load().effectiveNetherTorus();
+        return Component.literal("Nether torus: " + (enabled ? "On" : "Off"));
     }
 
     private Component riverMessage() {
@@ -90,7 +105,10 @@ public final class RingWorldGenerationScreen extends RingGuiScreen {
                 layout.left() + 14, layout.top() + 60, LABEL_COLOR);
         graphics.text(font, Component.literal("Moderately increases eligible landmarks."),
                 layout.left() + 14, layout.top() + 94, LABEL_COLOR);
-        if (geometry != null) {
+        graphics.text(font, Component.literal(System.getProperty(RingWorldConfig.NETHER_OVERRIDE) == null
+                        ? "Wrap both Nether axes in new worlds." : "Set by the server launch option."),
+                layout.left() + 14, layout.top() + 128, LABEL_COLOR);
+        if (geometry != null && layout.height() >= 190) {
             graphics.centeredText(font, Component.literal(resourceSummary()), width / 2,
                     layout.bottom() - 46, ACCENT_COLOR);
         }
@@ -110,7 +128,7 @@ public final class RingWorldGenerationScreen extends RingGuiScreen {
 
     private Layout layout() {
         int panelWidth = Math.min(470, Math.max(304, width - 16));
-        int panelHeight = Math.min(182, Math.max(152, height - 12));
+        int panelHeight = Math.min(214, Math.max(176, height - 12));
         return new Layout((width - panelWidth) / 2, (height - panelHeight) / 2,
                 panelWidth, panelHeight);
     }
@@ -125,7 +143,7 @@ public final class RingWorldGenerationScreen extends RingGuiScreen {
     }
 
     void ringworld$automationApply() {
-        apply.accept(settings);
+        apply.accept(settings, netherTorus);
     }
 
     private record Layout(int left, int top, int width, int height) {

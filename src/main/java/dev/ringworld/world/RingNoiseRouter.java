@@ -15,6 +15,10 @@ public final class RingNoiseRouter {
     }
 
     public static NoiseRouter wrap(NoiseRouter router, RingGeometry geometry, int mappingVersion) {
+        if (geometry.toroidal()) {
+            return router.mapAll(function -> function instanceof RingCoordinateDensityFunction
+                    || function instanceof BlendedNoise ? new Periodic(function, geometry) : function);
+        }
         return router.mapAll(new CylindricalVisitor(
                 RingNoiseCoordinates.forGeometry(geometry, mappingVersion), mappingVersion));
     }
@@ -22,6 +26,7 @@ public final class RingNoiseRouter {
     public static NoiseRouter wrap(NoiseRouter router, RingGeometry geometry, int mappingVersion,
                                    RingWorldGenerationSettings settings, long seed, int seaLevel) {
         NoiseRouter periodic = wrap(router, geometry, mappingVersion);
+        if (geometry.toroidal()) return periodic;
         RingMacroTerrain macro = new RingMacroTerrain(geometry, seed, settings);
         if (!macro.active()) return periodic;
         if (settings.valleyRiver()) {
@@ -48,6 +53,43 @@ public final class RingNoiseRouter {
      * grid rely on that identity and its local coordinates. Only functions
      * which actually consume horizontal coordinates are wrapped.
      */
+    // Crossfade the last 96 blocks of each period. At a corner all four images contribute.
+    private record Periodic(DensityFunction delegate, RingGeometry ring) implements DensityFunction {
+        private static double weight(int distance) {
+            double t = Math.max(0, 1 - distance / 96.0);
+            return t * t * (3 - 2 * t);
+        }
+
+        private double row(FunctionContext p, int x, int z, double tx) {
+            double lo = delegate.compute(RingDensityContexts.transformed(p, x, z));
+            if (tx == 0) return lo;
+            double hi = delegate.compute(RingDensityContexts.transformed(p, x - ring.circumferenceBlocks(), z));
+            return lo + tx * (hi - lo);
+        }
+
+        @Override public double compute(FunctionContext p) {
+            if (RingDensityContexts.isTransformed(p)) return delegate.compute(p);
+            int x = ring.wrapBlockX(p.blockX()), z = ring.wrapBlockZ(p.blockZ());
+            double tx = weight(ring.circumferenceBlocks() - x);
+            double tz = weight(ring.widthBlocks() - z);
+            double lo = row(p, x, z, tx);
+            return tz == 0 ? lo : lo + tz * (row(p, x, z - ring.widthBlocks(), tx) - lo);
+        }
+
+        @Override public void fillArray(double[] values, ContextProvider provider) {
+            provider.fillAllDirectly(values, this);
+        }
+        @Override public DensityFunction mapAll(Visitor visitor) {
+            return visitor.apply(new Periodic(delegate.mapAll(visitor), ring));
+        }
+        public DensityFunction mapChildren(Visitor visitor) {
+            return new Periodic(visitor.apply(delegate), ring);
+        }
+        @Override public double minValue() { return delegate.minValue(); }
+        @Override public double maxValue() { return delegate.maxValue(); }
+        @Override public KeyDispatchDataCodec<? extends DensityFunction> codec() { return delegate.codec(); }
+    }
+
     private record CylindricalVisitor(RingNoiseCoordinates coordinates, int mappingVersion)
             implements DensityFunction.Visitor {
         @Override

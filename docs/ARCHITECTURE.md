@@ -240,7 +240,17 @@ the gate in
 
 ### Nether portal destination topology
 
-The Nether remains infinite and vanilla. After vanilla applies its dimension
+New worlds default to the [Nether torus](NETHER_TORUS_PROTOTYPE.md).
+The Overworld layout and a validated world-root `ringworld-torus-v1`
+marker determine whether a server attaches two-axis periodic geometry.
+The server sends the topology with the layout fingerprint. Clients keep
+the Overworld Atlas inactive in both Nether modes. A marked Nether uses
+the same circumference and eight times the Overworld width. Longitudinal
+travel maps to Nether Z. Each dimension saves its own portal frame links.
+Both the lookup and the absolute exit position use canonical coordinates.
+Existing saves without the marker retain an ordinary Nether.
+
+For an ordinary Nether, after vanilla applies its dimension
 scale to a Nether-to-Overworld target, the destination Overworld
 `PortalForcer` applies the finite-ring policy before either POI lookup or
 portal creation:
@@ -488,7 +498,7 @@ Vanilla also bypasses `NoiseChunk` twice during structure validation:
 redirects only those validation calls when their generation context owns the
 RingWorld Overworld generator. They receive a cached sampler built from the
 same wrapped climate functions and spawn targets as chunk biome generation;
-Nether, End, and ordinary generators retain vanilla sampling.
+unmarked Nether, End, and ordinary generators retain vanilla sampling.
 
 ### Guaranteed stronghold
 
@@ -762,7 +772,7 @@ When diagnosing a bug, first classify it:
 | Noise mismatch at seam | Density consumer tagging/router context |
 | Ring backdrop follows player | Global ring mesh transform or canonical texture coordinates |
 | Hard live/backdrop line | Fog, depth order, atlas alignment, or render distance |
-| Nether/End changed | Missing dimension guard |
+| Unmarked Nether or End changed | Missing dimension guard |
 
 ## Per-client LOD display budget
 

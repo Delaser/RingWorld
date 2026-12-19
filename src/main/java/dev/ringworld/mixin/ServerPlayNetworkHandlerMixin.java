@@ -8,7 +8,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.server.RingWorldMultiplayerTest;
@@ -28,6 +27,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerGamePacketListenerImpl.class)
 abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess {
     @Shadow public ServerPlayer player;
+    @Shadow private double firstGoodZ;
+    @Shadow private double lastGoodZ;
+    @Shadow private double vehicleFirstGoodZ;
+    @Shadow private double vehicleLastGoodZ;
     @Shadow private double firstGoodX;
     @Shadow private double lastGoodX;
     @Shadow private double vehicleFirstGoodX;
@@ -37,6 +40,8 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
     public void ringworld$resetPlayerMovementBaselines() {
         firstGoodX = player.getX();
         lastGoodX = player.getX();
+        firstGoodZ = player.getZ();
+        lastGoodZ = player.getZ();
     }
 
     @ModifyVariable(
@@ -46,7 +51,7 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
             argsOnly = true)
     private ServerboundMovePlayerPacket ringworld$projectPlayerMovement(ServerboundMovePlayerPacket packet) {
         ServerLevel world = player.level();
-        if (!packet.hasPosition() || world.dimension() != Level.OVERWORLD) return packet;
+        if (!packet.hasPosition() || !RingWorldServer.periodic(world)) return packet;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         double presentationX = packet.getX(player.getX());
         double nearestX = geometry.nearestImageX(presentationX, player.getX());
@@ -81,9 +86,19 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
             }
         }
 
-        if (canonicalTargetX == presentationX) return packet;
+        double presentationZ = packet.getZ(player.getZ());
+        double targetZ = geometry.wrapZ(presentationZ);
+        if (geometry.toroidal()) {
+            double sourceZ = geometry.nearestImageZ(player.getZ(), targetZ);
+            double shift = sourceZ - player.getZ();
+            double realign = geometry.nearestImageZ(firstGoodZ, player.getZ()) - firstGoodZ;
+            firstGoodZ += shift + realign;
+            lastGoodZ += shift + realign;
+            if (shift != 0) player.setPos(player.getX(), player.getY(), sourceZ);
+        }
+        if (canonicalTargetX == presentationX && targetZ == presentationZ) return packet;
         return new ServerboundMovePlayerPacket.PosRot(canonicalTargetX,
-                packet.getY(player.getY()), packet.getZ(player.getZ()),
+                packet.getY(player.getY()), targetZ,
                 packet.getYRot(player.getYRot()), packet.getXRot(player.getXRot()),
                 packet.isOnGround(), packet.horizontalCollision());
     }
@@ -91,8 +106,12 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
     @Inject(method = "handleMovePlayer", at = @At("TAIL"))
     private void ringworld$foldPlayerAfterMovement(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
         ServerLevel world = player.level();
-        if (world.dimension() != Level.OVERWORLD) return;
-        double shift = RingWorldServer.canonicalizeEntityPosition(player, RingWorldServer.geometryFor(world));
+        if (!RingWorldServer.periodic(world)) return;
+        RingGeometry geometry = RingWorldServer.geometryFor(world);
+        double shiftZ = geometry.wrapZ(player.getZ()) - player.getZ();
+        firstGoodZ += shiftZ;
+        lastGoodZ += shiftZ;
+        double shift = RingWorldServer.canonicalizeEntityPosition(player, geometry);
         if (shift == 0.0) return;
         RingWorldServer.recordPlayerCanonicalWrap(player);
         // Vanilla's anti-cheat baselines must move to the same coordinate
@@ -105,13 +124,14 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
     private ServerboundMoveVehiclePacket ringworld$projectVehicleMovement(ServerboundMoveVehiclePacket packet) {
         ServerLevel world = player.level();
         Entity vehicle = player.getRootVehicle();
-        if (world.dimension() != Level.OVERWORLD || vehicle == player) return packet;
+        if (!RingWorldServer.periodic(world) || vehicle == player) return packet;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         Vec3 position = packet.position();
         double nearestX = geometry.nearestImageX(position.x, vehicle.getX());
-        if (nearestX == position.x) return packet;
+        double nearestZ = geometry.nearestImageZ(position.z, vehicle.getZ());
+        if (nearestX == position.x && nearestZ == position.z) return packet;
         return new ServerboundMoveVehiclePacket(
-                new Vec3(nearestX, position.y, position.z),
+                new Vec3(nearestX, position.y, nearestZ),
                 packet.yRot(), packet.xRot(), packet.onGround());
     }
 
@@ -119,8 +139,11 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
     private void ringworld$foldVehicleAfterMovement(ServerboundMoveVehiclePacket packet, CallbackInfo ci) {
         ServerLevel world = player.level();
         Entity vehicle = player.getRootVehicle();
-        if (world.dimension() != Level.OVERWORLD || vehicle == player) return;
+        if (!RingWorldServer.periodic(world) || vehicle == player) return;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        double shiftZ = geometry.wrapZ(vehicle.getZ()) - vehicle.getZ();
+        vehicleFirstGoodZ += shiftZ;
+        vehicleLastGoodZ += shiftZ;
         double vehicleShift = RingWorldServer.canonicalizeEntityPosition(vehicle, geometry);
         if (vehicleShift != 0.0) {
             vehicleFirstGoodX += vehicleShift;
@@ -128,6 +151,11 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
         }
         // Passenger poses were calculated before the vehicle folded.
         vehicle.getSelfAndPassengers().skip(1).forEach(passenger -> {
+            if (passenger == player) {
+                double dz = geometry.wrapZ(player.getZ()) - player.getZ();
+                firstGoodZ += dz;
+                lastGoodZ += dz;
+            }
             double passengerShift = RingWorldServer.canonicalizeEntityPosition(passenger, geometry);
             if (passenger == player && passengerShift != 0.0) {
                 firstGoodX += passengerShift;

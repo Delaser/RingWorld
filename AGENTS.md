@@ -578,7 +578,9 @@ The validated design turns only the Overworld into a finite band:
 - Z runs across a finite width;
 - Y remains ordinary Minecraft height;
 - the client bends intrinsic X/Y/Z coordinates into a cylindrical image;
-- Nether and End remain vanilla.
+- The End and unmarked Nether remain vanilla. A new world defaults to a
+  double-wrapped Nether unless the creator switches off Nether torus.
+  Preserve the world-local marker and both portal maps on existing saves.
 
 This is an engine-level mod. Both the server and every client need it.
 
@@ -752,7 +754,7 @@ updating all documentation and tests.
 8. **World dimensions are immutable after first Overworld load.** Bootstrap
    config creates `RingWorldSettings`; saved settings win thereafter.
 9. **Scope curvature and wrapping to the active dimension.** Keep explicit
-   Overworld guards. The only exception is the marked 26.4 experimental
+   Overworld guards. The only exception is the marked toroidal
    Nether described in [the torus notes](docs/NETHER_TORUS_PROTOTYPE.md).
    Never apply its periods to unmarked saves, the End or the Overworld Atlas.
 10. **Normal render distance is intentional.** The discarded forced
@@ -1410,8 +1412,8 @@ version numbers.
   terrain whenever the generator has Overworld geometry. Do not patch
   individual structures or let this path use a raw alias or flat router:
   villages and other surface structures then choose a Y that disagrees with
-  the cylindrical terrain below them. Leave Z and the null-geometry Nether/End
-  path vanilla.
+  the cylindrical terrain below them. Leave Overworld Z and the unmarked
+  Nether and End paths vanilla. Marked Nether noise wraps both axes.
 - Terrain-noise mapping is a persisted worldgen identity. Saved settings
   formats 1 and 2 must upgrade to format 3 with `LEGACY_AXIAL`; only a fresh
   format-3 world may select a persisted annular mapping. Mapping 2 preserves
@@ -1545,12 +1547,14 @@ version numbers.
   before promoting an alias. Save and removal lookups must preserve both live
   and still-packed exact aliases; serialized entry order must never choose
   which inventory survives. Never silently merge or delete either inventory.
-- Nether-to-Overworld portal routing normalizes the already vanilla-scaled
+- Ordinary Nether-to-Overworld portal routing normalizes the vanilla-scaled
   target at `PortalForcer`: X wraps onto canonical storage, Z clamps to a
   portal-safe creation anchor, and lookup queries the adjacent X images before
   creation. Do not move this correction to the final entity transition; that
   would still search or create at a raw multi-lap/exterior coordinate. Keep
-  Nether and End `PortalForcer` behavior vanilla.
+  unmarked Nether and End `PortalForcer` behavior vanilla. Marked saves
+  rotate portal targets and look up both periodic axes in the Nether. Keep
+  absolute exit positions canonical without folding relative axes.
 - The world-creation editor must retain its unsaved field and monument draft
   across Minecraft `init()` rebuilds, including GUI-scale and window-size
   changes. Its automated fixture must wait for each asynchronous screenshot
@@ -1971,7 +1975,8 @@ Completion means:
 - save/reconnect, explicit teleport, death/respawn, and vehicle correction do
   not retain a stale chart;
 - real terrain and the distant ring remain aligned while looking upward;
-- Nether and End remain unchanged;
+- the unmarked Nether and End remain unchanged, and marked Nether transfers
+  retain both canonical axes and persisted links after restart;
 - unit build and relevant integration tests pass.
 
 - For a warm Atlas join, check the cached sample content as well as layout, sampling step and revision. Two copies of one save can have different terrain at the same revision. Keep cache reads sparse and share empty pages. Cold streams start with populated tiles, then interleave pending initial tiles and live changes within the existing eight-tile budget.
