@@ -1,6 +1,10 @@
 package dev.ringworld.mixin;
 
+import dev.ringworld.server.RingNether;
 import dev.ringworld.world.RingGenerationBoundary;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import dev.ringworld.world.RingIndustrialElementPlacement;
 import net.minecraft.world.level.levelgen.Heightmap;
 import dev.ringworld.world.RingGeometry;
@@ -17,6 +21,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Keeps finite-band mutations in the asynchronous generation pipeline. */
 @Mixin(ChunkGenerator.class)
 abstract class ChunkGeneratorMixin {
+    @Inject(method = "createStructures", at = @At("HEAD"))
+    private void ringworld$reserveFortress(RegistryAccess registries, ChunkGeneratorStructureState state,
+                                          StructureManager manager, ChunkAccess chunk,
+                                          StructureTemplateManager templates, CallbackInfo ci) {
+        RingNether.reserveFortress(state, manager, chunk);
+    }
+
     @Inject(method = "applyBiomeDecoration", at = @At("HEAD"), cancellable = true)
     private void ringworld$skipExteriorFeatures(WorldGenLevel world, ChunkAccess chunk,
                                                 StructureManager structures, CallbackInfo ci) {
