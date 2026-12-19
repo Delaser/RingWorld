@@ -20,13 +20,24 @@ class RingFortressTest {
     }
 
     @Test void usesAnExistingThroneBeforeChangingABastion() {
-        var result = RingFortress.choose(List.of(candidate(FIRST, false), candidate(SECOND, true)), 1957L, (pos, seed) -> pos);
+        var result = RingFortress.choose(List.of(candidate(FIRST, false), candidate(SECOND, true)), 1957L, p -> fail("Bastion lookup was unnecessary"), (pos, seed) -> pos);
         assertEquals(SECOND, result);
+    }
+
+    @Test void biomeRejectedBastionAlreadyYieldsAFortress() {
+        var actual = new ChunkPos(102, 2);
+        var sites = List.of(candidate(new ChunkPos(5, 1), false), candidate(actual, false));
+        var result = RingFortress.choose(sites, 351L, p -> !p.equals(actual), (pos, seed) -> {
+            assertEquals(actual, pos);
+            assertEquals(351L, seed.longValue());
+            return pos;
+        });
+        assertEquals(actual, result);
     }
 
     @Test void skipsEmptyLayoutsBeforeRetryingSeeds() {
         var visited = new ArrayList<ChunkPos>();
-        var winner = RingFortress.choose(List.of(candidate(FIRST, false), candidate(SECOND, false)), 1957L, (pos, seed) -> {
+        var winner = RingFortress.choose(List.of(candidate(FIRST, false), candidate(SECOND, false)), 1957L, p -> true, (pos, seed) -> {
             visited.add(pos);
             assertEquals(1957L, seed.longValue());
             return pos.equals(SECOND) ? pos : null;
@@ -36,15 +47,15 @@ class RingFortressTest {
     }
 
     @Test void retriesOnlyAtOneSiteAndKeepsThePlacement() {
-        var winner = RingFortress.choose(List.of(candidate(FIRST, true), candidate(SECOND, false)), 1957L,
+        var winner = RingFortress.choose(List.of(candidate(FIRST, true), candidate(SECOND, false)), 1957L, p -> true,
                 (pos, seed) -> seed == 1L ? pos : null);
         assertEquals(FIRST, winner);
     }
 
     @Test void missingOrExcludedSitesNeverCauseAnUnboundedSearch() {
         var count = new AtomicInteger();
-        assertNull(RingFortress.choose(List.of(), 0, (pos, seed) -> fail()));
-        assertNull(RingFortress.choose(List.of(candidate(FIRST, true)), Long.MAX_VALUE, (pos, seed) -> {
+        assertNull(RingFortress.choose(List.of(), 0, p -> fail(), (pos, seed) -> fail()));
+        assertNull(RingFortress.choose(List.of(candidate(FIRST, true)), Long.MAX_VALUE, p -> true, (pos, seed) -> {
             count.incrementAndGet();
             return null;
         }));
@@ -54,7 +65,7 @@ class RingFortressTest {
     @Test void fallbackCoversTheSameLayoutsEvenForExtremeSeeds() {
         for (long initial : new long[]{Long.MIN_VALUE, -1, 123, Long.MAX_VALUE}) {
             var attempts = new ArrayList<Long>();
-            var site = RingFortress.choose(List.of(candidate(SECOND, false)), initial, (pos, seed) -> {
+            var site = RingFortress.choose(List.of(candidate(SECOND, false)), initial, p -> true, (pos, seed) -> {
                 attempts.add(seed);
                 return seed == 63L ? pos : null;
             });

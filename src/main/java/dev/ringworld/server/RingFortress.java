@@ -5,6 +5,7 @@ import dev.ringworld.world.RingGeometry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -59,7 +60,8 @@ record RingFortress(ChunkGeneratorStructureState state, StructureStart start, St
                     slots.add(new Candidate(pos, firstPick(set, seed, pos) == fortress));
                 }
             }
-            var start = choose(slots, seed, (pos, layoutSeed) -> {
+            Predicate<ChunkPos> allowsBastion = pos -> RingFortressLayout.allowsBastion(level, bastion.value(), pos, seed);
+            var start = choose(slots, seed, allowsBastion, (pos, layoutSeed) -> {
                 var layout = RingFortressLayout.generate(level, fortress, pos, layoutSeed);
                 if (layout == null || layout.getPieces().isEmpty()) return null;
                 for (var piece : layout.getPieces()) {
@@ -99,14 +101,30 @@ record RingFortress(ChunkGeneratorStructureState state, StructureStart start, St
 
     record Candidate(ChunkPos position, boolean fortressFirst) {}
 
-    static <T> T choose(List<Candidate> slots, long seed, BiFunction<ChunkPos, Long, T> generate) {
+    static <T> T choose(List<Candidate> slots, long seed, Predicate<ChunkPos> allowsBastion,
+                        BiFunction<ChunkPos, Long, T> generate) {
         if (slots.isEmpty()) return null;
-        for (int pass = 0; pass < 2; pass++) {
-            for (Candidate candidate : slots) {
-                if (candidate.fortressFirst() != (pass == 0)) continue;
-                T result = generate.apply(candidate.position(), seed);
-                if (result != null) return result;
+        for (Candidate candidate : slots) {
+            if (!candidate.fortressFirst()) continue;
+            T result = generate.apply(candidate.position(), seed);
+            if (result != null) return result;
+        }
+        // A winning bastion still fails in basalt deltas. Ask for the actual
+        // starting piece's biome before displacing any eligible bastion. No
+        // need to resolve the jigsaw pool if a direct fortress already works.
+        List<ChunkPos> bastions = new ArrayList<>();
+        for (Candidate candidate : slots) {
+            if (candidate.fortressFirst()) continue;
+            if (allowsBastion.test(candidate.position())) {
+                bastions.add(candidate.position());
+                continue;
             }
+            T result = generate.apply(candidate.position(), seed);
+            if (result != null) return result;
+        }
+        for (var site : bastions) {
+            T result = generate.apply(site, seed);
+            if (result != null) return result;
         }
         // The first stock site is inside the first 27 x 27 grid region on every
         // supported size. A fixed sequence makes coverage of that finite domain

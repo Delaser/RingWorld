@@ -21,6 +21,16 @@ final class RingFortressLayout {
                 level.getStructureTemplateManager(), seed, pos, 0, level, fortress.value().biomes()::contains);
     }
 
+    static boolean allowsBastion(ServerLevel level, Structure bastion, ChunkPos pos, long seed) {
+        var source = level.getChunkSource();
+        var generator = source.getGenerator();
+        var random = source.randomState();
+        var context = new Structure.GenerationContext(level.registryAccess(), generator,
+                generator.getBiomeSource(), dev.ringworld.world.RingClimateSampler.create(random), random,
+                level.getStructureTemplateManager(), seed, pos, level, bastion.biomes()::contains);
+        return bastion.findValidGenerationPoint(context).isPresent();
+    }
+
     static void install(StructureManager manager, ChunkAccess chunk, StructureStart start) {
         manager.setStartForStructure(start.getStructure(), start, chunk);
     }
