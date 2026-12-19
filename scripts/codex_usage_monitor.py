@@ -157,14 +157,14 @@ def build_status(window: Dict[str, Any], pause_threshold_percent: float) -> Dict
 def format_timestamp(timestamp: Optional[int]) -> str:
     if timestamp is None:
         return "unknown"
-    return dt.datetime.fromtimestamp(timestamp).astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    return dt.datetime.fromtimestamp(timestamp, dt.timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M %Z")
 
 
 def format_status(status: Dict[str, Any]) -> str:
     state = status["state"]
     policy = "normal operation" if state == "OK" else "PAUSE ALL RINGWORLD WORK"
     return ("Codex weekly quota: {remaining:g}% remaining ({used:g}% used); resets {reset}; "
-            "state {state} — {policy}.").format(remaining=status["remainingPercent"], used=status["usedPercent"], reset=format_timestamp(status.get("resetsAt")), state=state, policy=policy)
+            "state {state} â€” {policy}.").format(remaining=status["remainingPercent"], used=status["usedPercent"], reset=format_timestamp(status.get("resetsAt")), state=state, policy=policy)
 
 
 def read_previous_state(path: Path) -> Optional[str]:

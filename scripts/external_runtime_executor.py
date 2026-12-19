@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from contextlib import nullcontext
 import os
 from pathlib import Path
+from qualification_host import is_path_link
 import queue
 import shutil
 import stat
@@ -195,8 +196,8 @@ def _assert_no_symlink_components(path: Path, ancestor: Path, label: str) -> Non
         raise ExternalRuntimeExecutionError(f"{label} escapes its qualification ancestor") from error
     for part in relative.parts:
         current = current / part
-        if current.exists() or current.is_symlink():
-            if current.is_symlink():
+        if current.exists() or is_path_link(current):
+            if is_path_link(current):
                 raise ExternalRuntimeExecutionError(f"{label} may not traverse symlink {current}")
 
 
