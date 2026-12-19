@@ -309,7 +309,7 @@ The validated design turns only the Overworld into a finite band:
 - Z runs across a finite width;
 - Y remains ordinary Minecraft height;
 - the client bends intrinsic X/Y/Z coordinates into a cylindrical image;
-- Nether and End remain vanilla.
+- New worlds default to a Nether torus. Unmarked saves and the End keep vanilla topology.
 
 This is an engine-level mod. Both the server and every client need it.
 
@@ -422,8 +422,9 @@ updating all documentation and tests.
    block interaction, or simulation.
 8. **World dimensions are immutable after first Overworld load.** Bootstrap
    config creates `RingWorldSettings`; saved settings win thereafter.
-9. **Only the Overworld is curved and periodic.** Every mixin needs an explicit
-   Overworld guard unless its state is already Overworld-scoped.
+9. **Only the Overworld is curved and uses the Atlas.** The marked Nether
+   wraps X and Z without curvature. Guard topology by dimension and saved
+   marker. Unmarked Nether saves and the End are non-periodic.
 10. **Normal render distance is intentional.** The discarded forced
     100-chunk experiment caused unacceptable CPU/GPU cost. Do not restore it
     as the distant-visibility solution.
@@ -1069,7 +1070,8 @@ version numbers.
   portal-safe creation anchor, and lookup queries the adjacent X images before
   creation. Do not move this correction to the final entity transition; that
   would still search or create at a raw multi-lap/exterior coordinate. Keep
-  Nether and End `PortalForcer` behavior vanilla.
+  unmarked Nether and End `PortalForcer` behavior vanilla. Marked worlds use
+  the saved frame links and axis rotation in `RingTorusPortals`.
 - The world-creation editor must retain its unsaved field and monument draft
   across Minecraft `init()` rebuilds, including GUI-scale and window-size
   changes. Its automated fixture must wait for each asynchronous screenshot
@@ -1449,5 +1451,5 @@ Completion means:
 - save/reconnect, explicit teleport, death/respawn, and vehicle correction do
   not retain a stale chart;
 - real terrain and the distant ring remain aligned while looking upward;
-- Nether and End remain unchanged;
+- marked Nether wraps both axes, unmarked Nether and End remain unchanged;
 - unit build and relevant integration tests pass.

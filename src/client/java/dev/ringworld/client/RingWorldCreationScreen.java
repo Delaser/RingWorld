@@ -37,6 +37,7 @@ public final class RingWorldCreationScreen extends Screen {
     private EditBox widthField;
     private EditBox wallHeightField;
     private boolean requestOceanMonument;
+    private boolean netherTorus;
     private RingWallStyle wallStyle;
     private RingSkyProfile.Backdrop skyBackdrop;
     private RingSkyProfile.LightSource sunStyle;
@@ -69,6 +70,7 @@ public final class RingWorldCreationScreen extends Screen {
                 ? Integer.toString(config.widthBlocks()) : widthField.getValue();
         String draftWallHeight = wallHeightField == null
                 ? Integer.toString(config.wallHeightBlocks()) : wallHeightField.getValue();
+        if (circumferenceField == null) netherTorus = config.netherTorus();
         boolean draftMonument = circumferenceField == null
                 ? config.requestOceanMonument() : requestOceanMonument;
         RingWallStyle draftWallStyle = circumferenceField == null
@@ -133,8 +135,9 @@ public final class RingWorldCreationScreen extends Screen {
         generationButton = addRenderableWidget(Button.builder(generationMessage(), button ->
                 minecraft.setScreen(
                         new RingWorldGenerationScreen(this, report == null ? null : report.geometry(),
-                                generationSettings, selected -> {
+                                generationSettings, netherTorus, (selected, torus) -> {
                             generationSettings = selected;
+                            netherTorus = torus;
                             minecraft.setScreen(this);
                         })))
                 .bounds(layout.contentLeft() + (optionWidth + optionGap) * 3,
@@ -197,6 +200,7 @@ public final class RingWorldCreationScreen extends Screen {
         skyBackdrop = saved.skyProfile().backdrop();
         sunStyle = saved.skyProfile().lightSource();
         generationSettings = saved.generationSettings();
+        netherTorus = saved.netherTorus();
         wallPresetButton.setMessage(wallPresetMessage());
         skyBackdropButton.setMessage(skyBackdropMessage());
         sunStyleButton.setMessage(sunStyleMessage());
@@ -303,7 +307,7 @@ public final class RingWorldCreationScreen extends Screen {
         }, Component.literal("Use this RingWorld?"),
                 Component.literal(RingWorldCreationUiModel.confirmationCopy(
                         confirmedReport, requestOceanMonument, wallStyle, skyProfile(),
-                        generationSettings)),
+                        generationSettings, RingWorldConfig.effectiveNetherTorus(netherTorus))),
                 Component.literal("Use layout"), Component.literal("Back")));
     }
 
@@ -313,7 +317,7 @@ public final class RingWorldCreationScreen extends Screen {
                     confirmedReport.geometry().widthBlocks(),
                     confirmedReport.geometry().circumferenceBlocks(),
                     confirmedReport.wallHeightBlocks(), wallStyle, skyProfile(),
-                    generationSettings, requestOceanMonument);
+                    generationSettings, requestOceanMonument, netherTorus);
             if (parent instanceof LayoutButtonOwner owner) {
                 owner.ringworld$refreshLayoutButton();
             }
@@ -493,6 +497,8 @@ public final class RingWorldCreationScreen extends Screen {
     void ringworld$automationOpenSeedPreview() {
         seedPreviewButton.onPress();
     }
+
+    boolean ringworld$automationNetherTorus() { return netherTorus; }
 
     void ringworld$automationOpenGeneration() {
         generationButton.onPress();

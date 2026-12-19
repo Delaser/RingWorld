@@ -209,6 +209,12 @@ public final class RingWorldCreationUiModel {
     public static String confirmationCopy(RingDimensionReport report, boolean requestOceanMonument,
                                           RingWallStyle wallStyle, RingSkyProfile skyProfile,
                                           RingWorldGenerationSettings generationSettings) {
+        return confirmationCopy(report, requestOceanMonument, wallStyle, skyProfile, generationSettings, true);
+    }
+
+    public static String confirmationCopy(RingDimensionReport report, boolean requestOceanMonument,
+                                          RingWallStyle wallStyle, RingSkyProfile skyProfile,
+                                          RingWorldGenerationSettings generationSettings, boolean netherTorus) {
         if (report == null || !report.isValid()) {
             throw new IllegalArgumentException("a valid RingWorld layout is required for confirmation");
         }
@@ -216,13 +222,14 @@ public final class RingWorldCreationUiModel {
         if (skyProfile == null) throw new IllegalArgumentException("sky profile is required");
         return String.format(Locale.ROOT,
                 "New world: %,d Ã— %,d; %s rims, %d thick; %s sky, %s sun; "
-                        + "%s, river %s, more structures %s; %s. Layout locks on first load.",
+                        + "%s, river %s, more structures %s, Nether torus %s; %s. Layout locks on first load.",
                 report.geometry().circumferenceBlocks(), report.geometry().widthBlocks(),
                 RingWallStyle.Preset.find(wallStyle).map(RingWallStyle.Preset::label).orElse("Custom"), wallStyle.thicknessBlocks(),
                 skyProfile.backdrop().label(), skyProfile.lightSource().label(),
                 generationSettings.layout().label(),
                 generationSettings.continuousRiver() ? "on" : "off",
                 generationSettings.moreStructures() ? "on" : "off",
+                netherTorus ? "on" : "off",
                 monumentChoice(requestOceanMonument, report.geometry()));
     }
 

@@ -2,6 +2,7 @@ package dev.ringworld.client;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.mixin.ConfirmScreenAccessor;
+import dev.ringworld.world.RingWorldConfig;
 import dev.ringworld.world.RingWorldSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.tabs.TabNavigationBar;
@@ -270,6 +271,11 @@ public final class RingWorldCreationUiTestClient {
             fail(client, "generation editor did not open"); return;
         }
         capture(client, "creation-ui-18-generation-default-narrow-scale4", () -> {
+            boolean before = screen.ringworld$automationNetherTorus();
+            screen.ringworld$automationToggleTorus();
+            if ((before == screen.ringworld$automationNetherTorus()) != RingWorldConfig.netherTorusOverridden()) {
+                fail(client, "generation page did not respect the Nether launch override"); return;
+            }
             screen.ringworld$automationSelect(dev.ringworld.world.RingWorldGenerationSettings.DEFAULT
                     .withAtlasFidelity(dev.ringworld.world.RingAtlasFidelity.HIGH)
                     .withLayout(dev.ringworld.world.RingWorldLayout.ARCHIPELAGO)
@@ -286,7 +292,8 @@ public final class RingWorldCreationUiTestClient {
         capture(client, "creation-ui-19-generation-selected-narrow-scale4", () -> {
             screen.ringworld$automationApply();
             RingWorldCreationScreen parent = creationScreen(client);
-            if (parent == null || !parent.ringworld$automationGenerationSettings().equals(selected)) {
+            if (parent == null || !parent.ringworld$automationGenerationSettings().equals(selected)
+                    || parent.ringworld$automationNetherTorus() != screen.ringworld$automationNetherTorus()) {
                 fail(client, "generation editor did not retain its selection"); return;
             }
             parent.ringworld$automationPressLarge();
@@ -380,6 +387,7 @@ public final class RingWorldCreationUiTestClient {
             }
             screen.ringworld$automationPressSavedConfig();
             if (!screen.ringworld$automationHasLayout(16_384, 256, 160)
+                    || screen.ringworld$automationNetherTorus() != RingWorldConfig.load().netherTorus()
                     || screen.ringworld$automationMonumentRequested()) {
                 fail(client, "Reset did not restore dimensions and monument choice together");
                 return;
@@ -477,11 +485,20 @@ public final class RingWorldCreationUiTestClient {
         });
     }
 
+    private boolean expectedTorus;
+
     private void captureNewTerrain(Minecraft client) {
         if (!(client.screen instanceof RingWorldEditorScreen editor)) {
             fail(client, "the new terrain page was not retained"); return;
         }
         capture(client, "creation-ui-21-new-terrain", () -> {
+            boolean before = RingWorldConfig.load().netherTorus();
+            expectedTorus = RingWorldConfig.netherTorusOverridden() ? before : !before;
+            editor.ringworld$automationToggleTorus();
+            if (editor.ringworld$automationNetherTorus() != expectedTorus
+                    || RingWorldConfig.load().netherTorus() != before) {
+                fail(client, "Nether choice did not stay in the terrain draft"); return;
+            }
             editor.ringworld$automationTab("WALLS"); armAndAdvance();
         });
     }
@@ -569,6 +586,13 @@ public final class RingWorldCreationUiTestClient {
             fail(client, "could not reopen the editor to check seed cancellation");
             return;
         }
+        if (editor.ringworld$automationNetherTorus() != expectedTorus
+                || RingWorldConfig.load().netherTorus() != expectedTorus) {
+            fail(client, "Apply did not preserve the Nether choice"); return;
+        }
+        editor.ringworld$automationTab("TERRAIN");
+        editor.ringworld$automationToggleTorus();
+        editor.ringworld$automationTab("RING");
         editor.setDraftSeed("13579");
         editor.useDraftSeed();
         if (!editor.ringworld$automationSelectedSeedIs("13579")
@@ -584,6 +608,7 @@ public final class RingWorldCreationUiTestClient {
         ((ConfirmScreenAccessor)confirm).ringworld$exitButtons().get(0)
                 .onPress();
         if (client.screen != screen
+                || RingWorldConfig.load().netherTorus() != expectedTorus
                 || !"24680".equals(owner.ringworld$seedText())) {
             fail(client, "discarding the editor did not restore the original Create World seed");
             return;

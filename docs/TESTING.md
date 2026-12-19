@@ -8,6 +8,22 @@ RingWorld needs tests at three levels:
 
 Rendering and mixin behavior cannot be proven by unit tests alone.
 
+### Nether creation and upgrade controls
+
+Run `RingTorusBootstrapTest`, `RingWorldConfigTest`, `RingWorldSettingsStorageTest`
+and `RingTorusTest` on each loader. Exercise the Terrain and World generation
+menus with the creation UI fixture. Check Apply, resize, reset, discard and
+launch overrides. Use separate disposable dedicated saves for these controls.
+
+- Create a default Small world and verify `ringworld-torus-v1`, both Nether
+  seams and persistent edits at (0,0) and (2047,1023). Save, restart with
+  the setting disabled and verify both edits and canonical chunk ownership.
+- Create with the switch off and separately open an unmarked older save.
+  Place a Nether edit at (-1,-1). Reopen with the option enabled. No marker
+  may appear and both server reads and stopped regions must retain that edit.
+- Exercise linked portal travel in each direction and verify that the End
+  stays nonperiodic. Check that Nether storage contains no Atlas.
+
 ## Active port checkpoint
 
 The active public `main` integration line requires Java 25. The Fabric build

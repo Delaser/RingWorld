@@ -7,6 +7,38 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RingWorldConfigTest {
+    @Test void netherChoiceDefaultsOnAndRejectsMistakes() {
+        Properties p = new Properties();
+        assertEquals(true, RingWorldConfig.configuredNetherTorus(p));
+        p.setProperty("netherTorus", " FALSE ");
+        assertEquals(false, RingWorldConfig.configuredNetherTorus(p));
+        p.setProperty("netherTorus", "yes");
+        assertThrows(IllegalArgumentException.class, () -> RingWorldConfig.configuredNetherTorus(p));
+    }
+
+    @Test
+    @org.junit.jupiter.api.parallel.ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    void launchChoiceIsTemporaryAndDoesNotMutateThePreference() {
+        String key = "ringworld.netherTorus";
+        String prior = System.getProperty(key);
+        try {
+            System.clearProperty(key);
+            assertEquals(false, RingWorldConfig.netherTorusOverridden());
+            assertEquals(false, RingWorldConfig.effectiveNetherTorus(false));
+            assertEquals(true, RingWorldConfig.effectiveNetherTorus(true));
+            System.setProperty(key, "false");
+            assertEquals(true, RingWorldConfig.netherTorusOverridden());
+            assertEquals(false, RingWorldConfig.effectiveNetherTorus(true));
+            System.setProperty(key, "true");
+            assertEquals(true, RingWorldConfig.effectiveNetherTorus(false));
+            System.setProperty(key, "typo");
+            assertThrows(IllegalArgumentException.class, () -> RingWorldConfig.effectiveNetherTorus(true));
+        } finally {
+            if (prior == null) System.clearProperty(key);
+            else System.setProperty(key, prior);
+        }
+    }
+
     @Test
     void missingOptionalVisualKeysUseTheDocumentedNewWorldDefaults() {
         Properties properties = new Properties();
