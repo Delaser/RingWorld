@@ -12,7 +12,7 @@ uniform vec4 RingWorldCamera;
 uniform vec4 RingWorldHandoff;
 uniform float RingWorldLayerBand;
 out vec2 chartOffset;
-out float surfaceFogDistance;
+out vec3 surfaceView;
 uniform vec4 RingWorldDistortion;
 
 #moj_import <ringworld_projection.glsl>
@@ -87,8 +87,8 @@ void main() {
     handoffDistance = length(vec2(intrinsicDistance, point.y - RingWorldCamera.y));
     intrinsicWidth = Position.z;
     // Retain the native handoff distance used by the live terrain shaders.
-    // The environmental fog and layer fade have their own distance metrics.
-    surfaceFogDistance = max(handoffDistance, length((ModelViewMat * vec4(projected, 1.0)).xyz));
+    // Perspective interpolation gives the actual ray for this fragment.
+    surfaceView = (ModelViewMat * vec4(projected, 1.0)).xyz;
     float materialU = UV0.x < 0.0 ? -1.0 - UV0.x : UV0.x;
     if (materialU < 2.0) vertexColor.rgb *= vertexColor.a;
 }

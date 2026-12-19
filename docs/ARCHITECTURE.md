@@ -238,7 +238,29 @@ the gate in
 
 ### Nether portal destination topology
 
-The Nether remains infinite and vanilla. After vanilla applies its dimension
+The `ringworld-torus-v1` file in the save root fixes the Nether topology.
+Only first-time layout creation can write it. Settings upgrades and loads
+bypass creation entirely. The existing marker format contains `torus-v1`.
+Invalid contents, unreadable files and markers without a saved layout must
+fail closed. The marker is independent of the Overworld layout fingerprint,
+network protocol and Atlas. On the server, `RingNether.attach` initializes the
+Nether geometry only for marked worlds. Its X period equals the Overworld
+circumference and its Z period is eight times the Overworld width. This
+dimension does not use a curved projection or the Atlas.
+
+`RingTorusPortals` first tries saved matching frames. For new links the
+Overworld circumference maps to Nether Z and the width maps to reversed
+Nether X. Presets retain the 8:1 travel scale. Custom dimensions use a whole
+number of cycles so equivalent positions resolve to the same destination.
+Save each dimension's `ringworld_torus_portals.dat` with its chunks.
+
+Nether structure starts keep canonical keys even when their bounding boxes
+extend across a seam. During chunk load, `TorusReferenceLoadMixin` presents
+the nearest image to the vanilla eight-chunk reference validator. Accepted
+references return to canonical coordinates before entering the chunk. A
+reference already missing from an older save is not reconstructed.
+
+For unmarked worlds the Nether is infinite. After vanilla applies its dimension
 scale to a Nether-to-Overworld target, the destination Overworld
 `PortalForcer` applies the finite-ring policy before either POI lookup or
 portal creation:
@@ -733,4 +755,4 @@ When diagnosing a bug, first classify it:
 | Noise mismatch at seam | Density consumer tagging/router context |
 | Ring backdrop follows player | Global ring mesh transform or canonical texture coordinates |
 | Hard live/backdrop line | Fog, depth order, atlas alignment, or render distance |
-| Nether/End changed | Missing dimension guard |
+| Unmarked Nether or End became periodic | Missing dimension or marker guard |

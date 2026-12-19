@@ -8,6 +8,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
+from qualification_test_paths import directory_link
 import struct
 import sys
 import tempfile
@@ -317,7 +318,7 @@ class ExternalRuntimeWorldgenExecutorTest(unittest.TestCase):
             outside.mkdir()
             (outside / "world").mkdir()
             source_root.mkdir()
-            (source_root / "linked").symlink_to(outside, target_is_directory=True)
+            directory_link((source_root / "linked"), outside)
             from external_runtime_worldgen_executor import _regular_tree
             with self.assertRaisesRegex(Exception, "contained regular directory|symlink"):
                 _regular_tree(source_root / "linked/world", source_root,

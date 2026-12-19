@@ -13,6 +13,27 @@ class RingWallAppearanceSourceContractTest {
     private static final Path ROOT = findProjectRoot();
 
     @Test
+    void previewRimOnlyMovesFallbackDepthBackAlongTheViewRay() throws IOException {
+        String vertex = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.vsh");
+        String fragment = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.fsh");
+        String descriptor = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.json");
+        String renderer = read("src/client/java/dev/ringworld/client/render/RingSurfaceTextureRenderer.java");
+        assertTrue(descriptor.contains("RingWorldPreviewRim"));
+        assertTrue(renderer.contains("bufferedPreview = build.preview()"));
+        assertTrue(renderer.contains("bufferedPreview = null"));
+        assertTrue(vertex.contains("surfaceView = (ModelViewMat * vec4(projected, 1.0)).xyz"));
+        int from = fragment.indexOf("if (rimBridge && RingWorldPreviewRim.y > 0.0");
+        assertTrue(from > 0);
+        String guard = fragment.substring(from, fragment.indexOf("float terrainDetail", from));
+        assertTrue(guard.contains("RingWorldCamera.y - RingWorldPreviewRim.x < RingWorldHandoff.z"));
+        assertTrue(guard.contains("surfacePoint.y < RingWorldPreviewRim.x"));
+        assertTrue(guard.contains("gl_FragCoord.w * length(surfaceView) / behind"));
+        assertTrue(guard.contains("gl_FragDepth = max(gl_FragDepth, backingDepth)"));
+        assertFalse(guard.contains("discard"));
+        assertFalse(guard.contains("coverageAlpha"));
+    }
+
+    @Test
     void gpuAdapterCarriesEncodedArgbThroughPositionTextureColor() throws IOException {
         String gpu = read("src/client/java/dev/ringworld/client/render/RingSurfaceGpu.java");
         String renderer = read(

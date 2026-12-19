@@ -13,7 +13,8 @@ uniform vec4 RingWorldAtmosphere;
 uniform vec2 RingWorldLegacyStreaming;
 uniform vec4 RingWorldAtlasLight;
 in vec2 chartOffset;
-in float surfaceFogDistance;
+in vec3 surfaceView;
+uniform vec2 RingWorldPreviewRim;
 uniform float RingWorldLayerBand;
 uniform float RingWorldAtlasContrast;
 uniform vec4 RingWorldCamera;
@@ -266,11 +267,12 @@ void main() {
         sampled.rgb *= mix(1.0, tone, strength);
     }
 
+    float backingDistance = 1.05 * RingWorldHandoff.y;
     float nativeDepth = depthMapping.x + depthMapping.y * gl_FragCoord.w;
     float surfaceDepth = min(nativeDepth, 1.0 + depthMapping.z * gl_FragCoord.w);
     gl_FragDepth = mix(1.0, surfaceDepth, proxyAlpha);
     if (waterBacking || fillAlpha > proxyAlpha) {
-        float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / (1.05 * RingWorldHandoff.y));
+        float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / backingDistance);
         float backDepth = min(depthMapping.x + depthMapping.y * inverseW, 1.0 + depthMapping.z * inverseW);
         gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha);
     }
@@ -280,6 +282,21 @@ void main() {
         float behindW = gl_FragCoord.w / (1.0 + 1.5 * nativeWeight * gl_FragCoord.w);
         float rimDepth = min(depthMapping.x + depthMapping.y * behindW, 1.0 + depthMapping.z * behindW);
         gl_FragDepth = max(gl_FragDepth, rimDepth);
+    }
+    // A flat streaming preview is pushed behind live terrain. A submerged
+    // rim must not win against that same floor. Keep the rim as a colour
+    // fallback if there is no floor fragment, including along the outer face.
+    if (rimBridge && RingWorldPreviewRim.y > 0.0
+            && RingWorldCamera.y - RingWorldPreviewRim.x < RingWorldHandoff.z
+            && surfacePoint.y < RingWorldPreviewRim.x - 0.0078125) {
+        // The flat floor's projected distance is at most its intrinsic
+        // distance times the radius ratio. Convert this bound to W on
+        // this ray, with a small margin for depth precision at long views.
+        float behind = backingDistance * RingWorldPreviewRim.y * 1.01 + 1.5;
+        float inverseW = gl_FragCoord.w * length(surfaceView) / behind;
+        float backingDepth = min(depthMapping.x + depthMapping.y * inverseW,
+                1.0 + depthMapping.z * inverseW);
+        gl_FragDepth = max(gl_FragDepth, backingDepth);
     }
     float terrainDetail = smootherstep(
         RingWorldDetail.x, RingWorldDetail.y, intrinsicDistance);

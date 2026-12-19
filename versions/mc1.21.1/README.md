@@ -1,5 +1,9 @@
 # RingWorld for Minecraft 1.21.1
 
+The active target is [RingWorld 1.6 for Minecraft 1.21.1](QUALIFICATION_1_6.md).
+Use Java 21 with Fabric and NeoForge. Previous build and release records below retain
+their original evidence and scope.
+
 This is the maintenance and release record for RingWorld's Minecraft Java
 1.21.1 backport. The public integration branch is `port/mc-1.21.1`.
 
@@ -9,9 +13,9 @@ Fabric and NeoForge jars were built from public commit
 2026-08-24. This is a playable public Beta, not a stable or broad modpack-
 compatibility claim.
 
-## Current feature handoffs
+## Historical feature handoffs
 
-The local 1.5 beta branch targets Fabric and NeoForge. Its
+The previous 1.5 beta branch targeted Fabric and NeoForge. Its
 [port ledger](MAINLINE_1_5_BETA_PORT.md) records the source baseline, optional
 renderer versions, direct compiler checks and pending runtime acceptance.
 

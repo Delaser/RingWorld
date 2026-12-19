@@ -313,7 +313,8 @@ class MinecraftQualificationCliTest(ExternalHomeTestCase):
             cache.mkdir()
             self.assertEqual(cache, RUNNER.validate_gradle_dependency_cache(cache, root / "repository"))
             link = root / "cache-link"
-            link.symlink_to(cache, target_is_directory=True)
+            from qualification_test_paths import directory_link
+            directory_link(link, cache)
             with self.assertRaises(MODEL.InvocationError):
                 RUNNER.validate_gradle_dependency_cache(link, root / "repository")
 
