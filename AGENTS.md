@@ -4,9 +4,10 @@ This file is the first-stop operating guide for coding agents working in this
 repository. Read it before changing topology, networking, world generation, or
 rendering. Detailed design documents live under [`docs/`](docs/README.md).
 
-The local Minecraft 1.21.1 1.5 beta backport has separate source and runtime
-evidence in the [port ledger](versions/mc1.21.1/MAINLINE_1_5_BETA_PORT.md).
-Use its pinned reference and dedicated branch for beta work.
+For the Minecraft 1.21.1 backport, use Java 21 and `gradle.properties`.
+The [1.6 qualification plan](versions/mc1.21.1/QUALIFICATION_1_6.md) identifies current
+inputs, loader combinations and save checks. The following checkpoints are
+historical. Keep prior beta evidence separate from 1.6 qualification.
 
 Last playable code audit: 2026-07-28, covering the final Minecraft 1.21.11
 implementation identified in the private development archive as

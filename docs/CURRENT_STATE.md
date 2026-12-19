@@ -1,5 +1,9 @@
 # Current state
 
+**Current backport target** · [RingWorld 1.6 for Minecraft 1.21.1](../versions/mc1.21.1/QUALIFICATION_1_6.md).
+The 1.5 beta remains a development checkpoint. Earlier reports below describe
+the indicated revisions. A version change alone grants no release approval.
+
 The December 1 Minecraft 1.21.1 1.5 beta source checkpoint covers Fabric and
 NeoForge. Both loader source sets compile in direct Java 21 probes, and 174
 focused standalone tests pass. Packaged and in-game acceptance await a shared

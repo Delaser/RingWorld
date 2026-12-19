@@ -13,17 +13,10 @@ work across the join.
 [Project showcase](https://andwhatnotstudio.com/ringworld/) ·
 [Report a problem](https://github.com/Delaser/RingWorld/issues)
 
-> **Minecraft 1.21.1 maintenance branch:** Fabric and NeoForge use Java 21.
-> The published Beta 2 and later development checkpoints, exact artifacts,
-> validation scope, limitations and update guidance are recorded in the
-> [1.21.1 backport guide](versions/mc1.21.1/README.md).
-> The [1.4 backport and dual-version acceptance plan](docs/BACKPORT_1_4_DUAL_VERSION_PLAN_2026-10-15.md)
-> audits the published 1.4 changes and plans 1.21.1 plus 1.20.1 support.
-> It does not claim an accepted 1.4 backport or a working 1.20.1 build yet.
-> Implementation is underway; the [1.4 implementation ledger](versions/mc1.21.1/IMPLEMENTATION_1_4_2026-10-15.md)
-> tracks the ordered port and its acceptance evidence.
-> Screenshot review is a separate gate: a completed capture can still be invalid
-> when its camera is inside terrain. The current cloud-camera repair is recorded there.
+> **Minecraft 1.21.1 maintenance branch** · Java 21 · Fabric and NeoForge.
+> The next backport release is 1.6. The 1.5 beta was a development checkpoint.
+> See the [local 1.6 build and qualification plan](versions/mc1.21.1/QUALIFICATION_1_6.md)
+> for the scope of each loader check and remaining release work.
 
 ## What does it look like?
 
