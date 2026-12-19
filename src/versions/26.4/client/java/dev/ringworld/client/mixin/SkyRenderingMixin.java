@@ -121,8 +121,9 @@ abstract class SkyRenderingMixin {
         ringworld$preparedSurface = null;
         if (view == null) return;
         var client = net.minecraft.client.Minecraft.getInstance();
-        RenderTarget main = view.primary() && !client.options.improvedFog().get()
-                ? client.gameRenderer.mainRenderTarget() : null;
+        // The deferred draw uses the main target's depth even when vanilla would
+        // normally composite the sky through a separate improved-fog target.
+        RenderTarget main = view.primary() ? client.gameRenderer.mainRenderTarget() : null;
         ringworld$preparedSurface = RingSurfaceTextureRenderer.prepare(main, new PoseStack(), view, state.rainBrightness);
     }
 

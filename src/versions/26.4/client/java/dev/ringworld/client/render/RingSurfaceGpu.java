@@ -1,6 +1,7 @@
 package dev.ringworld.client.render;
 
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -24,7 +25,6 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.RenderPassLayouts;
 import dev.ringworld.world.RingSurfaceMesh;
 import java.nio.ByteBuffer;
 import java.util.Optional;
@@ -140,6 +140,22 @@ public final class RingSurfaceGpu {
         return texels;
     }
 
+    // The lit attachment belongs to the pack. Its format can be HDR and
+    // change on reload. Reuse the layout while both formats stay the same.
+    private static RenderPassLayout litLayout;
+    private static GpuFormat litColor, litDepth;
+
+    private static RenderPassLayout litLayout(GpuTextureView color, GpuTextureView depth) {
+        GpuFormat c = color.texture().getFormat();
+        GpuFormat d = depth.texture().getFormat();
+        if (litLayout == null || c != litColor || d != litDepth) {
+            litLayout = RenderPassLayout.simple("RingWorld lit Atlas", c, d);
+            litColor = c;
+            litDepth = d;
+        }
+        return litLayout;
+    }
+
     public static boolean useDeferredAtlas(Minecraft client, RenderTarget target) {
         return target == dev.ringworld.client.RingMinecraftClientAccess.mainRenderTarget(client)
                 && dev.ringworld.client.RingShaderSupport.useDeferredAtlas();
@@ -168,8 +184,9 @@ public final class RingSurfaceGpu {
         return pass -> dev.ringworld.client.compat.IrisAtlasTarget.schedule(() -> {
             var color = dev.ringworld.client.RingShaderSupport.atlasColor(target.getColorTextureView());
             var encoder = RenderSystem.getDevice().createCommandEncoder();
-            try (var scene = encoder.createRenderPass(() -> "RingWorld deferred Atlas", RenderPassLayouts.COLOR_DEPTH,
-                    color, target.getDepthTextureView())) {
+            var depth = target.getDepthTextureView();
+            try (var scene = encoder.createRenderPass(() -> "RingWorld deferred Atlas", litLayout(color, depth),
+                    color, depth)) {
                 draw.accept(scene);
             }
             encoder.submit();

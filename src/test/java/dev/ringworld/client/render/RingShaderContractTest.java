@@ -43,6 +43,18 @@ class RingShaderContractTest {
         assertNull(RingShaderContract.pairedMaterial(ui, ui));
     }
 
+    @Test void packProjectionSurvivesACompilerThatDiscardsDefines() throws IOException {
+        String projection = resource("assets/ringworld/shaders/include/projection.glsl");
+        String source = RingShaderContract.packProjection(projection);
+        assertFalse(Pattern.compile("\\bRingWorld\\w+").matcher(source).find());
+        assertFalse(source.contains("#define"));
+        assertTrue(source.contains("ivec4(ringworldPackLayout).y"));
+        assertTrue(source.contains("ringworldPackLayout.zzzz.x"));
+        assertTrue(source.contains("ringworldPackDistortion.w"));
+        String unrelated = "otherRingWorldLayout RingWorldVerticalScale";
+        assertEquals(unrelated, RingShaderContract.packProjection(unrelated));
+    }
+
     @Test void privateUniformAbiIsCompleteAndSeparateFromMinecraft() throws IOException {
         String own = resource("assets/ringworld/shaders/include/render_uniforms.glsl");
         var matcher = Pattern.compile("\\b(?:ivec4|vec4)\\s+(RingWorld\\w+)\\s*;").matcher(own);

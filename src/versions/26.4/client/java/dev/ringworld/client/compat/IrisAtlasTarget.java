@@ -46,16 +46,18 @@ public final class IrisAtlasTarget {
     private static boolean drawingLit;
 
     public static boolean canDefer() {
-        var view = RingSkyView.current();
-        if (view == null || !view.primary() || view.world() == null || drawingLit ||
-                !(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline iris)
-                || !iris.isBeforeTranslucent) return false;
-        return sceneColor(iris, true) != null;
+        // In 26.4 prepare precedes the render-time sky binding. The caller has
+        // already selected the primary target. Resolve attachments at draw time.
+        return !drawingLit && active();
     }
 
     public static void schedule(Runnable draw) {
         // The original sky projection and transform slice belong to this frame.
-        owner = (IrisRenderingPipeline) Iris.getPipelineManager().getPipelineNullable();
+        var view = RingSkyView.current();
+        if (view == null || !view.primary() || view.world() == null || drawingLit ||
+                !(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline iris)
+                || !iris.isBeforeTranslucent) return;
+        owner = iris;
         var projection = RenderSystem.getProjectionMatrixBuffer();
         var type = RenderSystem.getProjectionType();
         pending = () -> {
@@ -94,6 +96,10 @@ public final class IrisAtlasTarget {
         var view = RingSkyView.current();
         if (!drawingLit && (view == null || !view.primary() || view.world() == null || !iris.isBeforeTranslucent)) return fallback;
         var color = sceneColor(iris, drawingLit);
+        if (drawingLit && color != null && !reported) {
+            reported = true;
+            com.mojang.logging.LogUtils.getLogger().info("Drawing RingWorld Atlas into the lit terrain target");
+        }
         return color == null ? fallback : color;
     }
 }
