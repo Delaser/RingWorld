@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run all three full qualification groups serially, retaining every failure.
+"""Run all four full qualification groups serially, retaining every failure.
 
 No publication, source edits, quick rebuilding, parallel clients or automatic
 assertion waivers. A failed group does not prevent the other groups from running.
@@ -16,6 +16,7 @@ GROUPS = (
     ('26.1.x', 'config/minecraft-version-matrix.json', 'quick_26_1'),
     ('26.2', 'config/minecraft-version-matrix-26.2.json', 'quick_26_2'),
     ('26.3', 'config/minecraft-version-matrix-26.3.json', 'quick_26_3'),
+    ('26.4', 'config/minecraft-version-matrix-26.4.json', 'quick_26_4'),
 )
 
 
@@ -49,7 +50,25 @@ def run_group(arguments: argparse.Namespace, manifest: str, quick_id: str) -> di
           if getattr(arguments, name, None) for value in ('--' + name.replace('_', '-'), getattr(arguments, name))],
     ])
     planned = nightly.plan(child)
-    return nightly.execute(child, planned) if arguments.execute else planned
+    if not arguments.execute:
+        return planned
+    report = nightly.execute(child, planned)
+    if report.get('verdict') in {'PASS', 'COMPOSITE_COVERAGE_REVIEWED'}:
+        # A resumed plan only launches pending commands, but its final report
+        # must account for every key, including every retained pass.
+        expected = {(cell, fixture) for cell in planned['cells'] for fixture in nightly.FIXTURES}
+        results = report.get('results', [])
+        if not isinstance(results, list) or not all(isinstance(row, dict) for row in results):
+            raise nightly.NightlyMatrixError(f'Malformed release results for {manifest}')
+        actual = {(row.get('cell'), row.get('fixture')) for row in results
+                  if row.get('verdict') == 'PASS'
+                  and isinstance(row.get('cell'), str) and isinstance(row.get('fixture'), str)}
+        if (not planned.get('complete_matrix_selection') or not expected
+                or len(results) != len(expected) or actual != expected
+                or report.get('quick_run_id') != quick_id
+                or report.get('manifest_sha256') != planned['manifest_sha256']):
+            raise nightly.NightlyMatrixError(f'Incomplete or mismatched release coverage for {manifest}')
+    return report
 
 
 def run_groups(arguments: argparse.Namespace, *, executor: Callable = run_group,
@@ -64,8 +83,9 @@ def run_groups(arguments: argparse.Namespace, *, executor: Callable = run_group,
         if checkpoint is not None:
             checkpoint({'format': 1, 'mode': 'EXECUTED', 'verdict': 'INCOMPLETE',
                         'groups': list(results)}, len(results))
-    commits = {r['report'].get('started_source_commit') for r in results if 'report' in r}
-    same_source = len(commits) == 1 and None not in commits
+    commits = [r['report'].get('started_source_commit') for r in results if 'report' in r]
+    same_source = (len(commits) == len(GROUPS) and isinstance(commits[0], str)
+                   and bool(commits[0].strip()) and all(c == commits[0] for c in commits))
     covered = all(r['verdict'] in {'PASS', 'COMPOSITE_COVERAGE_REVIEWED'} for r in results)
     composite = any(r['verdict'] == 'COMPOSITE_COVERAGE_REVIEWED' for r in results)
     verdict = ('COMPOSITE_COVERAGE_REVIEWED' if composite else 'PASS') if arguments.execute and same_source and covered else ('FAIL' if arguments.execute else 'INCOMPLETE')
@@ -75,8 +95,27 @@ def run_groups(arguments: argparse.Namespace, *, executor: Callable = run_group,
             'verdict': verdict, 'monolithic_pass': verdict == 'PASS', 'groups': results}
 
 
+def release_identity() -> str:
+    """Check all manifest identities before launching the first full fixture."""
+    from minecraft_support_contract import contract_from_manifest
+    versions = set()
+    for group, path, _ in GROUPS:
+        contract = contract_from_manifest(nightly.load_manifest(nightly.ROOT / path))
+        if contract.group != group or contract.candidate_version is None:
+            raise nightly.NightlyMatrixError(f"{path} requires a pinned candidate for {group}")
+        versions.add(contract.candidate_version)
+    if len(versions) != 1:
+        raise nightly.NightlyMatrixError("release manifests disagree on candidate_version")
+    return versions.pop()
+
+
 def main() -> int:
     arguments = parser().parse_args()
+    try:
+        version = release_identity()
+    except (nightly.QualificationExecutionError, OSError, ValueError) as error:
+        print(json.dumps({"verdict": "FAIL", "reason": str(error)}))
+        return 2
     run_id = new_run_id()
     evidence = nightly.ROOT / 'dist/qualification/release-full' / run_id
 
@@ -86,6 +125,7 @@ def main() -> int:
                               stem=f'checkpoint-{count:02d}')
 
     result = run_groups(arguments, checkpoint=checkpoint if arguments.execute else None)
+    result["candidate_version"] = version
     if arguments.execute:
         result['run_id'] = run_id
         from minecraft_qualification_timing import markdown
@@ -97,7 +137,9 @@ def main() -> int:
         write_terminal_report(evidence,
                               result, '# Full release matrix\n\nVerdict: ' + result['verdict'] + '\n')
     print(json.dumps(result, sort_keys=True))
-    return 0 if not arguments.execute or result['verdict'] in {'PASS', 'COMPOSITE_COVERAGE_REVIEWED'} else 1
+    if not arguments.execute:
+        return int(any(row['verdict'] == 'FAIL' for row in result['groups']))
+    return 0 if result['verdict'] in {'PASS', 'COMPOSITE_COVERAGE_REVIEWED'} else 1
 
 
 if __name__ == '__main__':

@@ -15,6 +15,7 @@ import struct
 import sys
 from typing import Any, Mapping, Sequence
 
+from qualification_host import is_path_link, traverses_link
 from minecraft_atlas_recovery_persistence import _NbtReader, parse_persisted_ring_settings
 from minecraft_atlas_recovery_qualification import ATLAS_FORMAT_VERSION as ATLAS_VERSION, atlas_world_hash
 from minecraft_qualification_executor import (
@@ -91,17 +92,27 @@ def _record(prepared: Any, arguments: Sequence[str], timeout: int,
 
 
 def _world_inventory(root: Path) -> dict[str, Any]:
-    if root.is_symlink() or not root.is_dir():
+    if is_path_link(root) or not root.is_dir():
         raise GradleProductionLifecycleError("production source must be a regular directory")
     digest = hashlib.sha256()
     files = 0
     total = 0
-    for path in sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix()):
+    # A Windows junction is a directory to pathlib. Reject it before
+    # descending, then keep the original global ordering for resume hashes.
+    pending = [root]
+    entries = []
+    while pending:
+        for path in pending.pop().iterdir():
+            if is_path_link(path):
+                raise GradleProductionLifecycleError(f"production world contains a symlink or junction: {path}")
+            if path.is_dir():
+                pending.append(path)
+            else:
+                entries.append(path)
+                if len(entries) > MAX_WORLD_FILES:
+                    raise GradleProductionLifecycleError("production world exceeds the bounded inventory limits")
+    for path in sorted(entries, key=lambda item: item.relative_to(root).as_posix()):
         relative = path.relative_to(root).as_posix()
-        if path.is_symlink():
-            raise GradleProductionLifecycleError(f"production world contains a symlink: {relative}")
-        if path.is_dir():
-            continue
         if not path.is_file():
             raise GradleProductionLifecycleError(f"production world contains a special file: {relative}")
         files += 1
@@ -122,8 +133,7 @@ def _world_inventory(root: Path) -> dict[str, Any]:
 
 
 def _read_bounded_gzip(path: Path) -> bytes:
-    raw = path.read_bytes()
-    if not raw or len(raw) > MAX_ATLAS_COMPRESSED_BYTES:
+    if not 0 < path.stat().st_size <= MAX_ATLAS_COMPRESSED_BYTES:
         raise GradleProductionLifecycleError("production Atlas compressed size is invalid")
     try:
         with gzip.open(path, "rb") as stream:
@@ -136,7 +146,7 @@ def _read_bounded_gzip(path: Path) -> bytes:
 
 
 def _atlas_observation(path: Path, width: int, circumference: int) -> dict[str, Any]:
-    if path.is_symlink() or not path.is_file():
+    if is_path_link(path) or not path.is_file():
         raise GradleProductionLifecycleError("production Atlas is missing")
     data = _read_bounded_gzip(path)
     header_format = ">IIQIIIIIQ"
@@ -176,7 +186,7 @@ def _world_observation(root: Path) -> dict[str, Any]:
     settings_path = root / "dimensions/minecraft/overworld/data/ringworld/settings.dat"
     atlas_path = root / "dimensions/minecraft/overworld/data/ringworld/terrain-atlas.rwat.gz"
     for label, path in (("level.dat", level), ("saved settings", settings_path)):
-        if path.is_symlink() or not path.is_file():
+        if traverses_link(path, root) or not path.is_file():
             raise GradleProductionLifecycleError(f"production world {label} is missing")
     try:
         with gzip.open(level, "rb") as stream:
@@ -213,7 +223,7 @@ def _world_observation(root: Path) -> dict[str, Any]:
 
 def _source_world(value: str) -> Path:
     raw = Path(value).expanduser()
-    if not raw.is_absolute() or raw.is_symlink():
+    if not raw.is_absolute() or is_path_link(raw):
         raise GradleProductionLifecycleError("--source-world must be an absolute non-symlink directory")
     try:
         resolved = raw.resolve(strict=True)
@@ -245,7 +255,7 @@ def _prepare_world(prepared: Any, source: Path) -> tuple[dict[str, Any], dict[st
                              str(prepared.cell["minecraft"]["version"]))
     runtime = prepared.paths.run_directory / "run-production-lifecycle"
     destination = runtime / "saves" / DESTINATION
-    if destination.exists() or destination.is_symlink():
+    if traverses_link(destination, prepared.paths.run_directory) or destination.exists():
         raise GradleProductionLifecycleError("production lifecycle destination already exists")
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, destination, symlinks=True)

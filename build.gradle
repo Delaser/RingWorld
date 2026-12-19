@@ -1416,6 +1416,7 @@ def verifyCreationUiConfig = { File runDirectory, String label ->
 			"continuousRingRiver": "true",
 			"moreStructures": "true",
 			"requestOceanMonument": "true",
+			"netherTorus": "false",
 			"testMode": "false",
 			"pregenerateTerrainAtlas": "false"
 	]

@@ -144,7 +144,7 @@ class MinecraftQualificationModelTest(unittest.TestCase):
             self.assertTrue(evidence.verified)
         paths = MODEL.QualificationPaths.from_cell(ROOT, self.cell, "run")
         plans = MODEL.download_plans(self.cell, paths)
-        self.assertEqual(6, len(plans))
+        self.assertEqual(8, len(plans))
         self.assertEqual("Fabric Installer", plans[-1].name)
         self.assertTrue(all(plan.url.startswith("https://") for plan in plans))
         self.assertTrue(all(MODEL.is_within(plan.destination, paths.cache_directory) for plan in plans))
@@ -161,8 +161,7 @@ class MinecraftQualificationModelTest(unittest.TestCase):
 
     def test_command_plan_uses_only_reviewed_properties_for_every_manifest_cell(self) -> None:
         expected_loader_properties = {
-            "fabric": {"loader_version", "loom_version", "fabric_api_version"},
-            "neoforge": {"neoforge_version", "moddevgradle_version"},
+            "loader_version", "loom_version", "fabric_api_version", "neoforge_version", "moddevgradle_version",
         }
         allowed_common = {
             "ringQualificationRoot", "ringQualificationCell", "ringQualificationPort", "minecraft_version",
@@ -174,7 +173,7 @@ class MinecraftQualificationModelTest(unittest.TestCase):
             commands = MODEL.planned_commands(cell, paths)
             self.assertEqual(1, len(commands), cell["id"])
             self.assertTrue(all(isinstance(command.argv, tuple) for command in commands), cell["id"])
-            expected_names = allowed_common | expected_loader_properties[cell["loader"]]
+            expected_names = allowed_common | expected_loader_properties
             dependency_versions = {entry["coordinate"]: entry["version"] for entry in cell["dependencies"]}
             expected_versions = {
                 "minecraft_version": cell["minecraft"]["version"],
@@ -184,8 +183,9 @@ class MinecraftQualificationModelTest(unittest.TestCase):
                 "mod_version": f"0.0.0-qualification+mc{cell['minecraft']['version']}",
                 "release_label": f"qualification-{cell['id']}",
             }
-            for coordinate, property_name in MODEL.DEPENDENCY_PROPERTIES[cell["loader"]]:
-                expected_versions[property_name] = dependency_versions[coordinate]
+            for pins in MODEL.DEPENDENCY_PROPERTIES.values():
+                for coordinate, property_name in pins:
+                    expected_versions[property_name] = dependency_versions[coordinate]
             for command in commands:
                 values = self.property_values(command)
                 self.assertEqual(expected_names, set(values), cell["id"])

@@ -136,10 +136,10 @@ abstract class ClientPlayNetworkHandlerMixin {
         Minecraft client = Minecraft.getInstance();
         if (!client.isSameThread()) return packet;
         RingGeometry geometry = ClientRingState.terrainGeometry();
-        if (geometry == null || client.level == null || client.player == null
-                || packet.relatives().contains(Relative.X)) return packet;
+        if (geometry == null || client.level == null || client.player == null) return packet;
         PositionMoveRotation change = packet.change();
-        double logicalX = geometry.nearestImageX(change.position().x, client.player.getX());
+        double logicalX = packet.relatives().contains(Relative.X) ? change.position().x
+                : geometry.nearestImageX(change.position().x, client.player.getX());
         double z = packet.relatives().contains(Relative.Z) ? change.position().z : mapZ(change.position().z);
         if (logicalX == change.position().x && z == change.position().z) return packet;
         PositionMoveRotation logical = new PositionMoveRotation(

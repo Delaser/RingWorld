@@ -27,5 +27,10 @@ class RingPositionPathsTest {
         assertEquals(List.of(new PositionStep(new Vec3(-1, 70, -8), 2),
                 new PositionStep(new Vec3(1, 70.5, -8.5), 5)), shifted.steps());
         assertEquals(new Vec3(2047, 70, -8), original.steps().getFirst().position());
+
+        var torus = (PositionPath.Stepped) RingPositionPaths.shift(original, -2048, 1024);
+        assertEquals(new Vec3(3, 71, 1015), torus.endPosition());
+        assertEquals(List.of(new PositionStep(new Vec3(-1, 70, 1016), 2),
+                new PositionStep(new Vec3(1, 70.5, 1015.5), 5)), torus.steps());
     }
 }

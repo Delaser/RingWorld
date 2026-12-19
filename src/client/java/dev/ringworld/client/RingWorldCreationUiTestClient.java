@@ -2,7 +2,10 @@ package dev.ringworld.client;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.mixin.ConfirmScreenAccessor;
+import dev.ringworld.world.RingWorldConfig;
 import dev.ringworld.world.RingWorldSettings;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
 import dev.ringworld.world.RingWorldGenerationSettings;
 import dev.ringworld.world.RingAtlasFidelity;
 import dev.ringworld.world.RingWorldLayout;
@@ -154,6 +157,26 @@ public final class RingWorldCreationUiTestClient {
         });
     }
 
+    private static Button torusButton(Screen screen, boolean enabled) {
+        String label = "Nether torus: " + (enabled ? "On" : "Off");
+        for (var child : screen.children()) {
+            if (child instanceof Button button && button.active && button.getMessage().getString().equals(label)) {
+                return button;
+            }
+        }
+        return null;
+    }
+
+    private boolean toggleTorus(Minecraft client, Screen screen, boolean before) {
+        Button button = torusButton(screen, before);
+        if (button != null) button.onPress(RingWorldCreationScreen.AutomationInput.INSTANCE);
+        if (button == null || torusButton(screen, !before) == null) {
+            fail(client, "Nether torus did not toggle from " + before + " in " + screen.getClass().getSimpleName());
+            return false;
+        }
+        return true;
+    }
+
     private void captureDefaultGeneration(Minecraft client) {
         if (!(RingMinecraftClientAccess.screen(client) instanceof RingWorldGenerationScreen screen)
                 || !screen.ringworld$automationSettings().equals(RingWorldGenerationSettings.DEFAULT)) {
@@ -161,6 +184,7 @@ public final class RingWorldCreationUiTestClient {
             return;
         }
         capture(client, "creation-ui-06-generation-default-scale4", () -> {
+            if (!toggleTorus(client, screen, true)) return;
             screen.ringworld$automationSelect(new RingWorldGenerationSettings(
                     RingAtlasFidelity.HIGH, RingWorldLayout.VANILLA,
                     true, true, RingWorldGenerationSettings.FORMAT_VERSION));
@@ -185,6 +209,13 @@ public final class RingWorldCreationUiTestClient {
                 fail(client, "the generation panel did not return its selected policy");
                 return;
             }
+            parent.ringworld$automationOpenGeneration();
+            if (!(RingMinecraftClientAccess.screen(client) instanceof RingWorldGenerationScreen reopened)
+                    || torusButton(reopened, false) == null || !RingWorldConfig.load().netherTorus()) {
+                fail(client, "Nether torus draft was lost or saved before Apply");
+                return;
+            }
+            reopened.onClose();
             parent.ringworld$automationOpenSeedPreview();
             armAndAdvance();
         });
@@ -506,6 +537,7 @@ public final class RingWorldCreationUiTestClient {
             fail(client, "the new terrain page was not retained"); return;
         }
         capture(client, "creation-ui-21-new-terrain", () -> {
+            if (!toggleTorus(client, editor, true)) return;
             editor.ringworld$automationTab("WALLS"); armAndAdvance();
         });
     }
@@ -593,6 +625,12 @@ public final class RingWorldCreationUiTestClient {
             fail(client, "could not reopen the editor to check seed cancellation");
             return;
         }
+        if (RingWorldConfig.load().netherTorus()) {
+            fail(client, "Nether torus preference was lost after Apply");
+            return;
+        }
+        editor.ringworld$automationTab("TERRAIN");
+        if (!toggleTorus(client, editor, false)) return;
         editor.setDraftSeed("13579");
         editor.useDraftSeed();
         if (!editor.ringworld$automationSelectedSeedIs("13579")
@@ -612,6 +650,11 @@ public final class RingWorldCreationUiTestClient {
             fail(client, "discarding the editor did not restore the original Create World seed");
             return;
         }
+        if (RingWorldConfig.load().netherTorus()) {
+            fail(client, "discarding the editor changed the saved Nether topology preference");
+            return;
+        }
+        RingWorldMod.LOGGER.info("[creation-ui-test] Nether torus default, both toggles, Apply and Cancel verified");
         if (!owner.ringworld$hasAppliedPreviewSeed()) {
             fail(client, "the applied preview seed lost its vanilla World tab source marker");
             return;

@@ -6,7 +6,9 @@ import dev.ringworld.world.RingNetherGenerator;
 import dev.ringworld.world.RingWorldStorageAccess;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -18,38 +20,58 @@ public final class RingNether {
     private record Session(MinecraftServer server, RingGeometry geometry) {}
     private static volatile Session active;
 
-    public static boolean supported() {
-        return RingNether.class.getResource("/ringworld-nether-prototype.txt") != null;
-    }
-
     static Path marker(MinecraftServer server) {
         return server.getWorldPath(LevelResource.ROOT).resolve("ringworld-torus-v1");
     }
 
-    public static void onNewWorld(ServerLevel world) {
-        if (world.dimension() != Level.OVERWORLD || !supported()) return;
+    public static void onNewWorld(ServerLevel world, boolean enabled) {
+        if (world.dimension() != Level.OVERWORLD) return;
+        var server = world.getServer();
+        var nether = ((RingWorldStorageAccess)server).ringworld$getDimensionPath(Level.NETHER);
         try {
-            Path chunks = ((RingWorldStorageAccess)world.getServer()).ringworld$getDimensionPath(Level.NETHER)
-                    .resolve("region");
-            if (Files.isDirectory(chunks)) {
-                try (var files = Files.list(chunks)) {
-                    if (files.anyMatch(file -> file.getFileName().toString().endsWith(".mca"))) return;
-                }
-            }
-            Files.writeString(marker(world.getServer()), "torus-v1");
+            initialize(marker(server), nether, enabled);
         } catch (IOException e) {
             throw new IllegalStateException("Cannot record Nether topology", e);
         }
     }
 
+    static void initialize(Path marker, Path nether, boolean enabled) throws IOException {
+        // Called only while establishing the Overworld layout. A leftover marker
+        // without those settings cannot tell us the old dimensions.
+        if (!Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalStateException("Nether topology marker without saved RingWorld settings: " + marker);
+        }
+        if (!enabled) return;
+        for (String store : new String[] {"region", "entities", "poi"}) {
+            Path path = nether.resolve(store);
+            if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) continue;
+            try (var files = Files.list(path)) {
+                if (files.findAny().isPresent()) return;
+            }
+        }
+        Files.writeString(marker, "torus-v1", StandardOpenOption.CREATE_NEW);
+    }
+
+    static boolean marked(Path marker) {
+        if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) return false;
+        try {
+            if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)
+                    || Files.size(marker) > 64 || !Files.readString(marker).strip().equals("torus-v1")) {
+                throw new IllegalStateException("Invalid Nether topology marker: " + marker);
+            }
+            return true;
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot read Nether topology: " + marker, e);
+        }
+    }
+
     public static RingGeometry attach(ServerLevel world) {
         var server = world.getServer();
-        if (world.dimension() != Level.NETHER || !supported()
-                || !Files.isRegularFile(marker(server))) return null;
+        if (world.dimension() != Level.NETHER || !marked(marker(server))) return null;
         var source = RingWorldServer.geometryFor(server.overworld());
         var ring = source.netherTorus();
         if (!(world.getChunkSource().getGenerator() instanceof RingNetherGenerator generator))
-            throw new IllegalStateException("This experimental Nether requires the 26.4 torus generator");
+            throw new IllegalStateException("This save requires a compatible Nether torus generator");
         generator.ringworld$wrapNether(world.getChunkSource().randomState(), ring, world.getSeed());
         active = new Session(server, ring);
         RingWorldMod.LOGGER.info("[torus] attached {} x {} Nether without Atlas", ring.circumferenceBlocks(), ring.widthBlocks());

@@ -118,6 +118,31 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         self.assertRegex(sky, r'@Inject\(method = "prepare", at = @At\("(?:HEAD|RETURN)"\)\)\s+'
                               r'private void ringworld\$prepareSurface')
 
+    def test_iris_terrain_uses_resolved_projection_in_both_vertex_adapters(self):
+        for base in (ROOT / "src", VERSION_ROOT / "26.4"):
+            adapter = (base / "client/java/dev/ringworld/client/mixin/compat/IrisPackTerrainProjection.java").read_text()
+            self.assertIn("RingShaderContract.packProjection(projection)", adapter)
+            self.assertNotIn("#define RingWorld", adapter)
+
+    def test_26_4_defers_the_primary_atlas_before_render_binds_the_sky_view(self):
+        base = VERSION_ROOT / "26.4/client/java/dev/ringworld/client"
+        sky = (base / "mixin/SkyRenderingMixin.java").read_text()
+        prepare = sky.split("void ringworld$prepareSurface(", 1)[1].split("ringworld$preparedSurface = Ring", 1)[0]
+        self.assertIn("view.primary() ? client.gameRenderer.mainRenderTarget() : null", prepare)
+        self.assertNotIn("improvedFog()", prepare)
+        target = (base / "compat/IrisAtlasTarget.java").read_text()
+        eligibility, schedule = target.split("boolean canDefer()", 1)[1].split("void schedule(", 1)
+        self.assertNotIn("RingSkyView.current()", eligibility)
+        self.assertIn("RingSkyView.current()", schedule.split("void clear(", 1)[0])
+        self.assertIn("!view.primary()", schedule)
+
+    def test_26_4_lit_atlas_layout_matches_the_current_pack_attachments(self):
+        gpu = (VERSION_ROOT / "26.4/client/java/dev/ringworld/client/render/RingSurfaceGpu.java").read_text()
+        self.assertIn("color.texture().getFormat()", gpu)
+        self.assertIn("depth.texture().getFormat()", gpu)
+        self.assertIn("litLayout(color, depth)", gpu)
+        self.assertNotIn("RenderPassLayouts.COLOR_DEPTH", gpu)
+
     def test_private_uniform_bridge_is_present_in_every_selected_abi(self):
         # ABI selection adds one version directory, not all older directories.
         # Code shared by 26.1 and 26.2 must therefore live in shared sources.

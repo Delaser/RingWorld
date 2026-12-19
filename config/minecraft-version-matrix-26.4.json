@@ -1,5 +1,6 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "candidate_version": "1.6.0",
   "line": "26.4",
   "cells": [
     {

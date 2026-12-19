@@ -40,6 +40,8 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
     public void ringworld$resetPlayerMovementBaselines() {
         firstGoodX = player.getX();
         lastGoodX = player.getX();
+        firstGoodZ = player.getZ();
+        lastGoodZ = player.getZ();
     }
 
     @ModifyVariable(method = "handlePlayerPositionChange", at = @At("HEAD"),

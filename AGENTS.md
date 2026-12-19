@@ -205,11 +205,11 @@ from fresh frozen-candidate release qualification.
 
 ## Release-test setup and captures
 
-Release tooling uses `scripts/run_release_full_matrix.py` for serial 60+20+20
+Release tooling uses `scripts/run_release_full_matrix.py` for serial 60+20+20+20
 coverage on Windows/macOS. Independent failures continue, results checkpoint,
 and only recognized pre-claim infrastructure failures get two automatic retries.
-Same-source resume accepts explicit `--resume-26-1`, `--resume-26-2` and
-`--resume-26-3` aggregates/checkpoints. Validate current source, strict quick
+Same-source resume accepts explicit `--resume-26-1`, `--resume-26-2`,
+`--resume-26-3` and `--resume-26-4` aggregates/checkpoints. Validate current source, strict quick
 candidate/evidence, manifest digest, production-world inventory and every reused
 terminal/artifact hash before skipping any key. Missing/INCOMPLETE keys run;
 FAIL keys remain blocked unless the operator explicitly selects
@@ -244,7 +244,7 @@ review/merge the tested PR and restart qualification from clean pushed main.
 Do not stop for generic permission solely because a source repair is needed.
 Follow the autonomous recovery section in `docs/RELEASE_RUNBOOK.md`; preserve
 Windows/macOS support, all supported 26.x loader parity, default settles and all
-100 full fixtures. Source changes require fresh quick runs and candidates;
+120 full fixtures. Source changes require fresh quick runs and candidates;
 host-only repairs do not justify changing pins or weakening gates. Stop only at
 a real authorization/security boundary, unresolved diagnosis or owner usage
 floor. No uploads without the separate owner publication instruction.
@@ -256,7 +256,7 @@ launches Gradle's checked-in wrapper JAR directly through Java on Windows and us
 NeoForge's installer-generated Windows argument files; never run Unix scripts
 there or send dynamic paths through a command shell. Preserve tree-wide timeout
 cleanup and the Windows native parent/child probe. Windows static CI is not proof
-of full Minecraft runtime qualification. Fresh quick and all 100 full fixtures
+of full Minecraft runtime qualification. Fresh quick and all 120 full fixtures
 remain required, with one clean pushed source and unchanged frozen candidates.
 
 Sanitized child environments must retain Windows `USERPROFILE`, `HOMEDRIVE` and
@@ -282,7 +282,7 @@ per-view frame metric and screenshot. Wait for async screenshot callbacks before
 advancing, and keep visual parity in its own fresh world/session. Retain restart,
 recovery, lifecycle, multiplayer gates and documented settle intervals. See
 [`docs/RELEASE_TEST_SPEED.md`](docs/RELEASE_TEST_SPEED.md). Partial development
-runs remain INCOMPLETE; final release qualification covers all ten cells.
+runs remain INCOMPLETE. Final release qualification covers all twelve cells.
 
 ## Supported-version parity and release state
 
@@ -296,15 +296,17 @@ is uploaded; owner visuals remain pending. Preserve the clean pushed
 for later publication. The later documentation-only record does not alter the
 frozen candidates. See [`deploy/qualified/1.4/README.md`](deploy/qualified/1.4/README.md).
 
-For new releases, follow [`docs/JAR_EXPORT.md`](docs/JAR_EXPORT.md): six
-standalone runtime JARs, frozen qualification across all groups/loaders, explicit
+For 1.6, all four schema 2 manifests pin `candidate_version` to `1.6.0`.
+Quick builds one frozen candidate per loader on each group's oldest ABI.
+Keep diagnostic build properties separate. See [`docs/JAR_EXPORT.md`](docs/JAR_EXPORT.md)
+for eight standalone runtime JARs, frozen qualification across all groups/loaders, explicit
 staging `--manifest`, `--config`, `--changelog`, then reviewed publication plans.
 There are no implicit 1.1 staging defaults. Upload metadata must match staged
 identity/notes, official projects and Fabric API relations. The historical
 `stage_modrinth_release.py` CLI is not the current release route; its verification
 helpers and optional-package support are still required. Do not delete that
 module or make launcher bundles part of normal JAR export. Maven publishing is
-unused and removed. Nightly/composite review, owner visuals, six-file same-source
+unused and removed. Nightly/composite review, owner visuals, eight-file same-source
 review, host promotion and CDN verification remain required operator gates.
 
 The 26.3 surface renderer must retain the shared renderer's complete mesh,
@@ -318,7 +320,7 @@ inputs. Do not duplicate the screen to adapt one API call. See the
 [review and cleanup record](docs/CODE_REVIEW_DEBLOAT_2026-10-09.md).
 
 Every fix, performance improvement, and feature in a release must work on **all
-supported Minecraft 26.x versions**, currently 26.1–26.1.2, 26.2, and 26.3,
+supported Minecraft 26.x versions**, currently 26.1–26.1.2, 26.2, 26.3 and 26.4,
 on both Fabric and NeoForge. Carry this rule forward as new 26.x versions are
 added. Version-specific source adapters may differ internally to accommodate
 Minecraft API changes; they must deliver equivalent player-facing behaviour.
@@ -578,7 +580,9 @@ The validated design turns only the Overworld into a finite band:
 - Z runs across a finite width;
 - Y remains ordinary Minecraft height;
 - the client bends intrinsic X/Y/Z coordinates into a cylindrical image;
-- Nether and End remain vanilla.
+- The End and unmarked Nether remain vanilla. A new world defaults to a
+  double-wrapped Nether unless the creator switches off Nether torus.
+  Preserve the world-local marker and both portal maps on existing saves.
 
 This is an engine-level mod. Both the server and every client need it.
 
@@ -752,7 +756,7 @@ updating all documentation and tests.
 8. **World dimensions are immutable after first Overworld load.** Bootstrap
    config creates `RingWorldSettings`; saved settings win thereafter.
 9. **Scope curvature and wrapping to the active dimension.** Keep explicit
-   Overworld guards. The only exception is the marked 26.4 experimental
+   Overworld guards. The only exception is the marked toroidal
    Nether described in [the torus notes](docs/NETHER_TORUS_PROTOTYPE.md).
    Never apply its periods to unmarked saves, the End or the Overworld Atlas.
 10. **Normal render distance is intentional.** The discarded forced
@@ -1410,8 +1414,8 @@ version numbers.
   terrain whenever the generator has Overworld geometry. Do not patch
   individual structures or let this path use a raw alias or flat router:
   villages and other surface structures then choose a Y that disagrees with
-  the cylindrical terrain below them. Leave Z and the null-geometry Nether/End
-  path vanilla.
+  the cylindrical terrain below them. Leave Overworld Z and the unmarked
+  Nether and End paths vanilla. Marked Nether noise wraps both axes.
 - Terrain-noise mapping is a persisted worldgen identity. Saved settings
   formats 1 and 2 must upgrade to format 3 with `LEGACY_AXIAL`; only a fresh
   format-3 world may select a persisted annular mapping. Mapping 2 preserves
@@ -1545,12 +1549,14 @@ version numbers.
   before promoting an alias. Save and removal lookups must preserve both live
   and still-packed exact aliases; serialized entry order must never choose
   which inventory survives. Never silently merge or delete either inventory.
-- Nether-to-Overworld portal routing normalizes the already vanilla-scaled
+- Ordinary Nether-to-Overworld portal routing normalizes the vanilla-scaled
   target at `PortalForcer`: X wraps onto canonical storage, Z clamps to a
   portal-safe creation anchor, and lookup queries the adjacent X images before
   creation. Do not move this correction to the final entity transition; that
   would still search or create at a raw multi-lap/exterior coordinate. Keep
-  Nether and End `PortalForcer` behavior vanilla.
+  unmarked Nether and End `PortalForcer` behavior vanilla. Marked saves
+  rotate portal targets and look up both periodic axes in the Nether. Keep
+  absolute exit positions canonical without folding relative axes.
 - The world-creation editor must retain its unsaved field and monument draft
   across Minecraft `init()` rebuilds, including GUI-scale and window-size
   changes. Its automated fixture must wait for each asynchronous screenshot
@@ -1971,7 +1977,8 @@ Completion means:
 - save/reconnect, explicit teleport, death/respawn, and vehicle correction do
   not retain a stale chart;
 - real terrain and the distant ring remain aligned while looking upward;
-- Nether and End remain unchanged;
+- the unmarked Nether and End remain unchanged, and marked Nether transfers
+  retain both canonical axes and persisted links after restart;
 - unit build and relevant integration tests pass.
 
 - For a warm Atlas join, check the cached sample content as well as layout, sampling step and revision. Two copies of one save can have different terrain at the same revision. Keep cache reads sparse and share empty pages. Cold streams start with populated tiles, then interleave pending initial tiles and live changes within the existing eight-tile budget.

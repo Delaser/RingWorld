@@ -75,11 +75,11 @@ abstract class ClientPlayNetworkHandlerMixin {
         // exposes that ordering because its block-entity model-data teardown
         // rejects work from Netty. The main-thread replay performs the re-key.
         if (!client.isSameThread()) return;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null || client.level == null) return;
 
         int nextX = mapChunkX(packet.getX());
-        rekeyClientChart(client, nextX, packet.getZ());
+        rekeyClientChart(client, nextX, mapChunkZ(packet.getZ()));
     }
 
     private void rekeyClientChart(Minecraft client, int nextX, int nextZ) {
@@ -108,12 +108,12 @@ abstract class ClientPlayNetworkHandlerMixin {
     private ClientboundAddEntityPacket ringworld$projectEntitySpawn(ClientboundAddEntityPacket packet) {
         Minecraft client = Minecraft.getInstance();
         if (!client.isSameThread()) return packet;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return packet;
         double logicalX = geometry.nearestImageX(packet.getX(), client.player.getX());
-        if (logicalX == packet.getX()) return packet;
+        if (logicalX == packet.getX() && mapZ(packet.getZ()) == packet.getZ()) return packet;
         return new ClientboundAddEntityPacket(packet.getId(), packet.getUUID(),
-                logicalX, packet.getY(), packet.getZ(), packet.getXRot(), packet.getYRot(),
+                logicalX, packet.getY(), mapZ(packet.getZ()), packet.getXRot(), packet.getYRot(),
                 packet.getType(), packet.getData(), packet.getMovement(), packet.getYHeadRot());
     }
 
@@ -121,12 +121,13 @@ abstract class ClientPlayNetworkHandlerMixin {
     private ClientboundEntityPositionSyncPacket ringworld$projectEntitySync(ClientboundEntityPositionSyncPacket packet) {
         Minecraft client = Minecraft.getInstance();
         if (!client.isSameThread()) return packet;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.level == null || client.player == null) return packet;
         var values = packet.position();
         double logicalX = geometry.nearestImageX(values.endPosition().x, client.player.getX());
-        if (logicalX == values.endPosition().x) return packet;
-        var logical = dev.ringworld.world.RingPositionPaths.shift(values, logicalX - values.endPosition().x);
+        double dz = mapZ(values.endPosition().z) - values.endPosition().z;
+        if (logicalX == values.endPosition().x && dz == 0) return packet;
+        var logical = dev.ringworld.world.RingPositionPaths.shift(values, logicalX - values.endPosition().x, dz);
         return new ClientboundEntityPositionSyncPacket(packet.id(), logical, packet.yRot(), packet.xRot(), packet.onGround());
     }
 
@@ -134,14 +135,15 @@ abstract class ClientPlayNetworkHandlerMixin {
     private ClientboundTeleportEntityPacket ringworld$projectEntityTeleport(ClientboundTeleportEntityPacket packet) {
         Minecraft client = Minecraft.getInstance();
         if (!client.isSameThread()) return packet;
-        RingGeometry geometry = ClientRingState.geometry();
-        if (geometry == null || client.level == null || client.player == null
-                || packet.relatives().contains(Relative.X)) return packet;
+        RingGeometry geometry = ClientRingState.terrainGeometry();
+        if (geometry == null || client.level == null || client.player == null) return packet;
         PositionMoveRotation change = packet.change();
-        double logicalX = geometry.nearestImageX(change.position().x, client.player.getX());
-        if (logicalX == change.position().x) return packet;
+        double logicalX = packet.relatives().contains(Relative.X) ? change.position().x
+                : geometry.nearestImageX(change.position().x, client.player.getX());
+        double z = packet.relatives().contains(Relative.Z) ? change.position().z : mapZ(change.position().z);
+        if (logicalX == change.position().x && z == change.position().z) return packet;
         PositionMoveRotation logical = new PositionMoveRotation(
-                new Vec3(logicalX, change.position().y, change.position().z),
+                new Vec3(logicalX, change.position().y, z),
                 change.deltaMovement(), change.yRot(), change.xRot());
         return new ClientboundTeleportEntityPacket(packet.id(), logical, packet.relatives(), packet.onGround());
     }
@@ -151,13 +153,13 @@ abstract class ClientPlayNetworkHandlerMixin {
     private ClientboundMoveVehiclePacket ringworld$projectVehicleCorrection(ClientboundMoveVehiclePacket packet) {
         Minecraft client = Minecraft.getInstance();
         if (!client.isSameThread()) return packet;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return packet;
         Vec3 position = packet.movingTo().position();
         double logicalX = geometry.nearestImageX(position.x, client.player.getRootVehicle().getX());
-        if (logicalX == position.x) return packet;
+        if (logicalX == position.x && mapZ(position.z) == position.z) return packet;
         return new ClientboundMoveVehiclePacket(
-                net.minecraft.core.PositionAndRotation.of(new Vec3(logicalX, position.y, position.z),
+                net.minecraft.core.PositionAndRotation.of(new Vec3(logicalX, position.y, mapZ(position.z)),
                 packet.movingTo().yRot(), packet.movingTo().xRot()));
     }
 
@@ -166,7 +168,7 @@ abstract class ClientPlayNetworkHandlerMixin {
     private ClientboundMoveMinecartPacket ringworld$projectMinecartSteps(ClientboundMoveMinecartPacket packet) {
         Minecraft client = Minecraft.getInstance();
         if (!client.isSameThread()) return packet;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.level == null || client.player == null) return packet;
         var entity = packet.getEntity(client.level);
         double referenceX = entity == null ? client.player.getX() : entity.getX();
@@ -175,9 +177,9 @@ abstract class ClientPlayNetworkHandlerMixin {
         for (NewMinecartBehavior.MinecartStep step : packet.lerpSteps()) {
             Vec3 position = step.position();
             double logicalX = geometry.nearestImageX(position.x, referenceX);
-            changed |= logicalX != position.x;
+            changed |= logicalX != position.x || mapZ(position.z) != position.z;
             projected.add(new NewMinecartBehavior.MinecartStep(
-                    new Vec3(logicalX, position.y, position.z), step.movement(),
+                    new Vec3(logicalX, position.y, mapZ(position.z)), step.movement(),
                     step.yRot(), step.xRot(), step.weight()));
             referenceX = logicalX;
         }
@@ -195,7 +197,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (Boolean.getBoolean("ringworld.axisPairTest"))
             dev.ringworld.client.AxisMultiplayerTestClient.positionPacket();
         LocalPlayer player = client.player;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || player == null) return packet;
 
         // The server target is canonical, but the client must stay on the
@@ -206,16 +208,18 @@ abstract class ClientPlayNetworkHandlerMixin {
         PositionMoveRotation current = PositionMoveRotation.of(player);
         PositionMoveRotation target = PositionMoveRotation.calculateAbsolute(current, packet.change(), packet.relatives());
         double presentationX = geometry.nearestImageX(target.position().x, player.getX());
-        if (presentationX != target.position().x) {
+        double presentationZ = mapZ(target.position().z);
+        if (presentationX != target.position().x || presentationZ != target.position().z) {
             EnumSet<Relative> projectedRelatives = packet.relatives().isEmpty()
                     ? EnumSet.noneOf(Relative.class)
                     : EnumSet.copyOf(packet.relatives());
             projectedRelatives.remove(Relative.X);
+            projectedRelatives.remove(Relative.Z);
             PositionMoveRotation change = packet.change();
             packet = new ClientboundPlayerPositionPacket(
                     packet.id(),
                     new PositionMoveRotation(
-                            new Vec3(presentationX, change.position().y, change.position().z),
+                            new Vec3(presentationX, change.position().y, presentationZ),
                             change.deltaMovement(), change.yRot(), change.xRot()),
                     Set.copyOf(projectedRelatives));
             target = PositionMoveRotation.calculateAbsolute(current, packet.change(), packet.relatives());
@@ -236,6 +240,13 @@ abstract class ClientPlayNetworkHandlerMixin {
         return mapChunkX(packet.x());
     }
 
+    @Redirect(
+            method = "handleLevelChunkWithLight",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket;z()I"))
+    private int ringworld$mapChunkDataZ(ClientboundLevelChunkWithLightPacket packet) {
+        return mapChunkZ(packet.z());
+    }
+
     /** Incremental light packets arrive independently of full chunk data. */
     @Redirect(
             method = "handleLightUpdatePacket",
@@ -244,16 +255,23 @@ abstract class ClientPlayNetworkHandlerMixin {
         return mapChunkX(packet.x());
     }
 
+    @Redirect(
+            method = "handleLightUpdatePacket",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundLightUpdatePacket;z()I"))
+    private int ringworld$mapLightUpdateZ(ClientboundLightUpdatePacket packet) {
+        return mapChunkZ(packet.z());
+    }
+
     /** Keep biome-only refreshes on the same client chart as their chunks. */
     @ModifyVariable(method = "handleChunksBiomes", at = @At("HEAD"), argsOnly = true)
     private ClientboundChunksBiomesPacket ringworld$mapChunkBiomeData(ClientboundChunksBiomesPacket packet) {
         Minecraft client = Minecraft.getInstance();
         if (!client.isSameThread()) return packet;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return packet;
         List<ClientboundChunksBiomesPacket.ChunkBiomeData> mapped = packet.chunkBiomeData().stream()
                 .map(data -> new ClientboundChunksBiomesPacket.ChunkBiomeData(
-                        new ChunkPos(mapChunkX(data.pos().x()), data.pos().z()), data.buffer()))
+                        new ChunkPos(mapChunkX(data.pos().x()), mapChunkZ(data.pos().z())), data.buffer()))
                 .toList();
         return new ClientboundChunksBiomesPacket(mapped);
     }
@@ -267,11 +285,18 @@ abstract class ClientPlayNetworkHandlerMixin {
     }
 
     @Redirect(
+            method = "handleSetChunkCacheCenter",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundSetChunkCacheCenterPacket;getZ()I"))
+    private int ringworld$mapChunkCenterZ(ClientboundSetChunkCacheCenterPacket packet) {
+        return mapChunkZ(packet.getZ());
+    }
+
+    @Redirect(
             method = {"handleForgetLevelChunk", "queueLightRemoval"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundForgetLevelChunkPacket;pos()Lnet/minecraft/world/level/ChunkPos;"))
     private ChunkPos ringworld$mapUnloadChunk(ClientboundForgetLevelChunkPacket packet) {
         ChunkPos pos = packet.pos();
-        return new ChunkPos(mapChunkX(pos.x()), pos.z());
+        return new ChunkPos(mapChunkX(pos.x()), mapChunkZ(pos.z()));
     }
 
     @Redirect(
@@ -280,14 +305,14 @@ abstract class ClientPlayNetworkHandlerMixin {
     private void ringworld$mapChunkDelta(ClientboundSectionBlocksUpdatePacket packet,
                                          BiConsumer<BlockPos, BlockState> consumer) {
         packet.runUpdates((pos, state) -> {
-            RingGeometry geometry = ClientRingState.geometry();
+            RingGeometry geometry = ClientRingState.terrainGeometry();
             Minecraft client = Minecraft.getInstance();
             if (geometry == null || client.player == null) {
                 consumer.accept(pos, state);
                 return;
             }
             double nearestX = geometry.nearestImageX(pos.getX(), client.player.getX());
-            BlockPos mapped = new BlockPos((int) Math.floor(nearestX), pos.getY(), pos.getZ());
+            BlockPos mapped = new BlockPos((int) Math.floor(nearestX), pos.getY(), (int)mapZ(pos.getZ()));
             if (!System.getProperty("ringworld.multiplayerTestRole", "").isEmpty()
                     && pos.getX() == 1 && pos.getY() == 119 && pos.getZ() == 0) {
                 RingWorldMod.LOGGER.info("[multiplayer:{}] seam block delta {} -> {} state={} playerX={}",
@@ -356,9 +381,9 @@ abstract class ClientPlayNetworkHandlerMixin {
     private ClientboundLevelParticlesPacket ringworld$mapParticle(ClientboundLevelParticlesPacket packet) {
         if (!Minecraft.getInstance().isSameThread()) return packet;
         double x = mapX(packet.x());
-        if (x == packet.x()) return packet;
+        if (x == packet.x() && mapZ(packet.z()) == packet.z()) return packet;
         return new ClientboundLevelParticlesPacket(packet.particle(), packet.overrideLimiter(), packet.alwaysShow(),
-                x, packet.y(), packet.z(), packet.xDist(), packet.yDist(), packet.zDist(),
+                x, packet.y(), mapZ(packet.z()), packet.xDist(), packet.yDist(), packet.zDist(),
                 packet.xMaxSpeed(), packet.yMaxSpeed(), packet.zMaxSpeed(), packet.count(), packet.randomizationType());
     }
 
@@ -366,8 +391,8 @@ abstract class ClientPlayNetworkHandlerMixin {
     private ClientboundExplodePacket ringworld$mapExplosion(ClientboundExplodePacket packet) {
         if (!Minecraft.getInstance().isSameThread()) return packet;
         double x = mapX(packet.center().x);
-        if (x == packet.center().x) return packet;
-        return new ClientboundExplodePacket(new Vec3(x, packet.center().y, packet.center().z),
+        if (x == packet.center().x && mapZ(packet.center().z) == packet.center().z) return packet;
+        return new ClientboundExplodePacket(new Vec3(x, packet.center().y, mapZ(packet.center().z)),
                 packet.radius(), packet.blockCount(), packet.playerKnockback(), packet.explosionParticle(),
                 packet.explosionSound(), packet.blockParticles(), packet.playSound());
     }
@@ -376,8 +401,8 @@ abstract class ClientPlayNetworkHandlerMixin {
     private ClientboundSoundPacket ringworld$mapSound(ClientboundSoundPacket packet) {
         if (!Minecraft.getInstance().isSameThread()) return packet;
         double x = mapX(packet.getX());
-        if (x == packet.getX()) return packet;
-        return new ClientboundSoundPacket(packet.getSound(), packet.getSource(), x, packet.getY(), packet.getZ(),
+        if (x == packet.getX() && mapZ(packet.getZ()) == packet.getZ()) return packet;
+        return new ClientboundSoundPacket(packet.getSound(), packet.getSource(), x, packet.getY(), mapZ(packet.getZ()),
                 packet.getVolume(), packet.getPitch(), packet.getSeed());
     }
 
@@ -388,16 +413,16 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return packet;
         Optional<Vec3> source = packet.sourcePosition();
         if (source.isEmpty()) return packet;
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.level == null || client.player == null) return packet;
         Vec3 position = source.get();
         var damagedEntity = client.level.getEntity(packet.entityId());
         double referenceX = damagedEntity == null ? client.player.getX() : damagedEntity.getX();
         double logicalX = geometry.nearestImageX(position.x, referenceX);
-        if (logicalX == position.x) return packet;
+        if (logicalX == position.x && mapZ(position.z) == position.z) return packet;
         return new ClientboundDamageEventPacket(packet.entityId(), packet.sourceType(),
                 packet.sourceCauseId(), packet.sourceDirectId(),
-                Optional.of(new Vec3(logicalX, position.y, position.z)));
+                Optional.of(new Vec3(logicalX, position.y, mapZ(position.z))));
     }
 
     /** `/look` coordinate targets and entity anchors share this resolved position path. */
@@ -409,26 +434,38 @@ abstract class ClientPlayNetworkHandlerMixin {
                                          net.minecraft.world.level.Level level) {
         Vec3 position = packet.getPosition(level);
         double logicalX = mapX(position.x);
-        return logicalX == position.x ? position : new Vec3(logicalX, position.y, position.z);
+        return logicalX == position.x && mapZ(position.z) == position.z ? position : new Vec3(logicalX, position.y, mapZ(position.z));
     }
 
     private BlockPos mapBlockPos(BlockPos canonicalPos) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.player == null) return canonicalPos;
         double nearestX = geometry.nearestImageX(canonicalPos.getX(), client.player.getX());
-        return new BlockPos((int) Math.floor(nearestX), canonicalPos.getY(), canonicalPos.getZ());
+        return new BlockPos((int) Math.floor(nearestX), canonicalPos.getY(), (int)mapZ(canonicalPos.getZ()));
+    }
+
+    private double mapZ(double z) {
+        var player = Minecraft.getInstance().player;
+        var ring = ClientRingState.terrainGeometry();
+        return player == null || ring == null ? z : ring.nearestImageZ(z, player.getZ());
+    }
+
+    private int mapChunkZ(int z) {
+        var player = Minecraft.getInstance().player;
+        var ring = ClientRingState.terrainGeometry();
+        return player == null || ring == null ? z : ring.nearestChunkZ(z, player.chunkPosition().z());
     }
 
     private double mapX(double canonicalX) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.player == null) return canonicalX;
         return geometry.nearestImageX(canonicalX, client.player.getX());
     }
 
     private int mapChunkX(int canonicalChunkX) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.player == null) return canonicalChunkX;
         return RingChunkCoordinates.nearestImageChunkX(canonicalChunkX,

@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 import dev.ringworld.client.RingShaderSupport;
+import dev.ringworld.client.render.RingShaderContract;
 
 import net.irisshaders.iris.pipeline.programs.ExtendedShader;
 
@@ -73,10 +74,7 @@ abstract class IrisPackTerrainProjection {
                         "vec4 getVertexPosition() { return ringworldProjectLocal(" + flat + "); }";
                 String parameters =
                         "uniform vec4 ringworldPackLayout;\n"
-                                + "uniform vec4 ringworldPackDistortion;\n"
-                                + "#define RingWorldLayout ivec4(ringworldPackLayout)\n"
-                                + "#define RingWorldVertical ringworldPackLayout.zzzz\n"
-                                + "#define RingWorldDistortion ringworldPackDistortion\n";
+                                + "uniform vec4 ringworldPackDistortion;\n";
                 vertex =
                         vertex.substring(0, decode.start())
                                 + decl
@@ -84,7 +82,7 @@ abstract class IrisPackTerrainProjection {
                                 + vertex.substring(decode.end())
                                 + "\n"
                                 + parameters
-                                + projection
+                                + RingShaderContract.packProjection(projection)
                                 + "\n"
                                 + "vec4 ringworldProjectLocal(vec4 local) { if (ringworldPackLayout.x"
                                 + " == 0.0) return local; vec3 eye=vec3(0.0,ringworldPackLayout.w,0.0);"

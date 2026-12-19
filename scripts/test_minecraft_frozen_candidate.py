@@ -23,9 +23,10 @@ REPOSITORY_LICENSE = (Path(__file__).resolve().parents[1] / "LICENSE").read_text
 def write_candidate(path: Path, loader: str, *, minecraft_range: str | None = None,
                     loader_range: str | None = None, source_version: str = "26.1",
                     license_text: str = REPOSITORY_LICENSE,
-                    declared_license: str = "MPL-2.0") -> None:
-    version = f"0.0.0-qualification+mc{source_version}"
-    label = f"qualification-{source_version}-{loader}"
+                    declared_license: str = "MPL-2.0", version: str | None = None,
+                    label: str | None = None) -> None:
+    version = version or f"0.0.0-qualification+mc{source_version}"
+    label = label or f"qualification-{source_version}-{loader}"
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("LICENSE-RINGWORLD.txt", license_text)
         archive.writestr("ringworld-build.properties", f"artifactVersion={version}\nreleaseLabel={label}\n")

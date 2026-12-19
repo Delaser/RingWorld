@@ -46,8 +46,7 @@ public final class NeoForgeRingWorldNetworking {
         var registrar = event.registrar(CHANNEL_VERSION);
         registrar.playToClient(RingSettingsPayload.ID, RingSettingsPayload.CODEC);
         registrar.playToClient(RingAxisFlightPayload.ID, RingAxisFlightPayload.CODEC);
-        if (RingNether.supported())
-            registrar.playToClient(RingNetherTopologyPayload.ID, RingNetherTopologyPayload.CODEC);
+        registrar.playToClient(RingNetherTopologyPayload.ID, RingNetherTopologyPayload.CODEC);
         registrar.playToClient(RingSkyProfilePayload.ID, RingSkyProfilePayload.CODEC);
         registrar.playToClient(RingBuildingSettingsPayload.ID, RingBuildingSettingsPayload.CODEC);
         registrar.playToServer(RingBuildingControlPayload.ID, RingBuildingControlPayload.CODEC, (payload, context) ->
@@ -90,11 +89,9 @@ public final class NeoForgeRingWorldNetworking {
         ((dev.ringworld.world.RingAxisFlight.Session) player.connection).ringworld$enableAxisFlight();
         PacketDistributor.sendToPlayer(player, new RingAxisFlightPayload(
                 RingWorldSettings.get(overworld).layoutFingerprint()));
-        if (RingNether.supported()) {
-            PacketDistributor.sendToPlayer(player, new RingNetherTopologyPayload(
-                    RingWorldSettings.get(overworld).layoutFingerprint(),
-                    RingNether.geometry(overworld.getServer()) != null));
-        }
+        PacketDistributor.sendToPlayer(player, new RingNetherTopologyPayload(
+                RingWorldSettings.get(overworld).layoutFingerprint(),
+                RingNether.geometry(overworld.getServer()) != null));
     }
 
     public static void clear(ServerPlayer player) {

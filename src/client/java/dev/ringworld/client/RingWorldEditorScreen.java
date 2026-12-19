@@ -47,6 +47,7 @@ public final class RingWorldEditorScreen extends RingGuiScreen {
     private RingSkyProfile.LightSource sun;
     private RingWorldGenerationSettings generation;
     private boolean monument;
+    private boolean netherTorus;
     private boolean showDetails;
     private String notice = "";
     private EditBox circumferenceField;
@@ -80,6 +81,7 @@ public final class RingWorldEditorScreen extends RingGuiScreen {
         sun = config.skyProfile().lightSource();
         generation = config.generationSettings();
         monument = config.requestOceanMonument();
+        netherTorus = config.netherTorus();
     }
 
     @Override
@@ -185,7 +187,7 @@ public final class RingWorldEditorScreen extends RingGuiScreen {
                     generation = generation.withMoreStructures(!generation.moreStructures());
                     rebuild();
                 }).bounds(b.x(), y, b.innerWidth(), 20).build());
-        y += b.compact() ? 42 : 48;
+        y += b.compact() ? 33 : 40;
         boolean available = monumentAvailable();
         monumentButton = addRenderableWidget(Button.builder(Component.literal(
                         available ? "Ocean monument search: " + onOff(monument)
@@ -194,12 +196,21 @@ public final class RingWorldEditorScreen extends RingGuiScreen {
                     rebuild();
                 }).bounds(b.x(), y, b.innerWidth(), 20).build());
         monumentButton.active = available;
-        y += b.compact() ? 42 : 48;
+        y += b.compact() ? 33 : 40;
         addRenderableWidget(Button.builder(Component.literal("Continuous ring river: "
                         + onOff(generation.continuousRiver())), button -> {
                     generation = generation.withContinuousRiver(!generation.continuousRiver());
                     rebuild();
                 }).bounds(b.x(), y, b.innerWidth(), 20).build());
+        y += b.compact() ? 33 : 40;
+        boolean overridden = System.getProperty(RingWorldConfig.NETHER_OVERRIDE) != null;
+        boolean enabled = overridden ? original.effectiveNetherTorus() : netherTorus;
+        Button torus = addRenderableWidget(Button.builder(Component.literal(
+                        "Nether torus: " + onOff(enabled)), button -> {
+                    netherTorus = !netherTorus;
+                    rebuild();
+                }).bounds(b.x(), y, b.innerWidth(), 20).build());
+        torus.active = !overridden;
     }
 
     private void wallWidgets(Bounds b) {
@@ -352,6 +363,7 @@ public final class RingWorldEditorScreen extends RingGuiScreen {
                 || sun != original.skyProfile().lightSource()
                 || !generation.equals(original.generationSettings())
                 || monument != original.requestOceanMonument()
+                || netherTorus != original.netherTorus()
                 || !seed.equals(originalSeed)
                 || !selectedSeed.equals(originalSeed);
     }
@@ -371,7 +383,7 @@ public final class RingWorldEditorScreen extends RingGuiScreen {
             RingWorldConfig.saveBootstrapLayout(report.geometry().widthBlocks(),
                     report.geometry().circumferenceBlocks(), report.wallHeightBlocks(),
                     validWallStyle(), new RingSkyProfile(backdrop, sun, RingSkyProfile.FORMAT_VERSION),
-                    generation, monument);
+                    generation, monument, netherTorus);
             if (previewSeedUsed) owner.ringworld$setPreviewSeedText(selectedSeed);
             else if (!selectedSeed.equals(owner.ringworld$seedText())) owner.ringworld$setSeedText(selectedSeed);
             owner.ringworld$refreshLayoutButton();
@@ -487,13 +499,16 @@ public final class RingWorldEditorScreen extends RingGuiScreen {
         g.text(font, Component.literal("Terrain and structures"), b.x(), y, LABEL);
         g.text(font, Component.literal("Moderately increases eligible landmarks."),
                 b.x(), y + 33, MUTED);
-        int step = b.compact() ? 42 : 48;
+        int step = b.compact() ? 33 : 40;
         g.text(font, Component.literal(monumentAvailable()
                         ? "One search on first load; placement is not guaranteed."
                         : "Requires a ring at least 160 blocks wide."),
                 b.x(), y + step + 33, MUTED);
         g.text(font, Component.literal("A seeded, terrain-integrated water loop."),
                 b.x(), y + step * 2 + 33, MUTED);
+        g.text(font, Component.literal(System.getProperty(RingWorldConfig.NETHER_OVERRIDE) == null
+                        ? "Wrap both Nether axes in new worlds." : "Set by the server launch option."),
+                b.x(), y + step * 3 + 33, MUTED);
     }
 
     private void drawWalls(GuiGraphicsExtractor g, Bounds b) {

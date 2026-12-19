@@ -88,6 +88,8 @@ def _load_config(path: Path, contract: SupportContract = LEGACY_CONTRACT) -> dic
             or not artifact.endswith("+mc" + contract.oldest) \
             or not isinstance(label, str) or _RELEASE_LABEL.fullmatch(label) is None:
         raise QualifiedStageError("release config has an unsafe public identity for its candidate group")
+    if not contract.accepts_release(artifact, label):
+        raise QualifiedStageError("release config does not match the manifest candidate version and label")
     modrinth = value["modrinth"]
     curseforge = value["curseforge"]
     if not isinstance(modrinth, Mapping) or not isinstance(curseforge, Mapping) \

@@ -16,9 +16,10 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+from qualification_test_paths import directory_link
 from run_gradle_production_lifecycle_qualification import (  # noqa: E402
     ATLAS_MAGIC, ATLAS_VERSION, GradleProductionLifecycleError,
-    DESTINATION, _atlas_observation, _retain_failed_world, _tasks, _validate_source_version, _world_inventory,
+    DESTINATION, _atlas_observation, _retain_failed_world, _source_world, _tasks, _validate_source_version, _world_inventory,
 )
 
 
@@ -86,12 +87,12 @@ class GradleProductionLifecycleQualificationTest(unittest.TestCase):
             second = _world_inventory(root)
             self.assertNotEqual(first["sha256"], second["sha256"])
             target = root / "target"
-            target.write_bytes(b"target")
+            target.mkdir()
+            (target / "chunk").write_bytes(b"target")
             link = root / "link"
-            try:
-                link.symlink_to(target)
-            except OSError:
-                self.skipTest("symlinks are unavailable")
+            directory_link(link, target)
+            with self.assertRaisesRegex(GradleProductionLifecycleError, "non-symlink"):
+                _source_world(str(link))
             with self.assertRaisesRegex(GradleProductionLifecycleError, "symlink"):
                 _world_inventory(root)
 

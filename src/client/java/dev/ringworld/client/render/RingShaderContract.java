@@ -9,6 +9,17 @@ public final class RingShaderContract {
     public static final int UNIFORM_BYTES = 12 * 16;
     private RingShaderContract() { }
 
+    /**
+     * Pack terrain is injected after preprocessing. A renderer may remove new
+     * preprocessor directives before compiling the remaining vertex source.
+     * Resolve only the shared projection's identifiers, never the pack source.
+     */
+    public static String packProjection(String projection) {
+        return projection.replaceAll("\\bRingWorldLayout\\b", "ivec4(ringworldPackLayout)")
+                .replaceAll("\\bRingWorldVertical\\b", "ringworldPackLayout.zzzz")
+                .replaceAll("\\bRingWorldDistortion\\b", "ringworldPackDistortion");
+    }
+
     /** Raster interpolation can put an exact sprite edge one float step outside its rectangle. */
     public static void putWaterSpriteBounds(Std140Builder builder, float u0, float v0, float u1, float v1) {
         builder.putVec4(Math.nextDown(u0), Math.nextDown(v0), Math.nextUp(u1), Math.nextUp(v1));

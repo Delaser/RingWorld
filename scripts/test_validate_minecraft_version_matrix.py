@@ -43,20 +43,33 @@ class MinecraftVersionMatrixValidationTest(unittest.TestCase):
     def test_initial_manifest_pins_historical_patch_dependencies_without_claiming_support(self) -> None:
         cells = {cell["id"]: cell for cell in self.manifest["cells"]}
         expected = {
-            "26.1-fabric": {"0.19.3", "0.145.1+26.1", "1.17.19"},
-            "26.1.1-fabric": {"0.19.3", "0.145.4+26.1.1", "1.17.19"},
-            "26.1-neoforge": {"26.1.0.19-beta", "2.0.143"},
-            "26.1.1-neoforge": {"26.1.1.15-beta", "2.0.143"},
+            "26.1": {"0.19.3", "0.145.1+26.1", "1.17.19", "26.1.0.19-beta", "2.0.143"},
+            "26.1.1": {"0.19.3", "0.145.4+26.1.1", "1.17.19", "26.1.1.15-beta", "2.0.143"},
         }
-        for cell_id, versions in expected.items():
-            with self.subTest(cell=cell_id):
-                cell = cells[cell_id]
+        for version, versions in expected.items():
+            for loader in ("fabric", "neoforge"):
+                cell = cells[f"{version}-{loader}"]
                 self.assertEqual("pending", cell["status"])
                 self.assertEqual(
                     versions,
                     {dependency["version"] for dependency in cell["dependencies"]},
                 )
                 self.assertEqual("Qualification evidence", cell["pending_inputs"][0]["name"])
+
+    def test_current_groups_require_matching_loader_build_inputs(self) -> None:
+        for path in MANIFEST_PATH.parent.glob("minecraft-version-matrix*.json"):
+            original = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual([], self.errors(original), path)
+            for i, cell in enumerate(original["cells"]):
+                with self.subTest(cell=cell["id"]):
+                    peer = "net.fabricmc.fabric-api:fabric-api" if cell["loader"] == "neoforge" else "net.neoforged:neoforge"
+                    changed = copy.deepcopy(original)
+                    inputs = changed["cells"][i]["dependencies"]
+                    pin = next(entry for entry in inputs if entry["coordinate"] == peer)
+                    pin["version"] = "0.1.0"
+                    self.assertTrue(any("companion loader" in error for error in self.errors(changed)))
+                    inputs.remove(pin)
+                    self.assertTrue(any("missing build inputs" in error for error in self.errors(changed)))
 
     def test_rejects_floating_dependency_version(self) -> None:
         manifest = copy.deepcopy(self.manifest)

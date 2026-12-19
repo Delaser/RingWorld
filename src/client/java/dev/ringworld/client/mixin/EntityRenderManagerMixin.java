@@ -24,7 +24,7 @@ abstract class EntityRenderManagerMixin {
                                             EntityRenderState state, CameraRenderState cameraState,
                                             double originalX, double originalY, double originalZ,
                                             PoseStack originalMatrices, SubmitNodeCollector queue) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || cameraState.pos == null) {
             matrices.translate(x, y, z);
             return;
@@ -38,5 +38,7 @@ abstract class EntityRenderManagerMixin {
         // the entity's own tangent frame while the local player remains at a
         // zero-angle frame and therefore keeps vanilla controls unchanged.
         matrices.mulPose(Axis.ZP.rotation((float)transform.tangentAngleRadians()));
+        if (geometry.toroidal()) matrices.mulPose(Axis.XP.rotation(
+                dev.ringworld.client.RingDistortionTuning.widthRotation(geometry, z)));
     }
 }

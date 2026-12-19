@@ -94,9 +94,33 @@ class QualifiedReleaseStageTest(unittest.TestCase):
             records = ({**records[0], "sha256": hashlib.sha256(evidence.read_bytes()).hexdigest()},)
             with self.assertRaisesRegex(QualifiedStageError, "valid frozen build commit"):
                 _frozen_build_source(repository, records, "fabric")
+
+    def test_release_identity_must_match_each_current_group_even_if_other_fields_are_valid(self) -> None:
+        template = ROOT / "deploy/qualified/26.2-release.json"
+        with tempfile.TemporaryDirectory() as temporary:
+            config = Path(temporary) / "test.json"
+            for path in (ROOT / "config").glob("minecraft-version-matrix*.json"):
+                contract = contract_from_manifest(load_manifest(path))
+                value = json.loads(template.read_text(encoding="utf-8"))
+                value.update(artifact_version=contract.artifact_version, release_label=contract.candidate_label,
+                             game_versions=list(contract.versions))
+                for loader in ("fabric", "neoforge"):
+                    value["modrinth"][f"{loader}_version_number"] = f"{contract.candidate_version}-{loader}+mc{contract.oldest}"
+                config.write_text(json.dumps(value), encoding="utf-8")
+                self.assertEqual(value, _load_config(config, contract))
+                value["release_label"] = "1.5"
+                config.write_text(json.dumps(value), encoding="utf-8")
+                with self.assertRaisesRegex(QualifiedStageError, "candidate version"):
+                    _load_config(config, contract)
+
     def test_checked_in_26_2_release_inputs_are_separate_and_renderable(self) -> None:
-        contract = contract_from_manifest(load_manifest(ROOT / "config/minecraft-version-matrix-26.2.json"))
-        config = _load_config(ROOT / "deploy/qualified/26.2-release.json", contract)
+        manifest = load_manifest(ROOT / "config/minecraft-version-matrix-26.2.json")
+        current = contract_from_manifest(manifest)
+        with self.assertRaisesRegex(QualifiedStageError, "candidate version"):
+            _load_config(ROOT / "deploy/qualified/26.2-release.json", current)
+        manifest.pop("candidate_version")
+        manifest["schema_version"] = 1
+        config = _load_config(ROOT / "deploy/qualified/26.2-release.json", contract_from_manifest(manifest))
         self.assertEqual(["26.2"], config["game_versions"])
         self.assertEqual("1.1.0+mc26.2", config["artifact_version"])
         for loader in ("fabric", "neoforge"):

@@ -9,6 +9,7 @@ execution adapter.
 from __future__ import annotations
 
 from qualification_host import gradle_argv
+from validate_minecraft_version_matrix import DEPENDENCY_PROPERTIES
 
 from dataclasses import asdict, dataclass, field
 from enum import Enum
@@ -24,23 +25,6 @@ REPORT_FORMAT = 1
 QUALIFICATION_EXECUTION_NOT_IMPLEMENTED = "QUALIFICATION_EXECUTION_NOT_IMPLEMENTED"
 DRY_RUN_NO_EXECUTION = "DRY_RUN_NO_EXECUTION"
 SAFE_IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
-
-# These are the only manifest dependency coordinates that planning may turn
-# into Gradle properties.  Keep this map deliberately small: a future
-# execution adapter must not silently fall back to the repository's 26.1.2
-# defaults for any matrix cell.
-DEPENDENCY_PROPERTIES: Mapping[str, tuple[tuple[str, str], ...]] = {
-    "fabric": (
-        ("net.fabricmc:fabric-loader", "loader_version"),
-        ("net.fabricmc:fabric-loom", "loom_version"),
-        ("net.fabricmc.fabric-api:fabric-api", "fabric_api_version"),
-    ),
-    "neoforge": (
-        ("net.neoforged:neoforge", "neoforge_version"),
-        ("net.neoforged:moddev-gradle", "moddevgradle_version"),
-    ),
-}
-
 
 class Verdict(str, Enum):
     PASS = "PASS"

@@ -49,4 +49,49 @@ class RingCompiledNoiseTest {
             }
         }
     }
+
+    private static final class CoordinateLeaf implements DensityFunction, RingCoordinateDensityFunction {
+        @Override public double compute(FunctionContext pos) {
+            return pos.blockX() + 2.0 * pos.blockZ() + 0.125 * pos.blockY();
+        }
+        @Override public void fillArray(double[] values, ContextProvider provider) {
+            provider.fillAllDirectly(values, this);
+        }
+        @Override public DensityFunction mapAll(Visitor visitor) { return visitor.apply(this); }
+        public DensityFunction mapChildren(Visitor visitor) { return this; }
+        @Override public double minValue() { return -1.0E9; }
+        @Override public double maxValue() { return 1.0E9; }
+        @Override public net.minecraft.util.KeyDispatchDataCodec<? extends DensityFunction> codec() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @Test
+    void netherScalarAndBulkNoiseMatchAtBothSeamsAndCorner() {
+        var g = new RingGeometry(128, 2048).netherTorus();
+        var f = new CoordinateLeaf();
+        var router = new NoiseRouter(f, f, f, f, f, f, f, f, f, f, f, f, f, f, f);
+        var density = RingNoiseRouter.wrap(router, g).finalDensity();
+        var points = new DensityFunction.ContextProvider() {
+            @Override
+            public DensityFunction.FunctionContext forIndex(int i) {
+                return new DensityFunction.SinglePointContext(i % 128 - 110, i % 53, i / 128 - 110);
+            }
+            @Override
+            public void fillAllDirectly(double[] values, DensityFunction density) {
+                for (int i = 0; i < values.length; i++) values[i] = density.compute(forIndex(i));
+            }
+        };
+        double[] values = new double[128 * 128];
+        density.fillArray(values, points);
+        for (int i = 0; i < values.length; i++) {
+            var p = points.forIndex(i);
+            assertEquals(density.compute(p), values[i]);
+            assertEquals(values[i], density.compute(new DensityFunction.SinglePointContext(
+                    p.blockX() + g.circumferenceBlocks(), p.blockY(), p.blockZ() - g.widthBlocks())));
+        }
+        // Outside the seam blend the original vanilla sample must be unchanged.
+        var interior = new DensityFunction.SinglePointContext(500, 48, 320);
+        assertEquals(f.compute(interior), density.compute(interior));
+    }
 }

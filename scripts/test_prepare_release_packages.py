@@ -101,12 +101,24 @@ class ReleasePackagePreparationTest(unittest.TestCase):
                 with self.subTest(cell=cell_id):
                     matrix = json.loads((ROOT / "config" / "minecraft-version-matrix.json").read_text())
                     cells = {cell["id"]: cell for cell in matrix["cells"]}
-                    cells[cell_id]["dependencies"] = [
-                        item for item in cells[cell_id]["dependencies"] if item["name"] != missing_name
-                    ]
+                    dependencies = cells[cell_id]["dependencies"]
+                    missing = next(item for item in dependencies if item["name"] == missing_name)
+                    dependencies.remove(missing)
                     path = temporary / f"missing-{loader}.json"
                     path.write_text(json.dumps(matrix), encoding="utf-8")
-                    with self.assertRaisesRegex(PackageError, missing_name):
+                    with self.assertRaises(PackageError) as rejected:
+                        _qualified_pins(path, cell_id, loader, versions)
+                    self.assertIn(f"missing build inputs: {missing['coordinate']}", str(rejected.exception))
+
+                    # Also exercise package selection after paired coordinate validation succeeds.
+                    dependencies.append(missing)
+                    for cell in matrix["cells"]:
+                        if cell["minecraft"]["version"] == "26.1.2":
+                            for item in cell["dependencies"]:
+                                if item["coordinate"] == missing["coordinate"]:
+                                    item["name"] = "Unrecognised dependency"
+                    path.write_text(json.dumps(matrix), encoding="utf-8")
+                    with self.assertRaisesRegex(PackageError, f"missing {missing_name} pin"):
                         _qualified_pins(path, cell_id, loader, versions)
 
     def test_qualified_format_one_rejects_missing_runtime_profile_stale_hash_and_credentials(self) -> None:
@@ -205,7 +217,8 @@ class ReleasePackagePreparationTest(unittest.TestCase):
             fabric_api = temporary / "fabric-api-0.155.2+26.1.2.jar"
             self.make_jar(fabric_api, mod_id="fabric-api", version="0.155.2+26.1.2")
             for cell in matrix["cells"]:
-                if cell["id"] == "26.1.2-fabric":
+                # Both projects resolve this input even when only one loader is packaged.
+                if cell["minecraft"]["version"] == "26.1.2":
                     for dependency in cell["dependencies"]:
                         if dependency["name"] == "Fabric API":
                             dependency["checksum"]["value"] = hashlib.sha256(fabric_api.read_bytes()).hexdigest()

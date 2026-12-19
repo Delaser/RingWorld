@@ -120,6 +120,18 @@ abstract class ChunkRegionMixin {
         return ringworld$geometry == null ? z : ringworld$geometry.nearestChunkZ(z, center.getPos().z());
     }
 
+    // 26.2+ uses this shared chunk test for both read diagnostics and writes.
+    // Present the nearest local image and retain vanilla's generation-step radius.
+    @ModifyVariable(method = "isWithinWriteZone(II)Z", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private int ringworld$localRadiusX(int x) {
+        return ringworld$geometry == null || !ringworld$geometry.toroidal() ? x : ringworld$localChunkImage(x);
+    }
+
+    @ModifyVariable(method = "isWithinWriteZone(II)Z", at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$localRadiusZ(int z) {
+        return ringworld$geometry == null || !ringworld$geometry.toroidal() ? z : ringworld$localChunkZ(z);
+    }
+
     @ModifyVariable(method = "addFreshEntity", at = @At("HEAD"), argsOnly = true)
     private Entity ringworld$canonicalGeneratedEntity(Entity entity) {
         RingGeometry geometry = ringworld$geometry;

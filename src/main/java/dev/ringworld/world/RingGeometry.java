@@ -6,7 +6,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Pure coordinate mathematics shared by client, server, and compatibility
  * integrations. Canonical X is the periodic circumference; canonical Z is
- * the finite width in the Overworld and a second period in the experimental Nether. Canonical Y points towards the ring centre (local up).
+ * the finite width in the Overworld and a second period in a toroidal Nether. Canonical Y points towards the ring centre (local up).
  */
 public record RingGeometry(int widthBlocks, int circumferenceBlocks, boolean toroidal) {
     public RingGeometry(int widthBlocks, int circumferenceBlocks) {

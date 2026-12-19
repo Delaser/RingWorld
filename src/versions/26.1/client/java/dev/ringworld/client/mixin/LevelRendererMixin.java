@@ -63,7 +63,7 @@ abstract class LevelRendererMixin {
     private static void applyCurvedPose(
             PoseStack poseStack, Vec3 camera, double x, double y, double z,
             boolean matchTerrainTangentScale) {
-        RingGeometry geometry = ClientRingState.geometry();
+        RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null) {
             poseStack.translate(x, y, z);
             return;
@@ -73,6 +73,8 @@ abstract class LevelRendererMixin {
         Vec3 local = transform.cameraLocalPosition();
         poseStack.translate(local.x, local.y, local.z);
         poseStack.mulPose(Axis.ZP.rotation((float)transform.tangentAngleRadians()));
+        if (geometry.toroidal()) poseStack.mulPose(Axis.XP.rotation(
+                dev.ringworld.client.RingDistortionTuning.widthRotation(geometry, z)));
         if (matchTerrainTangentScale) {
             poseStack.scale((float)transform.tangentScale(), 1.0f, 1.0f);
         }

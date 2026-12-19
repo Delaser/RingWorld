@@ -709,8 +709,10 @@ fixed frame-time threshold is imposed across hardware. The 2026-08-08
 production run recorded 428 frames at 16.661 ms average, 21.858 ms maximum,
 and zero frames over 50 ms. The second switches between
 different immutable layouts and proves that disconnect clears client geometry
-and atlas state. The third proves inactive RingWorld state in Nether/End, exact
-Overworld restoration, normal save and disconnect, then reopen. Every source
+and Atlas state. The third verifies that the Overworld Atlas and its
+Overworld projection are inactive in the Nether and End. A marked Nether
+retains separate two-axis terrain geometry. The test checks exact Overworld
+restoration, normal save and disconnect, then reopen. Every source
 must be an ignored save under `neoforge/run-client/saves/`; the tasks mutate
 only freshly copied destinations. The server/runtime gates below also pass, and
 local package parity is complete. Hosted NeoForge publication remains gated on

@@ -329,6 +329,29 @@ class MinecraftNightlyMatrixTest(unittest.TestCase):
         with self.assertRaisesRegex(NightlyMatrixError, "bounded"):
             _cooldown(601, sleeper=intervals.append)
 
+    def test_full_release_preflight_rejects_stale_quick_commit_or_manifest(self) -> None:
+        import run_minecraft_nightly_matrix as runner
+        source = SimpleNamespace(commit="current", manifest_sha256="digest")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "strict.json"
+            prepared = SimpleNamespace(candidate=SimpleNamespace(sha256="candidate"),
+                    source_provenance=vars(source), quick_terminal_evidence=SimpleNamespace(path=path, sha256="quick"))
+            with patch.object(runner, "prepare_invocation", return_value=prepared):
+                def inspect():
+                    return runner._expected_identities(root, root / "manifest.json", SimpleNamespace(quick_run_id="quick"),
+                                                       ["26.4-fabric"], source=source)
+
+                path.write_text("{}")
+                with self.assertRaisesRegex(NightlyMatrixError, "missing provenance"):
+                    inspect()
+                for key in ("commit", "manifest_sha256"):
+                    path.write_text(json.dumps({"provenance": {**vars(source), key: "old"}}))
+                    with self.assertRaisesRegex(NightlyMatrixError, key):
+                        inspect()
+                path.write_text(json.dumps({"provenance": vars(source)}))
+                self.assertEqual(inspect()["26.4-fabric"]["frozen_candidate_sha256"], "candidate")
+
     def test_failed_fixture_does_not_skip_independent_work_and_checkpoints_each_result(self) -> None:
         import run_minecraft_nightly_matrix as runner
         from minecraft_qualification_model import Verdict

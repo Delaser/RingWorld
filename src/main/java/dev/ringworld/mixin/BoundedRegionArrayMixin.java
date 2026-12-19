@@ -14,12 +14,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Lets a generation region address canonical holders through a local seam alias. */
 @Mixin(StaticCache2D.class)
 abstract class BoundedRegionArrayMixin {
+    @Shadow @Final private int minZ;
+    @Shadow @Final private int sizeZ;
+    @Unique private int ringworld$width;
+
+    @ModifyVariable(method = {"get(II)Ljava/lang/Object;", "contains(II)Z"}, at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$projectPeriodicZIntoRegion(int z) {
+        if (ringworld$width == 0 || (z >= minZ && z < minZ + sizeZ)) return z;
+        int local = minZ + Math.floorMod(z - minZ, ringworld$width);
+        return local < minZ + sizeZ ? local : local - ringworld$width;
+    }
+
     @Shadow @Final private int minX;
     @Shadow @Final private int sizeX;
     @Unique private int ringworld$circumferenceChunks;
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ringworld$markPeriodicRegion(CallbackInfo ci) {
+        ringworld$width = RingRegionContext.activeWidth();
         ringworld$circumferenceChunks = RingRegionContext.activeCircumferenceChunks();
     }
 

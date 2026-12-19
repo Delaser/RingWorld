@@ -2430,7 +2430,9 @@ and compatibility claims.
 ## Deliberate design decisions
 
 - Gravity remains vanilla in intrinsic coordinates.
-- Nether and End remain vanilla.
+- The End and unmarked Nether remain vanilla. In 1.6 a new world defaults to
+  [Nether torus](NETHER_TORUS_PROTOTYPE.md) unless its creator opts out.
+  Servers and clients must agree on the saved topology.
 - The server stores no duplicate circumference laps.
 - Distant visibility is a texture/LOD problem, not a forced whole-ring chunk
   render-distance problem.

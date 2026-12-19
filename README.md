@@ -42,14 +42,15 @@ worlds can choose weathered stone, ancient masonry, natural rock, alloy,
 industrial, overgrown, or monolithic styles. If you really want to climb over
 one and throw yourself into the void, the mod will not stop you.
 
-Gravity and ordinary Minecraft movement stay familiar. The Nether and End
-also remain normal dimensions. Nether portals return to a safe matching point
-on the finite Overworld ring, including after very long Nether journeys.
+Gravity and ordinary Minecraft movement stay familiar. The End stays
+unchanged. New worlds default to a [Nether torus](docs/NETHER_TORUS_PROTOTYPE.md).
+The Nether wraps in two directions. Travel along its Z axis for a shortcut
+around the Overworld ring. Linked portals remember their return frames.
 
-**Experimental branch.** The [26.4 Nether prototype](docs/NETHER_TORUS_PROTOTYPE.md)
-wraps a new RingWorld Nether in both directions. Use a disposable save and
-the same prototype on the server and each client. Existing unmarked worlds
-keep the ordinary Nether.
+Turn **Nether torus** off in the Terrain tab before creating a world for an
+ordinary Nether. Dedicated servers can set `netherTorus=false` in
+`config/ringworld.properties` before first launch. Existing saves keep their
+original Nether regardless of this preference.
 
 ## The important bits
 
