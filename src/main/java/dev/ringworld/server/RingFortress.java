@@ -61,7 +61,7 @@ record RingFortress(ChunkGeneratorStructureState state, StructureStart start, St
             }
             var start = choose(slots, seed, (pos, layoutSeed) -> {
                 var layout = RingFortressLayout.generate(level, fortress, pos, layoutSeed);
-                if (!layout.isValid()) return null;
+                if (layout == null || layout.getPieces().isEmpty()) return null;
                 for (var piece : layout.getPieces()) {
                     if (!(piece instanceof NetherFortressPieces.MonsterThrone)) continue;
                     var point = spawner(piece.getBoundingBox(), piece.getOrientation());

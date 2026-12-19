@@ -18,7 +18,7 @@ final class RingFortressLayout {
         var random = source.randomState();
         return fortress.value().generate(fortress, level.dimension(), level.registryAccess(), generator,
                 generator.getBiomeSource(), random,
-                level.getStructureTemplateManager(), seed, pos, 0, level, fortress.value().biomes()::contains);
+                level.getStructureManager(), seed, pos, 0, level, fortress.value().biomes()::contains);
     }
 
     static void install(StructureManager manager, ChunkAccess chunk, StructureStart start) {
