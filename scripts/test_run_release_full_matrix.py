@@ -2,10 +2,23 @@
 import argparse
 import unittest
 from unittest.mock import patch
-from run_release_full_matrix import GROUPS, nightly, parser, run_groups
+from run_release_full_matrix import GROUPS, nightly, parser, run_groups, release_identity
 
 
 class ReleaseFullMatrixTest(unittest.TestCase):
+    def test_all_groups_must_specify_a_single_pinned_candidate(self):
+        self.assertEqual("1.6.0", release_identity())
+        manifests = [nightly.load_manifest(nightly.ROOT / path) for _, path, _ in GROUPS]
+        manifests[-1]["candidate_version"] = "1.5.0"
+        with patch.object(nightly, "load_manifest", side_effect=manifests), self.assertRaisesRegex(
+                nightly.NightlyMatrixError, "disagree"):
+            release_identity()
+        manifests[-1].pop("candidate_version")
+        manifests[-1]["schema_version"] = 1
+        with patch.object(nightly, "load_manifest", side_effect=manifests), self.assertRaisesRegex(
+                nightly.NightlyMatrixError, "pinned"):
+            release_identity()
+
     def test_failed_group_does_not_skip_remaining_groups_or_become_pass(self):
         calls = []
         def execute(arguments, manifest, quick):

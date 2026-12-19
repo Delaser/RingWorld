@@ -19,6 +19,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import sys
 from typing import Any, Mapping
 import zipfile
@@ -304,9 +305,10 @@ def _materialized_metadata(data: bytes, loader: str, release_version: str, contr
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise ReleaseEquivalenceError("qualification NeoForge descriptor is not UTF-8") from error
-    text = _replace_toml_table_field(text, "mods", "ringworld", "version", release_version)
-    text = _replace_toml_table_field(text, "dependencies.ringworld", "minecraft", "versionRange",
-                                     contract.minecraft_range(loader))
+    if contract.candidate_version is None:
+        text = _replace_toml_table_field(text, "mods", "ringworld", "version", release_version)
+        text = _replace_toml_table_field(text, "dependencies.ringworld", "minecraft", "versionRange",
+                                         contract.minecraft_range(loader))
     return _replace_toml_table_field(text, "dependencies.ringworld", "neoforge", "versionRange",
                                      contract.neoforge_release_range).encode("utf-8")
 
@@ -332,6 +334,8 @@ def materialize_release_candidate(
     _require_jar(qualification_jar, "qualification jar")
     if loader not in LOADERS or not isinstance(contract, SupportContract):
         raise ReleaseEquivalenceError("materialization requires a reviewed loader and support contract")
+    if not contract.accepts_release(release_version, release_label):
+        raise ReleaseEquivalenceError("release identity does not match the manifest candidate version and label")
     try:
         verified_loader = verify_jar_path(qualification_jar, expected_license, loader=loader)
         inspection = inspect_frozen_candidate(qualification_jar, loader, contract=contract)
@@ -342,15 +346,22 @@ def materialize_release_candidate(
     metadata_name = "fabric.mod.json" if loader == "fabric" else "META-INF/neoforge.mods.toml"
     created = False
     try:
-        with zipfile.ZipFile(qualification_jar) as source, zipfile.ZipFile(release_jar, "x") as output:
-            created = True
-            for info in source.infolist():
-                payload = source.read(info)
-                if info.filename == metadata_name:
-                    payload = _materialized_metadata(payload, loader, release_version, contract)
-                elif info.filename == BUILD_PROPERTIES:
-                    payload = _materialized_build_properties(payload, release_version, release_label)
-                output.writestr(info, payload)
+        if contract.candidate_version is not None and loader == "fabric":
+            # Versioned Fabric candidates already carry their final descriptors.
+            # Preserve the tested archive hash, including compression and ordering.
+            with qualification_jar.open("rb") as source_file, release_jar.open("xb") as destination:
+                created = True
+                shutil.copyfileobj(source_file, destination)
+        else:
+            with zipfile.ZipFile(qualification_jar) as source, zipfile.ZipFile(release_jar, "x") as output:
+                created = True
+                for info in source.infolist():
+                    payload = source.read(info)
+                    if info.filename == metadata_name:
+                        payload = _materialized_metadata(payload, loader, release_version, contract)
+                    elif info.filename == BUILD_PROPERTIES and contract.candidate_version is None:
+                        payload = _materialized_build_properties(payload, release_version, release_label)
+                    output.writestr(info, payload)
         return verify_release_candidate_equivalence(
             qualification_jar, release_jar, loader=loader, expected_license=expected_license,
             release_version=release_version, release_label=release_label, contract=contract,
@@ -399,6 +410,8 @@ def verify_release_candidate_equivalence(
         raise ReleaseEquivalenceError(f"qualification jar failed verification: {error}") from error
     if qualification_loader != loader or qualification.loader != loader:
         raise ReleaseEquivalenceError("qualification jar loader does not match requested loader")
+    if not contract.accepts_release(release_version, release_label):
+        raise ReleaseEquivalenceError("release identity does not match the manifest candidate version and label")
     _verify_release_metadata(release_jar, loader, expected_license, release_version, release_label, contract)
     _verify_semantic_metadata_transforms(
         qualification_jar, release_jar, loader, release_version, release_label, contract

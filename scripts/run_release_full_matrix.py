@@ -95,8 +95,27 @@ def run_groups(arguments: argparse.Namespace, *, executor: Callable = run_group,
             'verdict': verdict, 'monolithic_pass': verdict == 'PASS', 'groups': results}
 
 
+def release_identity() -> str:
+    """Check all manifest identities before launching the first full fixture."""
+    from minecraft_support_contract import contract_from_manifest
+    versions = set()
+    for group, path, _ in GROUPS:
+        contract = contract_from_manifest(nightly.load_manifest(nightly.ROOT / path))
+        if contract.group != group or contract.candidate_version is None:
+            raise nightly.NightlyMatrixError(f"{path} requires a pinned candidate for {group}")
+        versions.add(contract.candidate_version)
+    if len(versions) != 1:
+        raise nightly.NightlyMatrixError("release manifests disagree on candidate_version")
+    return versions.pop()
+
+
 def main() -> int:
     arguments = parser().parse_args()
+    try:
+        version = release_identity()
+    except (nightly.QualificationExecutionError, OSError, ValueError) as error:
+        print(json.dumps({"verdict": "FAIL", "reason": str(error)}))
+        return 2
     run_id = new_run_id()
     evidence = nightly.ROOT / 'dist/qualification/release-full' / run_id
 
@@ -106,6 +125,7 @@ def main() -> int:
                               stem=f'checkpoint-{count:02d}')
 
     result = run_groups(arguments, checkpoint=checkpoint if arguments.execute else None)
+    result["candidate_version"] = version
     if arguments.execute:
         result['run_id'] = run_id
         from minecraft_qualification_timing import markdown

@@ -166,6 +166,24 @@ python scripts/run_minecraft_qualification.py --tier quick --manifest config/min
 python scripts/run_minecraft_qualification.py --tier quick --manifest config/minecraft-version-matrix-26.4.json --all
 ```
 
+Each reviewed schema 2 manifest pins `candidate_version` to `1.6.0`. The loader
+pair for each group uses `release_label=1.6` and the following `mod_version`
+throughout quick, full and export.
+
+| Group | Frozen artifact version |
+| --- | --- |
+| 26.1.x | `1.6.0+mc26.1` |
+| 26.2 | `1.6.0+mc26.2` |
+| 26.3 | `1.6.0+mc26.3` |
+| 26.4 | `1.6.0+mc26.4` |
+
+The isolated production-world bootstrap and per-cell diagnostic builds
+retain `0.0.0-qualification` versions. They cannot serve as frozen candidates.
+The release descriptors must match the frozen version and label. Bump all
+four manifests together before starting another release. Gradle configures
+both loader projects even for one loader. Within each Minecraft patch, pin
+the same five dependency records in both cells, including their checksums.
+
 This creates eight frozen candidates and tests twelve runtime cells. The 26.1.x pair
 must run unchanged on 26.1, 26.1.1 and 26.1.2. Use manifest pins, not the checkout's
 ordinary development defaults. Optional verified caches may be supplied using

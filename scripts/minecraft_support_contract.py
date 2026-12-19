@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
+from validate_minecraft_version_matrix import candidate_version
 from minecraft_qualification_ranges import parse_minecraft_version, parse_neoforge_version
 
 
@@ -17,6 +18,7 @@ class SupportContract:
     group: str
     versions: tuple[str, ...]
     neoforge_versions: tuple[str, ...]
+    candidate_version: str | None = None
 
     @property
     def oldest(self) -> str:
@@ -24,10 +26,20 @@ class SupportContract:
 
     @property
     def artifact_version(self) -> str:
-        return f"0.0.0-qualification+mc{self.oldest}"
+        return f"{self.candidate_version or '0.0.0-qualification'}+mc{self.oldest}"
+
+    @property
+    def candidate_label(self) -> str | None:
+        return self.candidate_version.removesuffix(".0") if self.candidate_version is not None else None
 
     def release_label(self, loader: str) -> str:
-        return f"qualification-{self.oldest}-{loader}"
+        return self.candidate_label or f"qualification-{self.oldest}-{loader}"
+
+    def accepts_release(self, version: str, label: str) -> bool:
+        """Schema 2 freezes the public identity. Schema 1 chose it at export."""
+        return self.candidate_version is None or (
+            version == self.artifact_version and label == self.candidate_label
+        )
 
     def cell_ids(self, loader: str) -> tuple[str, ...]:
         return tuple(f"{version}-{loader}" for version in self.versions)
@@ -102,4 +114,5 @@ def contract_from_manifest(manifest: Mapping[str, Any]) -> SupportContract:
         raise ValueError("use a separate candidate manifest for each stable Minecraft line")
     if [v.patch for v in parsed] != list(range(parsed[0].patch, parsed[-1].patch + 1)):
         raise ValueError("candidate range may not include untested gaps between patch versions")
-    return SupportContract(group, ordered, tuple(sorted(neo_versions, key=parse_neoforge_version)))
+    return SupportContract(group, ordered, tuple(sorted(neo_versions, key=parse_neoforge_version)),
+                           candidate_version(manifest))

@@ -7,7 +7,8 @@ import tempfile
 import unittest
 
 from minecraft_support_contract import LEGACY_CONTRACT, contract_from_manifest
-from minecraft_frozen_candidate import inspect_frozen_candidate, verify_same_file_coverage
+from validate_minecraft_version_matrix import validate_manifest
+from minecraft_frozen_candidate import FrozenCandidateError, inspect_frozen_candidate, verify_same_file_coverage
 from run_minecraft_qualification import _full_loader_triplet, frozen_candidate_plan
 from minecraft_qualification_model import required_dependency_properties
 from test_minecraft_frozen_candidate import write_candidate
@@ -21,7 +22,43 @@ class SupportContractTest(unittest.TestCase):
 
     def test_historical_manifest_preserves_exact_contract(self):
         manifest = json.loads((ROOT / "config/minecraft-version-matrix.json").read_text())
+        manifest.pop("candidate_version")
+        manifest["schema_version"] = 1
         self.assertEqual(LEGACY_CONTRACT, contract_from_manifest(manifest))
+
+    def test_all_release_groups_freeze_the_same_public_identity_on_their_oldest_abi(self):
+        for suffix, oldest in (("", "26.1"), ("-26.2", "26.2"), ("-26.3", "26.3"), ("-26.4", "26.4")):
+            manifest = json.loads((ROOT / f"config/minecraft-version-matrix{suffix}.json").read_text())
+            self.assertEqual([], validate_manifest(manifest))
+            contract = contract_from_manifest(manifest)
+            for loader in ("fabric", "neoforge"):
+                with self.subTest(group=contract.group, loader=loader), tempfile.TemporaryDirectory() as folder:
+                    cell = next(cell for cell in manifest["cells"] if cell["id"] == f"{oldest}-{loader}")
+                    argv = frozen_candidate_plan(cell, ROOT, "candidate-test", contract=contract).command.argv
+                    self.assertIn(f"-Pmod_version=1.6.0+mc{oldest}", argv)
+                    self.assertIn("-Prelease_label=1.6", argv)
+                    pins = dict(required_dependency_properties(cell))
+                    self.assertEqual(len(pins), 5)
+                    for key, value in pins.items():
+                        self.assertEqual(argv.count(f"-P{key}={value}"), 1)
+                    path = Path(folder) / "old.jar"
+                    write_candidate(path, loader, source_version=oldest,
+                                    minecraft_range=contract.minecraft_range(loader), loader_range=contract.neoforge_range)
+                    with self.assertRaisesRegex(FrozenCandidateError, "oldest ABI identity"):
+                        inspect_frozen_candidate(path, loader, contract=contract)
+
+    def test_release_manifest_rejects_missing_or_ambiguous_candidate_identity(self):
+        for version in (None, 1.6, "1.6", "1.6.0-beta", "1.6.0+mc26.1", "01.6.0", "1.6.0\n"):
+            manifest = self.manifest()
+            manifest["candidate_version"] = version
+            self.assertTrue(validate_manifest(manifest))
+            with self.assertRaisesRegex(ValueError, "candidate_version"):
+                contract_from_manifest(manifest)
+        manifest.pop("candidate_version")
+        self.assertTrue(validate_manifest(manifest))
+        manifest = self.manifest()
+        manifest["schema_version"] = 1
+        self.assertTrue(validate_manifest(manifest))
 
     def test_new_line_build_and_inspection_are_manifest_driven(self):
         for version, neo in (("26.2", "26.2.0.69"), ("27.4", "27.4.0.1")):
@@ -43,7 +80,8 @@ class SupportContractTest(unittest.TestCase):
                     self.assertIn(f"-Pminecraft_version={version}", plan.command.argv)
                     self.assertIn(f"-PringQualificationMinecraftRange={contract.minecraft_range(loader)}", plan.command.argv)
                     path = Path(directory) / f"{loader}.jar"
-                    write_candidate(path, loader, source_version=version,
+                    write_candidate(path, loader, source_version=version, version=contract.artifact_version,
+                                    label=contract.release_label(loader),
                                     minecraft_range=contract.minecraft_range(loader), loader_range=contract.neoforge_range)
                     inspection = inspect_frozen_candidate(path, loader, contract=contract)
                     coverage = verify_same_file_coverage(loader, {cell["id"]: inspection}, contract=contract)

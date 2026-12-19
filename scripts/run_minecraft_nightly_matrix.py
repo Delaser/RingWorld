@@ -553,7 +553,7 @@ def plan(arguments: argparse.Namespace, *, repository_root: Path = ROOT) -> dict
     if reports:
         # Dry runs must show the same exact-key selection as execution.
         source = collect_source_provenance(root, manifest_path)
-        expected = _expected_identities(root, manifest_path, arguments, planned["cells"], resume=True)
+        expected = _expected_identities(root, manifest_path, arguments, planned["cells"], source=source)
         selection = _resume_selection(root, manifest, manifest_path, arguments, planned, source.commit, expected)
         pending = {tuple(key) for key in selection["pending"]}
         planned["commands"] = [c for c in planned["commands"] if (c["cell"], c["fixture"]) in pending]
@@ -561,16 +561,22 @@ def plan(arguments: argparse.Namespace, *, repository_root: Path = ROOT) -> dict
     return planned
 
 
-def _expected_identities(root, manifest_path, arguments, cells, *, resume=False):
+def _expected_identities(root, manifest_path, arguments, cells, *, source=None):
     expected = {}
     for cell_id in cells:
         prepared = prepare_invocation(repository_root=root, manifest_path=manifest_path,
                 cell_id=str(cell_id), quick_run_id=arguments.quick_run_id, run_id=new_run_id())
-        if resume:
+        if source is not None:
+            # Fresh release runs need the same quick-to-source binding as a
+            # resume. A correct JAR hash alone can still identify an older build.
             from review_composite_nightly_evidence import _load
-            quick = _load(prepared.quick_terminal_evidence.path)
-            if quick.get("provenance", {}).get("commit") != prepared.source_provenance["commit"]:
-                raise NightlyMatrixError("resume quick candidate was built from a different source")
+            quick = _load(prepared.quick_terminal_evidence.path).get("provenance")
+            if not isinstance(quick, Mapping):
+                raise NightlyMatrixError(f"{cell_id} quick candidate is missing provenance")
+            for field in ("commit", "manifest_sha256"):
+                if (quick.get(field) != getattr(source, field)
+                        or prepared.source_provenance.get(field) != getattr(source, field)):
+                    raise NightlyMatrixError(f"{cell_id} quick candidate has a different {field}")
         expected[str(cell_id)] = {
             "frozen_candidate_sha256": prepared.candidate.sha256,
             "quick_terminal_sha256": prepared.quick_terminal_evidence.sha256}
@@ -600,7 +606,11 @@ def execute(arguments: argparse.Namespace, planned: Mapping[str, Any], *,
     manifest = load_manifest(manifest_path)
     by_id = {cell["id"]: cell for cell in manifest["cells"]}
     reports = getattr(arguments, "resume_aggregate", ())
-    expected = _expected_identities(root, manifest_path, arguments, planned["cells"], resume=bool(reports))
+    release = planned["complete_matrix_selection"] and manifest.get("schema_version") == 2
+    if release and planned["manifest_sha256"] != provenance.manifest_sha256:
+        raise NightlyMatrixError("release manifest changed after planning")
+    expected = _expected_identities(root, manifest_path, arguments, planned["cells"],
+                                    source=provenance if reports or release else None)
     resume = (_resume_selection(root, manifest, manifest_path, arguments, planned, provenance.commit, expected)
               if reports else None)
     if resume is not None and planned.get("resume_preview") is not None:

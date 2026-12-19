@@ -53,8 +53,8 @@ def _neoforge_metadata(version: str, contract: SupportContract = LEGACY_CONTRACT
 def _entries(loader: str, *, release: bool, changed_class: bool = False,
              added: bool = False, source: bool = False,
              contract: SupportContract = LEGACY_CONTRACT) -> dict[str, bytes]:
-    version = RELEASE_VERSION if release else contract.artifact_version
-    label = RELEASE_LABEL if release else contract.release_label(loader)
+    version = RELEASE_VERSION if release and not contract.candidate_version else contract.artifact_version
+    label = RELEASE_LABEL if release and not contract.candidate_version else contract.release_label(loader)
     metadata_name = "fabric.mod.json" if loader == "fabric" else "META-INF/neoforge.mods.toml"
     metadata = (_fabric_metadata(version, contract) if loader == "fabric"
                 else _neoforge_metadata(version, contract, release=release))
@@ -95,15 +95,46 @@ def _verify(qualification: Path, release: Path, loader: str,
         release,
         loader=loader,
         expected_license=LICENSE,
-        release_version=RELEASE_VERSION,
-        release_label=RELEASE_LABEL,
+        release_version=contract.artifact_version if contract.candidate_version else RELEASE_VERSION,
+        release_label=contract.candidate_label or RELEASE_LABEL,
         contract=contract,
     )
 
 
 class ReleaseCandidateEquivalenceTest(unittest.TestCase):
+    def test_current_manifests_export_exact_fabric_bytes_and_only_the_neoforge_range_change(self):
+        for suffix in ("", "-26.2", "-26.3", "-26.4"):
+            contract = contract_from_manifest(json.loads((ROOT / f"config/minecraft-version-matrix{suffix}.json").read_text()))
+            for loader in ("fabric", "neoforge"):
+                with self.subTest(group=contract.group, loader=loader), tempfile.TemporaryDirectory() as folder:
+                    candidate, output = Path(folder) / "candidate.jar", Path(folder) / "output.jar"
+                    entries = _entries(loader, release=False, contract=contract)
+                    _write_jar(candidate, entries, reverse=True)
+                    materialize_release_candidate(candidate, output, loader=loader, expected_license=LICENSE,
+                        release_version=contract.artifact_version, release_label=contract.candidate_label,
+                        contract=contract)
+                    if loader == "fabric":
+                        self.assertEqual(candidate.read_bytes(), output.read_bytes())
+                    else:
+                        name = "META-INF/neoforge.mods.toml"
+                        entries[name] = entries[name].replace(contract.neoforge_range.encode(),
+                                                              contract.neoforge_release_range.encode())
+                        with zipfile.ZipFile(output) as archive:
+                            self.assertEqual(entries, {n: archive.read(n) for n in archive.namelist()})
+
+    def test_current_candidate_cannot_be_rebranded_after_quick(self):
+        contract = contract_from_manifest(json.loads((ROOT / "config/minecraft-version-matrix.json").read_text()))
+        with tempfile.TemporaryDirectory() as folder:
+            candidate, output = Path(folder) / "candidate.jar", Path(folder) / "output.jar"
+            _write_jar(candidate, _entries("fabric", release=False, contract=contract))
+            for version, label in (("1.5.0+mc26.1", "1.6"), ("1.6.0+mc26.1", "1.5")):
+                with self.assertRaisesRegex(ReleaseEquivalenceError, "manifest candidate"):
+                    materialize_release_candidate(candidate, output, loader="fabric", expected_license=LICENSE,
+                        release_version=version, release_label=label, contract=contract)
+                self.assertFalse(output.exists())
+
     def test_release_allows_newer_neoforge_without_widening_minecraft_support(self) -> None:
-        for suffix in ("", "-26.2", "-26.3"):
+        for suffix in ("", "-26.2", "-26.3", "-26.4"):
             manifest = json.loads((ROOT / f"config/minecraft-version-matrix{suffix}.json").read_text())
             contract = contract_from_manifest(manifest)
             with self.subTest(line=contract.group), tempfile.TemporaryDirectory() as temporary:
@@ -111,7 +142,8 @@ class ReleaseCandidateEquivalenceTest(unittest.TestCase):
                 _write_jar(qualification, _entries("neoforge", release=False, contract=contract))
                 result = materialize_release_candidate(
                     qualification, release, loader="neoforge", expected_license=LICENSE,
-                    release_version=RELEASE_VERSION, release_label=RELEASE_LABEL, contract=contract,
+                    release_version=contract.artifact_version, release_label=contract.release_label("neoforge"),
+                    contract=contract,
                 )
                 self.assertEqual(contract.neoforge_range, result.qualification.loader_range)
                 with zipfile.ZipFile(release) as archive:

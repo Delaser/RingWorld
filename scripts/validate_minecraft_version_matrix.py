@@ -12,7 +12,24 @@ from typing import Any
 from urllib.parse import urlparse
 
 
-ALLOWED_LOADERS = {"fabric", "neoforge"}
+# These are the only manifest dependency coordinates that planning may turn
+# into Gradle properties.  Keep this map deliberately small: a future
+# execution adapter must not silently fall back to the repository's 26.1.2
+# defaults for any matrix cell.
+DEPENDENCY_PROPERTIES: dict[str, tuple[tuple[str, str], ...]] = {
+    "fabric": (
+        ("net.fabricmc:fabric-loader", "loader_version"),
+        ("net.fabricmc:fabric-loom", "loom_version"),
+        ("net.fabricmc.fabric-api:fabric-api", "fabric_api_version"),
+    ),
+    "neoforge": (
+        ("net.neoforged:neoforge", "neoforge_version"),
+        ("net.neoforged:moddev-gradle", "moddevgradle_version"),
+    ),
+}
+
+
+ALLOWED_LOADERS = set(DEPENDENCY_PROPERTIES)
 ALLOWED_STATUSES = {"pending", "passing", "failing", "published"}
 HOST_STATES = {"not_submitted", "submitted", "under_review", "baking", "published", "rejected", "archived"}
 HOST_URL_PREFIXES = {
@@ -363,20 +380,41 @@ def _validate_same_artifact_claims(cells: list[Any], errors: list[str]) -> None:
             _error(errors, f"same_artifact_claim[{group}/{loader}]", "must have exactly one cell for every claimed Minecraft version")
 
 
+def candidate_version(manifest: Any) -> str | None:
+    """Schema 1 retained diagnostic identities. A release manifest pins the version before quick."""
+    schema = manifest.get("schema_version")
+    if type(schema) is not int or schema not in (1, 2):
+        raise ValueError("manifest.schema_version must be 1 or 2")
+    if schema == 1:
+        if "candidate_version" in manifest:
+            raise ValueError("manifest.candidate_version requires schema_version 2")
+        return None
+    version = manifest.get("candidate_version")
+    if not isinstance(version, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", version):
+        raise ValueError("manifest.candidate_version must be a stable major.minor.patch version")
+    return version
+
+
 def validate_manifest(manifest: Any) -> list[str]:
     """Return all fail-closed schema and policy violations in *manifest*."""
     errors: list[str] = []
     document = _required_mapping(manifest, "manifest", errors)
     if document is None:
         return errors
-    if document.get("schema_version") != 1:
-        _error(errors, "manifest.schema_version", "must be 1")
+    try:
+        candidate_version(document)
+    except ValueError as error:
+        errors.append(str(error))
     _required_string(document.get("line"), "manifest.line", errors)
     cells = document.get("cells")
     if not isinstance(cells, list) or not cells:
         _error(errors, "manifest.cells", "must be a non-empty list")
         return errors
 
+    # A Gradle invocation configures both loader projects. Even a single-loader
+    # run must pin the companion project to the same Minecraft patch level.
+    paired_inputs: dict[str, dict[str, Any]] = {}
+    coordinates = {key for pins in DEPENDENCY_PROPERTIES.values() for key, _ in pins}
     cell_keys: set[tuple[str, str]] = set()
     ids: set[str] = set()
     paths: set[str] = set()
@@ -414,6 +452,16 @@ def validate_manifest(manifest: Any) -> list[str]:
         if status not in ALLOWED_STATUSES:
             _error(errors, f"{location}.status", f"must be one of {sorted(ALLOWED_STATUSES)}")
         _validate_dependencies(cell.get("dependencies"), f"{location}.dependencies", errors)
+        dependencies = cell.get("dependencies")
+        if document.get("schema_version") == 2 and minecraft_version and isinstance(dependencies, list):
+            pins = {item["coordinate"]: item for item in dependencies
+                    if isinstance(item, dict) and isinstance(item.get("coordinate"), str)
+                    and item["coordinate"] in coordinates}
+            missing = sorted(coordinates - pins.keys())
+            if missing:
+                _error(errors, f"{location}.dependencies", "missing build inputs: " + ", ".join(missing))
+            elif paired_inputs.setdefault(minecraft_version, pins) != pins:
+                _error(errors, f"{location}.dependencies", "must match the companion loader's pinned build inputs")
         _validate_runtime_install(
             cell.get("runtime_install"), f"{location}.runtime_install", loader, cell.get("dependencies"), errors
         )
