@@ -22,7 +22,7 @@ from stage_qualified_release import _metadata
 
 MARKER = ".ringworld-qualified-stage"
 HOSTS = ("modrinth", "curseforge")
-LOADERS = ("fabric", "neoforge")
+LOADERS = ("fabric", "neoforge", "forge")
 TOKEN_ENV = {"modrinth": "MODRINTH_TOKEN", "curseforge": "CURSEFORGE_API_TOKEN"}
 ENDPOINT = {
     "modrinth": "https://api.modrinth.com/v2/version",
@@ -104,6 +104,10 @@ def publication_plan(stage: Path, host: str, loader: str, *,
                    for value in versions):
         raise PublishPlanError("staging manifest release identity is invalid")
     release_version, game_version = artifact.split("+mc")
+    if loader == "forge" and (versions != ["1.20.1"] or game_version != "1.20.1"):
+        raise PublishPlanError("the shared Forge and NeoForge file is only supported on 1.20.1")
+    if loader == "neoforge" and game_version == "1.20.1":
+        raise PublishPlanError("use the single shared forge file on 1.20.1")
     if game_version != versions[0] or len(set(versions)) != len(versions) \
             or any(value.split(".")[:2] != game_version.split(".")[:2] for value in versions):
         raise PublishPlanError("staging manifest candidate group is inconsistent")
@@ -118,6 +122,12 @@ def publication_plan(stage: Path, host: str, loader: str, *,
                               for item in LOADERS}},
               "curseforge": {"project_id": 1645598, "fabric_api_project_id": 306612}}
     expected_modrinth, expected_curseforge = _metadata(config, loader, notes)
+    if loader == "forge":
+        # Both loaders use the same 1.20.1 binary and one host file ID.
+        expected_modrinth.update(name=f"RingWorld {label} for Minecraft 1.20.1 (Forge / NeoForge)",
+                                 loaders=["forge", "neoforge"])
+        expected_curseforge.update(display_name=f"RingWorld {label} for Forge and NeoForge",
+                                   loaders=["forge", "neoforge"])
     metadata_name = "MODRINTH-VERSION.json" if host == "modrinth" else "CURSEFORGE-UPLOAD.json"
     metadata = _json(folder / metadata_name, f"{host} metadata")
     expected = expected_modrinth if host == "modrinth" else expected_curseforge
@@ -140,8 +150,9 @@ def publication_plan(stage: Path, host: str, loader: str, *,
         data = {
             "changelog": metadata["changelog"], "changelogType": "markdown",
             "displayName": metadata["display_name"],
-            "gameVersionNames": ["Client", "Server", *manifest["game_versions"],
-                                 "Fabric" if loader == "fabric" else "NeoForge"],
+            "gameVersionNames": ["Client", "Server", *versions,
+                                 *({"fabric": ["Fabric"], "neoforge": ["NeoForge"],
+                                    "forge": ["Forge", "NeoForge"]}[loader])],
             "releaseType": metadata["release_type"],
             "isMarkedForManualRelease": not release_after_approval,
         }

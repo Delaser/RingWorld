@@ -91,6 +91,35 @@ class QualifiedPublisherTest(unittest.TestCase):
         with self.assertRaisesRegex(PublishPlanError, "only valid for CurseForge"):
             publication_plan(self.stage, "modrinth", "fabric", release_after_approval=True)
 
+    def test_one_1201_file_has_both_loader_tags_and_no_fabric_dependency(self) -> None:
+        folder = self.stage / "forge"
+        (self.stage / "neoforge").rename(folder)
+        manifest = folder / "STAGING-MANIFEST.json"
+        entry = json.loads(manifest.read_text())
+        entry["loader"] = "forge"
+        manifest.write_text(json.dumps(entry))
+        with self.assertRaisesRegex(PublishPlanError, "only supported on 1.20.1"):
+            publication_plan(self.stage, "curseforge", "forge", release_after_approval=True)
+        jar = "ringworld-forge-1.6.0+mc1.20.1.jar"
+        (folder / entry["upload_file"]).rename(folder / jar)
+        entry.update(artifact_version="1.6.0+mc1.20.1", release_label="1.6",
+                     game_versions=["1.20.1"], upload_file=jar)
+        manifest.write_text(json.dumps(entry))
+        path = folder / "CURSEFORGE-UPLOAD.json"
+        metadata = json.loads(path.read_text())
+        metadata.update(loader="forge", loaders=["forge", "neoforge"], game_versions=["1.20.1"],
+                        display_name="RingWorld 1.6 for Forge and NeoForge")
+        path.write_text(json.dumps(metadata))
+        plan = publication_plan(self.stage, "curseforge", "forge", release_after_approval=True)
+        self.assertEqual(["Client", "Server", "1.20.1", "Forge", "NeoForge"],
+                         plan["metadata"]["gameVersionNames"])
+        self.assertNotIn("relations", plan["metadata"])
+        self.assertIs(plan["metadata"]["isMarkedForManualRelease"], False)
+        metadata["loaders"] = ["forge"]
+        path.write_text(json.dumps(metadata))
+        with self.assertRaisesRegex(PublishPlanError, "metadata"):
+            publication_plan(self.stage, "curseforge", "forge", release_after_approval=True)
+
     def test_curseforge_preserves_required_fabric_api(self) -> None:
         path = self.stage / "fabric" / "CURSEFORGE-UPLOAD.json"
         metadata = json.loads(path.read_text())
