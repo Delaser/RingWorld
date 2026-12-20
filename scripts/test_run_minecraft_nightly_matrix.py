@@ -217,6 +217,37 @@ class MinecraftNightlyMatrixTest(unittest.TestCase):
             self.assertTrue(terminal.is_file())
             self.assertFalse(runtime.exists())
 
+    def test_long_capture_names_retain_full_hash_and_distinct_source_records(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            cell = {"id": "26.1.2-neoforge", "loader": "neoforge",
+                    "minecraft": {"version": "26.1.2"}}
+            run_id = "20261220T014950Z-776498a58ac5"
+            cell_root = (root / "dist/qualification/ringworld/26.1.2/neoforge"
+                         / run_id / cell["id"])
+            capture = cell_root / "run/run-creation-ui/screenshots/creation-ui-17-custom-monument-night-large-scale4.png"
+            second = capture.with_name("another-view.png")
+            capture.parent.mkdir(parents=True)
+            data = b"captured bytes"
+            digest = hashlib.sha256(data).hexdigest()
+            for image in (capture, second):
+                image.write_bytes(data)
+            terminal = cell_root / "evidence/nightly/01-creation-settings-ui/terminal.json"
+            terminal.parent.mkdir(parents=True)
+            terminal.write_text(json.dumps({"captures": [
+                {"path": str(image), "sha256": digest} for image in (capture, second)
+            ]}), encoding="utf-8")
+            args = root, cell, {"run_id": run_id}, ({"path": str(terminal)},)
+            records = _retain_terminal_artifacts(*args)
+            self.assertEqual([str(capture), str(second)], [r["source_path"] for r in records])
+            target = cell_root / "evidence/retained-artifacts" / (digest + ".png")
+            self.assertEqual({str(target)}, {r["retained_path"] for r in records})
+            self.assertEqual(data, target.read_bytes())
+            target.write_bytes(b"corrupted")
+            with self.assertRaisesRegex(NightlyMatrixError, "destination is invalid"):
+                _retain_terminal_artifacts(*args)
+            self.assertEqual(data, capture.read_bytes())
+
     def test_cleanup_retains_hash_bound_runtime_capture(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
