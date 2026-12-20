@@ -1,6 +1,8 @@
 package dev.ringworld.world;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,8 +12,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class RingSurfaceMeshTest {
     private static final long HASH = 0x4D45_5348L;
 
-    @Test
-    void waterBackingRequiresFullCoverageAcrossTheWrappedFootprint() {
+    @ParameterizedTest
+    @ValueSource(ints = {14, 0})
+    void waterBackingRequiresFullCoverageAcrossTheWrappedFootprint(int coverage) {
         var geometry = new RingGeometry(128, 2048);
         var atlas = new RingTerrainAtlas(geometry, HASH, 2);
         int water = 0x335577;
@@ -28,8 +31,8 @@ class RingSurfaceMeshTest {
         assertTrue(wet.triangleVertex(0, band, 0).u() < 0);
         long key = atlas.surfaceHeightFingerprint(0);
 
-        // A partial cell at X=0 contributes to both sides of the seam.
-        atlas.putCell(0, atlas.rows() / 2, 63, water, 0, water, 14);
+        // Partial water or a frozen cell at X=0 changes both sides of the seam.
+        atlas.putCell(0, atlas.rows() / 2, 63, water, 0, water, coverage);
         assertNotEquals(key, atlas.surfaceHeightFingerprint(0));
         var mixed = RingSurfaceMesh.build(geometry, atlas, true, 64, 64, 1, profile);
         assertEquals(wet.vertexCount(), mixed.vertexCount());

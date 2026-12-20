@@ -42,7 +42,6 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(shader.contains("vec3 lampColor = vec3(1.00, 0.63, 0.28)"));
         assertTrue(shader.contains("sampled = vec4(wall.rgb, 0.0)"));
         assertTrue(shader.contains("float fillAlpha = max(proxyAlpha, streamingProxyAlpha)"));
-        assertTrue(shader.contains("float coverageAlpha = waterBacking ? 1.0 : fillAlpha"));
         assertTrue(shader.contains("if (waterBacking || fillAlpha > proxyAlpha)"));
         assertTrue(shader.contains("gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha)"));
         assertTrue(shader.contains("mix(legacyProxyFadeStart, RingWorldHandoff.z, 0.35)"));
@@ -85,11 +84,29 @@ class RingAtlasLightGpuSourceContractTest {
     }
 
     @Test
+    void onlySettledWaterViewedFromAboveGetsTheCloserBacking() throws IOException {
+        String shader = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.fsh")
+                .replaceAll("\\s+", " ");
+        assertTrue(shader.contains("bool water = surfaceUv.x < 0.0;"));
+        assertTrue(shader.contains("bool waterBacking = water && proxyAlpha < 1.0 "
+                + "&& RingWorldCamera.y > RingWorldVertical.w - intrinsicHeight;"));
+        assertTrue(shader.contains("bool settledWater = waterBacking && RingWorldLegacyStreaming.x > 0.0;"));
+        assertTrue(shader.contains("float coverageAlpha = settledWater ? 1.0 : fillAlpha; coverageAlpha *= capAlpha;"));
+        assertTrue(shader.contains("float streamingDistance = 1.05 * RingWorldHandoff.y;"));
+        assertTrue(shader.contains("float backingDistance = settledWater ? 0.98 * RingWorldHandoff.x : streamingDistance;"));
+        assertTrue(shader.contains("min(1.0, handoffDistance / backingDistance)"));
+    }
+
+    @Test
     void waterColourConvergesBeforeTheUnderlayTakesDepth() throws IOException {
         String live = read("src/client/resources/assets/minecraft/shaders/core/ringworld_terrain_translucent.fsh");
         assertTrue(live.contains("float ramp = max(0.0, 2.0 * RingWorldHandoff.z - RingWorldHandoff.x)"));
         assertTrue(live.contains("ringSmootherstep(ramp, mix(ramp, RingWorldHandoff.z, 0.90), ringHandoffDistance)"));
         assertTrue(live.contains("RingWorldLegacyProxyDrawn > 0.5"));
+        assertTrue(live.contains("ringWaterSprite(texCoord0, RingWorldWaterStill)"));
+        assertTrue(live.contains("ringWaterSprite(texCoord0, RingWorldWaterFlow)"));
+        assertTrue(live.contains("float matchedAlpha = mix(color.a, 1.0, matchWater);"));
+        assertTrue(live.contains("color.a = matchedAlpha;"));
         assertFalse(live.contains("ringSmootherstep(RingWorldHandoff.z, RingWorldHandoff.x, ringHandoffDistance)"));
     }
 }
