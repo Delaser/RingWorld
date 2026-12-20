@@ -208,7 +208,10 @@ void main() {
     float fillAlpha = max(proxyAlpha, streamingProxyAlpha);
     bool waterBacking = water && proxyAlpha < 1.0
             && RingWorldCamera.y > RingWorldVertical.w - intrinsicHeight;
-    float coverageAlpha = waterBacking ? 1.0 : fillAlpha;
+    // A positive streaming start means the live window is drawable.
+    // Only the mesh's fully wet footprints may back clear water here.
+    bool settledWater = waterBacking && RingWorldLegacyStreaming.x > 0.0;
+    float coverageAlpha = settledWater ? 1.0 : fillAlpha;
     coverageAlpha *= capAlpha;
     if (coverageAlpha <= 0.001) discard;
 
@@ -267,11 +270,14 @@ void main() {
         sampled.rgb *= mix(1.0, tone, strength);
     }
 
-    float backingDistance = 1.05 * RingWorldHandoff.y;
+    float streamingDistance = 1.05 * RingWorldHandoff.y;
     float nativeDepth = depthMapping.x + depthMapping.y * gl_FragCoord.w;
     float surfaceDepth = min(nativeDepth, 1.0 + depthMapping.z * gl_FragCoord.w);
     gl_FragDepth = mix(1.0, surfaceDepth, proxyAlpha);
     if (waterBacking || fillAlpha > proxyAlpha) {
+        // Stop the water underlay just before live terrain fades, leaving
+        // nearby beds visible. Streaming still backs the entire live range.
+        float backingDistance = settledWater ? 0.98 * RingWorldHandoff.x : streamingDistance;
         float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / backingDistance);
         float backDepth = min(depthMapping.x + depthMapping.y * inverseW, 1.0 + depthMapping.z * inverseW);
         gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha);
@@ -292,7 +298,7 @@ void main() {
         // The flat floor's projected distance is at most its intrinsic
         // distance times the radius ratio. Convert this bound to W on
         // this ray, with a small margin for depth precision at long views.
-        float behind = backingDistance * RingWorldPreviewRim.y * 1.01 + 1.5;
+        float behind = streamingDistance * RingWorldPreviewRim.y * 1.01 + 1.5;
         float inverseW = gl_FragCoord.w * length(surfaceView) / behind;
         float backingDepth = min(depthMapping.x + depthMapping.y * inverseW,
                 1.0 + depthMapping.z * inverseW);
