@@ -50,13 +50,13 @@ vec4 ring_material_coverage(vec4 color, vec4 vertexColor, vec2 texCoord0,
             // appear on the water plane, so retain the live bed's parallax longer.
             // Fully seal at the original distance, before live coverage drops.
             if (RingWorldWaterChart.z > 0.5) {
-                float horizontalFraction = ringIntrinsicDistance / max(waterDistances.x, 0.001);
+                float horizontalFraction = waterDistances.y / max(waterDistances.x, 0.001);
                 float grazing = smoothstep(0.70, 0.97, horizontalFraction);
                 waterMatch = mix(waterMatch, waterMatch * waterMatch * waterMatch, grazing);
             }
-            // The seabed can leave native coverage before the water surface does.
-            float waterOpacity = ring_material_smootherstep(RingWorldHandoff.z, RingWorldHandoff.x, waterDistances.y);
-            float matchedAlpha = mix(color.a, 1.0, max(waterMatch, waterOpacity));
+            // The backing covers missing seabed. Preserve the native alpha
+            // until the surface itself transitions into the Atlas.
+            float matchedAlpha = mix(color.a, 1.0, waterMatch);
             vec3 atlasWater = vertexColor.rgb * 0.58;
             float waterPeak = max(atlasWater.r, max(atlasWater.g, atlasWater.b));
             atlasWater = mix(atlasWater, vec3(waterPeak), 0.06) * 0.89;

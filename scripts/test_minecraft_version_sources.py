@@ -304,6 +304,23 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         self.assertIn('withShaderDefine("RINGWORLD_REVERSED_DEPTH")', new)
         self.assertIn("isZZeroToOne() ? 0.0001F : -0.9999F", new)
 
+    def test_clear_water_and_seabed_coverage(self):
+        shared = ROOT / "src/client/resources/assets/ringworld/shaders"
+        projection = (shared / "include/projection.glsl").read_text()
+        material = (shared / "include/material.glsl").read_text()
+        # A shallow view across a deep ocean must not advance the opacity ramp.
+        self.assertIn("return vec2(length(relative), length(relative.xz));", projection)
+        self.assertNotIn("rayScale", projection)
+        self.assertIn("float matchedAlpha = mix(color.a, 1.0, waterMatch);", material)
+        self.assertNotIn("waterOpacity", material)
+        self.assertIn("color.a = matchedAlpha;", material)
+        for shaders in (shared, VERSION_ROOT / "26.3/client/resources/assets/ringworld/shaders"):
+            surface = (shaders / "core/ring_surface.fsh").read_text()
+            self.assertRegex(surface, r"bool waterBacking = water && proxyAlpha < 1\.0\s+&& TextureMat\[3\]\.y > waterY;")
+            self.assertIn("if (waterBacking && RingWorldRender.z <= 0.001) coverageAlpha = 1.0;", surface)
+            self.assertIn("handoffDistance / (0.98 * RingWorldHandoff.x)", surface)
+            self.assertIn("gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha);", surface)
+
     def test_proxy_depth_coverage_retains_smooth_alpha(self):
         for resources, visibility in ((ROOT / "src/client/resources", "ChunkVisibility"),
                                       (VERSION_ROOT / "26.3/client/resources", "chunkVisibility")):
