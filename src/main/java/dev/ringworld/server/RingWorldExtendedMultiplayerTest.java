@@ -5,6 +5,7 @@ import dev.ringworld.RingWorldMod;
 import dev.ringworld.mixin.MobFixtureGoalsAccessor;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingPortalDestinationBounds;
+import dev.ringworld.world.RingTorusPortals;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -545,11 +546,28 @@ final class RingWorldExtendedMultiplayerTest {
                 advance(12);
                 return;
             }
+            // Validate both frame links before returning. Moving to a distant
+            // pose must not redirect a linked torus portal to the scaled target.
+            var torus = RingNether.geometry(nether.getServer());
+            BlockPos linked = null;
+            BlockPos reverse = null;
+            if (torus != null) {
+                linked = RingTorusPortals.get(overworld).lookup(overworldNetherPortal);
+                if (linked != null && nether.getBlockState(linked).is(Blocks.NETHER_PORTAL)) {
+                    reverse = RingTorusPortals.get(nether).lookup(linked);
+                }
+            }
+            expectedOverworldPortalReturn = expectedNetherReturn(torus != null,
+                    overworldNetherPortal, highFound.get(), reverse);
+            if (expectedOverworldPortalReturn == null) {
+                RingWorldMod.LOGGER.error("[multiplayer-extended] Nether portal result=false reason=frame-link source={} exit={} reverse={}",
+                        overworldNetherPortal, linked, reverse);
+                advance(12);
+                return;
+            }
             netherPortalRoutingPassed = true;
-            expectedOverworldPortalReturn = highFound.get();
-            // Vanilla performs the 8:1 scaling from this deliberately remote
-            // Nether pose. Four complete X laps must resolve to targetX and
-            // the extreme positive Z must remain inside the safe ring band.
+            // Keep the four-lap, extreme-Z probe for both topologies. Ordinary
+            // Nether returns use vanilla 8:1 scaling from this remote pose.
             playerA.teleportTo(nether,
                     highRawTarget.getX() / 8.0,
                     playerA.getY(),
@@ -578,6 +596,11 @@ final class RingWorldExtendedMultiplayerTest {
                     RingWorldMultiplayerTest.clientPassed("A", "nether_enter"));
             advance(12);
         }
+    }
+
+    static BlockPos expectedNetherReturn(boolean torus, BlockPos source, BlockPos scaled, BlockPos reverse) {
+        if (!torus) return scaled;
+        return source.equals(reverse) ? source : null;
     }
 
     private static void awaitOverworldAndStartEnd(ServerLevel overworld, RingGeometry geometry,
