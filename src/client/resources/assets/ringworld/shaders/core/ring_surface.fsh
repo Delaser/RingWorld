@@ -207,7 +207,10 @@ void main() {
     float fillAlpha = max(proxyAlpha, streamingProxyAlpha);
     bool waterBacking = water && proxyAlpha < 1.0
             && RingWorldCamera.y > RingWorldVertical.w - intrinsicHeight;
-    float coverageAlpha = waterBacking ? 1.0 : fillAlpha;
+    // A positive streaming start means the live window is drawable.
+    // Only the mesh's fully wet footprints may back clear water here.
+    bool settledWater = waterBacking && RingWorldLegacyStreaming.x > 0.0;
+    float coverageAlpha = settledWater ? 1.0 : fillAlpha;
     coverageAlpha *= capAlpha;
     if (coverageAlpha <= 0.001) discard;
 
@@ -266,11 +269,15 @@ void main() {
         sampled.rgb *= mix(1.0, tone, strength);
     }
 
+    float streamingDistance = 1.05 * RingWorldHandoff.y;
     float nativeDepth = depthMapping.x + depthMapping.y * gl_FragCoord.w;
     float surfaceDepth = min(nativeDepth, 1.0 + depthMapping.z * gl_FragCoord.w);
     gl_FragDepth = mix(1.0, surfaceDepth, proxyAlpha);
     if (waterBacking || fillAlpha > proxyAlpha) {
-        float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / (1.05 * RingWorldHandoff.y));
+        // Stop the water underlay just before live terrain fades, leaving
+        // nearby beds visible. Streaming still backs the entire live range.
+        float backingDistance = settledWater ? 0.98 * RingWorldHandoff.x : streamingDistance;
+        float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / backingDistance);
         float backDepth = min(depthMapping.x + depthMapping.y * inverseW, 1.0 + depthMapping.z * inverseW);
         gl_FragDepth = mix(backDepth, surfaceDepth, proxyAlpha);
     }
