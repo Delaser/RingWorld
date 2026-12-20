@@ -155,25 +155,27 @@ def _render_changelog(template: str, loader: str, source_url: str) -> str:
 
 def _metadata(config: Mapping[str, Any], loader: str, changelog: str) -> tuple[dict[str, Any], dict[str, Any]]:
     versions = list(config["game_versions"])
+    version_label = versions[0] if len(versions) == 1 else versions[0] + "–" + versions[-1]
+    release_label = config["release_label"]
     modrinth = config["modrinth"]
     curseforge = config["curseforge"]
     dependencies = ([{"project_id": modrinth["fabric_api_project_id"], "dependency_type": "required"}]
                     if loader == "fabric" else [])
     modrinth_record = {
         "project_id": modrinth["project_id"],
-        "name": f"RingWorld 1.1 for Minecraft 26.1–26.1.2 ({'Fabric' if loader == 'fabric' else 'NeoForge'})",
+        "name": f"RingWorld {release_label} for Minecraft {version_label} ({'Fabric' if loader == 'fabric' else 'NeoForge'})",
         "version_number": modrinth[f"{loader}_version_number"],
         "version_type": "release", "featured": True,
         "game_versions": versions, "loaders": [loader],
         "dependencies": dependencies, "changelog": changelog,
     }
-    relations = ([{"project_id": curseforge["fabric_api_project_id"],
-                   "slug": curseforge["fabric_api_project_slug"],
-                   "relation_type": "requiredDependency"}]
+    relations = ([{"project_id": curseforge["fabric_api_project_id"], "relation_type": "requiredDependency"}]
                  if loader == "fabric" else [])
+    if relations and "fabric_api_project_slug" in curseforge:
+        relations[0]["slug"] = curseforge["fabric_api_project_slug"]
     curseforge_record = {
         "project_id": curseforge["project_id"],
-        "display_name": f"RingWorld 1.1 for {'Fabric' if loader == 'fabric' else 'NeoForge'}",
+        "display_name": f"RingWorld {release_label} for {'Fabric' if loader == 'fabric' else 'NeoForge'}",
         "release_type": "release", "game_versions": versions,
         "loader": loader, "relations": relations, "changelog": changelog,
         "execution": "manual_owner_authorization_required",
