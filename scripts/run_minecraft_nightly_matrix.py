@@ -497,7 +497,10 @@ def _retain_terminal_artifacts(root: Path, cell: Mapping[str, Any],
             if actual_hash != expected_hash:
                 raise NightlyMatrixError("hash-bound runtime artifact digest is invalid")
             retained_root.mkdir(parents=True, exist_ok=True)
-            target = retained_root / f"{expected_hash}-{source.name}"
+            # A full creation UI name plus its digest exceeded MAX_PATH on
+            # Windows. Keep the original path in every evidence record while
+            # sharing a hash-verified file for identical captures.
+            target = retained_root / f"{expected_hash}{source.suffix.lower()}"
             if target.exists() or target.is_symlink():
                 if target.is_symlink() or not target.is_file() or _sha256(target) != expected_hash:
                     raise NightlyMatrixError("retained runtime artifact destination is invalid")
@@ -648,6 +651,7 @@ def execute(arguments: argparse.Namespace, planned: Mapping[str, Any], *,
             verdict = payload.get("verdict") if child.verdict is Verdict.PASS else "FAIL"
             terminals: tuple[dict[str, str], ...] = ()
             retained_artifacts: tuple[dict[str, Any], ...] = ()
+            retention_failed = False
             if verdict == "PASS":
                 try:
                     identity = expected[cell_id]
@@ -656,11 +660,13 @@ def execute(arguments: argparse.Namespace, planned: Mapping[str, Any], *,
                         identity["frozen_candidate_sha256"], identity["quick_terminal_sha256"])
                     retained_artifacts = _retain_terminal_artifacts(
                         root, by_id[cell_id], payload, terminals)
-                except NightlyMatrixError as error:
+                except (NightlyMatrixError, OSError) as error:
+                    # Preserve the original evidence and checkpoint the failure.
+                    retention_failed = True
                     verdict, child_reason = "FAIL", str(error)
             removed: tuple[str, ...] = ()
             retained_source_world: str | None = None
-            if payload.get("run_id") or payload.get("terminal_evidence"):
+            if not retention_failed and (payload.get("run_id") or payload.get("terminal_evidence")):
                 try:
                     removed, retained_source_world = _cleanup_disposable_child_state(
                         root, by_id[cell_id], payload,
