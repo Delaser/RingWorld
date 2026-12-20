@@ -62,9 +62,12 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def publication_plan(stage: Path, host: str, loader: str) -> dict[str, Any]:
+def publication_plan(stage: Path, host: str, loader: str, *,
+                     release_after_approval: bool = False) -> dict[str, Any]:
     if host not in HOSTS or loader not in LOADERS:
         raise PublishPlanError("host/loader is unsupported")
+    if release_after_approval and host != "curseforge":
+        raise PublishPlanError("--release-after-approval is only valid for CurseForge")
     stage = stage.resolve(strict=True)
     if not _regular(stage / MARKER, "qualified stage marker").read_text() == "generated\n":
         raise PublishPlanError("qualified stage marker is invalid")
@@ -140,7 +143,7 @@ def publication_plan(stage: Path, host: str, loader: str) -> dict[str, Any]:
             "gameVersionNames": ["Client", "Server", *manifest["game_versions"],
                                  "Fabric" if loader == "fabric" else "NeoForge"],
             "releaseType": metadata["release_type"],
-            "isMarkedForManualRelease": True,
+            "isMarkedForManualRelease": not release_after_approval,
         }
         # The author API rejects an explicitly empty projects array.
         if projects:
@@ -157,9 +160,15 @@ def publication_plan(stage: Path, host: str, loader: str) -> dict[str, Any]:
 
 def _authorization(path: Path, plan: Mapping[str, Any]) -> None:
     record = _json(path, "owner authorization")
+    action = "publish-qualified-release"
+    if plan["host"] == "curseforge":
+        if plan["metadata"].get("isMarkedForManualRelease") is not False:
+            raise PublishPlanError("Keep held files local. CurseForge requires --release-after-approval "
+                                   "and authorization for public release before upload.")
+        action = "publish-curseforge-after-approval"
     expected = {"format", "action", "host", "loader", "source_revision", "jar_sha256", "expires_utc"}
     if set(record) != expected or record.get("format") != 1 \
-            or record.get("action") != "publish-qualified-release" \
+            or record.get("action") != action \
             or any(record.get(key) != plan.get(key) for key in ("host", "loader", "source_revision", "jar_sha256")):
         raise PublishPlanError("owner authorization does not bind this exact publication")
     try:
@@ -220,12 +229,17 @@ def main() -> int:
     parser.add_argument("--host", choices=HOSTS, required=True)
     parser.add_argument("--loader", choices=LOADERS, required=True)
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--release-after-approval", action="store_true",
+                        help="CurseForge only. Publish automatically once moderation approves the file.")
     parser.add_argument("--authorization-file", type=Path)
     args = parser.parse_args()
     try:
-        plan = publication_plan(args.stage, args.host, args.loader)
+        plan = publication_plan(args.stage, args.host, args.loader,
+                                release_after_approval=args.release_after_approval)
         if not args.execute:
             print(json.dumps(plan, indent=2))
+            if args.host == "curseforge" and not args.release_after_approval:
+                print("Local preview only. Use --release-after-approval for an authorized public release.")
             print("DRY RUN: no token read and no network or host mutation performed.")
             return 0
         if args.authorization_file is None:
@@ -233,7 +247,7 @@ def main() -> int:
         source = current_public_source(Path.cwd())
         if source["revision"] != plan["source_revision"]:
             raise PublishPlanError("current clean pushed source differs from the staged source")
-        token = os.environ.get(str(plan["token_environment"]), "")
+        token = os.environ.get(str(plan["token_environment"])) or os.environ.get(args.host.upper(), "")
         result = execute_publication(plan, args.authorization_file, token=token)
         print(json.dumps(result, indent=2))
         print("Submission created; no prior host file was edited or deleted.")
