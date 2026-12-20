@@ -704,9 +704,13 @@ From above a deep reef, the sightline through translucent water can reach the
 end of the live seabed while the water surface is still well inside render
 distance. The far Atlas wall used to show through that opening. For flat mesh
 quads whose entire sampled footprint is water, the Atlas now draws the water
-colour behind the live terrain. Near the camera it places that colour just
-past the live fade in depth, then brings it up to the normal Atlas surface
-through the handoff. Loaded coral and sand still draw in front. Mixed
+colour behind the live terrain. The backing sits at 98% of
+the distance where live blocks begin fading, then moves up to the Atlas
+surface through the handoff. Nearer coral and sand still draw in front.
+Once the arrival fade finishes, the backing also covers nearby water where
+a shallow sightline can run past the loaded bed. Live water keeps its native
+transparency until the surface reaches the ordinary transition band.
+The shader no longer estimates seabed distance from the world bottom. Mixed
 shoreline cells retain the ordinary handoff, and a submerged camera still
 skips the Atlas. This reuses the existing mesh, draw pass and saved water
 coverage. No Atlas regeneration is needed.

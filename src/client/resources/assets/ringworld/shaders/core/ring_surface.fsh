@@ -103,7 +103,7 @@ void main() {
         handoffDistance
     );
     // Opaque backing only where native geometry leaves the bed uncovered.
-    // Its depth is behind the live range, so loaded coral and sand still win.
+    // Nearer live coral and sand still win the depth test.
     float waterY = RingWorldVertical.w - intrinsicHeight;
     bool waterBacking = water && proxyAlpha < 1.0
             && TextureMat[3].y > waterY;
@@ -113,6 +113,9 @@ void main() {
             ? length(chartOffset) : intrinsicDistance;
     float coverageAlpha = ring_handoff_arrival_alpha(proxyAlpha, localDistance,
             waterBacking ? 1.0 : RingWorldRender.z);
+    // A grazing ray through nearby water can miss the live bed entirely.
+    // Once settled, fill even the inner arrival gap on all-water faces.
+    if (waterBacking && RingWorldRender.z <= 0.001) coverageAlpha = 1.0;
     coverageAlpha *= capAlpha;
     if (coverageAlpha <= 0.001) {
         discard;
@@ -192,9 +195,9 @@ void main() {
     if (overlay) gl_FragDepth = surfaceDepth;
 
     if (waterBacking) {
-        // Move along this view ray to just beyond the native fade, keeping the
+        // Place the backing just before the live fade starts, preserving the
         // physical water silhouette. Use the same ordered far tail on both APIs.
-        float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / (1.05 * RingWorldHandoff.y));
+        float inverseW = gl_FragCoord.w * min(1.0, handoffDistance / (0.98 * RingWorldHandoff.x));
         float backNative = depthMapping.x + depthMapping.y * inverseW;
 #ifdef RINGWORLD_REVERSED_DEPTH
         float backDepth = max(backNative, depthMapping.z * inverseW);
