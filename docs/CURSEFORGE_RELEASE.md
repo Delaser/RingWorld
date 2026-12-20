@@ -1,5 +1,46 @@
 # CurseForge release workflow
 
+## Submission and verification
+
+Use the API only. Until the owner authorizes public release, keep the qualified
+JARs local. CurseForge accepts `isMarkedForManualRelease` on `upload-file` only.
+Its documented `update-file` fields cannot release an existing hold.
+
+Dry-run `scripts/publish_qualified_release.py` with `--host curseforge`,
+`--release-after-approval`, the qualified stage and the loader. Verify the
+checksum, metadata and `isMarkedForManualRelease: false`. Use the same arguments
+with `--execute`, `CURSEFORGE_API_TOKEN` (or `CURSEFORGE`) and an authorization file with action
+`publish-curseforge-after-approval` bound to this exact JAR and source.
+Submit serially in the agreed order. Moderation timing is independent of submission order.
+
+Upload only one standalone runtime JAR per file. Select the correct game group,
+loader, Client and Server, and release channel. Require Fabric API project
+306612 only on Fabric. For 1.20.1 use a single `--loader forge` upload tagged
+for both Forge and early NeoForge. On 1.21.1 use `--loader neoforge` for NeoForge. Changelogs describe
+changes and fixes, with the generated immutable corresponding-source link.
+Do not paste installation instructions, project descriptions or test reports.
+
+Record the returned ID and moderation state, verify the public listing, and
+independently download/hash each hosted JAR before claiming publication. After
+an uncertain failure, inspect the listing before retrying to avoid duplicates.
+Keep diagnostic screenshots out of the public showcase gallery.
+
+## Author API contract
+
+The repository publisher uses the author upload endpoint
+`https://minecraft.curseforge.com/api/projects/1645598/upload-file`, with
+`X-Api-Token`, multipart JSON `metadata` and the runtime `file`. Credentials must
+remain outside source, stages and logs. The retained live schema findings require
+integer relation `projectID`, a dependency `slug`, and omission of `relations`
+when there are no dependencies. The current publisher enforces the reviewed
+Fabric API relation and validates metadata before a request.
+
+[Official API reference](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api).
+This audit performs no live submission and does not newly qualify the API end
+to end. Earlier API failures and UI fallbacks remain in publication records.
+
+## Historical upload records
+
 CurseForge project `1645598` is the official RingWorld Minecraft Mod listing:
 `https://www.curseforge.com/minecraft/mc-mods/ringworld`. The project and its
 first files were submitted for moderation on 2026-08-09. CurseForge may keep
@@ -40,7 +81,7 @@ archive, delete, update, or resubmit files automatically.
 Official reference:
 [CurseForge Upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api).
 
-## Current Minecraft 1.21.1 beta uploads
+## Historical Minecraft 1.21.1 beta uploads
 
 On 2026-08-24 the owner-authorized RingWorld 1.0 Beta 2 Java 21 backport files
 were submitted as
@@ -62,7 +103,7 @@ The earlier Beta 1 files remain historical and were not edited or replaced:
 Fabric file `8714613` and NeoForge file `8714619`, both from exact source
 `7010d2af3750cd040302b0a6bc580b6440a3b779`.
 
-## Current 1.0 uploads
+## Historical 1.0 uploads
 
 On 2026-08-10 the owner-authorized 1.0 files were submitted as `Release`:
 
@@ -83,8 +124,8 @@ runtime jars and corresponding source as the verified Modrinth files:
 
 | Loader | Display name | SHA-256 |
 | --- | --- | --- |
-| Fabric | `RingWorld 0.2.0 for Fabric â€” alpha 3` | `9ec25789e1418fd3b1877c3c23d8388cbb880a0ed562ef5f0608498df0605097` |
-| NeoForge | `RingWorld 0.2.0 for NeoForge â€” alpha 3` | `ac8b8776d85038512bb85dab8967a32a53e8d33128a4ccae17b51b65b214938a` |
+| Fabric | `RingWorld 0.2.0 for Fabric — alpha 3` | `9ec25789e1418fd3b1877c3c23d8388cbb880a0ed562ef5f0608498df0605097` |
+| NeoForge | `RingWorld 0.2.0 for NeoForge — alpha 3` | `ac8b8776d85038512bb85dab8967a32a53e8d33128a4ccae17b51b65b214938a` |
 
 Both files target Minecraft 26.1.2 and Java 25, are marked `Alpha`, and are
 required on client and server. The Fabric file declares Fabric API project
@@ -104,7 +145,7 @@ ratio views, and the distant/nearby Atlas views. CurseForge's 2 MiB media limit
 required the 3.2 MiB snow PNG to be uploaded as a visually equivalent JPEG;
 the other showcase files were accepted unchanged.
 
-## Future upload checklist
+## Historical 1.0 upload checklist
 
 1. Stage and verify both jars from one clean, pushed commit using
    `scripts/stage_modrinth_release.py --loader both --build` under Java 25.
