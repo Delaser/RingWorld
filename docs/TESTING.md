@@ -1104,6 +1104,27 @@ End-portal checks. Reproduce sequentially with:
   -PringStrongholdTestResume=false -PringWorldgenMatrix=true
 ```
 
+## Long-trip client rebasing
+
+Run `RingChartShiftTest` for alignment, reversals, signed movement and
+independent torus axes. Then run a dedicated server and two muted clients
+in an isolated world. Put one player in a minecart on powered rails across
+X=0 and the second a few blocks past the seam. After setup packets settle,
+seed each client by a whole interval using a test-only call to
+`ClientChartRebase.apply` when the grid is ready. Allow ordinary tick handling
+to rebase the observer first and the rider in motion. Repeat westbound.
+
+Check the raw local coordinates as well as periodic deltas. Require one
+origin change per client per direction, continuous camera and vehicle motion,
+the same passenger, intact rails and light, no extra position corrections and
+no terrain-worker errors through save and shutdown. Observe the remote
+player from the other client. A wrapped delta alone can hide a one-lap jump.
+
+Run the opt-in Create timetable fixture on both torus axes with
+`-Dringworld.testTrainRebase=true`. Require both shift and return log markers
+during motion, intact carriage spacing, correct station stops and a completed
+timetable. Use a disposable copy of the test world.
+
 ## Multi-seed worldgen and structure seam matrix
 
 After accepting the ignored stronghold test server's local EULA, run:

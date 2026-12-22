@@ -152,6 +152,11 @@ of being allowed to join with the wrong world geometry.
 The seam is shared multiplayer space. Players standing on opposite numerical
 sides of it should still be nearby, visible, and able to interact normally.
 
+On long trips the client periodically recenters its local coordinates by whole
+laps. The rider, vehicle and nearby scenery move together in the client's
+coordinate system. Each player can recenter independently. The server and
+saved world keep the same coordinates.
+
 ## Current limitations
 
 - The 1.21.1 build is a Beta with Windows-x64 runtime and release evidence;

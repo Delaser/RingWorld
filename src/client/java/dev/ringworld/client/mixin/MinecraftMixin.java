@@ -12,6 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Clears static RingWorld state whenever Minecraft tears down a world. */
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void ringworld$boundPresentationChart(CallbackInfo ci) {
+        dev.ringworld.client.chart.ClientChartRebase.tick((Minecraft) (Object) this);
+    }
+
     @Inject(
             method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V",
             at = @At("HEAD"))
