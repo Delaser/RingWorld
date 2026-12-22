@@ -1,0 +1,51 @@
+package dev.ringworld.world;
+
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+class RingChartShiftTest {
+    private static final RingGeometry RING = new RingGeometry(128, 2048);
+
+    @Test void ordinarySeamsAndNonPeriodicAxesDoNotRebase() {
+        assertSame(RingChartShift.NONE, RingChartShift.plan(null, 1e6, 1e6, 17));
+        assertSame(RingChartShift.NONE, RingChartShift.plan(RING, 2048.1, 1e6, 17));
+        assertSame(RingChartShift.NONE, RingChartShift.plan(RING, -0.1, -1e6, 17));
+        assertSame(RingChartShift.NONE, RingChartShift.plan(RING, Double.NaN, 0, 17));
+    }
+
+    @Test void bothDirectionsAndEveryVanillaGridKeepTheSameRenderSlots() {
+        for (int grid = 5; grid <= 65; grid += 2) {
+            for (int period : new int[]{2048, 3072, 16384, 32768}) {
+                RingGeometry g = new RingGeometry(128, period).netherTorus();
+                for (int sign : new int[]{1, -1}) {
+                    double x = sign * 12_345_678.25;
+                    double z = -sign * 6_543_210.5;
+                    RingChartShift shift = RingChartShift.plan(g, x, z, grid);
+                    assertNotEquals(0, shift.dx());
+                    assertNotEquals(0, shift.dz());
+                    assertEquals(0, shift.chunkX() % grid);
+                    assertEquals(0, shift.chunkZ() % grid);
+                    assertEquals(g.wrapX(x), g.wrapX(x + shift.dx()));
+                    assertEquals(g.wrapZ(z), g.wrapZ(z + shift.dz()));
+                    assertSame(RingChartShift.NONE, RingChartShift.plan(g, x + shift.dx(), z + shift.dz(), grid));
+                }
+            }
+        }
+    }
+
+    @Test void movingRiderAndObserverKeepSmallDeltasAcrossRepeatedReversals() {
+        for (int sign : new int[]{1, -1}) {
+            double rider = sign * (34 * 2048 - .125);
+            double previous = rider - sign * .25;
+            double target = rider + sign * .375;
+            double observer = rider - 8;
+            assertSame(RingChartShift.NONE, RingChartShift.plan(RING, rider, 0, 17));
+            int dx = RingChartShift.plan(RING, target, 0, 17).dx();
+            assertEquals(-sign * 34 * 2048, dx);
+            assertEquals(sign * .625, (target + dx) - (previous + dx));
+            assertEquals(8, (rider + dx) - (observer + dx));
+            assertEquals(rider + dx, RING.nearestImageX(RING.wrapX(rider), observer + dx));
+            assertSame(RingChartShift.NONE, RingChartShift.plan(RING, previous + dx, 0, 17));
+        }
+    }
+}
