@@ -1,6 +1,6 @@
 package dev.ringworld.mixin;
 
-import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.world.level.chunk.ChunkStatus;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingChunkLevelContext;
 import dev.ringworld.world.RingGeometry;
@@ -33,11 +33,20 @@ abstract class ServerChunkManagerMixin {
         }
     }
 
-    @ModifyVariable(
-            method = {"getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
-                    "getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;"},
+    @ModifyVariable(method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
             at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private int ringworld$canonicalChunkX(int chunkX, @Local(argsOnly = true, ordinal = 1) int z) {
+    private int ringworld$requestedX(int chunkX, int originalX, int z, ChunkStatus status, boolean create) {
+        return ringworld$canonicalChunkX(chunkX, z);
+    }
+
+    @ModifyVariable(method = "getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;",
+            at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private int ringworld$immediateX(int chunkX, int originalX, int z) {
+        return ringworld$canonicalChunkX(chunkX, z);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private int ringworld$canonicalChunkX(int chunkX, int z) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
         if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) return chunkX;
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
