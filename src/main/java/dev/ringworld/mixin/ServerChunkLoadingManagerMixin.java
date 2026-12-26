@@ -55,9 +55,7 @@ abstract class ServerChunkLoadingManagerMixin {
         if (!RingWorldServer.periodic(level)) {
             return accessor.ringworld$getUpdatingChunkIfPresent(packedPos);
         }
-        ChunkPos pos = new ChunkPos(packedPos);
-        RingGeometry geometry = RingWorldServer.geometryFor(level);
-        long canonical = ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
+        long canonical = dev.ringworld.world.RingTicketSpace.canonical(level, packedPos);
         return accessor.ringworld$getUpdatingChunkIfPresent(canonical);
     }
 

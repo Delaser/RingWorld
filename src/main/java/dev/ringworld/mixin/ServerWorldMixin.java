@@ -53,8 +53,8 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
                 : dev.ringworld.server.RingNether.attach(world);
         if (geometry == null) return;
         ((RingEntityManagerAccess) entityManager).ringworld$setGeometry(geometry);
-        ((RingTickSchedulerAccess) blockTicks).ringworld$setGeometry(geometry);
-        ((RingTickSchedulerAccess) fluidTicks).ringworld$setGeometry(geometry);
+        ((RingTickSchedulerAccess) blockTicks).ringworld$setLevel(world, geometry);
+        ((RingTickSchedulerAccess) fluidTicks).ringworld$setLevel(world, geometry);
     }
 
     @ModifyVariable(method = "areEntitiesLoaded", at = @At("HEAD"), argsOnly = true)
@@ -63,6 +63,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
         if (!RingWorldServer.periodic(world)) return packedPos;
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry, pos.x, pos.z)) return packedPos;
         return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 

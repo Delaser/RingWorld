@@ -27,7 +27,7 @@ abstract class ChunkPosDistanceLevelPropagatorMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/ChunkPos;asLong(II)J"))
     private long ringworld$periodicNeighbor(int x, int z) {
         RingGeometry geometry = ringworld$tracker.geometry();
-        if (geometry == null) return ChunkPos.asLong(x, z);
+        if (geometry == null || ringworld$tracker.owned(x, z)) return ChunkPos.asLong(x, z);
         return ChunkPos.asLong(Math.floorMod(x, geometry.circumferenceChunks()), geometry.wrapChunkZ(z));
     }
 }

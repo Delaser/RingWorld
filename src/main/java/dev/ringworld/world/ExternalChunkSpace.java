@@ -1,0 +1,59 @@
+package dev.ringworld.world;
+
+import net.minecraft.world.level.Level;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+
+/** Keep private ship chunks in their provider's coordinate space. */
+public final class ExternalChunkSpace {
+    private ExternalChunkSpace() {}
+
+    interface Provider {
+        boolean owns(Level level, int x, int z);
+    }
+
+    private static final class OptionalApi {
+        static final Provider OWNER = bind();
+    }
+
+    private static Provider bind() {
+        Class<?> api;
+        try {
+            api = Class.forName("org.valkyrienskies.mod.common.VSGameUtilsKt", false,
+                    ExternalChunkSpace.class.getClassLoader());
+        } catch (ClassNotFoundException absent) {
+            return null;
+        }
+        try {
+            Class<?> ship = Class.forName("org.valkyrienskies.core.api.ships.Ship", false, api.getClassLoader());
+            return bind(api, ship);
+        } catch (ClassNotFoundException missingShip) {
+            throw new IllegalStateException("Missing ship ownership type", missingShip);
+        }
+    }
+
+    static Provider bind(Class<?> api, Class<?> ship) {
+        try {
+            // Resolve one descriptor only. Enumerating all helpers links client-only types on a dedicated server.
+            var owner = MethodHandles.publicLookup().findStatic(api, "getShipManagingPos",
+                    MethodType.methodType(ship, Level.class, int.class, int.class))
+                    .asType(MethodType.methodType(Object.class, Level.class, int.class, int.class));
+            return (level, x, z) -> {
+                try {
+                    return (Object) owner.invokeExact(level, x, z) != null;
+                } catch (Throwable failure) {
+                    throw new IllegalStateException("Cannot resolve ship chunk ownership", failure);
+                }
+            };
+        } catch (ReflectiveOperationException incompatible) {
+            throw new IllegalStateException("Incompatible ship ownership API", incompatible);
+        }
+    }
+
+    public static boolean owns(Level level, RingGeometry ring, int x, int z) {
+        if (level == null || ring.toroidal() || ring.isInsideWidth(z * 16.0 + 8.0)) return false;
+        Provider owner = OptionalApi.OWNER;
+        return owner != null && owner.owns(level, x, z);
+    }
+}

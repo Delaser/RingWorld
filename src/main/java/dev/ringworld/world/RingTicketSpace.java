@@ -11,6 +11,7 @@ public interface RingTicketSpace {
     static long canonical(ServerLevel world, long packed) {
         if (packed == ChunkPos.INVALID_CHUNK_POS || world == null || !RingWorldServer.periodic(world)) return packed;
         RingGeometry ring = RingWorldServer.geometryFor(world);
+        if (ExternalChunkSpace.owns(world, ring, ChunkPos.getX(packed), ChunkPos.getZ(packed))) return packed;
         return canonical(packed, ring);
     }
 

@@ -135,6 +135,10 @@ abstract class LevelChunkMixin {
             return position;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
+        // Preserve the exact coordinates of a provider-owned, non-ring chunk.
+        var ownerChunk = ((LevelChunk)(Object)this).getPos();
+        if (ownerChunk.x == (position.getX() >> 4) && ownerChunk.z == (position.getZ() >> 4)
+                && dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, ownerChunk.x, ownerChunk.z)) return position;
         int canonicalX = geometry.wrapBlockX(position.getX());
         return canonicalX == position.getX() && geometry.wrapBlockZ(position.getZ()) == position.getZ()
                 ? position
