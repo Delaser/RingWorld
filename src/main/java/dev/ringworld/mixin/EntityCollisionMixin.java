@@ -12,7 +12,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /** The section lookup already found the neighbour. Test its shape in the query's frame. */
-@Mixin(EntityGetter.class)
+// Apply after ordinary placement replacements. Keep their obstruction rules
+// and adjust only the physical box they already read from the entity.
+@Mixin(value = EntityGetter.class, priority = 1500)
 public interface EntityCollisionMixin {
     @WrapOperation(method = "getEntityCollisions", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
