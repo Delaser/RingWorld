@@ -90,4 +90,17 @@ class RingHitboxTest {
         var wide = new AABB(-2048, 10, -1024, 0, 12, 0);
         assertSame(wide, RingTopology.storageBox(torus, wide));
     }
+
+    @Test
+    void collisionAndPlacementUseTheShapeLocationEvenWithoutAnActingEntity() {
+        var torus = new RingTopology(ring.netherTorus());
+        var contact = new AABB(-.38, 70, -.38, -.12, 70.2, -.12);
+        var vehicle = new AABB(.05, 69.5, .05, 1, 71, 1).move(-.5, 0, -.5);
+        var far = vehicle.move(2048, 0, 1024);
+        assertFalse(contact.intersects(far));
+        Vec3 center = contact.getCenter();
+        assertTrue(contact.intersects(torus.projectBoxNear(far, center.x, center.z)));
+        assertFalse(contact.intersects(topology.projectBoxNear(far, center.x, center.z)));
+        assertFalse(contact.intersects(torus.projectBoxNear(far.move(0, 2, 0), center.x, center.z)));
+    }
 }

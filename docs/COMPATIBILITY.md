@@ -348,7 +348,7 @@ string-based native selectors in the mapped pass.
 
 ### Shared interaction and storage rules
 
-Block reach, entity reach, projectile clipping and mounted item collection use the same local box projection. The weapon-specific attack calculation also receives a local box on games with that separate path. Minecraft still evaluates the distance, held item and permission checks. The rider's vehicle box moves into the rider's frame **before** the pickup union. Only X wraps in the Overworld. Both horizontal axes wrap in a marked Nether. Ordinary dimensions stay unchanged.
+Block and entity reach, collision shapes, placement obstruction, projectile clipping and mounted item collection use the same local box projection. The weapon-specific attack calculation also receives a local box on games with that separate path. Minecraft still evaluates the distance, held item and permission checks. The rider's vehicle box moves into the rider's frame **before** the pickup union. Only X wraps in the Overworld. Both horizontal axes wrap in a marked Nether. Ordinary dimensions stay unchanged.
 
 A physical chunk may normalize a block or block entity key only when the projected X and Z both address that chunk. This check also applies during registration and saves. It does not allocate new off-ring storage, grant chunk tickets, or infer ownership from a large coordinate. Pending and conflicting keys retain their original contents.
 
