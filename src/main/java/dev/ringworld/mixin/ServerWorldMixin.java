@@ -7,6 +7,7 @@ import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingRaidSupport;
 import dev.ringworld.world.RingTickSchedulerAccess;
 import net.minecraft.core.BlockPos;
@@ -63,7 +64,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
         if (!RingWorldServer.periodic(world)) return packedPos;
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
-        if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry, pos.x, pos.z)) return packedPos;
+        if (ExternalChunkSpace.owns(world, geometry, pos.x, pos.z)) return packedPos;
         return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
@@ -85,6 +86,9 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
 
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        // The provider already supplies simulation tickets for its private seats.
+        if (ExternalChunkSpace.owns(world, geometry, pos.x, pos.z))
+            return manager.inEntityTickingRange(packedPos);
         int canonicalX = RingChunkCoordinates.wrapChunkX(pos.x, geometry);
         long canonicalPos = ChunkPos.asLong(canonicalX, geometry.wrapChunkZ(pos.z));
         if (manager.inEntityTickingRange(canonicalPos)) return true;
@@ -109,6 +113,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
         ServerLevel world = (ServerLevel) (Object) this;
         if (!RingWorldServer.periodic(world)) return pos;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (ExternalChunkSpace.owns(world, geometry, pos.x, pos.z)) return pos;
         return new ChunkPos(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
@@ -117,7 +122,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
         ServerLevel world = (ServerLevel) (Object) this;
         if (!RingWorldServer.periodic(world)) return pos;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
-        int x = geometry.wrapBlockX(pos.getX());
+        if (ExternalChunkSpace.owns(world, geometry, pos)) return pos;
         return dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, geometry);
     }
 
