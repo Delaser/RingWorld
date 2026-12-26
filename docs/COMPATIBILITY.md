@@ -338,3 +338,13 @@ receives a guard. It skips that read on an unload event with no loaded
 configuration. Initial loads, changes, file-backed callbacks and every
 other listener still run. A missing or conditional reader disables the
 adapter. Do not mask exceptions on the global configuration event bus.
+
+### Fabric compilation of moving structure callbacks
+
+The deck, passenger and reach handlers select methods that Sable contributes
+at runtime. The compiler cannot resolve these selectors when it creates
+the normal mapping table. Fabric compiles the three handlers separately
+against the mapped main classes. The tracked entity field stays in a
+mapped accessor. Both loaders check that all four callbacks are present
+and still select only the expected handlers. Keep native fields and
+string-based native selectors in the mapped pass.

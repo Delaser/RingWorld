@@ -3,7 +3,7 @@
   "package": "dev.ringworld.compat.physics.mixin",
   "plugin": "dev.ringworld.compat.physics.mixin.PhysicsSelectorPlugin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["PhysicsTrackingMixin", "PhysicsDeckMixin", "PhysicsPassengerMixin", "PhysicsReachMixin"],
+  "mixins": ["PhysicsTrackingMixin", "PhysicsDeckMixin", "PhysicsTrackedEntity", "PhysicsPassengerMixin", "PhysicsReachMixin"],
   "client": ["PhysicsSampleMixin"],
   "injectors": {"defaultRequire": 1}
 }
