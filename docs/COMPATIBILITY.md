@@ -228,3 +228,13 @@ block and inventory on disk.
 
 For an explicitly owned storage plot, also let its chunk complete the
 normal post-load processor without activating legacy alias recovery.
+
+### Stored entities and ordinary passengers
+
+A vehicle provider may keep an attachment such as a seat inside a private
+plot. Preserve that address through admission, section changes, chunk tick
+and load checks, spawning, position updates and client rebases. The exemption
+requires a positive ownership decision in the current level. A distant world
+position alone grants no exemption. Continue projecting passengers at their
+ordinary world positions. Check boarding, steering past the join, both
+players' views, dismount and a complete save.

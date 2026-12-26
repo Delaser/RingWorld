@@ -8,6 +8,7 @@ import dev.ringworld.client.chunk.RingClientChunkMaps;
 import dev.ringworld.world.RingAxisFlight;
 import dev.ringworld.world.RingChartShift;
 import dev.ringworld.world.RingChunkCoordinates;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingGeometry;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -113,6 +114,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         Minecraft client = Minecraft.getInstance();
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return entity;
+        if (ExternalChunkSpace.owns(client.level, geometry, entity.blockPosition())) return entity;
         RingChartShift shift = RingChartShift.forSpawn(geometry, entity.getX(), entity.getZ(),
                 client.player.getX(), client.player.getZ());
         if (shift != RingChartShift.NONE) ((ChartHistory) entity).ringworld$shiftHistory(shift);
@@ -137,7 +139,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (geometry == null || client.level == null || client.player == null) return canonicalX;
         // The moving-frame decoder needs its original position and delta base.
         // Project its resolved pose, never one component of its plot address.
-        if (dev.ringworld.world.ExternalChunkSpace.owns(client.level, geometry,
+        if (ExternalChunkSpace.owns(client.level, geometry,
                 net.minecraft.core.SectionPos.blockToSectionCoord(canonicalX),
                 net.minecraft.core.SectionPos.blockToSectionCoord(packet.getZ()))) return canonicalX;
         var entity = client.level.getEntity(packet.getId());
@@ -168,6 +170,9 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return canonicalZ;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.level == null || client.player == null) return canonicalZ;
+        if (ExternalChunkSpace.owns(client.level, geometry,
+                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getX()),
+                net.minecraft.core.SectionPos.blockToSectionCoord(canonicalZ))) return canonicalZ;
         var entity = client.level.getEntity(packet.getId());
         double referenceZ = entity == null ? client.player.getZ() : entity.getZ();
         return geometry.nearestImageZ(canonicalZ, referenceZ);
@@ -184,6 +189,9 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return canonicalX;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return canonicalX;
+        if (ExternalChunkSpace.owns(client.level, geometry,
+                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getX()),
+                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getZ()))) return canonicalX;
         return geometry.nearestImageX(canonicalX, client.player.getRootVehicle().getX());
     }
 
@@ -197,6 +205,9 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return canonicalZ;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return canonicalZ;
+        if (ExternalChunkSpace.owns(client.level, geometry,
+                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getX()),
+                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getZ()))) return canonicalZ;
         return geometry.nearestImageZ(canonicalZ, client.player.getRootVehicle().getZ());
     }
 
@@ -466,7 +477,7 @@ abstract class ClientPlayNetworkHandlerMixin {
     private BlockPos mapBlockPos(BlockPos canonicalPos) {
         RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
-        if (geometry == null || client.player == null || dev.ringworld.world.ExternalChunkSpace.owns(
+        if (geometry == null || client.player == null || ExternalChunkSpace.owns(
                 client.level, geometry, canonicalPos.getX() >> 4, canonicalPos.getZ() >> 4)) return canonicalPos;
         double nearestX = geometry.nearestImageX(canonicalPos.getX(), client.player.getX());
         return new BlockPos((int) Math.floor(nearestX), canonicalPos.getY(), (int) Math.floor(mapZ(canonicalPos.getZ())));
@@ -495,7 +506,7 @@ abstract class ClientPlayNetworkHandlerMixin {
 
     private int mapChunkX(int x, int z) {
         RingGeometry geometry = ClientRingState.terrainGeometry();
-        if (geometry != null && dev.ringworld.world.ExternalChunkSpace.owns(
+        if (geometry != null && ExternalChunkSpace.owns(
                 Minecraft.getInstance().level, geometry, x, z)) return x;
         int canonicalChunkX = x;
         Minecraft client = Minecraft.getInstance();

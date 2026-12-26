@@ -256,7 +256,7 @@ public final class RingWorldServer {
         if (!periodic(world)) return;
         RingGeometry geometry = geometryFor(world);
         // The server owns exactly one circumference plane. Clients may keep a
-        // nearby presentation image for smooth seam rendering, but no entity
+        // nearby presentation image for smooth seam rendering, but no world-space
         // position outside [0, C) survives the authoritative tick boundary.
         for (Entity entity : world.getAllEntities()) {
             canonicalizeEntityPosition(entity, geometry);
@@ -285,6 +285,9 @@ public final class RingWorldServer {
         double canonicalX = geometry.wrapX(sourceX);
         double canonicalZ = geometry.wrapZ(entity.getZ());
         if (canonicalX == sourceX && canonicalZ == entity.getZ()) return 0.0;
+        // A provider can deliberately retain a seat or a mounted attachment
+        // inside its private plot. Folding just its X breaks the owning frame.
+        if (ExternalChunkSpace.owns(world, geometry, entity.blockPosition())) return 0.0;
         entity.setPos(canonicalX, entity.getY(), canonicalZ);
         double shift = canonicalX - sourceX;
         if (entity instanceof RingEntityFoldAccess access) {

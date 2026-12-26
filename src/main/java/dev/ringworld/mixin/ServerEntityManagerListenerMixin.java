@@ -1,6 +1,7 @@
 package dev.ringworld.mixin;
 
 import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -29,6 +30,7 @@ abstract class ServerEntityManagerListenerMixin {
             return SectionPos.asLong(pos);
         }
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (ExternalChunkSpace.owns(world, geometry, pos)) return SectionPos.asLong(pos);
         return SectionPos.asLong(
                 Math.floorDiv(geometry.wrapBlockX(pos.getX()), 16),
                 SectionPos.blockToSectionCoord(pos.getY()),

@@ -3,6 +3,7 @@ package dev.ringworld.client.chart;
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.chunk.RingClientChunkMaps;
 import dev.ringworld.world.RingChartShift;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -37,7 +38,11 @@ public final class ClientChartRebase {
         if (!((ChartLighting) level).ringworld$prepareLighting()) return;
         ChartParticipant.shift(level, shift);
         ChartParticipant.shift(storage, shift);
-        for (Entity entity : entities) ((ChartHistory) entity).ringworld$shiftHistory(shift);
+        RingGeometry geometry = ClientRingState.terrainGeometry();
+        for (Entity entity : entities) {
+            if (geometry != null && ExternalChunkSpace.owns(level, geometry, entity.blockPosition())) continue;
+            ((ChartHistory) entity).ringworld$shiftHistory(shift);
+        }
         ChartParticipant.shift(client.particleEngine, shift);
         ChartParticipant.shift(client.gameRenderer.getMainCamera(), shift);
         ChartParticipant.shift(client.levelRenderer, shift);
