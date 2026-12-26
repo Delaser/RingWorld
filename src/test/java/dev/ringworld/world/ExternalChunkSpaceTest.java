@@ -10,6 +10,31 @@ public class ExternalChunkSpaceTest {
         return x == -1791873 && z == 768127 ? "owned" : null;
     }
 
+    public static final class ClientOnly {}
+
+    public static final class MixedApi {
+        public ClientOnly clientLevel() { return null; }
+        public static String getShipManagingPos(Level level, int x, int z) { return "owned"; }
+    }
+
+    @Test void bindDespiteAnUnrelatedMissingClientType() throws java.io.IOException {
+        String name = MixedApi.class.getName();
+        String missing = ClientOnly.class.getName();
+        try (var in = MixedApi.class.getResourceAsStream("/" + name.replace('.', '/') + ".class")) {
+            byte[] bytes = java.util.Objects.requireNonNull(in).readAllBytes();
+            var api = new ClassLoader(MixedApi.class.getClassLoader()) {
+                @Override protected Class<?> loadClass(String type, boolean resolve) throws ClassNotFoundException {
+                    if (type.equals(missing)) throw new ClassNotFoundException(type);
+                    return super.loadClass(type, resolve);
+                }
+                Class<?> define() { return defineClass(name, bytes, 0, bytes.length); }
+            }.define();
+            assertThrows(NoClassDefFoundError.class,
+                    () -> api.getMethod("getShipManagingPos", Level.class, int.class, int.class));
+            assertTrue(ExternalChunkSpace.bind(api, String.class).owns(null, -1791873, 768127));
+        }
+    }
+
     @Test void requirePositiveClaimForTheExactPairOfChunkCoordinates() {
         var provider = ExternalChunkSpace.bind(ExternalChunkSpaceTest.class, String.class);
         assertTrue(provider.owns(null, -1791873, 768127));
@@ -20,5 +45,16 @@ public class ExternalChunkSpaceTest {
 
     @Test void requireExactApiDescriptor() {
         assertThrows(IllegalStateException.class, () -> ExternalChunkSpace.bind(ExternalChunkSpaceTest.class, Object.class));
+    }
+
+    @Test void checkOnlyOutsideTheWorldAndStillRequireAClaim() {
+        var ring = new RingGeometry(128, 2048);
+        var torus = ring.netherTorus();
+        assertFalse(ExternalChunkSpace.outsidePlayableArea(ring, -1, 0));
+        assertFalse(ExternalChunkSpace.outsidePlayableArea(torus, 127, 63));
+        assertTrue(ExternalChunkSpace.outsidePlayableArea(torus, 0, 64));
+        assertTrue(ExternalChunkSpace.outsidePlayableArea(torus, 128, 0));
+        assertTrue(ExternalChunkSpace.outsidePlayableArea(torus, -1791873, 768127));
+        assertFalse(ExternalChunkSpace.owns(null, torus, -1791873, 768127));
     }
 }

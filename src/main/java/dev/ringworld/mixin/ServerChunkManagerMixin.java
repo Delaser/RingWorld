@@ -54,16 +54,26 @@ abstract class ServerChunkManagerMixin {
         return RingChunkCoordinates.wrapChunkX(chunkX, geometry);
     }
 
-    @ModifyVariable(
-            method = {"getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
-                    "getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;"},
+    @ModifyVariable(method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
             at = @At("HEAD"), argsOnly = true, ordinal = 1)
-    private int ringworld$canonicalChunkZ(int chunkZ) {
+    private int ringworld$requestedZ(int chunkZ, int x, int originalZ, ChunkStatus status, boolean create) {
+        return ringworld$canonicalChunkZ(x, chunkZ);
+    }
+
+    @ModifyVariable(method = "getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;",
+            at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$immediateZ(int chunkZ, int x, int originalZ) {
+        return ringworld$canonicalChunkZ(x, chunkZ);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private int ringworld$canonicalChunkZ(int x, int chunkZ) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
         if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
             return chunkZ;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
+        if (ExternalChunkSpace.owns(serverWorld, geometry, x, chunkZ)) return chunkZ;
         return geometry.wrapChunkZ(chunkZ);
     }
 

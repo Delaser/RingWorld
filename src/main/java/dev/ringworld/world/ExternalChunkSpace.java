@@ -56,8 +56,13 @@ public final class ExternalChunkSpace {
     }
 
     public static boolean owns(Level level, RingGeometry ring, int x, int z) {
-        if (level == null || ring.toroidal() || ring.isInsideWidth(z * 16.0 + 8.0)) return false;
+        if (level == null || !outsidePlayableArea(ring, x, z)) return false;
         Provider owner = OptionalApi.OWNER;
         return owner != null && owner.owns(level, x, z);
+    }
+
+    static boolean outsidePlayableArea(RingGeometry ring, int x, int z) {
+        if (!ring.toroidal()) return !ring.isInsideWidth(z * 16.0 + 8.0);
+        return x < 0 || x >= ring.circumferenceChunks() || z < 0 || z >= ring.widthBlocks() / 16;
     }
 }
