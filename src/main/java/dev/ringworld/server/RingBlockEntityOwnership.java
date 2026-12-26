@@ -25,11 +25,22 @@ public final class RingBlockEntityOwnership {
                 : canonical;
     }
 
+    /**
+     * A legacy alias may be repaired in place only if this chunk owns its
+     * destination. A provider can legitimately store blocks at periodic images.
+     * Moving their payload to a different chunk's key here would strand it.
+     */
+    static BlockPos repairTarget(BlockPos saved, RingGeometry geometry, int ownerX, int ownerZ) {
+        int x = geometry.wrapBlockX(saved.getX());
+        if (x == saved.getX() || (x >> 4) != ownerX || (saved.getZ() >> 4) != ownerZ) return saved;
+        return new BlockPos(x, saved.getY(), saved.getZ());
+    }
+
     public static void reconcileLoadedAliases(LevelChunk chunk, RingGeometry geometry) {
+        var owner = chunk.getPos();
         for (BlockPos alias : List.copyOf(chunk.getBlockEntities().keySet())) {
-            int canonicalX = geometry.wrapBlockX(alias.getX());
-            if (canonicalX == alias.getX()) continue;
-            BlockPos canonical = new BlockPos(canonicalX, alias.getY(), alias.getZ());
+            BlockPos canonical = repairTarget(alias, geometry, owner.x, owner.z);
+            if (canonical.equals(alias)) continue;
             BlockEntity aliasEntity = chunk.getBlockEntities().get(alias);
             if (aliasEntity == null) continue;
             BlockEntity canonicalOwner = chunk.getBlockEntities().get(canonical);

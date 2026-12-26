@@ -216,3 +216,15 @@ does not need the larger full-chart rebase interval.
 Verify the dimensions of a glued volume on the opposite image, its position
 after a chart rebase and the driver's view of nearby vehicles. Check both
 the integrated owner and a remote observer when testing mounts.
+
+### Saved block entity ownership
+
+A lone legacy block entity can change its key during load only within the
+chunk that owns its canonical destination on both axes. Preserve conflicting
+entries and raw records held in another physical chunk. An item count in
+memory alone cannot establish that the inventory survived. Check the owner
+position, save, reopen, unload the moving structure and inspect the resulting
+block and inventory on disk.
+
+For an explicitly owned storage plot, also let its chunk complete the
+normal post-load processor without activating legacy alias recovery.

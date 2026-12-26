@@ -73,6 +73,11 @@ abstract class LevelChunkMixin {
             LevelChunk.PostLoadProcessor processor, LevelChunk chunk) {
         if (level instanceof ServerLevel serverLevel && serverLevel.dimension() == Level.OVERWORLD) {
             RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
+            var owner = chunk.getPos();
+            if (dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, owner.x, owner.z)) {
+                processor.run(chunk);
+                return;
+            }
             RingBlockEntityLoadContext.withGeometry(
                     geometry, chunk.getPos(), () -> processor.run(chunk));
             RingBlockEntityOwnership.reconcileLoadedAliases(chunk, geometry);
