@@ -2,13 +2,16 @@ package dev.ringworld.client.mixin;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.chart.ChartHistory;
 import dev.ringworld.client.chunk.RingClientChunkMapAccess;
 import dev.ringworld.client.chunk.RingClientChunkMaps;
 import dev.ringworld.world.RingAxisFlight;
+import dev.ringworld.world.RingChartShift;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,7 +22,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
@@ -41,6 +43,7 @@ import net.minecraft.network.protocol.game.ClientboundSetChunkCacheCenterPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.world.entity.RelativeMovement;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -100,19 +103,20 @@ abstract class ClientPlayNetworkHandlerMixin {
                 previousX, previousZ, nextX, nextZ);
     }
 
-    @ModifyVariable(method = "handleAddEntity", at = @At("HEAD"), argsOnly = true)
-    private ClientboundAddEntityPacket ringworld$projectEntitySpawn(ClientboundAddEntityPacket packet) {
+    // A modded spawn packet may carry additional state, including the entity's
+    // bounds. Let its owner decode it first, then move the complete entity once,
+    // before insertion into the client section index.
+    @ModifyArg(method = "handleAddEntity", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ClientLevel;addEntity(Lnet/minecraft/world/entity/Entity;)V"),
+            index = 0, require = 1, allow = 1)
+    private Entity ringworld$projectEntitySpawn(Entity entity) {
         Minecraft client = Minecraft.getInstance();
-        if (!client.isSameThread()) return packet;
         RingGeometry geometry = ClientRingState.terrainGeometry();
-        if (geometry == null || client.player == null) return packet;
-        double logicalX = geometry.nearestImageX(packet.getX(), client.player.getX());
-        double logicalZ = mapZ(packet.getZ());
-        if (logicalX == packet.getX() && logicalZ == packet.getZ()) return packet;
-        return new ClientboundAddEntityPacket(packet.getId(), packet.getUUID(),
-                logicalX, packet.getY(), logicalZ, packet.getXRot(), packet.getYRot(),
-                packet.getType(), packet.getData(),
-                new Vec3(packet.getXa(), packet.getYa(), packet.getZa()), packet.getYHeadRot());
+        if (geometry == null || client.player == null) return entity;
+        RingChartShift shift = RingChartShift.forSpawn(geometry, entity.getX(), entity.getZ(),
+                client.player.getX(), client.player.getZ());
+        if (shift != RingChartShift.NONE) ((ChartHistory) entity).ringworld$shiftHistory(shift);
+        return entity;
     }
 
     /**

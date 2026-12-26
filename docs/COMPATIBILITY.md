@@ -202,3 +202,17 @@ the class files, method descriptors and injection counts before enabling any
 hooks. This policy allows a matching loader to attempt those checks. It does
 not certify every later combination. Test the actual driver, a second observer,
 the timetable, and X and Z joins in the Nether on each candidate.
+
+### Entity creation and presentation coordinates
+
+Give the original add-entity packet to the entity. Some entities use a
+specialised packet to restore state such as the two corners of a glued
+volume. Replacing it with a base packet can disconnect a client before the
+first frame. After decoding, translate the new entity and its history once,
+just before insertion into the client level. Use the nearest whole world
+period on each periodic axis. A fresh spawn has no resident sections and
+does not need the larger full-chart rebase interval.
+
+Verify the dimensions of a glued volume on the opposite image, its position
+after a chart rebase and the driver's view of nearby vehicles. Check both
+the integrated owner and a remote observer when testing mounts.
