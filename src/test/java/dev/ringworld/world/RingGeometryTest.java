@@ -300,4 +300,29 @@ class RingGeometryTest {
         assertEquals(0.0, windows.getFirst().canonicalBox().minX, 1.0e-9);
         assertEquals(15_552.0, windows.getFirst().canonicalBox().maxX, 1.0e-9);
     }
+
+    @Test
+    void absoluteTargetsStayNearTheHullAtSpawnAndAfterARebase() {
+        var ring = new RingGeometry(128, 2048);
+        var pose = new Vec3(2035.5, 235, .5);
+        var start = new Vec3(-12.5, 234, .5);
+        assertEquals(-12.5, ring.nearestImage(pose, start).x);
+        for (int turns : new int[]{-51, -1, 0, 18, 51}) {
+            var hull = start.add(turns * 2048, 0, 0);
+            var target = ring.nearestImage(pose, hull);
+            assertEquals(hull.x, target.x);
+            assertEquals(pose.y, target.y);
+            assertEquals(hull.z, target.z);
+            assertTrue(target == ring.nearestImage(target, hull));
+        }
+    }
+
+    @Test
+    void absoluteTargetsRespectTheSecondPeriodOnlyOnTheTorus() {
+        var ring = new RingGeometry(128, 2048);
+        var point = new Vec3(.25, 72.5, 1023.875);
+        var hull = new Vec3(2047.75, 58, -.25);
+        assertEquals(new Vec3(2048.25, 72.5, 1023.875), ring.nearestImage(point, hull));
+        assertEquals(new Vec3(2048.25, 72.5, -.125), ring.netherTorus().nearestImage(point, hull));
+    }
 }

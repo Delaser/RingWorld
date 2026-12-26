@@ -116,6 +116,13 @@ directions while a stationary player watches. Force a whole-grid rebase
 during motion on both clients. Check the observer's vehicle position as well
 as the pilot's. A pilot alone cannot detect a stale remote target.
 
+Small Ships also sends an absolute resting position through synced entity
+data. Its optional client hook resolves that point near the hull on each read
+during docking. The packet, stored pose, movement codec, controls and cargo
+are untouched. To verify, let an observer watch a motionless hull across the
+join, then take a passenger on a full lap. Rebase while sailing and wait at
+rest before dismounting. Inspect both client offsets and the saved inventory.
+
 ## Public read-only API
 
 `RingWorldApi.API_VERSION == 1` exposes:

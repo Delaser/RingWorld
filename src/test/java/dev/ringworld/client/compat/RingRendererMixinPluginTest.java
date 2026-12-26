@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,5 +26,26 @@ class RingRendererMixinPluginTest {
         target.access = 0;
         target.desc = "F";
         assertFalse(RingRendererMixinPlugin.hasFlightHistory(owner));
+    }
+
+    @Test
+    void requiresAnInstancePoseReaderOnBothLoaders() {
+        ClassNode ship = new ClassNode();
+        var field = new FieldNode(0, "restPosition", "Lnet/minecraft/world/phys/Vec3;", null, null);
+        ship.fields.add(field);
+        assertFalse(RingRendererMixinPlugin.hasRestPose(ship));
+        var reader = new MethodNode(0, "holdRestPose", "()V", null, null);
+        ship.methods.add(reader);
+        assertTrue(RingRendererMixinPlugin.hasRestPose(ship));
+        field.desc = "Lnet/minecraft/class_243;";
+        assertTrue(RingRendererMixinPlugin.hasRestPose(ship));
+        reader.access = Opcodes.ACC_STATIC;
+        assertFalse(RingRendererMixinPlugin.hasRestPose(ship));
+        reader.access = 0;
+        field.access = Opcodes.ACC_STATIC;
+        assertFalse(RingRendererMixinPlugin.hasRestPose(ship));
+        field.access = 0;
+        field.desc = "D";
+        assertFalse(RingRendererMixinPlugin.hasRestPose(ship));
     }
 }

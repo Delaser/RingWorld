@@ -77,10 +77,7 @@ public final class RingWorldServer {
     public static Vec3 nearestServerPosition(Level level, Vec3 point, Vec3 reference) {
         if (reference == null || !(level instanceof ServerLevel server)
                 || !RingNether.periodic(level.dimension())) return point;
-        var ring = geometryFor(server);
-        double x = ring.nearestImageX(point.x, reference.x);
-        double z = ring.nearestImageZ(point.z, reference.z);
-        return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
+        return geometryFor(server).nearestImage(point, reference);
     }
 
     /**

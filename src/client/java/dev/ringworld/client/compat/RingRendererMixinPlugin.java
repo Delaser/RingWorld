@@ -13,9 +13,11 @@ import org.spongepowered.asm.service.MixinService;
 public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
-        if (mixin.equals("dev.ringworld.client.mixin.chart.ChartAircraftMixin")) {
+        boolean aircraft = mixin.equals("dev.ringworld.client.mixin.chart.ChartAircraftMixin");
+        if (aircraft || mixin.equals("dev.ringworld.client.mixin.chart.ChartRestPoseMixin")) {
             try {
-                return hasFlightHistory(MixinService.getService().getBytecodeProvider().getClassNode(target));
+                var node = MixinService.getService().getBytecodeProvider().getClassNode(target);
+                return aircraft ? hasFlightHistory(node) : hasRestPose(node);
             } catch (ClassNotFoundException | IOException unavailable) {
                 return false;
             }
@@ -30,6 +32,17 @@ public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
         } catch (IOException error) {
             throw new IllegalStateException("Could not inspect the Sodium renderer", error);
         }
+    }
+
+    /** Check the private pose reader in both named and Fabric intermediary namespaces. */
+    static boolean hasRestPose(ClassNode type) {
+        if (type == null) return false;
+        return type.fields.stream().anyMatch(field -> field.name.equals("restPosition")
+                && (field.access & Opcodes.ACC_STATIC) == 0
+                && (field.desc.equals("Lnet/minecraft/world/phys/Vec3;")
+                    || field.desc.equals("Lnet/minecraft/class_243;")))
+                && type.methods.stream().anyMatch(method -> method.name.equals("holdRestPose")
+                && method.desc.equals("()V") && (method.access & Opcodes.ACC_STATIC) == 0);
     }
 
     /** Skip the adapter if the owner switches to a different interpolation layout. */
