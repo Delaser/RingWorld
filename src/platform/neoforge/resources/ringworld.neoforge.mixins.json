@@ -2,8 +2,8 @@
   "required": true,
   "package": "dev.ringworld.platform.neoforge.mixin",
   "compatibilityLevel": "JAVA_21",
-  "plugin": "dev.ringworld.platform.neoforge.compat.RingCameraBinding",
-  "mixins": ["NeoForgePlayerListMixin", "CannonProjectileMixin", "RailSwitchMixin", "RailCameraMoveMixin", "RailCameraWindowMixin"],
+  "plugin": "dev.ringworld.platform.neoforge.compat.RingOptionalNeoForgeMixins",
+  "mixins": ["NeoForgePlayerListMixin", "CannonProjectileMixin", "RailSwitchMixin", "RailCameraMoveMixin", "RailCameraWindowMixin", "SmallShipsConfigMixin"],
   "client": ["RailCameraCorrectionMixin"],
   "injectors": {"defaultRequire": 1}
 }
