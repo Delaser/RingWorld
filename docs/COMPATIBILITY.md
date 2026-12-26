@@ -172,3 +172,11 @@ occurs with only RingWorld and Fabric API. An unlisted combination is
 - Positive conflict detection is a pure deterministic test. The release gate
   does not install unsupported third-party mods merely to force their startup
   paths.
+
+## Junctions on the periodic railway
+
+An add-on switch can still compare raw node locations after the base track graph
+has already resolved its winding. Compare each incoming and outgoing direction
+using the nearest image in the node's dimension. Each pair starts afresh.
+Keep the original keys, exit ordering algorithm and switch state. Check both
+approaches at X=-2, 0, 2 and a matching inland junction with a reverse branch.

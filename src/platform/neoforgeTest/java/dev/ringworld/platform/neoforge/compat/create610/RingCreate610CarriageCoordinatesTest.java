@@ -2,6 +2,7 @@ package dev.ringworld.platform.neoforge.compat.create610;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ringworld.world.RingGeometry;
@@ -136,5 +137,24 @@ class RingCreate610CarriageCoordinatesTest {
         assertThrows(IllegalStateException.class,
                 () -> RingCreate610CarriageCoordinates.couplingAnchors(
                         Vec3.ZERO, Vec3.ZERO, Vec3.ZERO, null));
+    }
+
+    @Test
+    void exitFilterKeepsForwardBranchesAndRejectsReversalsAtBothImages() {
+        var ring = new RingGeometry(128, 2_048);
+        for (int dir : new int[]{1, -1}) {
+            for (int location : new int[]{2, 0, -2, 160}) {
+                var point = new Vec3(ring.wrapX(location), 170, 12.5);
+                var from = new Vec3(ring.wrapX(location - dir * 4), 170, 12.5);
+                var incoming = from.vectorTo(RingCreate610CarriageCoordinates.pointNear(point, from, ring));
+                var straight = new Vec3(ring.wrapX(location + dir * 8), 170, 12.5);
+                var left = straight.add(0, 0, -6 * dir);
+                var right = straight.add(0, 0, 6 * dir);
+                assertTrue(incoming.dot(point.vectorTo(RingCreate610CarriageCoordinates.pointNear(from, point, ring))) < 0);
+                assertEquals(32, incoming.dot(point.vectorTo(RingCreate610CarriageCoordinates.pointNear(straight, point, ring))));
+                assertEquals(24, incoming.cross(point.vectorTo(RingCreate610CarriageCoordinates.pointNear(left, point, ring))).y);
+                assertEquals(-24, incoming.cross(point.vectorTo(RingCreate610CarriageCoordinates.pointNear(right, point, ring))).y);
+            }
+        }
     }
 }
