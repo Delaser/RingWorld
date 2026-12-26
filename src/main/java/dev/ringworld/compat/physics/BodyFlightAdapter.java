@@ -10,7 +10,8 @@ import org.joml.Vector3dc;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Modifier;
+import java.util.Collection;
+import java.util.List;
 
 /** Sable's public pre-step event and body API. Resolve once, only on the supported optional ABI. */
 public final class BodyFlightAdapter {
@@ -21,13 +22,28 @@ public final class BodyFlightAdapter {
         return Class.forName("dev.ryanhcode.sable." + path, false, BodyFlightAdapter.class.getClassLoader());
     }
 
+    // Looking up a method by name and arguments through reflection links unrelated
+    // signatures too. Some reference ClientLevel even on dedicated servers.
     private static MethodHandle method(Class<?> type, String name, Class<?> result, Class<?>... args)
             throws ReflectiveOperationException {
-        var method = type.getMethod(name, args);
-        if (Modifier.isStatic(method.getModifiers()) || !result.isAssignableFrom(method.getReturnType())) {
-            throw new NoSuchMethodException("Unexpected Sable method signature " + method);
+        return MethodHandles.publicLookup().findVirtual(type, name, MethodType.methodType(result, args));
+    }
+
+    /** Public getters can expose the interface or a covariant implementation. */
+    static MethodHandle getter(Class<?> type, String name, Class<?> preferred, Class<?>... alternatives)
+            throws ReflectiveOperationException {
+        try {
+            return method(type, name, preferred);
+        } catch (NoSuchMethodException absent) {
+            for (Class<?> alternative : alternatives) {
+                try {
+                    return method(type, name, alternative);
+                } catch (NoSuchMethodException next) {
+                    absent.addSuppressed(next);
+                }
+            }
+            throw absent;
         }
-        return MethodHandles.publicLookup().unreflect(method);
     }
 
     BodyFlightAdapter() throws ReflectiveOperationException {
@@ -38,17 +54,17 @@ public final class BodyFlightAdapter {
         var transform = api("companion.math.Pose3d");
         level = method(api("sublevel.system.SubLevelPhysicsSystem"), "getLevel", ServerLevel.class);
         container = lookup.findStatic(plots, "getContainer", MethodType.methodType(plots, Level.class));
-        bodies = method(plots, "getAllSubLevels", Iterable.class);
-        bounds = method(body, "boundingBox", Object.class);
+        bodies = getter(plots, "getAllSubLevels", List.class, Collection.class, Iterable.class);
+        bounds = method(body, "boundingBox", api("companion.math.BoundingBox3dc"));
         top = method(bounds.type().returnType(), "maxY", double.class);
         handle = lookup.findStatic(rigid, "of", MethodType.methodType(rigid, body));
         valid = method(rigid, "isValid", boolean.class);
-        velocity = method(rigid, "getLinearVelocity", Vector3dc.class);
+        velocity = getter(rigid, "getLinearVelocity", Vector3dc.class, Vector3d.class);
         adjust = method(rigid, "addLinearAndAngularVelocity", void.class, Vector3dc.class, Vector3dc.class);
         pose = method(body, "logicalPose", transform);
-        previous = method(body, "lastPose", api("companion.math.Pose3dc"));
+        previous = getter(body, "lastPose", api("companion.math.Pose3dc"), transform);
         position = method(transform, "position", Vector3d.class);
-        orientation = method(transform, "orientation", org.joml.Quaterniondc.class);
+        orientation = getter(transform, "orientation", org.joml.Quaterniondc.class, org.joml.Quaterniond.class);
         relocate = method(rigid, "teleport", void.class, Vector3dc.class, org.joml.Quaterniondc.class);
         refresh = method(body, "updateBoundingBox", void.class);
         rebase = method(body, "forceUpdateGlobalBounds", void.class);

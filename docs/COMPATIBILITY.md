@@ -267,3 +267,9 @@ sample, leaving the storage pivot unchanged. Both dimensions can have
 provider-owned plots. Their address must remain raw. Include a crossing of
 both joins in one tick, a reverse crossing after restart, and a negative
 control at an ordinary neighbouring coordinate.
+
+On a dedicated server, bind optional public methods by complete signatures.
+Even a name-based lookup can link unrelated client-only parameters and
+return types. Keep supported covariant getters explicit. Confirm that the
+server registers both storage and body motion and moves an assembled craft
+through a join, since startup alone can miss a disabled motion hook.
