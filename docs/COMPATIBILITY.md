@@ -348,3 +348,11 @@ against the mapped main classes. The tracked entity field stays in a
 mapped accessor. Both loaders check that all four callbacks are present
 and still select only the expected handlers. Keep native fields and
 string-based native selectors in the mapped pass.
+
+### Shared interaction and storage rules
+
+Block reach, entity reach, projectile clipping and mounted item collection use the same local box projection. The weapon-specific attack calculation also receives a local box on games with that separate path. Minecraft still evaluates the distance, held item and permission checks. The rider's vehicle box moves into the rider's frame **before** the pickup union. Only X wraps in the Overworld. Both horizontal axes wrap in a marked Nether. Ordinary dimensions stay unchanged.
+
+A physical chunk may normalize a block or block entity key only when the projected X and Z both address that chunk. This check also applies during registration and saves. It does not allocate new off-ring storage, grant chunk tickets, or infer ownership from a large coordinate. Pending and conflicting keys retain their original contents.
+
+Regression probes use vanilla boats, dropped items, direct reach, projectile hits and misses, and barrels with inventory. A mod that supplies its own coordinate system must translate to world space before using these rules. Mod-specific bridges are confined to operations outside those engine paths.

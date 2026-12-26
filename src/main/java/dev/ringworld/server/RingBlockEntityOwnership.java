@@ -30,10 +30,13 @@ public final class RingBlockEntityOwnership {
      * destination. A provider can legitimately store blocks at periodic images.
      * Moving their payload to a different chunk's key here would strand it.
      */
-    static BlockPos repairTarget(BlockPos saved, RingGeometry geometry, int ownerX, int ownerZ) {
+    public static BlockPos repairTarget(BlockPos saved, RingGeometry geometry, int ownerX, int ownerZ) {
         int x = geometry.wrapBlockX(saved.getX());
-        if (x == saved.getX() || (x >> 4) != ownerX || (saved.getZ() >> 4) != ownerZ) return saved;
-        return new BlockPos(x, saved.getY(), saved.getZ());
+        int z = geometry.wrapBlockZ(saved.getZ());
+        if ((x == saved.getX() && z == saved.getZ()) || (x >> 4) != ownerX || (z >> 4) != ownerZ) {
+            return saved;
+        }
+        return new BlockPos(x, saved.getY(), z);
     }
 
     public static void reconcileLoadedAliases(LevelChunk chunk, RingGeometry geometry) {

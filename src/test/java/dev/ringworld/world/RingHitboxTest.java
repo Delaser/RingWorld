@@ -47,4 +47,47 @@ class RingHitboxTest {
         var nether = new RingTopology(ring.netherTorus());
         assertTrue(nether.projectBoxNear(target, start.x, start.z).clip(start, end).isPresent());
     }
+
+    @Test
+    void riderAndVehicleUnionStaysLocalWithoutChangingTheStoredVehicle() {
+        for (var space : new RingGeometry[]{ring, ring.netherTorus()}) {
+            var coords = new RingTopology(space);
+            for (int direction : new int[]{-1, 1}) {
+                double x = space.wrapX(direction * .25);
+                double z = space.wrapZ(direction * .25);
+                var rider = new AABB(x - .3, 60, z - .3, x + .3, 62, z + .3);
+                double ax = space.wrapX(-direction * .25);
+                double az = space.wrapZ(-direction * .25);
+                var mount = new AABB(ax - .7, 59, az - .7, ax + .7, 60, az + .7);
+                var nearby = coords.projectBoxNear(mount, x, z);
+                var pickup = rider.minmax(nearby).inflate(1.0, 0.0, 1.0);
+                assertTrue(pickup.getXsize() < 4.0 && pickup.getZsize() < 4.0);
+                assertTrue(pickup.contains(x, 60, z));
+                assertFalse(pickup.contains(x + direction * 16, 60, z));
+                assertEquals(ax, mount.getCenter().x, 1.e-9);
+                assertEquals(az, mount.getCenter().z, 1.e-9);
+                assertSame(nearby, coords.projectBoxNear(nearby, x, z));
+            }
+        }
+    }
+
+    @Test
+    void boxesKeepTheirShapeAcrossMultipleImagesAndNeverWrapOrdinaryWidth() {
+        var pos = new AABB(-4096.25, 30, -2048.5, -4095.25, 32, -2047.5);
+        var nether = new RingTopology(ring.netherTorus());
+        assertEquals(new AABB(-.25, 30, -.5, .75, 32, .5), nether.projectBoxNear(pos, 0, 0));
+        assertEquals(new AABB(-.25, 30, -2048.5, .75, 32, -2047.5), topology.projectBoxNear(pos, 0, 0));
+    }
+
+    @Test
+    void sectionBoxesFollowTheSameAxesAsTheirOwnerAndPreserveWideQueries() {
+        var box = new AABB(-.75, 12, -.75, -.25, 16, -.25);
+        var torus = ring.netherTorus();
+        assertEquals(box.move(2048, 0, 0), RingTopology.storageBox(ring, box));
+        var both = RingTopology.storageBox(torus, box);
+        assertEquals(box.move(2048, 0, 1024), both);
+        assertSame(both, RingTopology.storageBox(torus, both));
+        var wide = new AABB(-2048, 10, -1024, 0, 12, 0);
+        assertSame(wide, RingTopology.storageBox(torus, wide));
+    }
 }
