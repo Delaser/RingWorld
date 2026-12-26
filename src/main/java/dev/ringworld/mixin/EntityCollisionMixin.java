@@ -9,17 +9,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
+import dev.ringworld.world.NativeEntityQueries;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
 
 /** Forge 47 cannot inject into EntityGetter. Keep its default predicates and shape tests intact. */
 @Mixin(Level.class)
-abstract class EntityCollisionMixin implements LevelAccessor {
+abstract class EntityCollisionMixin implements NativeEntityQueries {
     @Override
     public List<VoxelShape> getEntityCollisions(Entity source, AABB query) {
-        var shapes = LevelAccessor.super.getEntityCollisions(source, query);
+        var shapes = ringworld$nativeCollisions(source, query);
         if (shapes.isEmpty() || !((Object) this instanceof ServerLevel world)
                 || !RingWorldServer.periodic(world)) return shapes;
         var center = query.getCenter();
@@ -38,7 +38,7 @@ abstract class EntityCollisionMixin implements LevelAccessor {
 
     @Override
     public boolean isUnobstructed(Entity source, VoxelShape query) {
-        if (!LevelAccessor.super.isUnobstructed(source, query)) return false;
+        if (!ringworld$nativePlacement(source, query)) return false;
         if (query.isEmpty() || !((Object) this instanceof ServerLevel world)
                 || !RingWorldServer.periodic(world)) return true;
         var ring = RingWorldServer.geometryFor(world);
@@ -47,9 +47,10 @@ abstract class EntityCollisionMixin implements LevelAccessor {
                 || ExternalChunkSpace.owns(world, ring, BlockPos.containing(bounds.getCenter()))) return true;
         for (var image : new RingTopology(ring).entityQueryBoxes(bounds)) {
             double dx = image.minX - bounds.minX, dz = image.minZ - bounds.minZ;
-            if ((dx != 0 || dz != 0) && !LevelAccessor.super.isUnobstructed(source, query.move(dx, 0, dz)))
+            if ((dx != 0 || dz != 0) && !ringworld$nativePlacement(source, query.move(dx, 0, dz)))
                 return false;
         }
         return true;
     }
 }
+
