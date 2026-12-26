@@ -25,11 +25,17 @@ public final class RingBlockEntityOwnership {
                 : canonical;
     }
 
+    // A repair may change a legacy key, but it must never move data to another chunk.
+    static boolean ownsRepairTarget(int chunkX, int chunkZ, BlockPos target) {
+        return (target.getX() >> 4) == chunkX && (target.getZ() >> 4) == chunkZ;
+    }
+
     public static void reconcileLoadedAliases(LevelChunk chunk, RingGeometry geometry) {
         for (BlockPos alias : List.copyOf(chunk.getBlockEntities().keySet())) {
             int canonicalX = geometry.wrapBlockX(alias.getX());
             if (canonicalX == alias.getX()) continue;
             BlockPos canonical = new BlockPos(canonicalX, alias.getY(), alias.getZ());
+            if (!ownsRepairTarget(chunk.getPos().x, chunk.getPos().z, canonical)) continue;
             BlockEntity aliasEntity = chunk.getBlockEntities().get(alias);
             if (aliasEntity == null) continue;
             BlockEntity canonicalOwner = chunk.getBlockEntities().get(canonical);

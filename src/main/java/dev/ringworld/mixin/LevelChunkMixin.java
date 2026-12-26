@@ -4,6 +4,7 @@ import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingBlockEntityLoadContext;
 import dev.ringworld.server.RingBlockEntityOwnership;
 import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -73,6 +74,13 @@ abstract class LevelChunkMixin {
             LevelChunk.PostLoadProcessor processor, LevelChunk chunk) {
         if (level instanceof ServerLevel serverLevel && serverLevel.dimension() == Level.OVERWORLD) {
             RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
+            // A shipyard coordinate is the saved owner, never a periodic alias.
+            // Keep the entire post-load pass in the same address space as lookup and save.
+            var owner = chunk.getPos();
+            if (ExternalChunkSpace.owns(level, geometry, owner.x, owner.z)) {
+                processor.run(chunk);
+                return;
+            }
             RingBlockEntityLoadContext.withGeometry(
                     geometry, chunk.getPos(), () -> processor.run(chunk));
             RingBlockEntityOwnership.reconcileLoadedAliases(chunk, geometry);
@@ -138,7 +146,7 @@ abstract class LevelChunkMixin {
         // Preserve the exact coordinates of a provider-owned, non-ring chunk.
         var ownerChunk = ((LevelChunk)(Object)this).getPos();
         if (ownerChunk.x == (position.getX() >> 4) && ownerChunk.z == (position.getZ() >> 4)
-                && dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, ownerChunk.x, ownerChunk.z)) return position;
+                && ExternalChunkSpace.owns(level, geometry, ownerChunk.x, ownerChunk.z)) return position;
         int canonicalX = geometry.wrapBlockX(position.getX());
         return canonicalX == position.getX() && geometry.wrapBlockZ(position.getZ()) == position.getZ()
                 ? position
