@@ -272,10 +272,14 @@ public final class RingWorldServer {
         if (!periodic(world)) return;
         RingGeometry geometry = geometryFor(world);
         ShipCollisionTerrain.tick(world, geometry);
-        // The server owns exactly one circumference plane. Clients may keep a
-        // nearby presentation image for smooth seam rendering, but no world-space entity
-        // position outside [0, C) survives the authoritative tick boundary.
+        // A provider-owned seat positions its passenger in the ship's physical
+        // frame. Folding only the passenger makes VS unwatch the ship and
+        // expands the player's vehicle search across an entire circumference.
+        // Section keys stay canonical. Resume normal folding on dismount.
         for (Entity entity : world.getAllEntities()) {
+            Entity vehicle = entity.getVehicle();
+            if (vehicle != null && dev.ringworld.world.ExternalChunkSpace.owns(
+                    world, geometry, vehicle.blockPosition())) continue;
             canonicalizeEntityPosition(entity, geometry);
         }
         if (geometry.toroidal()) return;
