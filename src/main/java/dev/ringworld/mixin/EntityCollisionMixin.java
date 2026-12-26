@@ -56,4 +56,3 @@ abstract class EntityCollisionMixin implements NativeEntityQueries {
         return true;
     }
 }
-
