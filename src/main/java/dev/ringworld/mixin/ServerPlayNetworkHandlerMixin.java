@@ -121,6 +121,7 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
         Entity vehicle = player.getRootVehicle();
         if (!RingWorldServer.periodic(world) || vehicle == player) return packet.getX();
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry, vehicle.blockPosition())) return packet.getX();
         return geometry.nearestImageX(packet.getX(), vehicle.getX());
     }
 
@@ -133,6 +134,7 @@ abstract class ServerPlayNetworkHandlerMixin implements RingPlayerMovementAccess
         Entity vehicle = player.getRootVehicle();
         if (!RingWorldServer.periodic(world) || vehicle == player) return packet.getZ();
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry, vehicle.blockPosition())) return packet.getZ();
         return geometry.nearestImageZ(packet.getZ(), vehicle.getZ());
     }
 

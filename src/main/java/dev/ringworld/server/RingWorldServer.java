@@ -98,6 +98,9 @@ public final class RingWorldServer {
         if (reference == null || !(level instanceof ServerLevel server)
                 || !RingNether.periodic(level.dimension())) return point;
         var ring = geometryFor(server);
+        if (dev.ringworld.world.ExternalChunkSpace.owns(level, ring, BlockPos.containing(point))
+                || dev.ringworld.world.ExternalChunkSpace.owns(level, ring, BlockPos.containing(reference)))
+            return point;
         double x = ring.nearestImageX(point.x, reference.x);
         double z = ring.nearestImageZ(point.z, reference.z);
         return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
@@ -272,14 +275,7 @@ public final class RingWorldServer {
         if (!periodic(world)) return;
         RingGeometry geometry = geometryFor(world);
         ShipCollisionTerrain.tick(world, geometry);
-        // A provider-owned seat positions its passenger in the ship's physical
-        // frame. Folding only the passenger makes VS unwatch the ship and
-        // expands the player's vehicle search across an entire circumference.
-        // Section keys stay canonical. Resume normal folding on dismount.
         for (Entity entity : world.getAllEntities()) {
-            Entity vehicle = entity.getVehicle();
-            if (vehicle != null && dev.ringworld.world.ExternalChunkSpace.owns(
-                    world, geometry, vehicle.blockPosition())) continue;
             canonicalizeEntityPosition(entity, geometry);
         }
         if (geometry.toroidal()) return;
@@ -307,6 +303,13 @@ public final class RingWorldServer {
         double canonicalZ = geometry.wrapZ(entity.getZ());
         if (canonicalX == sourceX && canonicalZ == entity.getZ()) return 0.0;
         if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry, entity.blockPosition())) return 0.0;
+        // A provider-owned seat positions its passenger in the ship's physical
+        // frame. Folding only the passenger makes VS unwatch the ship and
+        // expands the player's vehicle search across an entire circumference.
+        // Section keys stay canonical. Resume normal folding on dismount.
+        Entity vehicle = entity.getVehicle();
+        if (vehicle != null && dev.ringworld.world.ExternalChunkSpace.owns(
+                world, geometry, vehicle.blockPosition())) return 0.0;
         entity.setPos(canonicalX, entity.getY(), canonicalZ);
         double shift = canonicalX - sourceX;
         if (entity instanceof RingEntityFoldAccess access) {

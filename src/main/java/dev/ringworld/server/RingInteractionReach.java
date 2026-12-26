@@ -5,7 +5,6 @@ import dev.ringworld.world.RingGeometry;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import dev.ringworld.world.RingTopology;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
@@ -77,7 +76,6 @@ public final class RingInteractionReach {
     }
 
     public static AABB nearestBox(ServerPlayer player, AABB box) {
-        if (player.serverLevel().dimension() != Level.OVERWORLD) return box;
-        return new RingTopology(RingWorldServer.geometryFor(player.serverLevel())).projectBoxNear(box, player.getX());
+        return RingWorldServer.localHitbox(player.serverLevel(), box, player.position());
     }
 }

@@ -147,6 +147,15 @@ public final class RingTopology {
         return canonicalBox.move(projectedCenter - centerX, 0.0, 0.0);
     }
 
+    /** Compare section members at their canonical storage coordinates on both periodic axes. */
+    public AABB storageBox(AABB box) {
+        AABB x = canonicalBox(box);
+        if (!geometry.toroidal() || x.getZsize() >= geometry.widthBlocks()) return x;
+        double center = (x.minZ + x.maxZ) * 0.5;
+        double dz = geometry.wrapZ(center) - center;
+        return dz == 0 ? x : x.move(0, 0, dz);
+    }
+
     /** Moves a small chart-space box onto the single canonical storage plane. */
     public AABB canonicalBox(AABB chartBox) {
         if (chartBox.getXsize() >= geometry.circumferenceBlocks()) return chartBox;

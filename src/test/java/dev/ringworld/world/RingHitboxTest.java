@@ -47,4 +47,27 @@ class RingHitboxTest {
         var nether = new RingTopology(ring.netherTorus());
         assertTrue(nether.projectBoxNear(target, start.x, start.z).clip(start, end).isPresent());
     }
+
+    @Test void pickupUnionAndCollisionStayLocalInBothDirectionsAndAtTorusCorners() {
+        for (var geometry : new RingGeometry[]{ring, ring.netherTorus()}) {
+            var images = new RingTopology(geometry);
+            for (int sign : new int[]{-1, 1}) {
+                double x = geometry.wrapX(sign * .25);
+                double z = geometry.toroidal() ? geometry.wrapZ(sign * .25) : 0;
+                var rider = new AABB(x-.3, 180, z-.3, x+.3, 182, z+.3);
+                var local = rider.move(-sign*.5, 0, geometry.toroidal() ? -sign*.5 : 0);
+                var stored = images.storageBox(local);
+                assertFalse(rider.intersects(stored));
+                var projected = images.projectBoxNear(stored, x, z);
+                assertTrue(rider.intersects(projected));
+                var pickup = rider.minmax(projected).inflate(1, 0, 1);
+                assertTrue(pickup.getXsize() < 3.11 && pickup.getZsize() < 3.11);
+                assertFalse(pickup.contains(33.5, 181, z));
+                assertTrue(pickup.contains(x, 181, z));
+                assertTrue(images.entityQueryBoxes(pickup).stream().anyMatch(stored::intersects));
+                assertEquals(local.getCenter().z, projected.getCenter().z, 1e-8);
+                assertEquals(local.getCenter().x, projected.getCenter().x, 1e-8);
+            }
+        }
+    }
 }

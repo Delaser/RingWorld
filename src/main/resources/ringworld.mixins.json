@@ -49,6 +49,8 @@
     "ProjectileUtilMixin",
     "CannonProjectileMixin",
     "ShipDistanceMixin",
+    "MountedPickupMixin",
+    "EntityCollisionMixin",
     "RaidFixtureAccessor",
     "RaidMixin",
     "RaiderMoveThroughVillageGoalMixin",

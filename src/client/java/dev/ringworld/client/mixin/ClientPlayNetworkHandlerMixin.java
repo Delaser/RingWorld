@@ -169,6 +169,9 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return canonicalX;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return canonicalX;
+        if (ExternalChunkSpace.owns(client.level, geometry, client.player.getRootVehicle().blockPosition())
+                || ExternalChunkSpace.owns(client.level, geometry, (int) Math.floor(packet.getX()) >> 4,
+                        (int) Math.floor(packet.getZ()) >> 4)) return canonicalX;
         return geometry.nearestImageX(canonicalX, client.player.getRootVehicle().getX());
     }
 
@@ -182,6 +185,9 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return canonicalZ;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return canonicalZ;
+        if (ExternalChunkSpace.owns(client.level, geometry, client.player.getRootVehicle().blockPosition())
+                || ExternalChunkSpace.owns(client.level, geometry, (int) Math.floor(packet.getX()) >> 4,
+                        (int) Math.floor(packet.getZ()) >> 4)) return canonicalZ;
         return geometry.nearestImageZ(canonicalZ, client.player.getRootVehicle().getZ());
     }
 
