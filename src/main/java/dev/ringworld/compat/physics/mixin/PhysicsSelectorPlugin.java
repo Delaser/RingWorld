@@ -2,6 +2,7 @@ package dev.ringworld.compat.physics.mixin;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
 import org.objectweb.asm.Type;
 import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;
@@ -17,13 +18,14 @@ import org.spongepowered.asm.mixin.injection.selectors.TargetSelector;
 /**
  * Mixin excludes already merged callbacks from plural selectors, including
  * regexes. Select one named callback without depending on its generated id.
- * The two injectors separately match the exact physics math descriptors.
+ * The injectors separately match the exact physics math descriptors.
  */
 public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
     @ITargetSelectorDynamic.SelectorId(namespace = "ringworld", value = "attachment")
     public record Attachment(String suffix) implements ITargetSelectorDynamic {
         public static Attachment parse(String input, ISelectorContext context) {
-            if (!input.equals("tick") && !input.equals("pre") && !input.equals("canInteractWithBlock")) {
+            if (!input.equals("tick") && !input.equals("pre") && !input.equals("canInteractWithBlock")
+                    && !input.equals("fixRidingBoundingBox")) {
                 throw new IllegalArgumentException(input);
             }
             return new Attachment("$sable$" + input);
@@ -38,6 +40,12 @@ public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
 
         @Override public <T> MatchResult match(ElementNode<T> node) {
             String name = node.getName();
+            if (suffix.equals("$sable$fixRidingBoundingBox")) {
+                String box = Type.getDescriptor(AABB.class);
+                return name != null && name.startsWith("redirect$") && name.endsWith(suffix)
+                        && node.getDesc().equals("(" + box + box + ")" + box)
+                        ? MatchResult.EXACT_MATCH : MatchResult.NONE;
+            }
             if (name == null || !name.startsWith("handler$") || !name.endsWith(suffix)) {
                 return MatchResult.NONE;
             }

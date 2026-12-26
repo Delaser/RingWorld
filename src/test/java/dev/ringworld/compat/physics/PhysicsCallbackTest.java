@@ -30,7 +30,22 @@ final class PhysicsCallbackTest {
         assertThrows(IllegalArgumentException.class, () -> Attachment.parse("other", null));
     }
 
-    @Test void allFourRuntimeSelectorsArePresentWithoutNativeFields() throws IOException {
+    @Test void physicalSeatOnlyMatchesTheTwoBoxRedirect() {
+        var owner = new ClassNode();
+        var method = new MethodNode();
+        var selector = Attachment.parse("fixRidingBoundingBox", null);
+        method.name = "redirect$abc123$sable$fixRidingBoundingBox";
+        String box = org.objectweb.asm.Type.getDescriptor(net.minecraft.world.phys.AABB.class);
+        method.desc = "(" + box + box + ")" + box;
+        assertEquals(MatchResult.EXACT_MATCH, selector.match(ElementNode.of(owner, method)));
+        method.name = "handler$abc123$sable$fixRidingBoundingBox";
+        assertEquals(MatchResult.NONE, selector.match(ElementNode.of(owner, method)));
+        method.name = "redirect$abc123$sable$fixRidingBoundingBox";
+        method.desc = "(" + box + ")" + box;
+        assertEquals(MatchResult.NONE, selector.match(ElementNode.of(owner, method)));
+    }
+
+    @Test void runtimeSelectorsArePresentWithoutNativeFields() throws IOException {
         for (String name : List.of("Deck", "Passenger", "Reach")) {
             String resource = "dev/ringworld/compat/physics/mixin/Physics" + name + "Mixin.class";
             var node = new ClassNode();
@@ -53,10 +68,15 @@ final class PhysicsCallbackTest {
                     selectors.add((String) targets.getFirst());
                 }
             }
+            if (name.equals("Reach")) {
+                assertEquals(List.of("@ringworld:attachment(canInteractWithBlock)",
+                        "@ringworld:attachment(fixRidingBoundingBox)"), selectors.stream().sorted().toList());
+                continue;
+            }
             String expected = switch (name) {
                 case "Deck" -> "tick";
                 case "Passenger" -> "pre";
-                default -> "canInteractWithBlock";
+                default -> throw new AssertionError(name);
             };
             assertEquals(java.util.Collections.nCopies(name.equals("Deck") ? 2 : 1,
                     "@ringworld:attachment(" + expected + ")"), selectors);
