@@ -69,4 +69,14 @@ public class ExternalChunkSpaceTest {
         assertTrue(ExternalChunkSpace.outsidePlayableArea(torus, -1791873, 768127));
         assertFalse(ExternalChunkSpace.owns(null, torus, -1791873, 768127));
     }
+
+    @Test void worldQueriesNeverInferAPhysicalTransformFromCoordinatesAlone() {
+        var ring = new RingGeometry(128, 2048);
+        var point = new net.minecraft.world.phys.Vec3(-28669952.5, 128, 12290046.5);
+        var box = new net.minecraft.world.phys.AABB(point, point.add(.3, .3, .3));
+        for (var geometry : new RingGeometry[]{ring, ring.netherTorus()}) {
+            assertSame(point, ExternalChunkSpace.physicalPoint(null, geometry, point));
+            assertSame(box, ExternalChunkSpace.physicalBounds(null, geometry, box));
+        }
+    }
 }

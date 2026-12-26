@@ -88,9 +88,13 @@ public final class RingWorldServer {
         if (!(level instanceof ServerLevel server) || !periodic(server)) return box;
         var ring = geometryFor(server);
         if (RingTopology.isLocalBox(ring, box, start.x, start.z)) return box;
-        if (ExternalChunkSpace.owns(level, ring, BlockPos.containing(start))
-                || ExternalChunkSpace.owns(level, ring, BlockPos.containing(box.getCenter()))) return box;
-        return new RingTopology(ring).projectBoxNear(box, start.x, start.z);
+        if (ExternalChunkSpace.owns(level, ring, BlockPos.containing(start))) return box;
+        // A retained seat can supply a private storage AABB even while the rider is in world space.
+        // Transform before taking the nearest image, never union a plot address with a world box.
+        AABB physical = ExternalChunkSpace.physicalBounds(level, ring, box);
+        if (RingTopology.isLocalBox(ring, physical, start.x, start.z)) return physical;
+        if (ExternalChunkSpace.owns(level, ring, BlockPos.containing(physical.getCenter()))) return box;
+        return new RingTopology(ring).projectBoxNear(physical, start.x, start.z);
     }
 
     /** Local position for comparing consecutive samples or a pair of interacting points. */

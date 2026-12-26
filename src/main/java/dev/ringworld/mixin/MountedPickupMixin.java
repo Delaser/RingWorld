@@ -15,6 +15,14 @@ abstract class MountedPickupMixin {
             index = 0)
     private AABB ringworld$localMount(AABB mount) {
         Player rider = (Player) (Object) this;
-        return RingWorldServer.localHitbox(rider.level(), mount, rider.position());
+        AABB local = RingWorldServer.localHitbox(rider.level(), mount, rider.getBoundingBox().getCenter());
+        if (rider.level() instanceof net.minecraft.server.level.ServerLevel world && RingWorldServer.periodic(world)) {
+            var ring = RingWorldServer.geometryFor(world);
+            // Never extend a pickup into another coordinate space if the optional transform is absent.
+            if (dev.ringworld.world.ExternalChunkSpace.owns(world, ring, net.minecraft.core.BlockPos.containing(local.getCenter()))
+                    != dev.ringworld.world.ExternalChunkSpace.owns(world, ring, rider.blockPosition()))
+                return rider.getBoundingBox();
+        }
+        return local;
     }
 }

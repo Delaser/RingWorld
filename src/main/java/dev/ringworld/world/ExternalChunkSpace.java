@@ -1,6 +1,9 @@
 package dev.ringworld.world;
 
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import java.lang.invoke.MethodHandle;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -16,6 +19,42 @@ public final class ExternalChunkSpace {
     private static final class OptionalApi {
         static final Provider OWNER = bind(false);
         static final Provider YARD = bind(true);
+    }
+
+    // These are view conversions only. Never use a transformed point for saving or ticket ownership.
+    private static final class Transforms {
+        static final MethodHandle POINT = lookup("toWorldCoordinates", Vec3.class);
+        static final MethodHandle BOX = lookup("transformAabbToWorld", AABB.class);
+
+        static MethodHandle lookup(String name, Class<?> type) {
+            try {
+                var api = Class.forName("org.valkyrienskies.mod.common.VSGameUtilsKt", false,
+                        ExternalChunkSpace.class.getClassLoader());
+                return MethodHandles.publicLookup().findStatic(api, name, MethodType.methodType(type, Level.class, type));
+            } catch (ReflectiveOperationException unavailable) {
+                return null;
+            }
+        }
+    }
+
+    public static Vec3 physicalPoint(Level level, RingGeometry ring, Vec3 point) {
+        if (!owns(level, ring, net.minecraft.core.BlockPos.containing(point)) || Transforms.POINT == null)
+            return point;
+        try {
+            return (Vec3) Transforms.POINT.invokeExact(level, point);
+        } catch (Throwable failure) {
+            throw new IllegalStateException("Cannot resolve ship interaction position", failure);
+        }
+    }
+
+    public static AABB physicalBounds(Level level, RingGeometry ring, AABB bounds) {
+        if (!owns(level, ring, net.minecraft.core.BlockPos.containing(bounds.getCenter())) || Transforms.BOX == null)
+            return bounds;
+        try {
+            return (AABB) Transforms.BOX.invokeExact(level, bounds);
+        } catch (Throwable failure) {
+            throw new IllegalStateException("Cannot resolve ship collision bounds", failure);
+        }
     }
 
     private static Provider bind(boolean yard) {

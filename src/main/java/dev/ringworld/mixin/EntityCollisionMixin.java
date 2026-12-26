@@ -31,7 +31,10 @@ abstract class EntityCollisionMixin implements NativeEntityQueries {
             var local = RingWorldServer.localHitbox(world, bounds, center);
             if (local == bounds) continue;
             if (moved == null) moved = new ArrayList<>(shapes);
-            moved.set(i, shape.move(local.minX - bounds.minX, 0, local.minZ - bounds.minZ));
+            // The provider may also rotate and elevate a storage-space box.
+            if (ExternalChunkSpace.owns(world, RingWorldServer.geometryFor(world), BlockPos.containing(bounds.getCenter())))
+                moved.set(i, net.minecraft.world.phys.shapes.Shapes.create(local));
+            else moved.set(i, shape.move(local.minX - bounds.minX, 0, local.minZ - bounds.minZ));
         }
         return moved == null ? shapes : List.copyOf(moved);
     }
