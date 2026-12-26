@@ -37,7 +37,7 @@ public abstract class RailwaySavedDataMixin {
         RingTrackCompatibilitySchema schema =
                 RingCreate608TrackRuntime.schemaFor(server.overworld());
         return RingCreate608TrackRuntime.withGraphContext(
-                schema, true, () -> original.call(server));
+                schema, true, () -> dev.ringworld.server.RingNether.withSavedGraphTopology(server, () -> original.call(server)));
     }
 
     @Inject(method = "load(Lnet/minecraft/nbt/CompoundTag;"

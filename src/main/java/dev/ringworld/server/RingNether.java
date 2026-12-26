@@ -30,7 +30,30 @@ public final class RingNether {
         clientGeometry = geometry;
     }
 
+    // Create may read the Overworld's shared railway data before the Nether level exists.
+    // Scope the saved topology to that read, including the unmarked case, without
+    // publishing a session or enabling terrain wrapping before generator attachment.
+    private static final ThreadLocal<java.util.Optional<RingGeometry>> reading = new ThreadLocal<>();
+
+    public static <T> T withSavedGraphTopology(MinecraftServer server, java.util.function.Supplier<T> load) {
+        return withSavedGraphTopology(marked(marker(server)) ? RingWorldServer.geometryFor(server.overworld()).netherTorus()
+                : null, load);
+    }
+
+    static <T> T withSavedGraphTopology(RingGeometry saved, java.util.function.Supplier<T> load) {
+        var previous = reading.get();
+        reading.set(java.util.Optional.ofNullable(saved));
+        try {
+            return load.get();
+        } finally {
+            if (previous == null) reading.remove();
+            else reading.set(previous);
+        }
+    }
+
     public static RingGeometry forGraph() {
+        var saved = reading.get();
+        if (saved != null) return saved.orElse(null);
         Session s = active;
         return s == null ? clientGeometry : s.geometry;
     }
