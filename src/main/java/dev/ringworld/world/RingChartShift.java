@@ -1,13 +1,23 @@
 package dev.ringworld.world;
 
 /**
- * Translation of the entire client presentation chart, in blocks. The unit
- * is a multiple of both the period and the rotating section grid, so every
+ * Translation in the client presentation chart, in blocks. For a full rebase
+ * the unit is a multiple of the period and the rotating section grid, so every
  * section keeps its compiled mesh and index. No lap counter is persisted.
  */
 public record RingChartShift(int dx, int dz) {
     public static final RingChartShift NONE = new RingChartShift(0, 0);
     public static final int MIN_INTERVAL = 65_536;
+
+    /** A new entity has no resident sections yet. Only the world periods constrain its shift. */
+    public static RingChartShift forSpawn(RingGeometry ring, double x, double z, double eyeX, double eyeZ) {
+        if (ring == null || !Double.isFinite(x) || !Double.isFinite(z)
+                || !Double.isFinite(eyeX) || !Double.isFinite(eyeZ)) return NONE;
+        long dx = Math.round(ring.nearestImageX(x, eyeX) - x);
+        long dz = Math.round(ring.nearestImageZ(z, eyeZ) - z);
+        if (dx != (int) dx || dz != (int) dz || (dx == 0 && dz == 0)) return NONE;
+        return new RingChartShift((int) dx, (int) dz);
+    }
 
     public static RingChartShift plan(RingGeometry ring, double x, double z, int grid) {
         if (ring == null || grid <= 0) return NONE;

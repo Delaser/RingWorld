@@ -6,7 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
+import dev.ringworld.world.ExternalChunkSpace;
 import net.minecraft.world.level.entity.EntityAccess;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,6 +29,7 @@ abstract class ServerEntityManagerListenerMixin {
             return SectionPos.asLong(pos);
         }
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (ExternalChunkSpace.owns(world, geometry, pos)) return SectionPos.asLong(pos);
         return SectionPos.asLong(
                 Math.floorDiv(geometry.wrapBlockX(pos.getX()), 16),
                 SectionPos.blockToSectionCoord(pos.getY()),

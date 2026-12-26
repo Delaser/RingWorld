@@ -22,7 +22,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
@@ -101,21 +100,6 @@ abstract class ClientPlayNetworkHandlerMixin {
         client.levelRenderer.needsUpdate();
         RingWorldMod.LOGGER.debug("Re-keyed client chunk chart from {},{} to {},{}",
                 previousX, previousZ, nextX, nextZ);
-    }
-
-    @ModifyVariable(method = "handleAddEntity", at = @At("HEAD"), argsOnly = true)
-    private ClientboundAddEntityPacket ringworld$projectEntitySpawn(ClientboundAddEntityPacket packet) {
-        Minecraft client = Minecraft.getInstance();
-        if (!client.isSameThread()) return packet;
-        RingGeometry geometry = ClientRingState.terrainGeometry();
-        if (geometry == null || client.player == null) return packet;
-        double logicalX = geometry.nearestImageX(packet.getX(), client.player.getX());
-        double logicalZ = mapZ(packet.getZ());
-        if (logicalX == packet.getX() && logicalZ == packet.getZ()) return packet;
-        return new ClientboundAddEntityPacket(packet.getId(), packet.getUUID(),
-                logicalX, packet.getY(), logicalZ, packet.getXRot(), packet.getYRot(),
-                packet.getType(), packet.getData(),
-                new Vec3(packet.getXa(), packet.getYa(), packet.getZa()), packet.getYHeadRot());
     }
 
     /**

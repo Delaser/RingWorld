@@ -48,4 +48,20 @@ class RingChartShiftTest {
             assertSame(RingChartShift.NONE, RingChartShift.plan(RING, previous + dx, 0, 17));
         }
     }
+
+    @Test void spawnUsesTheNearestImageWithoutAFullGridRebase() {
+        assertEquals(new RingChartShift(-2048, 0), RingChartShift.forSpawn(RING, 2047.75, 12, 1, -9999));
+        assertEquals(new RingChartShift(2048, 0), RingChartShift.forSpawn(RING, 0.125, 12, 2047, 0));
+        assertEquals(new RingChartShift(-2048, 1024),
+                RingChartShift.forSpawn(RING.netherTorus(), 2040.1, 0.75, -5, 1022));
+        assertEquals(new RingChartShift(2048 * 12, 0),
+                RingChartShift.forSpawn(RING, -0.5, 0, 2048 * 12 + 6, 0));
+    }
+
+    @Test void spawnLeavesAnAlreadyLocalOrInvalidPositionUntouched() {
+        assertSame(RingChartShift.NONE, RingChartShift.forSpawn(RING, -0.25, 16, 1, 0));
+        assertSame(RingChartShift.NONE, RingChartShift.forSpawn(null, 2047, 0, 1, 0));
+        assertSame(RingChartShift.NONE, RingChartShift.forSpawn(RING, 2047, 0, Double.NaN, 0));
+        assertSame(RingChartShift.NONE, RingChartShift.forSpawn(RING, 2047, 0, 1e15, 0));
+    }
 }

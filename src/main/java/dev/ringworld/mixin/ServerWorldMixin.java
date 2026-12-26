@@ -52,7 +52,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
                 ? RingWorldServer.attachTickSchedulerGeometry(world)
                 : dev.ringworld.server.RingNether.attach(world);
         if (geometry == null) return;
-        ((RingEntityManagerAccess) entityManager).ringworld$setGeometry(geometry);
+        ((RingEntityManagerAccess) entityManager).ringworld$setLevel(world, geometry);
         ((RingTickSchedulerAccess) blockTicks).ringworld$setLevel(world, geometry);
         ((RingTickSchedulerAccess) fluidTicks).ringworld$setLevel(world, geometry);
     }

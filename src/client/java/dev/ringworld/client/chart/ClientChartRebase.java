@@ -37,7 +37,11 @@ public final class ClientChartRebase {
         if (!((ChartLighting) level).ringworld$prepareLighting()) return;
         ChartParticipant.shift(level, shift);
         ChartParticipant.shift(storage, shift);
-        for (Entity entity : entities) ((ChartHistory) entity).ringworld$shiftHistory(shift);
+        var geometry = ClientRingState.terrainGeometry();
+        for (Entity entity : entities) {
+            if (geometry != null && dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, entity.blockPosition())) continue;
+            ((ChartHistory) entity).ringworld$shiftHistory(shift);
+        }
         ChartParticipant.shift(client.particleEngine, shift);
         ChartParticipant.shift(client.gameRenderer.getMainCamera(), shift);
         ChartParticipant.shift(client.levelRenderer, shift);
