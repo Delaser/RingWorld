@@ -28,8 +28,24 @@ provider check protects ordinary position packets and the exact clicked face.
 Server reach falls through to the plot owner. The optional NeoForge hook
 changes the eye argument of Sable's block-distance calculation, preserving its
 rotation, reach limit and rejection of distant hits. Normal terrain, the Nether
-torus and saves retain their existing formats. The optional integration targets
-the verified 2.0.6 and 2.0.7 APIs.
+torus and saves retain their existing formats.
+
+## Handling Sable updates
+
+On 1.21.1 NeoForge the mod ID enables discovery. The version is logged only.
+RingWorld resolves the static `SubLevelContainer.getContainer(Level)` and
+the instance method `boolean inBounds(int, int)` once. The alternative
+`boolean inBounds(ChunkPos)` takes the same signed chunk coordinates.
+A level without a container owns no plots. If Sable is installed but neither
+contract can be bound, startup stops before world load to avoid remapping
+private chunks into terrain. Without Sable the adapter does nothing.
+
+Pose conversion and flight corrections bind separately. Check the log for
+warnings about lost seam reach, tracking or flight support before flying near
+the seam. A change to an optional API leaves plot protection installed.
+Method signatures cannot detect a change in meaning, or guarantee that a
+new release retains its internal injection sites. Repeat the gameplay checks
+after a major update.
 
 ## Reproduction on a disposable copy
 
@@ -66,8 +82,23 @@ interaction problem and is not the target configuration.
   with server X 2047.5 and placed gold from the other side. The host retained
   both edits. Both players could see the ship.
 - Sable logged an early movement packet for an unknown sublevel on some
-  integrated hosts at assembly. The body then appeared and passed the
-  interaction checks. No such error was recorded on the guest or reopen.
+  integrated hosts at assembly and once on the guest in the updated adapter
+  run. The body appeared and passed both interaction checks. Neither reopen
+  showed that message.
 - The two-client run used an integrated host. Dedicated server deployments,
   extended flights, other ship designs and custom build restrictions remain
   outside this test.
+
+## Version-independent regression checks
+
+The updated adapter passed the 21.1.268 seam assembly, fresh-process reopen
+and two-player interaction checks with Sable 2.0.7. An isolated copy with
+only the Sable version label changed to a fictitious value also passed the
+assembly and edit checks. This tests version independence with unchanged
+code. It does not predict the behaviour of an unreleased Sable build.
+
+The loader reached GUI initialization without Sable. A disposable stub with
+the Sable mod ID and no plot API stopped mod construction with the explicit
+storage diagnostic before opening a world. Neither startup control opened a
+save. Automated tests also cover both supported bounds signatures, signed
+chunk coordinates, an absent level container and incompatible methods.

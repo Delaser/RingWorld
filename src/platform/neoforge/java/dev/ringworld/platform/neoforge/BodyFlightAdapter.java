@@ -11,10 +11,12 @@ import org.joml.Vector3dc;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import java.util.List;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Modifier;
 
 /** Sable's public pre-step event and body API. Resolve once, only on the supported optional ABI. */
 final class BodyFlightAdapter {
+    private final Class<? extends Event> event, post;
     private final MethodHandle postPhysics, pose, previous, position, orientation, relocate, refresh, rebase;
     private final MethodHandle physics, step, level, container, bodies, bounds, top, handle, valid, velocity, adjust;
 
@@ -22,36 +24,46 @@ final class BodyFlightAdapter {
         return Class.forName("dev.ryanhcode.sable." + path, false, BodyFlightAdapter.class.getClassLoader());
     }
 
-    private static MethodHandle method(Class<?> type, String name, Class<?>... args)
+    private static MethodHandle method(Class<?> type, String name, Class<?> result, Class<?>... args)
             throws ReflectiveOperationException {
-        return MethodHandles.publicLookup().unreflect(type.getMethod(name, args));
+        var method = type.getMethod(name, args);
+        if (Modifier.isStatic(method.getModifiers()) || !result.isAssignableFrom(method.getReturnType())) {
+            throw new NoSuchMethodException("Unexpected Sable method signature " + method);
+        }
+        return MethodHandles.publicLookup().unreflect(method);
     }
 
     BodyFlightAdapter() throws ReflectiveOperationException {
-        var event = api("neoforge.event.ForgeSablePrePhysicsTickEvent").asSubclass(Event.class);
-        physics = method(event, "getPhysicsSystem");
-        step = method(event, "getTimeStep");
-        level = method(physics.type().returnType(), "getLevel");
-        container = method(api("api.sublevel.SubLevelContainer"), "getContainer", ServerLevel.class);
-        bodies = method(container.type().returnType(), "getAllSubLevels");
+        event = api("neoforge.event.ForgeSablePrePhysicsTickEvent").asSubclass(Event.class);
+        post = api("neoforge.event.ForgeSablePostPhysicsTickEvent").asSubclass(Event.class);
+        var lookup = MethodHandles.publicLookup();
+        var plots = api("api.sublevel.SubLevelContainer");
         var body = api("sublevel.ServerSubLevel");
-        bounds = method(body, "boundingBox");
-        top = method(bounds.type().returnType(), "maxY");
         var rigid = api("api.physics.handle.RigidBodyHandle");
-        handle = method(rigid, "of", body);
-        valid = method(rigid, "isValid");
-        velocity = method(rigid, "getLinearVelocity");
-        adjust = method(rigid, "addLinearAndAngularVelocity", Vector3dc.class, Vector3dc.class);
-        var post = api("neoforge.event.ForgeSablePostPhysicsTickEvent").asSubclass(Event.class);
-        postPhysics = method(post, "getPhysicsSystem");
-        pose = method(body, "logicalPose");
-        previous = method(body, "lastPose");
         var transform = api("companion.math.Pose3d");
-        position = method(transform, "position");
-        orientation = method(transform, "orientation");
-        relocate = method(rigid, "teleport", Vector3dc.class, org.joml.Quaterniondc.class);
-        refresh = method(body, "updateBoundingBox");
-        rebase = method(body, "forceUpdateGlobalBounds");
+        physics = method(event, "getPhysicsSystem", Object.class);
+        postPhysics = method(post, "getPhysicsSystem", physics.type().returnType());
+        step = method(event, "getTimeStep", double.class);
+        level = method(physics.type().returnType(), "getLevel", ServerLevel.class);
+        container = lookup.findStatic(plots, "getContainer", MethodType.methodType(plots, Level.class));
+        bodies = method(plots, "getAllSubLevels", Iterable.class);
+        bounds = method(body, "boundingBox", Object.class);
+        top = method(bounds.type().returnType(), "maxY", double.class);
+        handle = lookup.findStatic(rigid, "of", MethodType.methodType(rigid, body));
+        valid = method(rigid, "isValid", boolean.class);
+        velocity = method(rigid, "getLinearVelocity", Vector3dc.class);
+        adjust = method(rigid, "addLinearAndAngularVelocity", void.class, Vector3dc.class, Vector3dc.class);
+        pose = method(body, "logicalPose", transform);
+        previous = method(body, "lastPose", api("companion.math.Pose3dc"));
+        position = method(transform, "position", Vector3d.class);
+        orientation = method(transform, "orientation", org.joml.Quaterniondc.class);
+        relocate = method(rigid, "teleport", void.class, Vector3dc.class, org.joml.Quaterniondc.class);
+        refresh = method(body, "updateBoundingBox", void.class);
+        rebase = method(body, "forceUpdateGlobalBounds", void.class);
+    }
+
+    /** Install neither listener until both sides of the step have been resolved. */
+    void register() {
         NeoForge.EVENT_BUS.addListener(event, this::beforeStep);
         NeoForge.EVENT_BUS.addListener(post, this::afterStep);
     }
@@ -62,7 +74,7 @@ final class BodyFlightAdapter {
             ServerLevel world = (ServerLevel)level.invoke(postPhysics.invoke(event));
             if (world.dimension() != Level.OVERWORLD || !RingWorldServer.periodic(world)) return;
             var ring = RingWorldServer.geometryFor(world);
-            for (Object body : (List<?>)bodies.invoke(container.invoke(world))) {
+            for (Object body : (Iterable<?>)bodies.invoke(container.invoke(world))) {
                 Object current = pose.invoke(body);
                 Vector3d p = (Vector3d)position.invoke(current);
                 if (!p.isFinite()) continue;
@@ -102,7 +114,7 @@ final class BodyFlightAdapter {
             if (world.dimension() != Level.OVERWORLD || !RingWorldServer.periodic(world)) return;
             var ring = RingWorldServer.geometryFor(world);
             double seconds = (double)step.invoke(event);
-            for (Object body : (List<?>)bodies.invoke(container.invoke(world))) {
+            for (Object body : (Iterable<?>)bodies.invoke(container.invoke(world))) {
                 double highest = (double)top.invoke(bounds.invoke(body));
                 // No handle allocation in the ordinary buildable volume.
                 if (highest < world.getMaxBuildHeight()) continue;

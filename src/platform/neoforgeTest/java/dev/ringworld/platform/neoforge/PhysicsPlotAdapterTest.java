@@ -1,6 +1,8 @@
 package dev.ringworld.platform.neoforge;
 
 import dev.ringworld.world.RingGeometry;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -8,12 +10,51 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PhysicsPlotAdapterTest {
+    public static final class Coordinates {
+        public static Coordinates getContainer(Level level) { return new Coordinates(); }
+        public boolean inBounds(int x, int z) { return x == 1280064 && z == -77; }
+        public boolean inBounds(ChunkPos pos) { throw new AssertionError("prefer the direct API"); }
+    }
+
+    public static final class ChunkOnly {
+        public static ChunkOnly getContainer(Level level) { return new ChunkOnly(); }
+        public boolean inBounds(ChunkPos pos) { return pos.x == -5 && pos.z == 1280064; }
+    }
+
+    public static final class NoContainer {
+        public static NoContainer getContainer(Level level) { return null; }
+        public boolean inBounds(int x, int z) { throw new AssertionError("no level container"); }
+    }
+
+    public static final class ChangedBounds {
+        public static ChangedBounds getContainer(Level level) { return new ChangedBounds(); }
+        public int inBounds(int x, int z) { return 1; }
+    }
+
+    public static final class WrongFactory {
+        public WrongFactory getContainer(Level level) { return this; }
+        public boolean inBounds(int x, int z) { return true; }
+    }
+
     @Test
-    void bothReportedPlotApisAreEnabledWithoutAssumingFutureCompatibility() {
-        assertTrue(PhysicsPlotAdapter.supportsVersion("2.0.6"));
-        assertTrue(PhysicsPlotAdapter.supportsVersion("2.0.7"));
-        assertFalse(PhysicsPlotAdapter.supportsVersion("2.0.5"));
-        assertFalse(PhysicsPlotAdapter.supportsVersion("3.0.0"));
+    void bindsByCapabilityAndPassesOriginalSignedChunkCoordinates() throws Exception {
+        var provider = PhysicsPlotAdapter.bindPlots(Coordinates.class);
+        assertTrue(provider.owns(null, 1280064, -77));
+        assertFalse(provider.owns(null, 64, -77));
+        assertFalse(PhysicsPlotAdapter.bindPlots(NoContainer.class).owns(null, 1280064, -77));
+    }
+
+    @Test
+    void chunkPosFallbackKeepsAxesAndUnits() throws Exception {
+        var provider = PhysicsPlotAdapter.bindPlots(ChunkOnly.class);
+        assertTrue(provider.owns(null, -5, 1280064));
+        assertFalse(provider.owns(null, 1280064, -5));
+    }
+
+    @Test
+    void incompatibleStorageSignaturesFailDuringBinding() {
+        assertThrows(ReflectiveOperationException.class, () -> PhysicsPlotAdapter.bindPlots(ChangedBounds.class));
+        assertThrows(ReflectiveOperationException.class, () -> PhysicsPlotAdapter.bindPlots(WrongFactory.class));
     }
 
     @Test

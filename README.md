@@ -21,7 +21,9 @@ work across the join.
 > **Unreleased NeoForge fix for [#366](https://github.com/Delaser/RingWorld/issues/366).**
 > The published 1.6.0 build can lose Aeronautics ships on assembly with Sable
 > 2.0.7. Downgrading to 2.0.6 alone can still leave ships unresponsive. Back up
-> the world before testing. See the [reproduction and compatibility notes](docs/AERONAUTICS_366.md).
+> the world before testing. The repair detects Sable's storage API at startup
+> so compatible updates no longer need a version list change. See the
+> [reproduction and compatibility notes](docs/AERONAUTICS_366.md).
 
 ## What does it look like?
 

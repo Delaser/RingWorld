@@ -1,6 +1,8 @@
 package dev.ringworld.platform.neoforge;
 
+import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.ExternalChunkSpace;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 
@@ -8,7 +10,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
-/** Optional Sable 2.0.6 and 2.0.7 public API. Never infer plot ownership from a large coordinate. */
+/** Optional Sable public API, resolved once at startup. Never infer plot ownership from a large coordinate. */
 public final class PhysicsPlotAdapter {
     private static volatile MethodHandle position;
 
@@ -38,37 +40,65 @@ public final class PhysicsPlotAdapter {
         }
     }
 
-    static boolean supportsVersion(String version) {
-        return version.equals("2.0.6") || version.equals("2.0.7");
+    /** Bind only the storage contract. Never guess a plot from its address or version. */
+    static ExternalChunkSpace.Provider bindPlots(Class<?> type) throws ReflectiveOperationException {
+        var lookup = MethodHandles.publicLookup();
+        var container = lookup.findStatic(type, "getContainer", MethodType.methodType(type, Level.class))
+                .asType(MethodType.methodType(Object.class, Level.class));
+        MethodHandle test;
+        try {
+            test = lookup.findVirtual(type, "inBounds", MethodType.methodType(boolean.class, int.class, int.class));
+        } catch (NoSuchMethodException absent) {
+            // Some providers expose chunk ownership as a value object. Do not substitute
+            // the BlockPos overload, which takes block coordinates rather than chunks.
+            var bounds = lookup.findVirtual(type, "inBounds", MethodType.methodType(boolean.class, ChunkPos.class));
+            var chunk = lookup.findConstructor(ChunkPos.class, MethodType.methodType(void.class, int.class, int.class));
+            test = MethodHandles.collectArguments(bounds, 1, chunk);
+        }
+        var bounds = test.asType(MethodType.methodType(boolean.class, Object.class, int.class, int.class));
+        return (world, x, z) -> {
+            try {
+                Object plots = container.invokeExact(world);
+                return plots != null && (boolean)bounds.invokeExact(plots, x, z);
+            } catch (Throwable failure) {
+                throw new IllegalStateException("Cannot resolve Sable chunk ownership", failure);
+            }
+        };
     }
 
     static void register() {
         var mod = ModList.get().getModContainerById("sable");
         if (mod.isEmpty()) return;
-        if (!supportsVersion(mod.get().getModInfo().getVersion().toString())) return;
+        var version = mod.get().getModInfo().getVersion();
+        var loader = PhysicsPlotAdapter.class.getClassLoader();
         try {
-            Class<?> type = Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer", false,
-                    PhysicsPlotAdapter.class.getClassLoader());
-            var lookup = MethodHandles.publicLookup();
-            MethodHandle container = lookup.unreflect(type.getMethod("getContainer", Level.class))
-                    .asType(MethodType.methodType(Object.class, Level.class));
-            MethodHandle bounds = lookup.unreflect(type.getMethod("inBounds", int.class, int.class))
-                    .asType(MethodType.methodType(boolean.class, Object.class, int.class, int.class));
-            var pose = Class.forName("dev.ryanhcode.sable.companion.math.Pose3d", false,
-                    PhysicsPlotAdapter.class.getClassLoader());
-            position = lookup.findVirtual(pose, "position", MethodType.methodType(org.joml.Vector3d.class))
-                    .asType(MethodType.methodType(org.joml.Vector3d.class, Object.class));
-            new BodyFlightAdapter();
-            ExternalChunkSpace.register((level, x, z) -> {
-                try {
-                    Object plots = container.invokeExact(level);
-                    return plots != null && (boolean)bounds.invokeExact(plots, x, z);
-                } catch (Throwable failure) {
-                    throw new IllegalStateException("Cannot resolve external chunk ownership", failure);
-                }
-            });
-        } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Missing physics plot API", failure);
+            var plots = Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer", false, loader);
+            ExternalChunkSpace.register(bindPlots(plots));
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new IllegalStateException("RingWorld cannot identify ship storage in Sable " + version
+                    + ". Stopping before world load to avoid losing assembled ships.", failure);
         }
+        RingWorldMod.LOGGER.info("RingWorld registered Sable {} plot ownership", version);
+
+        // These capabilities can evolve separately. An optional hook must never remove
+        // plot protection or make normal block packets rewrite private addresses.
+        try {
+            var pose = Class.forName("dev.ryanhcode.sable.companion.math.Pose3d", false, loader);
+            position = MethodHandles.publicLookup()
+                    .findVirtual(pose, "position", MethodType.methodType(org.joml.Vector3d.class))
+                    .asType(MethodType.methodType(org.joml.Vector3d.class, Object.class));
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            RingWorldMod.LOGGER.warn("Sable {} pose API changed. Ship seam tracking and reach adjustments are unavailable.",
+                    version, failure);
+        }
+        BodyFlightAdapter flight;
+        try {
+            flight = new BodyFlightAdapter();
+        } catch (ReflectiveOperationException | ClassCastException | LinkageError failure) {
+            RingWorldMod.LOGGER.warn("Sable {} body API changed. Ship wrap and flight ceiling corrections are unavailable.",
+                    version, failure);
+            return;
+        }
+        flight.register();
     }
 }

@@ -435,7 +435,10 @@ circumference wide scans canonical storage once.
 An external provider can own an off-band storage plot. Only the provider can
 identify those chunks. Terrain and the Nether torus retain their ordinary
 coordinate rules. On NeoForge 1.21.1 the optional Sable adapter registers
-the container bounds for 2.0.6 and 2.0.7.
+the container bounds by API signature. Sable's version is diagnostic only.
+Missing Sable leaves the provider unset. An installed Sable with no compatible
+ownership API stops initialization before a world loads. Pose and physics
+event integration resolve separately from storage.
 
 Use the same ownership decision for storage, client packets and server reach.
 A block hit on a plot keeps both its exact block position and its fractional
