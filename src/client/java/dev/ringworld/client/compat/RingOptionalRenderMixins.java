@@ -1,6 +1,9 @@
 package dev.ringworld.client.compat;
 
 import java.util.List;
+import org.objectweb.asm.Opcodes;
+import org.spongepowered.asm.service.MixinService;
+import java.io.IOException;
 import java.util.Set;
 import dev.ringworld.platform.FlywheelVersion;
 import org.objectweb.asm.tree.ClassNode;
@@ -9,9 +12,32 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 /** Optional renderer adapters do not load foreign classes during discovery. */
 public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
+    /** Skip the adapter if the owner switches to a different interpolation layout. */
+    static boolean hasFlightHistory(ClassNode type) {
+        if (type == null) return false;
+        int writable = 0;
+        for (var field : type.fields) {
+            if ((field.access & (Opcodes.ACC_STATIC | Opcodes.ACC_FINAL)) != 0) continue;
+            if (field.desc.equals("I") && field.name.equals("interpolationSteps")) writable++;
+            if (field.desc.equals("D")) {
+                switch (field.name) {
+                    case "x", "z", "lastX", "lastY", "lastZ", "secondLastX", "secondLastY", "secondLastZ" -> writable++;
+                }
+            }
+        }
+        return writable == 9;
+    }
+
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".ChartAircraftMixin")) {
+            try {
+                return hasFlightHistory(MixinService.getService().getBytecodeProvider().getClassNode(targetClassName));
+            } catch (ClassNotFoundException | IOException unavailable) {
+                return false;
+            }
+        }
         if (mixinClassName.endsWith(".TrainCourseMixin")) return FlywheelVersion.supportsTrains()
                 && Boolean.getBoolean("ringworld.createCompatTrainGameplay");
         if (mixinClassName.contains(".mixin.compat.Flywheel")) return FlywheelVersion.supported();
