@@ -1,5 +1,6 @@
 package dev.ringworld.world;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 
 /** Only an explicit provider may reserve storage outside the finite Overworld. */
@@ -14,6 +15,11 @@ public final class ExternalChunkSpace {
 
     public static void register(Provider owner) {
         provider = owner;
+    }
+
+    /** Block packets and reach must use the same ownership decision as chunk lookup. */
+    public static boolean owns(Level world, RingGeometry ring, BlockPos pos) {
+        return owns(world, ring, pos.getX() >> 4, pos.getZ() >> 4);
     }
 
     public static boolean owns(Level world, RingGeometry ring, int x, int z) {

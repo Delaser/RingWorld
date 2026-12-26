@@ -18,6 +18,11 @@ work across the join.
 > See the [local 1.6 build and qualification plan](versions/mc1.21.1/QUALIFICATION_1_6.md)
 > for the scope of each loader check and remaining release work.
 
+> **Unreleased NeoForge fix for [#366](https://github.com/Delaser/RingWorld/issues/366).**
+> The published 1.6.0 build can lose Aeronautics ships on assembly with Sable
+> 2.0.7. Downgrading to 2.0.6 alone can still leave ships unresponsive. Back up
+> the world before testing. See the [reproduction and compatibility notes](docs/AERONAUTICS_366.md).
+
 ## What does it look like?
 
 Nearby Minecraft terrain visibly curves away from you. Beyond normal render

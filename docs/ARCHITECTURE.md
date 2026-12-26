@@ -430,6 +430,20 @@ Relationships use periodic images rather than canonical subtraction:
 storage windows and suppresses duplicate entities. A query at least one full
 circumference wide scans canonical storage once.
 
+### Private moving structures
+
+An external provider can own an off-band storage plot. Only the provider can
+identify those chunks. Terrain and the Nether torus retain their ordinary
+coordinate rules. On NeoForge 1.21.1 the optional Sable adapter registers
+the container bounds for 2.0.6 and 2.0.7.
+
+Use the same ownership decision for storage, client packets and server reach.
+A block hit on a plot keeps both its exact block position and its fractional
+face coordinates. For reach, Sable transforms the observer's eye into the
+plot frame. Choose the eye image nearest the ship before applying the inverse
+rotation. Sable still checks the original interaction range. See
+[the assembly and interaction regression](AERONAUTICS_366.md).
+
 ## Client chart mapping
 
 The server sends canonical chunk and entity coordinates. The client maps each

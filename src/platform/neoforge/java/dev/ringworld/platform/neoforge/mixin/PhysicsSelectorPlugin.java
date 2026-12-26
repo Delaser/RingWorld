@@ -21,7 +21,9 @@ public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
     @ITargetSelectorDynamic.SelectorId(namespace = "ringworld", value = "attachment")
     public record Attachment(String suffix) implements ITargetSelectorDynamic {
         public static Attachment parse(String input, ISelectorContext context) {
-            if (!input.equals("tick") && !input.equals("pre")) throw new IllegalArgumentException(input);
+            if (!input.equals("tick") && !input.equals("pre") && !input.equals("canInteractWithBlock")) {
+                throw new IllegalArgumentException(input);
+            }
             return new Attachment("$sable$" + input);
         }
 
@@ -34,9 +36,14 @@ public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
 
         @Override public <T> MatchResult match(ElementNode<T> node) {
             String name = node.getName();
-            return name != null && name.startsWith("handler$") && name.endsWith(suffix)
-                    && node.getDesc().startsWith("(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;")
-                    ? MatchResult.EXACT_MATCH : MatchResult.NONE;
+            if (name == null || !name.startsWith("handler$") || !name.endsWith(suffix)) {
+                return MatchResult.NONE;
+            }
+            String descriptor = node.getDesc();
+            boolean signature = suffix.equals("$sable$canInteractWithBlock")
+                    ? descriptor.equals("(Lnet/minecraft/core/BlockPos;DLorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V")
+                    : descriptor.startsWith("(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;");
+            return signature ? MatchResult.EXACT_MATCH : MatchResult.NONE;
         }
     }
 

@@ -8,7 +8,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
-/** Optional Sable 2.0.6 public API. Never infer plot ownership from a large coordinate. */
+/** Optional Sable 2.0.6 and 2.0.7 public API. Never infer plot ownership from a large coordinate. */
 public final class PhysicsPlotAdapter {
     private static volatile MethodHandle position;
 
@@ -38,9 +38,14 @@ public final class PhysicsPlotAdapter {
         }
     }
 
+    static boolean supportsVersion(String version) {
+        return version.equals("2.0.6") || version.equals("2.0.7");
+    }
+
     static void register() {
         var mod = ModList.get().getModContainerById("sable");
-        if (mod.isEmpty() || !"2.0.6".equals(mod.get().getModInfo().getVersion().toString())) return;
+        if (mod.isEmpty()) return;
+        if (!supportsVersion(mod.get().getModInfo().getVersion().toString())) return;
         try {
             Class<?> type = Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer", false,
                     PhysicsPlotAdapter.class.getClassLoader());

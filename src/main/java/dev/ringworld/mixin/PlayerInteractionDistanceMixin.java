@@ -1,6 +1,7 @@
 package dev.ringworld.mixin;
 
 import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingTopology;
 import net.minecraft.core.BlockPos;
@@ -21,7 +22,9 @@ abstract class PlayerInteractionDistanceMixin {
                                               CallbackInfoReturnable<Boolean> cir) {
         Player player = (Player) (Object) this;
         RingGeometry geometry = geometry(player);
-        if (geometry == null) return;
+        // The plot owner transforms the eye into local coordinates and checks reach.
+        // Measuring a private storage position as terrain would cancel that check.
+        if (geometry == null || ExternalChunkSpace.owns(player.level(), geometry, pos)) return;
         double range = player.blockInteractionRange() + additionalRange;
         AABB blockImage = new RingTopology(geometry).projectBoxNear(new AABB(pos), player.getX());
         cir.setReturnValue(blockImage.distanceToSqr(player.getEyePosition()) < range * range);
