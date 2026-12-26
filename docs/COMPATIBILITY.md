@@ -187,3 +187,18 @@ has already resolved its winding. Compare each incoming and outgoing direction
 using the nearest image in the node's dimension. Each pair starts afresh.
 Keep the original keys, exit ordering algorithm and switch state. Check both
 approaches at X=-2, 0, 2 and a matching inland junction with a reverse branch.
+
+### Create on NeoForge maintenance releases
+
+With Create 6.0.10 and Flywheel 1.0.6, NeoForge 21.1.268 previously skipped
+the entire railway adapter. A carriage spawned at X = −16.5 in the movement
+codec, then appeared at X = 2031.5 on the first client tick. The mounted
+player remained in the original image. The same problem occurred with Create
+alone and with Steam ’n’ Rails installed.
+
+Use the same adapter on stable NeoForge 21.1 patches from 21.1.239 onward.
+Keep Minecraft 1.21.1 and the mod interfaces above pinned. Continue checking
+the class files, method descriptors and injection counts before enabling any
+hooks. This policy allows a matching loader to attempt those checks. It does
+not certify every later combination. Test the actual driver, a second observer,
+the timetable, and X and Z joins in the Nether on each candidate.
