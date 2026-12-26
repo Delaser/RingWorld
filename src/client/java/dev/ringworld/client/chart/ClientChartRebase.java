@@ -18,6 +18,7 @@ public final class ClientChartRebase {
         if (ring == null) return;
         double x = client.player.getX(), z = client.player.getZ();
         if (Math.abs(x) < RingChartShift.MIN_INTERVAL && (!ring.toroidal() || Math.abs(z) < RingChartShift.MIN_INTERVAL)) return;
+        if (dev.ringworld.world.ExternalChunkSpace.owns(client.level, ring, client.player.blockPosition())) return;
         int grid = ((ChartGrid) client.levelRenderer).ringworld$grid();
         RingChartShift shift = RingChartShift.plan(ring, x, z, grid);
         if (shift != RingChartShift.NONE) apply(client, shift);

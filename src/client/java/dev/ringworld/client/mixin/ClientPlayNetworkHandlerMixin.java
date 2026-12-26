@@ -77,6 +77,8 @@ abstract class ClientPlayNetworkHandlerMixin {
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null || client.level == null) return;
 
+        if (ExternalChunkSpace.owns(client.level, geometry, client.player.blockPosition())
+                || ExternalChunkSpace.owns(client.level, geometry, packet.getX(), packet.getZ())) return;
         int nextX = mapChunkX(packet.getX(), packet.getZ());
         rekeyClientChart(client, nextX, mapChunkZ(packet.getX(), packet.getZ()));
     }
@@ -205,6 +207,11 @@ abstract class ClientPlayNetworkHandlerMixin {
                 ? player.getX() + packet.getX() : packet.getX();
         double targetZ = relatives.contains(RelativeMovement.Z)
                 ? player.getZ() + packet.getZ() : packet.getZ();
+        // Preserve the original packet and its relative flags if the resolved
+        // destination or the temporary reference belongs to a private plot.
+        if (ExternalChunkSpace.owns(client.level, geometry, (int) Math.floor(targetX) >> 4,
+                (int) Math.floor(targetZ) >> 4)
+                || ExternalChunkSpace.owns(client.level, geometry, player.blockPosition())) return packet;
         double presentationX = geometry.nearestImageX(targetX, player.getX());
         double presentationZ = geometry.nearestImageZ(targetZ, player.getZ());
         if (presentationX != targetX || presentationZ != targetZ) {
