@@ -138,6 +138,7 @@ public final class RingWorldServer {
 
     /** Clears loader-neutral state after a platform level-unload callback. */
     public static void onLevelUnloaded(ServerLevel world) {
+        ShipCollisionTerrain.unload(world);
         RingNether.unload(world);
         WORLD_GEOMETRY.remove(world);
         PENDING_LEGACY_RIM_MIGRATIONS.remove(world);
@@ -270,6 +271,7 @@ public final class RingWorldServer {
     public static void tickRingWorld(ServerLevel world) {
         if (!periodic(world)) return;
         RingGeometry geometry = geometryFor(world);
+        ShipCollisionTerrain.tick(world, geometry);
         // The server owns exactly one circumference plane. Clients may keep a
         // nearby presentation image for smooth seam rendering, but no world-space entity
         // position outside [0, C) survives the authoritative tick boundary.
