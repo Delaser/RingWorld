@@ -1,5 +1,11 @@
 package dev.ringworld.world;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
+import org.joml.Vector3d;
+
 /**
  * Translation in the client presentation chart, in blocks. For a full rebase
  * the unit is a multiple of the period and the rotating section grid, so every
@@ -8,6 +14,14 @@ package dev.ringworld.world;
 public record RingChartShift(int dx, int dz) {
     public static final RingChartShift NONE = new RingChartShift(0, 0);
     public static final int MIN_INTERVAL = 65_536;
+
+    /** Translate aliased samples once without dropping distinct but coincident poses. */
+    public void translateHistory(List<Vector3d> samples) {
+        Set<Vector3d> positions = Collections.newSetFromMap(new IdentityHashMap<>());
+        positions.addAll(samples);
+        if (positions.contains(null)) throw new IllegalArgumentException("Missing motion sample");
+        for (var point : positions) point.add(dx, 0, dz);
+    }
 
     /** A new entity has no resident sections yet. Only the world periods constrain its shift. */
     public static RingChartShift forSpawn(RingGeometry ring, double x, double z, double eyeX, double eyeZ) {

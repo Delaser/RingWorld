@@ -38,6 +38,7 @@ public final class ClientChartRebase {
         Entity camera = client.getCameraEntity();
         if (camera != null && camera.level() == level && !entities.contains(camera)) entities.add(camera);
         if (!((ChartLighting) level).ringworld$prepareLighting()) return;
+        ClientBodyHistory.shift(level, shift);
         ChartParticipant.shift(level, shift);
         ChartParticipant.shift(storage, shift);
         RingGeometry geometry = ClientRingState.terrainGeometry();

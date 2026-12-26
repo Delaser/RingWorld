@@ -363,3 +363,5 @@ and only a weak reference to its dimension. Check the raw address of
 a loaded plot alongside the ordinary neighbour at chunk (-1, -1) on
 both axes. Never create an unowned exception based on coordinate size.
 The same coordinate pair must identify a watched chunk and its pending packet. Provider-owned plots keep the provider’s tracking path.
+
+When a moving body owns interpolation samples outside vanilla entity history, a client origin shift also moves its current, previous, rendered and buffered world positions. Each mutable position moves once. Local storage addresses, rotation pivots, velocities and orientations remain unchanged. The Sable adapter resolves its public client API only when active and refreshes the bounds after the translation.

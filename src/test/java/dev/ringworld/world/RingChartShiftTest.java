@@ -2,6 +2,8 @@ package dev.ringworld.world;
 
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
+import org.joml.Vector3d;
+import java.util.List;
 
 class RingChartShiftTest {
     private static final RingGeometry RING = new RingGeometry(128, 2048);
@@ -63,5 +65,26 @@ class RingChartShiftTest {
         assertSame(RingChartShift.NONE, RingChartShift.forSpawn(null, 2047, 0, 1, 0));
         assertSame(RingChartShift.NONE, RingChartShift.forSpawn(RING, 2047, 0, Double.NaN, 0));
         assertSame(RingChartShift.NONE, RingChartShift.forSpawn(RING, 2047, 0, 1e15, 0));
+    }
+
+    @Test void rebasePreservesMotionIncludingSharedAndCoincidentPoseSamples() {
+        var current = new Vector3d(20, 200, -2);
+        var previous = new Vector3d(current);
+        var buffered = new Vector3d(19.5, 199, -2.25);
+        var history = List.of(current, previous, current, buffered, previous);
+        new RingChartShift(106496, -65536).translateHistory(history);
+        assertEquals(new Vector3d(106516, 200, -65538), current);
+        assertEquals(current, previous);
+        assertEquals(new Vector3d(.5, 1, .25), new Vector3d(current).sub(buffered));
+        new RingChartShift(-106496, 65536).translateHistory(history);
+        assertEquals(new Vector3d(19.5, 199, -2.25), buffered);
+        assertEquals(new Vector3d(20, 200, -2), previous);
+    }
+
+    @Test void incompleteHistoryCannotPartiallyMoveASample() {
+        var sample = new Vector3d(1, 2, 3);
+        assertThrows(IllegalArgumentException.class, () -> new RingChartShift(65536, 0)
+                .translateHistory(java.util.Arrays.asList(sample, null)));
+        assertEquals(new Vector3d(1, 2, 3), sample);
     }
 }
