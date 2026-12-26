@@ -3,7 +3,7 @@
   "package": "dev.ringworld.platform.neoforge.mixin",
   "plugin": "dev.ringworld.platform.neoforge.mixin.PhysicsSelectorPlugin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["NeoForgePlayerListMixin", "PhysicsTrackingMixin", "PhysicsDeckMixin", "PhysicsPassengerMixin", "PhysicsReachMixin"],
+  "mixins": ["NeoForgePlayerListMixin", "CannonProjectileMixin", "PhysicsTrackingMixin", "PhysicsDeckMixin", "PhysicsPassengerMixin", "PhysicsReachMixin"],
   "client": ["PhysicsSampleMixin"],
   "injectors": {"defaultRequire": 1}
 }

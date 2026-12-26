@@ -85,6 +85,24 @@ The Java inventory is authoritative for early detection:
 the API version. Changing the meaning of a published status, coordinate
 domain, or method does.
 
+## Projectile hits across a join
+
+Server entity queries return each physical target once. Projectile rays compare the
+target's box in the same local coordinates as the ray. The level, entity and stored
+box stay unchanged. Both axes wrap in a marked toroidal Nether. The Overworld
+wraps only in X. Other dimensions and client aiming use their normal logic.
+
+Create Big Cannons uses its own narrow-phase collision loop. A NeoForge-only
+optional hook passes its candidate box through the same calculation. It leaves
+the projectile's sweep, armor, block impacts and damage rules to Big Cannons.
+No version check or mandatory dependency is involved.
+
+For a regression check, use a 2,048-block ring. Fire a solid shot at speed 8 in
+both directions from 3.5 blocks before the join to 2.5 blocks past it. Repeat
+26 blocks away and in a flat control. Check a stationary entity, a stone target
+and an offset miss separately. Compare the damage count and trace locations,
+including the player selection ray. Also run without the optional mod.
+
 ## Public read-only API
 
 `RingWorldApi.API_VERSION == 1` exposes:

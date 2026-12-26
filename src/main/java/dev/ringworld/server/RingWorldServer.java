@@ -2,6 +2,8 @@ package dev.ringworld.server;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingWorldConfig;
+import dev.ringworld.world.ExternalChunkSpace;
+import dev.ringworld.world.RingTopology;
 import dev.ringworld.world.RingBlockCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingGenerationBoundary;
@@ -79,6 +81,19 @@ public final class RingWorldServer {
         double x = ring.nearestImageX(point.x, reference.x);
         double z = ring.nearestImageZ(point.z, reference.z);
         return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
+    }
+
+    /**
+     * The broad phase returns the stored entity once. Clip its box in the ray's
+     * local coordinates, without moving that entity or changing the stored box.
+     */
+    public static AABB localHitbox(Level level, AABB box, Vec3 start) {
+        if (!(level instanceof ServerLevel server) || !periodic(server)) return box;
+        var ring = geometryFor(server);
+        if (RingTopology.isLocalBox(ring, box, start.x, start.z)) return box;
+        if (ExternalChunkSpace.owns(level, ring, BlockPos.containing(start))
+                || ExternalChunkSpace.owns(level, ring, BlockPos.containing(box.getCenter()))) return box;
+        return new RingTopology(ring).projectBoxNear(box, start.x, start.z);
     }
 
     /** Shortest signed offset between two positions, without changing either storage address. */
