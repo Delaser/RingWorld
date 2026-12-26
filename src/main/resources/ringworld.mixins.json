@@ -48,6 +48,7 @@
     "TorusStructureQueryMixin",
     "ProjectileUtilMixin",
     "CannonProjectileMixin",
+    "ShipDistanceMixin",
     "RaidFixtureAccessor",
     "RaidMixin",
     "RaiderMoveThroughVillageGoalMixin",
