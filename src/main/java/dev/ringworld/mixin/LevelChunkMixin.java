@@ -72,7 +72,7 @@ abstract class LevelChunkMixin {
                     target = "Lnet/minecraft/world/level/chunk/LevelChunk$PostLoadProcessor;run(Lnet/minecraft/world/level/chunk/LevelChunk;)V"))
     private void ringworld$preserveSavedAliasesDuringPostLoad(
             LevelChunk.PostLoadProcessor processor, LevelChunk chunk) {
-        if (level instanceof ServerLevel serverLevel && serverLevel.dimension() == Level.OVERWORLD) {
+        if (level instanceof ServerLevel serverLevel && RingWorldServer.periodic(serverLevel)) {
             RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
             // A shipyard coordinate is the saved owner, never a periodic alias.
             // Keep the entire post-load pass in the same address space as lookup and save.
@@ -147,9 +147,6 @@ abstract class LevelChunkMixin {
         var ownerChunk = ((LevelChunk)(Object)this).getPos();
         if (ownerChunk.x == (position.getX() >> 4) && ownerChunk.z == (position.getZ() >> 4)
                 && ExternalChunkSpace.owns(level, geometry, ownerChunk.x, ownerChunk.z)) return position;
-        int canonicalX = geometry.wrapBlockX(position.getX());
-        return canonicalX == position.getX() && geometry.wrapBlockZ(position.getZ()) == position.getZ()
-                ? position
-                : new BlockPos(canonicalX, position.getY(), geometry.wrapBlockZ(position.getZ()));
+        return RingBlockEntityOwnership.repairTarget(position, geometry, ownerChunk.x, ownerChunk.z);
     }
 }

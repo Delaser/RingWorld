@@ -30,12 +30,18 @@ public final class RingBlockEntityOwnership {
         return (target.getX() >> 4) == chunkX && (target.getZ() >> 4) == chunkZ;
     }
 
+    public static BlockPos repairTarget(BlockPos saved, RingGeometry geometry, int ownerX, int ownerZ) {
+        int x = geometry.wrapBlockX(saved.getX());
+        int z = geometry.wrapBlockZ(saved.getZ());
+        if (x == saved.getX() && z == saved.getZ()) return saved;
+        var target = new BlockPos(x, saved.getY(), z);
+        return ownsRepairTarget(ownerX, ownerZ, target) ? target : saved;
+    }
+
     public static void reconcileLoadedAliases(LevelChunk chunk, RingGeometry geometry) {
         for (BlockPos alias : List.copyOf(chunk.getBlockEntities().keySet())) {
-            int canonicalX = geometry.wrapBlockX(alias.getX());
-            if (canonicalX == alias.getX()) continue;
-            BlockPos canonical = new BlockPos(canonicalX, alias.getY(), alias.getZ());
-            if (!ownsRepairTarget(chunk.getPos().x, chunk.getPos().z, canonical)) continue;
+            BlockPos canonical = repairTarget(alias, geometry, chunk.getPos().x, chunk.getPos().z);
+            if (canonical.equals(alias)) continue;
             BlockEntity aliasEntity = chunk.getBlockEntities().get(alias);
             if (aliasEntity == null) continue;
             BlockEntity canonicalOwner = chunk.getBlockEntities().get(canonical);

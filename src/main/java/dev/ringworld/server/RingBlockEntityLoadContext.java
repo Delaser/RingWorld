@@ -64,7 +64,10 @@ public final class RingBlockEntityLoadContext {
 
     static BlockPos restoreSavedAlias(RingGeometry geometry, ChunkPos owner,
                                       CompoundTag tag, BlockPos vanillaPosition) {
-        return restoreSavedAlias(geometry, owner.z, tag, vanillaPosition);
+        BlockPos raw = new BlockPos(tag.getInt("x"), tag.getInt("y"), tag.getInt("z"));
+        if (raw.equals(vanillaPosition)) return vanillaPosition;
+        BlockPos target = RingBlockEntityOwnership.repairTarget(raw, geometry, owner.x, owner.z);
+        return target.equals(vanillaPosition) ? raw : vanillaPosition;
     }
 
     static BlockPos restoreSavedAlias(RingGeometry geometry, int ownerChunkZ,
