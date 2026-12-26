@@ -20,6 +20,7 @@
     "DimensionalCarriageEntityMixin",
     "MultiblockControllerMixin",
     "NavigationMixin",
+    "RailSwitchMixin",
     "RailwaySavedDataMixin",
     "RedstoneLinkNetworkMixin",
     "TrackBlockEntityMixin",

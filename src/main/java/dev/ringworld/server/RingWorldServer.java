@@ -56,6 +56,13 @@ public final class RingWorldServer {
     private static final Map<UUID, TestProgress> TEST_PROGRESS = new HashMap<>();
     private static final Map<UUID, Integer> PLAYER_SEAM_CROSSINGS = new HashMap<>();
     private static final Map<UUID, Long> LAST_PLAYER_SEAM_CROSSING_TICK = new HashMap<>();
+    // Graph callbacks can have a dimension key without any Level or graph instance.
+    private static final ThreadLocal<RingGeometry> OVERWORLD_ON_SERVER_THREAD = new ThreadLocal<>();
+
+    public static RingGeometry overworldGeometryOnServerThread() {
+        return OVERWORLD_ON_SERVER_THREAD.get();
+    }
+
     private static final Map<ServerLevel, RingGeometry> WORLD_GEOMETRY = new IdentityHashMap<>();
     private static final Map<UUID, Integer> TEST_MOVING_ENTITIES = new HashMap<>();
     private static final Map<UUID, Integer> TEST_SEAM_ENTITIES = new HashMap<>();
@@ -134,11 +141,15 @@ public final class RingWorldServer {
         RingNether.unload(world);
         WORLD_GEOMETRY.remove(world);
         PENDING_LEGACY_RIM_MIGRATIONS.remove(world);
-        if (isOverworld(world)) RingNoiseCoordinates.clearCache();
+        if (isOverworld(world)) {
+            OVERWORLD_ON_SERVER_THREAD.remove();
+            RingNoiseCoordinates.clearCache();
+        }
     }
 
     /** Final cleanup after world closing and its last geometry lookups finish. */
     public static void onServerStopped(MinecraftServer server) {
+        OVERWORLD_ON_SERVER_THREAD.remove();
         WORLD_GEOMETRY.keySet().removeIf(world -> world.getServer() == server);
         PENDING_LEGACY_RIM_MIGRATIONS.keySet().removeIf(world -> world.getServer() == server);
     }
@@ -163,6 +174,7 @@ public final class RingWorldServer {
         dev.ringworld.world.RingSkySettings.get(world);
         RingGeometry geometry = settings.geometry();
         WORLD_GEOMETRY.put(world, geometry);
+        OVERWORLD_ON_SERVER_THREAD.set(geometry);
         attachGeneratorSettings(world, geometry, settings.wallHeightBlocks(),
                 settings.wallStyle(), settings.terrainNoiseMapping(), settings.generationSettings(),
                 settings.generatorSeed());

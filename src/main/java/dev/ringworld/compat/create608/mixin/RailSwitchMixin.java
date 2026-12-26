@@ -1,4 +1,4 @@
-package dev.ringworld.platform.forge.mixin;
+package dev.ringworld.compat.create608.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -10,7 +10,6 @@ import dev.ringworld.server.RingNether;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.server.ServerLifecycleHooks;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -22,7 +21,8 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(targets = "com.railwayteam.railways.content.switches.TrackSwitch", remap = false)
 abstract class RailSwitchMixin {
     @WrapOperation(method = {"updateExits", "sortExits", "lambda$sortExits$1"}, at = {
-            @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;getLocation()Lnet/minecraft/world/phys/Vec3;")
+            @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;getLocation()Lnet/minecraft/world/phys/Vec3;"),
+            @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;getLocation()Lnet/minecraft/class_243;")
     }, require = 0)
     private Vec3 ringworld$localEndpoints(TrackNodeLocation owner, Operation<Vec3> original,
             @Share("first") LocalRef<Vec3> first,
@@ -31,7 +31,8 @@ abstract class RailSwitchMixin {
     }
 
     @WrapOperation(method = "lambda$updateExits$0", at = {
-            @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;getLocation()Lnet/minecraft/world/phys/Vec3;")
+            @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;getLocation()Lnet/minecraft/world/phys/Vec3;"),
+            @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/graph/TrackNodeLocation;getLocation()Lnet/minecraft/class_243;")
     }, require = 0)
     private static Vec3 ringworld$filterExit(TrackNodeLocation owner, Operation<Vec3> original,
             @Share("first") LocalRef<Vec3> first,
@@ -55,9 +56,8 @@ abstract class RailSwitchMixin {
         if (owner.dimension == Level.NETHER) {
             ring = RingNether.forGraph();
         } else if (owner.dimension == Level.OVERWORLD) {
-            var server = ServerLifecycleHooks.getCurrentServer();
-            ring = server != null && server.isSameThread() ? RingWorldServer.geometryFor(server.overworld())
-                    : RingCreate608ClientLevelIdentity.geometry();
+            ring = RingWorldServer.overworldGeometryOnServerThread();
+            if (ring == null) ring = RingCreate608ClientLevelIdentity.geometry();
         } else {
             return point;
         }
