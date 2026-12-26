@@ -13,6 +13,7 @@ public final class FabricRingWorldMod implements ModInitializer {
         RingWorldConfig.configureDirectory(FabricLoader.getInstance().getConfigDir());
         FabricCompatibilityProbe.logLoadedConflicts();
         RingWorldConfig.load();
+        FabricPhysics.register();
         RingWorldNetworking.registerPayloads();
         FabricRingWorldServer.register();
     }

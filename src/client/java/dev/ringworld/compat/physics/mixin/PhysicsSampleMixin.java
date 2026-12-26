@@ -1,6 +1,6 @@
-package dev.ringworld.platform.neoforge.mixin;
+package dev.ringworld.compat.physics.mixin;
 
-import dev.ringworld.platform.neoforge.PhysicsPlotAdapter;
+import dev.ringworld.compat.physics.PhysicsPlotAdapter;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;

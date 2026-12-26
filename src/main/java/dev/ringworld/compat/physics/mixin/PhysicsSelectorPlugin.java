@@ -1,6 +1,8 @@
-package dev.ringworld.platform.neoforge.mixin;
+package dev.ringworld.compat.physics.mixin;
 
 import java.util.List;
+import net.minecraft.core.BlockPos;
+import org.objectweb.asm.Type;
 import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -41,7 +43,8 @@ public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
             }
             String descriptor = node.getDesc();
             boolean signature = suffix.equals("$sable$canInteractWithBlock")
-                    ? descriptor.equals("(Lnet/minecraft/core/BlockPos;DLorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V")
+                    ? descriptor.equals("(" + Type.getDescriptor(BlockPos.class)
+                            + "DLorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V")
                     : descriptor.startsWith("(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;");
             return signature ? MatchResult.EXACT_MATCH : MatchResult.NONE;
         }
@@ -49,7 +52,10 @@ public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
 
     @Override public void onLoad(String pkg) { TargetSelector.register(Attachment.class, "ringworld"); }
     @Override public String getRefMapperConfig() { return null; }
-    @Override public boolean shouldApplyMixin(String target, String mixin) { return true; }
+    @Override public boolean shouldApplyMixin(String target, String mixin) {
+        return getClass().getClassLoader().getResource(
+                "dev/ryanhcode/sable/api/sublevel/SubLevelContainer.class") != null;
+    }
     @Override public void acceptTargets(Set<String> own, Set<String> other) {}
     @Override public List<String> getMixins() { return null; }
     @Override public void preApply(String target, ClassNode node, String mixin, IMixinInfo info) {}

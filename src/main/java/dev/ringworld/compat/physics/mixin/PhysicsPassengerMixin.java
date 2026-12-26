@@ -1,8 +1,8 @@
-package dev.ringworld.platform.neoforge.mixin;
+package dev.ringworld.compat.physics.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import dev.ringworld.platform.neoforge.PhysicsPlotAdapter;
+import dev.ringworld.compat.physics.PhysicsPlotAdapter;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -17,8 +17,12 @@ import org.spongepowered.asm.mixin.Shadow;
 abstract class PhysicsPassengerMixin {
     @Shadow @Final private Entity entity;
 
-    @WrapOperation(method = "@ringworld:attachment(pre)", at = @At(value = "INVOKE",
-            target = "Ldev/ryanhcode/sable/companion/math/Pose3dc;transformPositionInverse(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"),
+    @WrapOperation(method = "@ringworld:attachment(pre)", at = {
+            @At(value = "INVOKE",
+                    target = "Ldev/ryanhcode/sable/companion/math/Pose3dc;transformPositionInverse(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"),
+            @At(value = "INVOKE",
+                    target = "Ldev/ryanhcode/sable/companion/math/Pose3dc;transformPositionInverse(Lnet/minecraft/class_243;)Lnet/minecraft/class_243;")
+    },
             remap = false, require = 0)
     private Vec3 ringworld$encodeInNearestFrame(@Coerce Object pose, Vec3 point, Operation<Vec3> original) {
         double x = PhysicsPlotAdapter.attachmentX(pose, entity.level(), point.x);

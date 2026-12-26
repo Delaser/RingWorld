@@ -1,4 +1,4 @@
-package dev.ringworld.platform.neoforge;
+package dev.ringworld.compat.physics;
 
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.world.level.ChunkPos;

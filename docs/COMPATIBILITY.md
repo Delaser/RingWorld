@@ -251,3 +251,12 @@ Check a stationary observer and a mounted player before and after a whole
 grid shift. Confirm that the primary view centre follows the player, track
 chunks remain resident on both sides, the renderer still shows the bridge
 and incoming terrain is accepted. Repeat after changing view distance.
+
+### Optional physics integration on both loaders
+
+Use the same capability checks, pose projection, range calculation and
+storage owner for both loaders. Only the event subscription belongs in
+the platform adapter. Check the actual container and motion interfaces
+without loading client classes on a dedicated server. If no provider is
+present, retain vanilla chunk ownership. Test a real assembled deck with
+rotation, a passenger, a loaded barrel and a restart on each loader.

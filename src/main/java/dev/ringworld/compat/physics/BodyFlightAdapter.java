@@ -1,11 +1,9 @@
-package dev.ringworld.platform.neoforge;
+package dev.ringworld.compat.physics;
 
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingFlightCeiling;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.neoforged.bus.api.Event;
-import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -15,12 +13,11 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Modifier;
 
 /** Sable's public pre-step event and body API. Resolve once, only on the supported optional ABI. */
-final class BodyFlightAdapter {
-    private final Class<? extends Event> event, post;
-    private final MethodHandle postPhysics, pose, previous, position, orientation, relocate, refresh, rebase;
-    private final MethodHandle physics, step, level, container, bodies, bounds, top, handle, valid, velocity, adjust;
+public final class BodyFlightAdapter {
+    private final MethodHandle pose, previous, position, orientation, relocate, refresh, rebase;
+    private final MethodHandle level, container, bodies, bounds, top, handle, valid, velocity, adjust;
 
-    private static Class<?> api(String path) throws ClassNotFoundException {
+    public static Class<?> api(String path) throws ClassNotFoundException {
         return Class.forName("dev.ryanhcode.sable." + path, false, BodyFlightAdapter.class.getClassLoader());
     }
 
@@ -34,17 +31,12 @@ final class BodyFlightAdapter {
     }
 
     BodyFlightAdapter() throws ReflectiveOperationException {
-        event = api("neoforge.event.ForgeSablePrePhysicsTickEvent").asSubclass(Event.class);
-        post = api("neoforge.event.ForgeSablePostPhysicsTickEvent").asSubclass(Event.class);
         var lookup = MethodHandles.publicLookup();
         var plots = api("api.sublevel.SubLevelContainer");
         var body = api("sublevel.ServerSubLevel");
         var rigid = api("api.physics.handle.RigidBodyHandle");
         var transform = api("companion.math.Pose3d");
-        physics = method(event, "getPhysicsSystem", Object.class);
-        postPhysics = method(post, "getPhysicsSystem", physics.type().returnType());
-        step = method(event, "getTimeStep", double.class);
-        level = method(physics.type().returnType(), "getLevel", ServerLevel.class);
+        level = method(api("sublevel.system.SubLevelPhysicsSystem"), "getLevel", ServerLevel.class);
         container = lookup.findStatic(plots, "getContainer", MethodType.methodType(plots, Level.class));
         bodies = method(plots, "getAllSubLevels", Iterable.class);
         bounds = method(body, "boundingBox", Object.class);
@@ -62,16 +54,10 @@ final class BodyFlightAdapter {
         rebase = method(body, "forceUpdateGlobalBounds", void.class);
     }
 
-    /** Install neither listener until both sides of the step have been resolved. */
-    void register() {
-        NeoForge.EVENT_BUS.addListener(event, this::beforeStep);
-        NeoForge.EVENT_BUS.addListener(post, this::afterStep);
-    }
-
     /** Fold at the physics boundary before the loader uses the centre as a chunk key. */
-    private void afterStep(Event event) {
+    public void afterStep(Object system, double seconds) {
         try {
-            ServerLevel world = (ServerLevel)level.invoke(postPhysics.invoke(event));
+            ServerLevel world = (ServerLevel)level.invoke(system);
             if (world.dimension() != Level.OVERWORLD || !RingWorldServer.periodic(world)) return;
             var ring = RingWorldServer.geometryFor(world);
             for (Object body : (Iterable<?>)bodies.invoke(container.invoke(world))) {
@@ -108,12 +94,11 @@ final class BodyFlightAdapter {
         }
     }
 
-    private void beforeStep(Event event) {
+    public void beforeStep(Object system, double seconds) {
         try {
-            ServerLevel world = (ServerLevel)level.invoke(physics.invoke(event));
+            ServerLevel world = (ServerLevel)level.invoke(system);
             if (world.dimension() != Level.OVERWORLD || !RingWorldServer.periodic(world)) return;
             var ring = RingWorldServer.geometryFor(world);
-            double seconds = (double)step.invoke(event);
             for (Object body : (Iterable<?>)bodies.invoke(container.invoke(world))) {
                 double highest = (double)top.invoke(bounds.invoke(body));
                 // No handle allocation in the ordinary buildable volume.

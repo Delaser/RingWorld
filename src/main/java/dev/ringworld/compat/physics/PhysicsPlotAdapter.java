@@ -1,10 +1,9 @@
-package dev.ringworld.platform.neoforge;
+package dev.ringworld.compat.physics;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.ExternalChunkSpace;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.neoforged.fml.ModList;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -66,10 +65,7 @@ public final class PhysicsPlotAdapter {
         };
     }
 
-    static void register() {
-        var mod = ModList.get().getModContainerById("sable");
-        if (mod.isEmpty()) return;
-        var version = mod.get().getModInfo().getVersion();
+    public static void register(String version, Steps steps) {
         var loader = PhysicsPlotAdapter.class.getClassLoader();
         try {
             var plots = Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer", false, loader);
@@ -91,14 +87,18 @@ public final class PhysicsPlotAdapter {
             RingWorldMod.LOGGER.warn("Sable {} pose API changed. Ship seam tracking and reach adjustments are unavailable.",
                     version, failure);
         }
-        BodyFlightAdapter flight;
         try {
-            flight = new BodyFlightAdapter();
+            steps.register(new BodyFlightAdapter());
+            RingWorldMod.LOGGER.info("RingWorld registered Sable {} body motion", version);
         } catch (ReflectiveOperationException | ClassCastException | LinkageError failure) {
             RingWorldMod.LOGGER.warn("Sable {} body API changed. Ship wrap and flight ceiling corrections are unavailable.",
                     version, failure);
-            return;
         }
-        flight.register();
+    }
+
+    /** The loader resolves its two event types before installing either callback. */
+    @FunctionalInterface
+    public interface Steps {
+        void register(BodyFlightAdapter bodies) throws ReflectiveOperationException;
     }
 }
