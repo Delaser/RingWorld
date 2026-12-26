@@ -278,3 +278,14 @@ A provider's raw chunk address is a pair. Check both components before
 mapping chunk, light, biome, view-centre or unload packets. A claimed plot
 must retain its original Z even in the marked Nether. Verify an ordinary
 neighbouring chunk against the nearest player image in the same frame.
+
+### Restoring multi-dimensional railway saves
+
+Create reads the per-server railway graph while the Overworld loads, before the
+Nether level attaches. During that read only, RingWorld uses the save's validated
+torus marker and stored Overworld layout to interpret Nether nodes and edges.
+A missing marker leaves the Nether nonperiodic even if another client previously
+used a torus. Graph validation still rejects malformed markers, inconsistent
+reverse edges and winding between dimensions. No block or graph migration is
+required. Verify the live train and carriage IDs after restarting as well as the
+stopped graph file.

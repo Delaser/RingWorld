@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.ringworld.server.RingNether;
+import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingTrackCompatibilityFields;
 import dev.ringworld.world.RingTrackCompatibilitySchema;
 import dev.ringworld.world.RingTrackMigration;
@@ -170,6 +172,38 @@ class RingCreate610TrackSchemaNbtTest {
         ListTag starts = reverse.getList("Starts", Tag.TAG_COMPOUND);
         starts.getCompound(0).getList("V", Tag.TAG_DOUBLE).set(0, DoubleTag.valueOf(4.25));
         assertConflict(curved);
+    }
+
+    @Test
+    void netherTracksRequireTheirOwnMarkedWorldAndReciprocalSeamEdges() {
+        CompoundTag root = exactFreshRoot();
+        root.getList("DimensionPalette", Tag.TAG_COMPOUND).getCompound(0)
+                .putString("Id", "minecraft:the_nether");
+        location(root, 0, 0).putIntArray("Pos", new int[]{4094, 240, 265});
+        location(root, 0, 1).putIntArray("Pos", new int[]{2, 240, 265});
+        edge(root, 0, 0, 0).putInt(RingTrackCompatibilityFields.EDGE_X_WINDING, 1);
+        edge(root, 0, 1, 0).putInt(RingTrackCompatibilityFields.EDGE_X_WINDING, -1);
+        assertConflict(root);
+        var previous = RingNether.forGraph();
+        RingNether.setClientGeometry(new RingGeometry(416, 2048).netherTorus());
+        try {
+            RingCreate610TrackSchemaNbt.validateFreshRoot(root, SCHEMA);
+            CompoundTag mismatch = root.copy();
+            edge(mismatch, 0, 1, 0).putInt(RingTrackCompatibilityFields.EDGE_X_WINDING, 0);
+            assertConflict(mismatch);
+            CompoundTag outside = root.copy();
+            location(outside, 0, 0).putIntArray("Pos", new int[]{4094, 240, 6656});
+            assertConflict(outside);
+            CompoundTag cross = root.copy();
+            CompoundTag other = new CompoundTag();
+            other.putString("Id", "minecraft:overworld");
+            cross.getList("DimensionPalette", Tag.TAG_COMPOUND).add(other);
+            location(cross, 0, 0).putInt("D", 1);
+            assertConflict(cross);
+        } finally {
+            RingNether.setClientGeometry(previous);
+        }
+        assertConflict(root);
     }
 
     private static CompoundTag exactFreshRoot() {

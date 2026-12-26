@@ -152,7 +152,7 @@ public final class RingCreate610TrackSchemaNbt {
                 throw conflict("graph " + graphIndex + " has noncanonical Nether owner Z2=" + position[2]);
             if (RingNether.periodicId(dimension)
                     && (position[0] < 0 || position[0] >= schema.circumferenceHalfBlocks()))
-                throw conflict("graph " + graphIndex + " has noncanonical Overworld owner X2="
+                throw conflict("graph " + graphIndex + " has noncanonical periodic owner X2="
                         + position[0]);
             OwnerKey owner = new OwnerKey(
                     dimension, position[0], position[1], position[2], yOffset);
@@ -183,11 +183,11 @@ public final class RingCreate610TrackSchemaNbt {
                     throw conflict("graph " + graphIndex + " directed winding is not reversible");
                 OwnerKey fromOwner = owners.get(from);
                 OwnerKey toOwner = owners.get(to);
-                if ((!RingNether.periodicId(fromOwner.dimension())
-                                || !RingNether.periodicId(toOwner.dimension()))
-                        && winding != 0)
+                boolean periodic = fromOwner.dimension().equals(toOwner.dimension())
+                        && RingNether.periodicId(fromOwner.dimension());
+                if (!periodic && winding != 0)
                     throw conflict("graph " + graphIndex
-                            + " non-Overworld directed edge has winding " + winding);
+                            + " nonperiodic directed edge has winding " + winding);
                 try {
                     Math.addExact((long) toOwner.xHalf() - fromOwner.xHalf(),
                             Math.multiplyExact((long) winding,
@@ -200,8 +200,7 @@ public final class RingCreate610TrackSchemaNbt {
                     validateCurveShape(edge, graphIndex);
                     try {
                         curve = true;
-                        if (RingNether.periodicId(fromOwner.dimension())
-                                && RingNether.periodicId(toOwner.dimension())) {
+                        if (periodic) {
                             RingTrackCurveNormalization.Normalized normalized =
                                     RingTrackCurveNormalization.normalize(
                                             curveModel(edge), fromOwner.xHalf() / 2.0,
