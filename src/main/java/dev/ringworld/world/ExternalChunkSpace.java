@@ -51,6 +51,10 @@ public final class ExternalChunkSpace {
         }
     }
 
+    public static boolean owns(Level level, RingGeometry ring, net.minecraft.core.BlockPos pos) {
+        return owns(level, ring, pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
     public static boolean owns(Level level, RingGeometry ring, int x, int z) {
         if (level == null || ring.toroidal() || ring.isInsideWidth(z * 16.0 + 8.0)) return false;
         Provider owner = OptionalApi.OWNER;

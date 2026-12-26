@@ -47,6 +47,7 @@
     "TorusReferenceLoadMixin",
     "TorusStructureQueryMixin",
     "ProjectileUtilMixin",
+    "CannonProjectileMixin",
     "RaidFixtureAccessor",
     "RaidMixin",
     "RaiderMoveThroughVillageGoalMixin",

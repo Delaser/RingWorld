@@ -38,6 +38,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.Fluids;
+import dev.ringworld.world.RingTopology;
+import dev.ringworld.world.ExternalChunkSpace;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
@@ -70,6 +72,19 @@ public final class RingWorldServer {
 
     private record TestProgress(int stage, int ticks) { }
     private RingWorldServer() { }
+
+    /**
+     * The broad phase returns the stored entity once. Clip its box in the ray's
+     * local coordinates, without moving that entity or changing the stored box.
+     */
+    public static AABB localHitbox(Level level, AABB box, Vec3 start) {
+        if (!(level instanceof ServerLevel server) || !periodic(server)) return box;
+        var ring = geometryFor(server);
+        if (RingTopology.isLocalBox(ring, box, start.x, start.z)) return box;
+        if (ExternalChunkSpace.owns(level, ring, BlockPos.containing(start))
+                || ExternalChunkSpace.owns(level, ring, BlockPos.containing(box.getCenter()))) return box;
+        return new RingTopology(ring).projectBoxNear(box, start.x, start.z);
+    }
 
     /** Local position for comparing consecutive samples or a pair of interacting points. */
     public static Vec3 nearestServerPosition(Level level, Vec3 point, Vec3 reference) {
