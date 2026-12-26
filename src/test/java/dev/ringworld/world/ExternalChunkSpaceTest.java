@@ -10,6 +10,18 @@ public class ExternalChunkSpaceTest {
         return x == -1791873 && z == 768127 ? "owned" : null;
     }
 
+    public static boolean isChunkInShipyard(Level level, int x, int z) {
+        return x == -1791873 && (z == 768127 || z == 768128);
+    }
+
+    @Test void schedulingSurvivesClaimRemovalWithoutGrantingStorageAccess() {
+        var yard = ExternalChunkSpace.bindYard(ExternalChunkSpaceTest.class);
+        var owner = ExternalChunkSpace.bind(ExternalChunkSpaceTest.class, String.class);
+        assertTrue(yard.owns(null, -1791873, 768128));
+        assertFalse(owner.owns(null, -1791873, 768128));
+        assertFalse(yard.owns(null, 127, 768128));
+    }
+
     public static final class ClientOnly {}
 
     public static final class MixedApi {

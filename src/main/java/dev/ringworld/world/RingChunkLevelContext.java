@@ -50,7 +50,7 @@ public final class RingChunkLevelContext {
 
         public boolean owned(int x, int z) {
             var ring = geometry();
-            return ring != null && ExternalChunkSpace.owns(bound ? level.get() : LEVEL.get(), ring, x, z);
+            return ring != null && ExternalChunkSpace.reservedForScheduling(bound ? level.get() : LEVEL.get(), ring, x, z);
         }
         @Nullable private RingGeometry owner;
 

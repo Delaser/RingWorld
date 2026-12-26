@@ -86,7 +86,7 @@ abstract class ServerChunkManagerMixin {
         }
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
-        if (ExternalChunkSpace.owns(serverWorld, geometry, pos.x, pos.z)) return packedPos;
+        if (ExternalChunkSpace.reservedForScheduling(serverWorld, geometry, pos.x, pos.z)) return packedPos;
         return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
@@ -104,7 +104,7 @@ abstract class ServerChunkManagerMixin {
             return pos;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
-        if (ExternalChunkSpace.owns(serverWorld, geometry, pos.x, pos.z)) return pos;
+        if (ExternalChunkSpace.reservedForScheduling(serverWorld, geometry, pos.x, pos.z)) return pos;
         return new ChunkPos(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
