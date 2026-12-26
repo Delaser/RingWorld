@@ -329,15 +329,12 @@ Ordinary commands and portals still use the nearest periodic image. This
 change does not add a coordinate threshold for ownership, alter server
 movement validation or change the save format.
 
-### Detached server configuration files on NeoForge
+### Independent unload warning
 
-Small Ships 2.0.2 tries to parse its TOML file again when NeoForge has
-already released the server configuration. The same exception occurred
-during shutdown without RingWorld. Only the unconditional file reader
-receives a guard. It skips that read on an unload event with no loaded
-configuration. Initial loads, changes, file-backed callbacks and every
-other listener still run. A missing or conditional reader disables the
-adapter. Do not mask exceptions on the global configuration event bus.
+Small Ships 2.0.2 on NeoForge can read a detached TOML path during shutdown.
+The same failure occurs without RingWorld. The shared integration leaves
+third-party configuration listeners unchanged. Keep this separate from
+the resting-ship position bridge, which is needed for passenger continuity.
 
 ### Fabric compilation of moving structure callbacks
 
