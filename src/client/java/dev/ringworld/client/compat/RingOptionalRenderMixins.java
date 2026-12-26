@@ -31,6 +31,18 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".ChartShipRestMixin")) {
+            try {
+                var ship = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+                return ship != null && ship.methods.stream().anyMatch(m -> (m.access & Opcodes.ACC_STATIC) == 0
+                        && m.name.equals("holdRestPose") && m.desc.equals("()V"))
+                        && ship.fields.stream().anyMatch(f -> (f.access & Opcodes.ACC_STATIC) == 0
+                        && f.name.equals("restPosition")
+                        && (f.desc.equals("Lnet/minecraft/world/phys/Vec3;") || f.desc.equals("Lnet/minecraft/class_243;")));
+            } catch (ClassNotFoundException | IOException unavailable) {
+                return false;
+            }
+        }
         if (mixinClassName.endsWith(".ChartAircraftMixin")) {
             try {
                 return hasFlightHistory(MixinService.getService().getBytecodeProvider().getClassNode(targetClassName));
