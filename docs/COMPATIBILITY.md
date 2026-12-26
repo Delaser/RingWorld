@@ -289,3 +289,16 @@ used a torus. Graph validation still rejects malformed markers, inconsistent
 reverse edges and winding between dimensions. No block or graph migration is
 required. Verify the live train and carriage IDs after restarting as well as the
 stopped graph file.
+
+### Remote vehicle cameras on NeoForge
+
+A remote operator can see the same entity one or more laps away from its server
+address. The optional rail camera bridge expresses the validated movement and both
+previous positions beside the controlled entity, including Z on the marked Nether
+torus. A correction updates the client position and packet codec together.
+Permission, finite-value, collision and speed checks remain with the controller.
+Binding requires both coordinate clamps and the matching movement history or the
+client position and codec calls. Unrecognised packet layouts use their own code.
+The additional camera window and its previous centre use a periodic filter so
+the camera can track neighbours on either side of the join. The ordinary player
+view stays separate.
