@@ -19,6 +19,7 @@
     "chart.ChartParticlesMixin",
     "chart.ChartAbstractMinecartMixin",
     "chart.ChartBoatMixin",
+    "chart.ChartAircraftMixin",
     "chart.ChartLivingEntityMixin",
     "chart.ChartHistoryMixin",
     "chart.ChartGraphMixin",

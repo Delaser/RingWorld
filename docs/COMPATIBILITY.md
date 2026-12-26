@@ -103,6 +103,19 @@ both directions from 3.5 blocks before the join to 2.5 blocks past it. Repeat
 and an offset miss separately. Compare the damage count and trace locations,
 including the player selection ray. Also run without the optional mod.
 
+## Vehicles with private interpolation
+
+Every client coordinate rebase translates live entities, packet coordinates,
+and each vehicle's extra client history through ChartParticipant. Immersive
+Aircraft supplies its own remote motion target and two speed samples. The
+optional client hook checks the fields before applying. It preserves empty
+samples, motion, steering and the number of interpolation steps.
+
+For a two-player test, make one pilot cross the circumference in both
+directions while a stationary player watches. Force a whole-grid rebase
+during motion on both clients. Check the observer's vehicle position as well
+as the pilot's. A pilot alone cannot detect a stale remote target.
+
 ## Public read-only API
 
 `RingWorldApi.API_VERSION == 1` exposes:
