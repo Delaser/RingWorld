@@ -273,3 +273,8 @@ Even a name-based lookup can link unrelated client-only parameters and
 return types. Keep supported covariant getters explicit. Confirm that the
 server registers both storage and body motion and moves an assembled craft
 through a join, since startup alone can miss a disabled motion hook.
+
+A provider's raw chunk address is a pair. Check both components before
+mapping chunk, light, biome, view-centre or unload packets. A claimed plot
+must retain its original Z even in the marked Nether. Verify an ordinary
+neighbouring chunk against the nearest player image in the same frame.

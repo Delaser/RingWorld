@@ -79,7 +79,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (geometry == null || client.player == null || client.level == null) return;
 
         int nextX = mapChunkX(packet.getX(), packet.getZ());
-        rekeyClientChart(client, nextX, mapChunkZ(packet.getZ()));
+        rekeyClientChart(client, nextX, mapChunkZ(packet.getX(), packet.getZ()));
     }
 
     private void rekeyClientChart(Minecraft client, int nextX, int nextZ) {
@@ -268,7 +268,7 @@ abstract class ClientPlayNetworkHandlerMixin {
             method = "handleLevelChunkWithLight",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket;getZ()I"))
     private int ringworld$mapChunkDataZ(ClientboundLevelChunkWithLightPacket packet) {
-        return mapChunkZ(packet.getZ());
+        return mapChunkZ(packet.getX(), packet.getZ());
     }
 
     /** Incremental light packets arrive independently of full chunk data. */
@@ -283,7 +283,7 @@ abstract class ClientPlayNetworkHandlerMixin {
             method = "handleLightUpdatePacket",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundLightUpdatePacket;getZ()I"))
     private int ringworld$mapLightUpdateZ(ClientboundLightUpdatePacket packet) {
-        return mapChunkZ(packet.getZ());
+        return mapChunkZ(packet.getX(), packet.getZ());
     }
 
     /** Keep biome-only refreshes on the same client chart as their chunks. */
@@ -295,7 +295,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (geometry == null || client.player == null) return packet;
         List<ClientboundChunksBiomesPacket.ChunkBiomeData> mapped = packet.chunkBiomeData().stream()
                 .map(data -> new ClientboundChunksBiomesPacket.ChunkBiomeData(
-                        new ChunkPos(mapChunkX(data.pos().x, data.pos().z), mapChunkZ(data.pos().z)), data.buffer()))
+                        new ChunkPos(mapChunkX(data.pos().x, data.pos().z), mapChunkZ(data.pos().x, data.pos().z)), data.buffer()))
                 .toList();
         return new ClientboundChunksBiomesPacket(mapped);
     }
@@ -312,7 +312,7 @@ abstract class ClientPlayNetworkHandlerMixin {
             method = "handleSetChunkCacheCenter",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundSetChunkCacheCenterPacket;getZ()I"))
     private int ringworld$mapChunkCenterZ(ClientboundSetChunkCacheCenterPacket packet) {
-        return mapChunkZ(packet.getZ());
+        return mapChunkZ(packet.getX(), packet.getZ());
     }
 
     @Redirect(
@@ -320,7 +320,7 @@ abstract class ClientPlayNetworkHandlerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundForgetLevelChunkPacket;pos()Lnet/minecraft/world/level/ChunkPos;"))
     private ChunkPos ringworld$mapUnloadChunk(ClientboundForgetLevelChunkPacket packet) {
         ChunkPos pos = packet.pos();
-        return new ChunkPos(mapChunkX(pos.x, pos.z), mapChunkZ(pos.z));
+        return new ChunkPos(mapChunkX(pos.x, pos.z), mapChunkZ(pos.x, pos.z));
     }
 
     @Redirect(
@@ -490,10 +490,13 @@ abstract class ClientPlayNetworkHandlerMixin {
         return geometry.nearestImageZ(canonicalZ, client.player.getZ());
     }
 
-    private int mapChunkZ(int canonicalZ) {
+    private int mapChunkZ(int x, int canonicalZ) {
         RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.player == null) return canonicalZ;
+        // The extra axis is periodic only in the marked Nether. Use the
+        // original pair for ownership, before either component is projected.
+        if (geometry.toroidal() && ExternalChunkSpace.owns(client.level, geometry, x, canonicalZ)) return canonicalZ;
         return geometry.nearestChunkZ(canonicalZ, Math.floorDiv((int) Math.floor(client.player.getZ()), 16));
     }
 
