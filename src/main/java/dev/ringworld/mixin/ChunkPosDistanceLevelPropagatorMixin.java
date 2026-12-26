@@ -1,9 +1,7 @@
 package dev.ringworld.mixin;
 
 import dev.ringworld.world.RingChunkLevelContext;
-import dev.ringworld.world.RingGeometry;
 import net.minecraft.server.level.ChunkTracker;
-import net.minecraft.world.level.ChunkPos;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,8 +24,6 @@ abstract class ChunkPosDistanceLevelPropagatorMixin {
             method = {"checkNeighborsAfterUpdate", "getComputedLevel"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/ChunkPos;asLong(II)J"))
     private long ringworld$periodicNeighbor(int x, int z) {
-        RingGeometry geometry = ringworld$tracker.geometry();
-        if (geometry == null) return ChunkPos.asLong(x, z);
-        return ChunkPos.asLong(Math.floorMod(x, geometry.circumferenceChunks()), geometry.wrapChunkZ(z));
+        return ringworld$tracker.neighbor(x, z);
     }
 }

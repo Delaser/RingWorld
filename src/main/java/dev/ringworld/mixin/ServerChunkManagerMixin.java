@@ -101,6 +101,6 @@ abstract class ServerChunkManagerMixin {
             return RingChunkLevelContext.run(null, () -> manager.runAllUpdates(loadingManager));
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
-        return RingChunkLevelContext.run(geometry, () -> manager.runAllUpdates(loadingManager));
+        return RingChunkLevelContext.run(geometry, serverWorld, () -> manager.runAllUpdates(loadingManager));
     }
 }

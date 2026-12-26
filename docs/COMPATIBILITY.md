@@ -191,10 +191,10 @@ approaches at X=-2, 0, 2 and a matching inland junction with a reverse branch.
 ### Create on NeoForge maintenance releases
 
 With Create 6.0.10 and Flywheel 1.0.6, NeoForge 21.1.268 previously skipped
-the entire railway adapter. A carriage spawned at X = −16.5 in the movement
+the entire railway adapter. A carriage spawned at X = âˆ’16.5 in the movement
 codec, then appeared at X = 2031.5 on the first client tick. The mounted
 player remained in the original image. The same problem occurred with Create
-alone and with Steam ’n’ Rails installed.
+alone and with Steam â€™nâ€™ Rails installed.
 
 Use the same adapter on stable NeoForge 21.1 patches from 21.1.239 onward.
 Keep Minecraft 1.21.1 and the mod interfaces above pinned. Continue checking
@@ -353,3 +353,13 @@ Block reach, entity reach, projectile clipping and mounted item collection use t
 A physical chunk may normalize a block or block entity key only when the projected X and Z both address that chunk. This check also applies during registration and saves. It does not allocate new off-ring storage, grant chunk tickets, or infer ownership from a large coordinate. Pending and conflicting keys retain their original contents.
 
 Regression probes use vanilla boats, dropped items, direct reach, projectile hits and misses, and barrels with inventory. A mod that supplies its own coordinate system must translate to world space before using these rules. Mod-specific bridges are confined to operations outside those engine paths.
+
+### Chunk ownership and scheduling
+
+Use the same owner decision for ticket keys, neighbouring graph entries,
+region holders and generation acquisition. A tracker can recompute its
+neighbours after its manager has returned. Keep the original geometry
+and only a weak reference to its dimension. Check the raw address of
+a loaded plot alongside the ordinary neighbour at chunk (-1, -1) on
+both axes. Never create an unowned exception based on coordinate size.
+The same coordinate pair must identify a watched chunk and its pending packet. Provider-owned plots keep the provider’s tracking path.

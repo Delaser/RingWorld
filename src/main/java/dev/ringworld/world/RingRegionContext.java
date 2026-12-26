@@ -15,6 +15,21 @@ public final class RingRegionContext {
         finally { if (old == null) WIDTH.remove(); else WIDTH.set(old); }
     }
 
+    /** A nested storage region must never inherit its caller's periodic aliases. */
+    public static <T> T unprojected(Supplier<T> operation) {
+        if (activeCircumferenceChunks() == 0) return operation.get();
+        Integer previousWidth = WIDTH.get();
+        Integer previousLength = CIRCUMFERENCE_CHUNKS.get();
+        WIDTH.remove();
+        CIRCUMFERENCE_CHUNKS.remove();
+        try {
+            return operation.get();
+        } finally {
+            if (previousWidth != null) WIDTH.set(previousWidth);
+            if (previousLength != null) CIRCUMFERENCE_CHUNKS.set(previousLength);
+        }
+    }
+
     private RingRegionContext() { }
 
     public static <T> T run(int circumferenceChunks, Supplier<T> operation) {

@@ -67,4 +67,59 @@ class RingChunkTrackerContextTest {
         assertEquals(ChunkPos.INVALID_CHUNK_POS,
                 RingTicketSpace.canonical(ChunkPos.INVALID_CHUNK_POS, ring));
     }
+
+    @Test void nestedStorageRegionsNeverUseWorldImagesOrLeakTheirScope() {
+        var world = new RingGeometry(128, 2048);
+        var torus = world.netherTorus();
+        RingRegionContext.run(torus, () -> {
+            assertThrows(IllegalArgumentException.class, () -> RingRegionContext.unprojected(() -> {
+                assertEquals(0, RingRegionContext.activeCircumferenceChunks());
+                assertEquals(0, RingRegionContext.activeWidth());
+                RingRegionContext.run(world, () -> {
+                    assertEquals(128, RingRegionContext.activeCircumferenceChunks());
+                    assertEquals(0, RingRegionContext.activeWidth());
+                    return true;
+                });
+                assertEquals(0, RingRegionContext.activeCircumferenceChunks());
+                throw new IllegalArgumentException("probe");
+            }));
+            assertEquals(128, RingRegionContext.activeCircumferenceChunks());
+            assertEquals(64, RingRegionContext.activeWidth());
+            return true;
+        });
+        assertEquals(0, RingRegionContext.activeCircumferenceChunks());
+        assertEquals(0, RingRegionContext.activeWidth());
+    }
+
+    @Test void neighbourKeysShareTicketRulesAcrossNestedManagersAndAfterReturn() {
+        var world = new RingGeometry(128, 2048);
+        var torus = world.netherTorus();
+        var primary = new RingChunkLevelContext.Tracker();
+        var secondary = new RingChunkLevelContext.Tracker();
+        var ordinary = new RingChunkLevelContext.Tracker();
+        long raw = ChunkPos.asLong(-1, -1);
+        assertEquals(raw, primary.neighbor(-1, -1));
+        RingChunkLevelContext.run(world, () -> {
+            primary.onPropagation();
+            assertEquals(ChunkPos.asLong(127, -1), primary.neighbor(-1, -1));
+            return RingChunkLevelContext.run(torus, () -> {
+                secondary.onPropagation();
+                assertEquals(ChunkPos.asLong(127, 63), secondary.neighbor(-1, -1));
+                assertEquals(ChunkPos.asLong(127, -1), primary.neighbor(-1, -1));
+                return RingChunkLevelContext.run(null, () -> {
+                    ordinary.onPropagation();
+                    assertEquals(raw, ordinary.neighbor(-1, -1));
+                    return true;
+                });
+            });
+        });
+        for (int x : new int[]{-129, -1, 0, 127, 128, 129}) {
+            for (int z : new int[]{-65, -1, 0, 63, 64, 127}) {
+                long key = ChunkPos.asLong(x, z);
+                assertEquals(RingTicketSpace.canonical(key, world), primary.neighbor(x, z));
+                assertEquals(RingTicketSpace.canonical(key, torus), secondary.neighbor(x, z));
+                assertEquals(key, ordinary.neighbor(x, z));
+            }
+        }
+    }
 }
