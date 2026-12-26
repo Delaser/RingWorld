@@ -139,9 +139,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (geometry == null || client.level == null || client.player == null) return canonicalX;
         // The moving-frame decoder needs its original position and delta base.
         // Project its resolved pose, never one component of its plot address.
-        if (ExternalChunkSpace.owns(client.level, geometry,
-                net.minecraft.core.SectionPos.blockToSectionCoord(canonicalX),
-                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getZ()))) return canonicalX;
+        if (ExternalChunkSpace.ownsPosition(client.level, geometry, canonicalX, packet.getZ())) return canonicalX;
         var entity = client.level.getEntity(packet.getId());
         if (entity instanceof net.minecraft.client.player.RemotePlayer remote
                 && client.level.dimension() == net.minecraft.world.level.Level.OVERWORLD
@@ -170,9 +168,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return canonicalZ;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.level == null || client.player == null) return canonicalZ;
-        if (ExternalChunkSpace.owns(client.level, geometry,
-                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getX()),
-                net.minecraft.core.SectionPos.blockToSectionCoord(canonicalZ))) return canonicalZ;
+        if (ExternalChunkSpace.ownsPosition(client.level, geometry, packet.getX(), canonicalZ)) return canonicalZ;
         var entity = client.level.getEntity(packet.getId());
         double referenceZ = entity == null ? client.player.getZ() : entity.getZ();
         return geometry.nearestImageZ(canonicalZ, referenceZ);
@@ -189,9 +185,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return canonicalX;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return canonicalX;
-        if (ExternalChunkSpace.owns(client.level, geometry,
-                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getX()),
-                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getZ()))) return canonicalX;
+        if (ExternalChunkSpace.ownsPosition(client.level, geometry, packet.getX(), packet.getZ())) return canonicalX;
         return geometry.nearestImageX(canonicalX, client.player.getRootVehicle().getX());
     }
 
@@ -205,9 +199,7 @@ abstract class ClientPlayNetworkHandlerMixin {
         if (!client.isSameThread()) return canonicalZ;
         RingGeometry geometry = ClientRingState.terrainGeometry();
         if (geometry == null || client.player == null) return canonicalZ;
-        if (ExternalChunkSpace.owns(client.level, geometry,
-                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getX()),
-                net.minecraft.core.SectionPos.blockToSectionCoord(packet.getZ()))) return canonicalZ;
+        if (ExternalChunkSpace.ownsPosition(client.level, geometry, packet.getX(), packet.getZ())) return canonicalZ;
         return geometry.nearestImageZ(canonicalZ, client.player.getRootVehicle().getZ());
     }
 
@@ -233,6 +225,10 @@ abstract class ClientPlayNetworkHandlerMixin {
                 ? player.getX() + packet.getX() : packet.getX();
         double targetZ = relatives.contains(RelativeMovement.Z)
                 ? player.getZ() + packet.getZ() : packet.getZ();
+        // Boarding can send a position in an owned storage plot. Its decoder
+        // transforms the complete pair into world space before acknowledging it.
+        // Leave the original axes, flags and live chunk centre intact until then.
+        if (ExternalChunkSpace.ownsPosition(client.level, geometry, targetX, targetZ)) return packet;
         double presentationX = geometry.nearestImageX(targetX, player.getX());
         double presentationZ = geometry.nearestImageZ(targetZ, player.getZ());
         if (presentationX != targetX || presentationZ != targetZ) {

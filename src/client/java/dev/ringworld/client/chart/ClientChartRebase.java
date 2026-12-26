@@ -19,6 +19,8 @@ public final class ClientChartRebase {
         if (ring == null) return;
         double x = client.player.getX(), z = client.player.getZ();
         if (Math.abs(x) < RingChartShift.MIN_INTERVAL && (!ring.toroidal() || Math.abs(z) < RingChartShift.MIN_INTERVAL)) return;
+        // A temporary storage-space rider pose is not a new presentation origin.
+        if (ExternalChunkSpace.ownsPosition(client.level, ring, x, z)) return;
         int grid = ((ChartGrid) client.levelRenderer).ringworld$grid();
         RingChartShift shift = RingChartShift.plan(ring, x, z, grid);
         if (shift != RingChartShift.NONE) apply(client, shift);

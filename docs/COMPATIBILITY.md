@@ -314,3 +314,17 @@ comparison matched 8,254 classes, 52,445 methods and 37,679 fields. Both
 Minecraft binaries and both official mapping inputs matched their inventory
 pins. A different archive still requires separate review. Preserve the
 reviewed project and global Loom caches when building offline.
+
+### Player positions on moving structures
+
+Boarding a seat can send a player position in a private storage plot. Resolve
+relative X and Z against the player before asking the registered storage
+provider about the pair. For a claimed position the provider must receive
+the original packet and flags. Moving only one axis can make a short step
+look like a collision query extending millions of blocks. The temporary
+position must leave the live chunk centre and grid origin alone.
+
+This uses the same ownership check as entity and vehicle corrections.
+Ordinary commands and portals still use the nearest periodic image. This
+change does not add a coordinate threshold for ownership, alter server
+movement validation or change the save format.

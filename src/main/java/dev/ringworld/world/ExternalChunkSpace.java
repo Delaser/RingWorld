@@ -1,6 +1,7 @@
 package dev.ringworld.world;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.Level;
 
 /** Only an explicit provider may reserve storage outside the active ring or torus. */
@@ -20,6 +21,11 @@ public final class ExternalChunkSpace {
     /** Block packets and reach must use the same ownership decision as chunk lookup. */
     public static boolean owns(Level world, RingGeometry ring, BlockPos pos) {
         return owns(world, ring, pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
+    /** Resolve both axes in the original frame, before projecting either component. */
+    public static boolean ownsPosition(Level world, RingGeometry ring, double x, double z) {
+        return owns(world, ring, SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
     }
 
     public static boolean owns(Level world, RingGeometry ring, int x, int z) {
