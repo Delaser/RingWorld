@@ -1,5 +1,6 @@
 package dev.ringworld.client.mixin.chart;
 
+import dev.ringworld.client.chart.ChartMotion;
 import dev.ringworld.client.chart.ChartParticipant;
 import dev.ringworld.world.RingChartShift;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,18 +27,13 @@ abstract class ChartAircraftMixin implements ChartParticipant {
 
     @Override
     public void ringworld$shiftChart(RingChartShift shift) {
-        if (interpolationSteps > 0) {
-            x += shift.dx();
-            z += shift.dz();
-        }
-        // The vehicle uses (0, 0, 0) as the uninitialized history sentinel.
-        if (lastX != 0 || lastY != 0 || lastZ != 0) {
-            lastX += shift.dx();
-            lastZ += shift.dz();
-        }
-        if (secondLastX != 0 || secondLastY != 0 || secondLastZ != 0) {
-            secondLastX += shift.dx();
-            secondLastZ += shift.dz();
-        }
+        var motion = new ChartMotion(x, z, lastX, lastZ, secondLastX, secondLastZ)
+                .shift(shift, interpolationSteps, lastY, secondLastY);
+        x = motion.x();
+        z = motion.z();
+        lastX = motion.lastX();
+        lastZ = motion.lastZ();
+        secondLastX = motion.secondLastX();
+        secondLastZ = motion.secondLastZ();
     }
 }
