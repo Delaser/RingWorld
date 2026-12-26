@@ -25,7 +25,6 @@ abstract class PhysicsPassengerMixin {
     },
             remap = false, require = 0)
     private Vec3 ringworld$encodeInNearestFrame(@Coerce Object pose, Vec3 point, Operation<Vec3> original) {
-        double x = PhysicsPlotAdapter.attachmentX(pose, entity.level(), point.x);
-        return original.call(pose, x == point.x ? point : new Vec3(x, point.y, point.z));
+        return original.call(pose, PhysicsPlotAdapter.attachment(pose, entity.level(), point));
     }
 }

@@ -2,6 +2,12 @@ package dev.ringworld.compat.physics;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.ExternalChunkSpace;
+import dev.ringworld.world.RingGeometry;
+import dev.ringworld.server.RingWorldServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
@@ -17,26 +23,41 @@ public final class PhysicsPlotAdapter {
         return position != null;
     }
 
-    /** Only the world-space centre changes. The private plot and rotation point are invariant. */
-    public static void placeSample(Object pose, dev.ringworld.world.RingGeometry ring, double eyeX) {
+    private static Vector3d center(Object pose) {
         try {
-            var point = (org.joml.Vector3d)position.invokeExact(pose);
-            point.x = ring.nearestImageX(point.x, eyeX);
+            return (Vector3d)position.invokeExact(pose);
         } catch (Throwable failure) {
             throw new IllegalStateException("Cannot locate physics pose", failure);
         }
     }
 
-    /** Resolve a world-space attachment in the same chart as its reference pose. */
-    public static double attachmentX(Object pose, Level level, double x) {
-        if (!active() || !(level instanceof net.minecraft.server.level.ServerLevel world) || world.dimension() != Level.OVERWORLD
-                || !dev.ringworld.server.RingWorldServer.periodic(world)) return x;
-        try {
-            var point = (org.joml.Vector3d)position.invokeExact(pose);
-            return dev.ringworld.server.RingWorldServer.geometryFor(world).nearestImageX(x, point.x);
-        } catch (Throwable failure) {
-            throw new IllegalStateException("Cannot locate moving frame", failure);
-        }
+    /** Move only the sample centre. The rotation point stays in private plot coordinates. */
+    public static void placeSample(Object pose, RingGeometry ring, double eyeX, double eyeZ) {
+        placeNear(center(pose), ring, eyeX, eyeZ);
+    }
+
+    public static void placeNear(Vector3d point, RingGeometry ring, double x, double z) {
+        point.x = ring.nearestImageX(point.x, x);
+        point.z = ring.nearestImageZ(point.z, z);
+    }
+
+    /** Resolve the complete world-space vector before the provider applies inverse rotation. */
+    public static Vec3 attachment(Object pose, Level level, Vec3 point) {
+        if (!active() || !(level instanceof ServerLevel world) || !RingWorldServer.periodic(world)) return point;
+        var ring = RingWorldServer.geometryFor(world);
+        var ref = center(pose);
+        double x = ring.nearestImageX(point.x, ref.x);
+        double z = ring.nearestImageZ(point.z, ref.z);
+        return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
+    }
+
+    public static Vector3dc attachment(Object pose, Level level, Vector3dc point) {
+        if (!active() || !(level instanceof ServerLevel world) || !RingWorldServer.periodic(world)) return point;
+        var ring = RingWorldServer.geometryFor(world);
+        var ref = center(pose);
+        double x = ring.nearestImageX(point.x(), ref.x);
+        double z = ring.nearestImageZ(point.z(), ref.z);
+        return x == point.x() && z == point.z() ? point : new Vector3d(x, point.y(), z);
     }
 
     /** Bind only the storage contract. Never guess a plot from its address or version. */

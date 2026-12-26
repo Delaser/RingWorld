@@ -9,7 +9,6 @@ import org.spongepowered.asm.mixin.injection.Coerce;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.ringworld.server.RingWorldServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -27,9 +26,7 @@ abstract class PhysicsDeckMixin {
     private Vector3d ringworld$previousFrame(@Coerce Object pose, Vector3dc center, Vector3d out,
                                               Operation<Vector3d> original) {
         var player = (ServerPlayer)(Object)this;
-        double x = PhysicsPlotAdapter.attachmentX(pose, player.level(), center.x());
-        if (x != center.x()) center = new Vector3d(x, center.y(), center.z());
-        return original.call(pose, center, out);
+        return original.call(pose, PhysicsPlotAdapter.attachment(pose, player.level(), center), out);
     }
 
     @ModifyExpressionValue(method = "@ringworld:attachment(tick)", at = @At(value = "INVOKE",
@@ -38,8 +35,8 @@ abstract class PhysicsDeckMixin {
     private Vector3d ringworld$currentFrame(Vector3d point) {
         var p = (ServerPlayer)(Object)this;
         var world = p.serverLevel();
-        if (PhysicsPlotAdapter.active() && world.dimension() == Level.OVERWORLD && RingWorldServer.periodic(world)) {
-            point.x = RingWorldServer.geometryFor(world).nearestImageX(point.x, p.getX());
+        if (PhysicsPlotAdapter.active() && RingWorldServer.periodic(world)) {
+            PhysicsPlotAdapter.placeNear(point, RingWorldServer.geometryFor(world), p.getX(), p.getZ());
         }
         return point;
     }

@@ -260,3 +260,10 @@ the platform adapter. Check the actual container and motion interfaces
 without loading client classes on a dedicated server. If no provider is
 present, retain vanilla chunk ownership. Test a real assembled deck with
 rotation, a passenger, a loaded barrel and a restart on each loader.
+
+For a marked Nether torus, project both X and Z relative to the reference
+before transforming to a moving frame. Move the world-space centre of a
+sample, leaving the storage pivot unchanged. Both dimensions can have
+provider-owned plots. Their address must remain raw. Include a crossing of
+both joins in one tick, a reverse crossing after restart, and a negative
+control at an ordinary neighbouring coordinate.

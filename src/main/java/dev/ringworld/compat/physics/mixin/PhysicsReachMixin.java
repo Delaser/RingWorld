@@ -20,7 +20,6 @@ abstract class PhysicsReachMixin {
     },
             remap = false, require = 0)
     private Vec3 ringworld$localEye(@Coerce Object pose, Vec3 eye, Operation<Vec3> original) {
-        double x = PhysicsPlotAdapter.attachmentX(pose, ((Player)(Object)this).level(), eye.x);
-        return original.call(pose, x == eye.x ? eye : new Vec3(x, eye.y, eye.z));
+        return original.call(pose, PhysicsPlotAdapter.attachment(pose, ((Player)(Object)this).level(), eye));
     }
 }

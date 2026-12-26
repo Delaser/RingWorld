@@ -1,7 +1,6 @@
 package dev.ringworld.compat.physics.mixin;
 
 import dev.ringworld.compat.physics.PhysicsPlotAdapter;
-import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,8 +27,8 @@ abstract class PhysicsSampleMixin {
     private void ringworld$placeSample(double tick, @Coerce Object pose, CallbackInfo ci) {
         if (!PhysicsPlotAdapter.active()) return;
         var client = Minecraft.getInstance();
-        if (client.level == null || client.level.dimension() != Level.OVERWORLD || client.player == null) return;
-        var ring = ClientRingState.geometry();
-        if (ring != null) PhysicsPlotAdapter.placeSample(pose, ring, client.player.getX());
+        if (client.level == null || client.player == null) return;
+        var ring = ClientRingState.terrainGeometry();
+        if (ring != null) PhysicsPlotAdapter.placeSample(pose, ring, client.player.getX(), client.player.getZ());
     }
 }

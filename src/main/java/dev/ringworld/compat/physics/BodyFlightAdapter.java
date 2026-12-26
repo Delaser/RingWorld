@@ -58,17 +58,18 @@ public final class BodyFlightAdapter {
     public void afterStep(Object system, double seconds) {
         try {
             ServerLevel world = (ServerLevel)level.invoke(system);
-            if (world.dimension() != Level.OVERWORLD || !RingWorldServer.periodic(world)) return;
+            if (!RingWorldServer.periodic(world)) return;
             var ring = RingWorldServer.geometryFor(world);
             for (Object body : (Iterable<?>)bodies.invoke(container.invoke(world))) {
                 Object current = pose.invoke(body);
                 Vector3d p = (Vector3d)position.invoke(current);
                 if (!p.isFinite()) continue;
-                boolean wrap = p.x < 0 || p.x >= ring.circumferenceBlocks();
+                boolean wrap = ring.needsCanonicalWrap(p.x)
+                        || ring.toroidal() && (p.z < 0 || p.z >= ring.widthBlocks());
                 // The physics pipeline has advanced the pose but the cached box can
                 // still describe the previous step. Refresh only near the ceiling.
                 double drop = 0.0;
-                if ((double)top.invoke(bounds.invoke(body)) >= world.getMaxBuildHeight()) {
+                if (!ring.toroidal() && (double)top.invoke(bounds.invoke(body)) >= world.getMaxBuildHeight()) {
                     refresh.invoke(body);
                     double rise = p.y - ((Vector3dc)position.invoke(previous.invoke(body))).y();
                     drop = RingFlightCeiling.overshoot(ring, (double)top.invoke(bounds.invoke(body)), rise);
@@ -76,15 +77,15 @@ public final class BodyFlightAdapter {
                 if (!wrap && drop == 0.0) continue;
                 Object rigid = handle.invoke(body);
                 if (!(boolean)valid.invoke(rigid)) continue;
-                double next = wrap ? ring.wrapX(p.x) : p.x;
-                double shift = next - p.x;
-                var corrected = new Vector3d(next, p.y - drop, p.z);
+                var corrected = new Vector3d(ring.wrapX(p.x), p.y - drop, ring.wrapZ(p.z));
+                double dx = corrected.x - p.x;
+                double dz = corrected.z - p.z;
                 relocate.invoke(rigid, corrected, orientation.invoke(current));
                 if (drop > 0) {
                     double vy = ((Vector3dc)velocity.invoke(rigid)).y();
                     if (vy > 0) adjust.invoke(rigid, new Vector3d(0, -vy, 0), new Vector3d());
                 }
-                if (wrap) ((Vector3d)position.invoke(previous.invoke(body))).x += shift;
+                if (wrap) ((Vector3d)position.invoke(previous.invoke(body))).add(dx, 0, dz);
                 p.set(corrected);
                 refresh.invoke(body);
                 rebase.invoke(body);

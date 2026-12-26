@@ -5,6 +5,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -71,5 +72,25 @@ class PhysicsPlotAdapterTest {
         AABB block = new AABB(20481030, 128, 20481031, 20481031, 129, 20481032);
         assertTrue(block.distanceToSqr(local) < 36);
         assertTrue(block.move(20, 0, 0).distanceToSqr(local) > 36);
+    }
+
+    @Test
+    void torusCornerKeepsBothAxesCloseToTheViewer() {
+        var torus = new RingGeometry(128, 2048).netherTorus();
+        var point = new Vector3d(2047.75, 141.25, 1023.5);
+        PhysicsPlotAdapter.placeNear(point, torus, 0.5, 0.25);
+        assertEquals(new Vector3d(-0.25, 141.25, -0.5), point);
+        PhysicsPlotAdapter.placeNear(point, torus, 2046, 1022);
+        assertEquals(new Vector3d(2047.75, 141.25, 1023.5), point);
+    }
+
+    @Test
+    void projectedSampleIsIdempotentAndLeavesOverworldWidthAlone() {
+        var ring = new RingGeometry(128, 2048);
+        var point = new Vector3d(0.125, -23.5, 63.5);
+        for (int repeat = 0; repeat < 3; repeat++) {
+            PhysicsPlotAdapter.placeNear(point, ring, -4096.5, -63.25);
+            assertEquals(new Vector3d(-4095.875, -23.5, 63.5), point);
+        }
     }
 }
