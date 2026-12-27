@@ -12,6 +12,9 @@ import net.minecraft.resources.Identifier;
 public final class SodiumTerrainShaders {
     // Hook the decoded position, preserving camera offsets and other provider-owned arithmetic.
     private static final Pattern DECODED_POSITION = Pattern.compile("(?m)^\\h*vec3\\h+position\\h*=\\s*[^;{}#]+;");
+    // Older stages assign the final fogged colour directly. The fade argument belongs to
+    // the renderer and can be a varying, a local or an expression.
+    private static final Pattern FINAL_FOG = Pattern.compile("(?m)^\\h*fragColor\\s*=\\s*_linearFog\\s*\\(");
     private SodiumTerrainShaders() { }
 
     // Minecraft 26.2 supplies a live reader. Leave its ownership, contents and position
@@ -61,7 +64,11 @@ public final class SodiumTerrainShaders {
                     vec3 ringworldFlat = position;
                     ringworldDistances = vec4(-1.0);
                     ringWaterUv = vec2(0.0);
-                    if (RingWorldLayout.x != 0) {
+                    if (RingWorldLayout.x == 2) {
+                        // Only the Overworld has an Atlas. Leave the distance sentinels
+                        // intact so the Nether keeps Sodium's native fog and coverage.
+                        position = ring_torus_local(position, RingWorldWaterChart.y);
+                    } else if (RingWorldLayout.x == 1) {
                         vec3 ringworldCamera = vec3(0.0, CAMERA_Y, 0.0);
                         ringworldDistances = vec4(length(position.xz),
                                 ring_handoff_distance(length(position.xz), position.y),
@@ -72,8 +79,9 @@ public final class SodiumTerrainShaders {
                     }
                     """.replace("CAMERA_Y", cameraY) + source.substring(endOfPosition);
             source = replaceOnce(source, "v_FragDistance = getFragDistance(position);", """
-                    v_FragDistance = getFragDistance(position);
-                    if (RingWorldLayout.x != 0) {
+                    v_FragDistance = getFragDistance(ringworldFlat);
+                    if (RingWorldLayout.x == 1) {
+                        v_FragDistance = getFragDistance(position);
                         v_FragDistance = 1.02 * max(v_FragDistance, getFragDistance(ringworldFlat));
                     }
                     """);
@@ -98,15 +106,18 @@ public final class SodiumTerrainShaders {
                             }
                         """);
             } else {
-                source = replaceOnce(source, "fragColor = _linearFog(color, v_FragDistance, u_FogColor, u_EnvironmentFog, u_RenderFog, fadeFactor);", """
-                        if (RingWorldLayout.x != 0 && ringworldDistances.x >= 0.0) {
+                var fog = FINAL_FOG.matcher(source);
+                if (!fog.find()) throw new IllegalStateException("Missing Sodium terrain fog output");
+                int output = fog.start();
+                if (fog.find()) throw new IllegalStateException("Ambiguous Sodium terrain fog output");
+                source = source.substring(0, output) + """
+                        if (RingWorldLayout.x == 1 && ringworldDistances.x >= 0.0) {
                             color = ring_material_atmosphere(color, ringworldDistances.x, u_FogColor.rgb);
                             fragColor = _linearFog(color, v_FragDistance, u_FogColor,
                                     u_EnvironmentFog, vec2(1.0e20, 1.0e21), 1.0);
-                        } else {
-                            fragColor = _linearFog(color, v_FragDistance, u_FogColor, u_EnvironmentFog, u_RenderFog, fadeFactor);
+                            return;
                         }
-                        """);
+                        """ + source.substring(output);
             }
         }
         // Definitions must precede calculateFinalColor as well as main, while

@@ -468,3 +468,27 @@ cells in 1,024 chunks. The capped client averaged 59.59 FPS with no intervals
 above 50 ms in 1,394 frames and no position corrections. These checks cover
 one seed and active play on a dedicated server. The original failure was
 intermittent. They do not prove every pack, loader or world is unaffected.
+
+### Sodium and Nether geometry on 26.x
+
+A marked Nether uses the same camera-local torus projection in both terrain
+pipelines. The section tests must use the active terrain geometry on both axes.
+Only the Overworld samples the Atlas or modifies fog at the terrain transition.
+Keep the native fog distance in the Nether and leave ordinary worlds alone.
+
+For direct fog output, match the single assignment to the fragment colour.
+Keep the original call intact for non-ring and torus views. Sodium supplies
+the final fade argument and can rename it independently of the fog function.
+
+For cloud checks, capture below, inside and above the deck in Fast and Fancy
+modes. Require six camera records with clear server and client volumes and
+matching positions modulo the circumference. Compare the native screenshots
+against the same world and loader without the renderer.
+
+On 26.3 a pipeline cache miss calls compilePipeline and immediately waits for
+the result. Run this work on the waiting caller. This avoids both a queue
+behind busy chunk builders and a separate worker that crashed during native
+shader include callbacks on Windows with NeoForge and Sodium. Leave bulk
+precompilation asynchronous. Check a fresh launch, both opaque shader stages,
+and resource reloads at 32 chunks. The opt-in cloud fixture may repeat setup
+once after a grounded first takeoff. All camera and clearance checks still apply.

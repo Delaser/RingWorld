@@ -20,7 +20,7 @@ abstract class SodiumProjectionChangesMixin {
 
     @Inject(method = "needsUpdate", at = @At("HEAD"))
     private void ringworld$projectionChanged(CallbackInfoReturnable<Boolean> cir) {
-        if (ClientRingState.geometry() == null) return;
+        if (ClientRingState.terrainGeometry() == null) return;
         boolean enabled = RingDistortionTuning.enabled();
         int chunks = RingDistortionTuning.chunks();
         if (!ringworld$initialized || enabled != ringworld$enabled || chunks != ringworld$chunks) {

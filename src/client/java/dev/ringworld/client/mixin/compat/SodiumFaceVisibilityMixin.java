@@ -14,6 +14,6 @@ abstract class SodiumFaceVisibilityMixin {
     private static void ringworld$curvedFaces(CallbackInfoReturnable<Integer> cir) {
         // Flat camera/section signs cannot reject faces on the curved surface.
         // GPU winding/backface culling still applies to the projected mesh.
-        if (ClientRingState.geometry() != null) cir.setReturnValue(0x7f);
+        if (ClientRingState.terrainGeometry() != null) cir.setReturnValue(0x7f);
     }
 }
