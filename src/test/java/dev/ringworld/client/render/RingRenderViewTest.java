@@ -31,6 +31,24 @@ class RingRenderViewTest {
         }
     }
 
+    @Test void visibilityTreeAndIndividualSectionsShareTheSameCurvedBounds() {
+        var ring = new RingGeometry(128, 2048);
+        for (var geometry : new RingGeometry[]{ring, ring.netherTorus()}) {
+            for (double origin : new double[]{-0.5, 2047.5, 106495.5}) {
+                var camera = new Vec3(origin, 106.25, 16.25);
+                var view = new RingRenderView(geometry, camera, null);
+                for (double half : new double[]{9.125, 10.125, 33.125, 65.125}) {
+                    var center = camera.add(104.5, -34.25, -8.25);
+                    var world = new AABB(center, center).inflate(half);
+                    var local = view.relativeBounds(104.5, -34.25, -8.25, half);
+                    assertEquals(view.bounds(world), local);
+                    assertNotEquals(world.move(camera.scale(-1)), local);
+                    assertTrue(local.contains(view.position(center)));
+                }
+            }
+        }
+    }
+
     @Test void ordinaryCylinderViewAlsoOwnsItsCanonicalCamera() {
         var geometry = new RingGeometry(256, 16384);
         var camera = new Vec3(16382.25, 120, -106.5);

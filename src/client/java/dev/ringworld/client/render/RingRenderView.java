@@ -28,6 +28,14 @@ public record RingRenderView(RingGeometry geometry, Vec3 camera,
                 : nearbyCorrection.position(canonical, camera);
     }
 
+    /** Project a camera-relative culling volume with the same view as its section meshes. */
+    public AABB relativeBounds(double x, double y, double z, double half) {
+        double cx = camera.x + x;
+        double cy = camera.y + y;
+        double cz = camera.z + z;
+        return bounds(new AABB(cx - half, cy - half, cz - half, cx + half, cy + half, cz + half));
+    }
+
     public AABB bounds(AABB canonical) {
         if (geometry.toroidal()) return RingDistortionTuning.bounds(geometry, canonical, camera);
         return nearbyCorrection == null ? geometry.toCameraLocalBounds(canonical, camera)

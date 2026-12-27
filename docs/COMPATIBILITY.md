@@ -141,3 +141,17 @@ occurs with only RingWorld and Fabric API. An unlisted combination is
 - Positive conflict detection is a pure deterministic test. The release gate
   does not install unsupported third-party mods merely to force their startup
   paths.
+
+### Sodium visibility and clouds on 1.21.1
+
+Sodium's viewport uses the same camera-local terrain bounds as the RingWorld
+renderer. Section centres arrive in world coordinates. Tree queries are
+already camera-relative. The view is captured once per viewport and the
+renderer retains its frustum planes, face selection and occlusion settings.
+Outside a ring or marked Nether it keeps the original bounds.
+
+The two loader manifests request the same Sodium cloud override as 1.20.1.
+Sodium's replacement cancels Minecraft's cloud pass before the ring can
+supply its cloud height, curvature and wall limits. The override applies at
+startup, so ordinary worlds also use Minecraft's cloud renderer while both
+mods are installed. No player configuration is edited.
