@@ -371,3 +371,5 @@ Sable performs its own pickup union. Its optional adapter hands the transformed 
 If another mod replaces the placement method at the ordinary priority, the query adapter runs on that implementation. Only its entity bounds read is projected. It keeps the replacement’s extra tests, with no second implementation of placement and no version check.
 
 The optional physics callback selector compares mapped and intermediary descriptors without loading game classes. This avoids starting a second transformation during player class loading on NeoForge.
+
+During a presentation reset the client checks the packet delta base separately. A remote player can already be visible in ordinary terrain while its movement packets still use an owned private address. The visible history moves with the camera. The private anchor stays in its original frame.

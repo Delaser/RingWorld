@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
 /**
@@ -14,6 +15,11 @@ import org.joml.Vector3d;
 public record RingChartShift(int dx, int dz) {
     public static final RingChartShift NONE = new RingChartShift(0, 0);
     public static final int MIN_INTERVAL = 65_536;
+
+    /** Packet deltas stay relative to the sender's storage space. */
+    public Vec3 packetBase(Vec3 base, boolean owned) {
+        return owned ? base : base.add(dx, 0, dz);
+    }
 
     /** Translate aliased samples once without dropping distinct but coincident poses. */
     public void translateHistory(List<Vector3d> samples) {

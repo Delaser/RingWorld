@@ -8,6 +8,17 @@ import java.util.List;
 class RingChartShiftTest {
     private static final RingGeometry RING = new RingGeometry(128, 2048);
 
+    @Test void visiblePassengerAndPrivatePacketAnchorUseIndependentSpaces() {
+        var anchor = new net.minecraft.world.phys.Vec3(20481031.5, 129, 20481032.5);
+        var visible = new net.minecraft.world.phys.Vec3(-0.5, 220, 17.5);
+        for (int dx : new int[]{-106496, 106496}) {
+            var shift = new RingChartShift(dx, 1024);
+            assertSame(anchor, shift.packetBase(anchor, true));
+            assertEquals(visible.add(dx, 0, 1024), shift.packetBase(visible, false));
+            assertEquals(anchor.add(dx, 0, 1024), shift.packetBase(anchor, false));
+        }
+    }
+
     @Test void ordinarySeamsAndNonPeriodicAxesDoNotRebase() {
         assertSame(RingChartShift.NONE, RingChartShift.plan(null, 1e6, 1e6, 17));
         assertSame(RingChartShift.NONE, RingChartShift.plan(RING, 2048.1, 1e6, 17));
