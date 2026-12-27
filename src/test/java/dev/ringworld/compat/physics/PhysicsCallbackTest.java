@@ -30,6 +30,37 @@ final class PhysicsCallbackTest {
         assertThrows(IllegalArgumentException.class, () -> Attachment.parse("other", null));
     }
 
+    @Test void selectionMustNotLinkMinecraftWhileMixinTransformsIt() throws IOException {
+        var node = new ClassNode();
+        try (var bytes = Attachment.class.getResourceAsStream("PhysicsSelectorPlugin$Attachment.class")) {
+            assertNotNull(bytes);
+            new ClassReader(bytes).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        }
+        for (var m : node.methods) {
+            for (var i : m.instructions) {
+                if (i instanceof org.objectweb.asm.tree.LdcInsnNode ldc
+                        && ldc.cst instanceof org.objectweb.asm.Type type) {
+                    assertFalse(type.getDescriptor().contains("net/minecraft/"), m.name);
+                }
+            }
+        }
+        var owner = new ClassNode();
+        var method = new MethodNode();
+        method.name = "redirect$abc$sable$fixRidingBoundingBox";
+        String box = "Lnet/minecraft/class_238;";
+        method.desc = "(" + box + box + ")" + box;
+        var seat = Attachment.parse("fixRidingBoundingBox", null);
+        assertEquals(MatchResult.EXACT_MATCH, seat.match(ElementNode.of(owner, method)));
+        method.desc = "(" + box + box + ")Lnet/minecraft/world/phys/AABB;";
+        assertEquals(MatchResult.NONE, seat.match(ElementNode.of(owner, method)));
+        method.name = "handler$xyz$sable$canInteractWithBlock";
+        for (String pos : List.of("Lnet/minecraft/core/BlockPos;", "Lnet/minecraft/class_2338;")) {
+            method.desc = "(" + pos + "DLorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V";
+            assertEquals(MatchResult.EXACT_MATCH, Attachment.parse("canInteractWithBlock", null)
+                    .match(ElementNode.of(owner, method)));
+        }
+    }
+
     @Test void physicalSeatOnlyMatchesTheTwoBoxRedirect() {
         var owner = new ClassNode();
         var method = new MethodNode();

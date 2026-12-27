@@ -1,9 +1,6 @@
 package dev.ringworld.compat.physics.mixin;
 
 import java.util.List;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.phys.AABB;
-import org.objectweb.asm.Type;
 import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -41,9 +38,12 @@ public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
         @Override public <T> MatchResult match(ElementNode<T> node) {
             String name = node.getName();
             if (suffix.equals("$sable$fixRidingBoundingBox")) {
-                String box = Type.getDescriptor(AABB.class);
+                // Selection runs during class transformation. Even an AABB.class
+                // literal here can recursively invoke the loader on NeoForge.
+                String desc = node.getDesc();
                 return name != null && name.startsWith("redirect$") && name.endsWith(suffix)
-                        && node.getDesc().equals("(" + box + box + ")" + box)
+                        && (boxes(desc, "Lnet/minecraft/world/phys/AABB;")
+                            || boxes(desc, "Lnet/minecraft/class_238;"))
                         ? MatchResult.EXACT_MATCH : MatchResult.NONE;
             }
             if (name == null || !name.startsWith("handler$") || !name.endsWith(suffix)) {
@@ -51,10 +51,19 @@ public final class PhysicsSelectorPlugin implements IMixinConfigPlugin {
             }
             String descriptor = node.getDesc();
             boolean signature = suffix.equals("$sable$canInteractWithBlock")
-                    ? descriptor.equals("(" + Type.getDescriptor(BlockPos.class)
-                            + "DLorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V")
+                    ? interaction(descriptor, "Lnet/minecraft/core/BlockPos;")
+                        || interaction(descriptor, "Lnet/minecraft/class_2338;")
                     : descriptor.startsWith("(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;");
             return signature ? MatchResult.EXACT_MATCH : MatchResult.NONE;
+        }
+
+        private static boolean boxes(String descriptor, String box) {
+            return ("(" + box + box + ")" + box).equals(descriptor);
+        }
+
+        private static boolean interaction(String descriptor, String pos) {
+            return ("(" + pos + "DLorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V")
+                    .equals(descriptor);
         }
     }
 

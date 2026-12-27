@@ -369,3 +369,5 @@ When a moving body owns interpolation samples outside vanilla entity history, a 
 Sable performs its own pickup union. Its optional adapter hands the transformed seat box to the shared projection after conversion into world coordinates. It does not change item eligibility, player reach or the physics calculation. A two-player Deep Seas crossing on 2.0.7 exposed a 2,050-block pickup box for six ticks without this step.
 
 If another mod replaces the placement method at the ordinary priority, the query adapter runs on that implementation. Only its entity bounds read is projected. It keeps the replacement’s extra tests, with no second implementation of placement and no version check.
+
+The optional physics callback selector compares mapped and intermediary descriptors without loading game classes. This avoids starting a second transformation during player class loading on NeoForge.
