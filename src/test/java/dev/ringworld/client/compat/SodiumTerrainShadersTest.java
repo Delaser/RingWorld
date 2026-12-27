@@ -40,6 +40,25 @@ class SodiumTerrainShadersTest {
                 () -> SodiumTerrainShaders.adapt(shader("blocks/block_layer_opaque.vsh"), "void main() {}"));
     }
 
+    @Test void torusUsesBothAxesAndRetainsNativeFogWithoutAtlasCoverage() {
+        for (String path : new String[]{"blocks/block_layer_opaque.vsh", "core/block_layer_opaque.vsh"}) {
+            String source = "#version 330\n" + (path.startsWith("core/")
+                    ? "#include <minecraft:fog.glsl>\n" : "#import <sodium:include/fog.glsl>\n")
+                    + "void main() {\n    vec3 position = _vert_position + translation;\n"
+                    + "    v_FragDistance = getFragDistance(position);\n}\n";
+            String adapted = SodiumTerrainShaders.adapt(shader(path), source);
+            int nether = adapted.indexOf("if (RingWorldLayout.x == 2)");
+            int overworld = adapted.indexOf("else if (RingWorldLayout.x == 1)", nether);
+            assertTrue(nether > adapted.indexOf("ringworldDistances = vec4(-1.0)"));
+            assertTrue(overworld > nether);
+            String branch = adapted.substring(nether, overworld);
+            assertTrue(branch.contains("ring_torus_local(position, RingWorldWaterChart.y)"));
+            assertFalse(branch.contains("ringworldDistances ="));
+            assertTrue(adapted.contains("vec3 ring_torus_local(vec3 local, float cameraZ)"));
+            assertTrue(adapted.contains("v_FragDistance = getFragDistance(ringworldFlat);"));
+        }
+    }
+
     @Test void vertexAdapterReusesSharedProjectionAndPreservesFlatInputDistance() throws IOException {
         String source = """
                 #version 330
@@ -83,6 +102,27 @@ class SodiumTerrainShadersTest {
         assertEquals(adapted, SodiumTerrainShaders.adapt(id, adapted));
         assertThrows(IllegalStateException.class, () -> SodiumTerrainShaders.adapt(id,
                 source.replace("#ifdef USE_FOG", "{\nvec3 position = other;\n}\n#ifdef USE_FOG")));
+    }
+
+    @Test void directFogPreservesTheRenderersWholeExpressionForNativeAndTorusViews() {
+        var id = shader("blocks/block_layer_opaque.fsh");
+        for (String fade : new String[]{"fadeFactor", "v_fadeFactor", "clamp(customFade, 0.0, 1.0)"}) {
+            String output = "    fragColor = _linearFog(color, v_FragDistance, u_FogColor,"
+                    + " u_EnvironmentFog, u_RenderFog, " + fade + ");";
+            String source = "#import <sodium:include/fog.glsl>\nvoid main() {\n"
+                    + "#ifdef USE_FRAGMENT_DISCARD\n    if (color.a < cutoff) {\n        discard;\n    }\n#endif\n"
+                    + output + "\n}\n";
+            String adapted = SodiumTerrainShaders.adapt(id, source);
+            assertTrue(adapted.endsWith(output + "\n}\n"));
+            int branch = adapted.indexOf("if (RingWorldLayout.x == 1 && ringworldDistances.x >= 0.0)");
+            assertTrue(branch > adapted.indexOf("color = ring_material_coverage("));
+            assertTrue(adapted.substring(branch, adapted.indexOf(output)).contains("return;"));
+            assertEquals(adapted, SodiumTerrainShaders.adapt(id, adapted));
+            assertThrows(IllegalStateException.class, () -> SodiumTerrainShaders.adapt(id,
+                    source.replace(output, "// " + output)));
+            assertThrows(IllegalStateException.class, () -> SodiumTerrainShaders.adapt(id,
+                    source.replace(output, output + "\n" + output)));
+        }
     }
 
     @Test void modernOitRunsCoverageBeforeAlphaAndAtmosphereBeforePremultiplication() {

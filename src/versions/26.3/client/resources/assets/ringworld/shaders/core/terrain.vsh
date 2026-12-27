@@ -59,15 +59,7 @@ void main() {
     if (!ring_active() || RingWorldLayout.x == 2) {
         vec3 local = vanillaPos;
         if (RingWorldLayout.x == 2) {
-            // Local principal curvatures of the torus. Keep the block grid
-            // level within reach and retain vanilla Nether fog and cave depth.
-            float major = float(RingWorldLayout.y) / 6.28318530718;
-            float minor = float(RingWorldLayout.z) / 6.28318530718;
-            float c = cos((float(CameraBlockPos.z % RingWorldLayout.z) - CameraOffset.z) / minor);
-            vec2 d = max(abs(local.xz) - 6.0, vec2(0.0));
-            vec2 k = vec2(c / max(major + minor * c, 96.0), 1.0 / minor);
-            vec2 lift = k * d * d / (sqrt(1.0 + k * k * d * d) + 1.0);
-            local.y += lift.x + lift.y;
+            local = ring_torus_local(local, float(CameraBlockPos.z % RingWorldLayout.z) - CameraOffset.z);
         }
         gl_Position = ProjMat * ModelViewMat * vec4(local, 1.0);
         sphericalVertexDistance = fog_spherical_distance(vanillaPos);

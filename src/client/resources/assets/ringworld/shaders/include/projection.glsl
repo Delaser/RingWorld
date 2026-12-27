@@ -36,6 +36,19 @@ vec3 ring_trial_position(vec3 point, vec3 camera) {
     return vec3(radius * sin(angle), cameraRadius - radius * cos(angle), point.z - camera.z);
 }
 
+// Match RingDistortionTuning.object on the Nether torus. Keep the six-block
+// interaction area level. Both terrain pipelines supply camera-relative vertices.
+vec3 ring_torus_local(vec3 local, float cameraZ) {
+    float major = float(RingWorldLayout.y) / 6.28318530718;
+    float minor = float(RingWorldLayout.z) / 6.28318530718;
+    float c = cos(cameraZ / minor);
+    vec2 d = max(abs(local.xz) - 6.0, vec2(0.0));
+    vec2 k = vec2(c / max(major + minor * c, 96.0), 1.0 / minor);
+    vec2 lift = k * d * d / (sqrt(1.0 + k * k * d * d) + 1.0);
+    local.y += lift.x + lift.y;
+    return local;
+}
+
 // Canonical world coordinates to camera-local circumference, up and width.
 vec3 ring_project_position(vec3 vertexCanonical, vec3 cameraCanonical) {
     if (RingWorldDistortion.x > 0.5) return ring_trial_position(vertexCanonical, cameraCanonical);

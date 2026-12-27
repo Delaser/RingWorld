@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 abstract class SodiumOcclusionMixin {
     @ModifyVariable(method = "prepareRenderTrees", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private boolean ringworld$curvedVisibility(boolean original) {
-        return ClientRingState.geometry() == null && original;
+        return ClientRingState.terrainGeometry() == null && original;
     }
 }

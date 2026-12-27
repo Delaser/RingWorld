@@ -13,6 +13,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Relative;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Disposable native-game study of real exterior building versus finite Atlas coverage. */
@@ -21,8 +23,10 @@ public final class RingFloatingStructureCaptureClient {
     private int stage, ticks, settle;
     private boolean opening, creating, capturePending;
     private boolean reviewOpening, reviewReady;
+    private boolean retriedCloudTakeoff;
     private final CopiedWorldFileFixUpgrade wallFileFix = new CopiedWorldFileFixUpgrade();
     private CompletableFuture<Void> setup;
+    private double cloudCaptureX = Double.NaN;
 
     public static boolean tickIfEnabled(Minecraft client) {
         if (Boolean.getBoolean("ringworld.captureAtlasWalls")) return INSTANCE.captureWalls(client);
@@ -83,11 +87,36 @@ public final class RingFloatingStructureCaptureClient {
                 server.execute(() -> {
                     try {
                         var player = server.getPlayerList().getPlayers().getFirst();
+                        var world = server.overworld();
+                        if (clouds) {
+                            double lowestFeet = cloudBase - 16.0 - player.getEyeHeight();
+                            var serverAtlas = dev.ringworld.server.RingAtlasPregenerationService.atlas(world);
+                            if (!Double.isFinite(cloudCaptureX)) {
+                                for (int candidate = 0; candidate < Math.min(128, geometry.circumferenceBlocks() / 16); candidate++) {
+                                    int x = geometry.wrapBlockX(geometry.circumferenceBlocks() / 4 + candidate * 16);
+                                    if (serverAtlas.sample(x + 0.5, 0.5).height() >= lowestFeet - 4) continue;
+                                    if (world.getHeight(Heightmap.Types.WORLD_SURFACE, x, 0) >= lowestFeet - 2) continue;
+                                    cloudCaptureX = x + 0.5;
+                                    break;
+                                }
+                                if (!Double.isFinite(cloudCaptureX)) throw new IllegalStateException("No clear native cloud-capture column below deck");
+                            }
+                            for (double eyeOffset : new double[]{-16, 2, 16}) {
+                                double feet = cloudBase + eyeOffset - player.getEyeHeight();
+                                AABB bounds = new AABB(cloudCaptureX - 0.31, feet, 0.19,
+                                        cloudCaptureX + 0.31, feet + player.getBbHeight(), 0.81);
+                                if (!world.noCollision(player, bounds)
+                                        || !world.getBlockState(BlockPos.containing(cloudCaptureX, cloudBase + eyeOffset, 0.5)).isAir()) {
+                                    throw new IllegalStateException("Cloud camera column intersects native terrain");
+                                }
+                            }
+                        }
                         player.setGameMode(GameType.CREATIVE);
                         player.getAbilities().flying = true;
-                        player.onUpdateAbilities();
-                        player.teleportTo(server.overworld(), 1192.649, y, 0.181,
+                        if (!clouds) player.onUpdateAbilities();
+                        player.teleportTo(world, clouds ? cloudCaptureX : 1192.649, y, clouds ? 0.5 : 0.181,
                                 Set.<Relative>of(), -91.4F, clouds ? -12F : 78.3F, false);
+                        if (clouds) player.onUpdateAbilities();
                         setup.complete(null);
                     } catch (Throwable failure) { setup.completeExceptionally(failure); }
                 });
@@ -101,6 +130,33 @@ public final class RingFloatingStructureCaptureClient {
         }
         settle++;
         if (settle < 160 || !dev.ringworld.client.render.RingSurfaceTextureRenderer.displayReady()) return true;
+        if (clouds) {
+            int base = dev.ringworld.world.RingCloudBounds.baseHeight(client.level.getMinY(), ClientRingState.wallHeightBlocks());
+            double expectedEyeY = base + (stage % 3 == 0 ? -16 : stage % 3 == 1 ? 2 : 16);
+            Vec3 eye = RingMinecraftClientAccess.camera(client).position();
+            BlockPos eyeBlock = BlockPos.containing(eye);
+            if (!client.level.hasChunkAt(eyeBlock)) return true;
+            // The chosen server column and the camera can be a whole lap apart.
+            double columnError = geometry.shortestCircumferenceDelta(cloudCaptureX, eye.x);
+            // On first join the client can cancel creative flight while still grounded.
+            // Re-run the full setup once only for a landing directly under the first pose.
+            if (stage == 0 && !retriedCloudTakeoff && !client.player.getAbilities().flying
+                    && client.player.onGround() && eye.y < expectedEyeY - 1
+                    && Math.abs(columnError) <= 0.125 && Math.abs(eye.z - 0.5) <= 0.125) {
+                RingWorldMod.LOGGER.warn("[cloud-altitude-review] Restoring first takeoff from ground at {}", eye);
+                retriedCloudTakeoff = true;
+                settle = 0;
+                return true;
+            }
+            if (!client.level.getBlockState(eyeBlock).isAir() || !client.level.noCollision(client.player)
+                    || !Double.isFinite(columnError) || Math.abs(columnError) > 0.125
+                    || Math.abs(eye.y - expectedEyeY) > 0.125
+                    || Math.abs(eye.z - 0.5) > 0.125 || !client.player.getAbilities().flying) {
+                throw new IllegalStateException("Native cloud capture camera is obstructed, displaced, or not flying");
+            }
+            RingWorldMod.LOGGER.info("[cloud-camera] stage={} mode={} base={} x={} eyeY={} z={} expectedEyeY={} serverVolumeClear=true clientEyeAir=true clientVolumeClear=true flying=true serverX={} columnError={}",
+                        stage, client.options.cloudStatus().get(), base, eye.x, eye.y, eye.z, expectedEyeY, cloudCaptureX, columnError);
+        }
         capturePending = true;
         String name = clouds ? "cloud-altitude-" + (stage < 3 ? "fancy-" : "fast-")
                 + (stage % 3 == 0 ? "below" : stage % 3 == 1 ? "inside" : "above")
