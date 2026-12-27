@@ -1,5 +1,10 @@
 package dev.ringworld.world;
 
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.VecDeltaCodec;
+import net.minecraft.world.phys.Vec3;
+
 /**
  * Translation in the client presentation chart, in blocks. For a full rebase
  * the unit is a multiple of the period and the rotating section grid, so every
@@ -40,6 +45,12 @@ public record RingChartShift(int dx, int dz) {
         // Truncate toward zero. A reversal just after shifting must not undo the shift.
         if (Math.abs(value) < interval || Math.abs(value) > Integer.MAX_VALUE) return 0;
         return (int) (-(long) (value / interval) * interval);
+    }
+
+    /** A zero delta returns the exact unquantized base, independently of the entity's current pose. */
+    public void shiftPacketBase(VecDeltaCodec codec, Predicate<BlockPos> owned) {
+        Vec3 base = codec.decode(0L, 0L, 0L);
+        if (!owned.test(BlockPos.containing(base))) codec.setBase(base.add(dx, 0, dz));
     }
 
     public int chunkX() { return dx / 16; }

@@ -1,6 +1,8 @@
 package dev.ringworld.client.mixin.chart;
 
+import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.chart.ChartParticipant;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingChartShift;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -25,7 +27,10 @@ abstract class ChartHistoryMixin implements dev.ringworld.client.chart.ChartHist
         entity.xOld += s.dx();
         entity.zOld += s.dz();
         mainSupportingBlockPos = support.map(pos -> pos.offset(s.dx(), 0, s.dz()));
-        ChartParticipant.shift(entity.getPositionCodec(), s);
+        // The visible pose and the base for the next relative packet can have different owners.
+        var ring = ClientRingState.terrainGeometry();
+        s.shiftPacketBase(entity.getPositionCodec(),
+                pos -> ring != null && ExternalChunkSpace.owns(entity.level(), ring, pos));
         if (entity instanceof Player player) {
             player.xCloakO += s.dx();
             player.zCloakO += s.dz();

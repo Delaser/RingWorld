@@ -1,6 +1,8 @@
 package dev.ringworld.world;
 
 import static org.junit.jupiter.api.Assertions.*;
+import net.minecraft.network.protocol.game.VecDeltaCodec;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 class RingChartShiftTest {
@@ -63,5 +65,34 @@ class RingChartShiftTest {
         assertSame(RingChartShift.NONE, RingChartShift.forSpawn(null, 2047, 0, 1, 0));
         assertSame(RingChartShift.NONE, RingChartShift.forSpawn(RING, 2047, 0, Double.NaN, 0));
         assertSame(RingChartShift.NONE, RingChartShift.forSpawn(RING, 2047, 0, 1e15, 0));
+    }
+
+    @Test void publicRiderKeepsItsClaimedPacketBaseIncludingFractionalNegativeCoordinates() {
+        var codec = new VecDeltaCodec();
+        var plot = new Vec3(-28_669_952.125, 128.9125, 12_290_047.875);
+        codec.setBase(plot);
+        var next = codec.decode(321, -9, 64);
+        var owner = ExternalChunkSpace.bind(ExternalChunkSpaceTest.class, String.class);
+        for (var shift : new RingChartShift[]{
+                RingChartShift.forSpawn(RING, 2047, 0, 0, 0),
+                new RingChartShift(106496, -69632), new RingChartShift(-106496, 69632)}) {
+            shift.shiftPacketBase(codec, pos -> owner.owns(null, pos.getX() >> 4, pos.getZ() >> 4));
+            assertSame(plot, codec.decode(0, 0, 0));
+            assertEquals(next, codec.decode(321, -9, 64));
+        }
+    }
+
+    @Test void publicAndUnclaimedPacketBasesMoveExactlyOnceOnBothAxes() {
+        var codec = new VecDeltaCodec();
+        var owner = ExternalChunkSpace.bind(ExternalChunkSpaceTest.class, String.class);
+        var shift = new RingChartShift(-106496, 69632);
+        for (var base : new Vec3[]{new Vec3(2047.125, 71.53, 1023.75),
+                new Vec3(-28_669_952.125, 128.9125, 12_290_048.125)}) {
+            codec.setBase(base);
+            var next = codec.decode(321, -9, 64);
+            shift.shiftPacketBase(codec, pos -> owner.owns(null, pos.getX() >> 4, pos.getZ() >> 4));
+            assertEquals(base.add(shift.dx(), 0, shift.dz()), codec.decode(0, 0, 0));
+            assertEquals(next.add(shift.dx(), 0, shift.dz()), codec.decode(321, -9, 64));
+        }
     }
 }

@@ -13,7 +13,6 @@
     "chart.ChartLightStorageMixin",
     "chart.ChartLightMapMixin",
     "chart.ChartSkyMixin",
-    "chart.ChartPacketMixin",
     "chart.ChartLastSentMixin",
     "chart.ChartCameraMixin",
     "chart.ChartParticleMixin",
