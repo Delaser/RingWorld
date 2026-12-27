@@ -155,3 +155,15 @@ Sodium's replacement cancels Minecraft's cloud pass before the ring can
 supply its cloud height, curvature and wall limits. The override applies at
 startup, so ordinary worlds also use Minecraft's cloud renderer while both
 mods are installed. No player configuration is edited.
+
+### Offline Loom mapping verification on Windows
+
+Loom 1.8.13 can regenerate its local 1.21.1 layered archive with a different
+ZIP timestamp. The original pin remains valid. The additional checksum covers
+only the reviewed archive of the same single mapping file. The file's SHA-256
+is e2ccb07abfc7f4a045c638fa746f36be44240fcca3346974c9a0894037342fe7. The file matches
+the earlier uncompressed input byte for byte. The independent namespace
+comparison matched 8,254 classes, 52,445 methods and 37,679 fields. Both
+Minecraft binaries and both official mapping inputs matched their inventory
+pins. A different archive still requires separate review. Preserve the
+reviewed project and global Loom caches when building offline.
