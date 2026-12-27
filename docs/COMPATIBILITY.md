@@ -373,3 +373,17 @@ If another mod replaces the placement method at the ordinary priority, the query
 The optional physics callback selector compares mapped and intermediary descriptors without loading game classes. This avoids starting a second transformation during player class loading on NeoForge.
 
 During a presentation reset the client checks the packet delta base separately. A remote player can already be visible in ordinary terrain while its movement packets still use an owned private address. The visible history moves with the camera. The private anchor stays in its original frame.
+
+### Sodium visibility and clouds on 1.21.1
+
+Sodium's viewport uses the same camera-local terrain bounds as the RingWorld
+renderer. Section centres arrive in world coordinates. Tree queries are
+already camera-relative. The view is captured once per viewport and the
+renderer retains its frustum planes, face selection and occlusion settings.
+Outside a ring or marked Nether it keeps the original bounds.
+
+The two loader manifests request the same Sodium cloud override as 1.20.1.
+Sodium's replacement cancels Minecraft's cloud pass before the ring can
+supply its cloud height, curvature and wall limits. The override applies at
+startup, so ordinary worlds also use Minecraft's cloud renderer while both
+mods are installed. No player configuration is edited.

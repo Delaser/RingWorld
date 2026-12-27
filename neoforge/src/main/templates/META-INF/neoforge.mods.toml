@@ -14,6 +14,9 @@ description='''
 Turns the Overworld into a finite, seamless cylindrical ringworld with periodic gameplay and curved rendering.
 '''
 
+[mods."sodium:options"]
+"mixin.features.render.world.clouds"=false
+
 [[mixins]]
 config="ringworld.mixins.json"
 
