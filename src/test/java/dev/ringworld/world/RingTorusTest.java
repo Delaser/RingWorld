@@ -9,6 +9,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingTorusTest {
+    @Test void lightCatchupIsLocalAndExpiresAcrossTickRollover() {
+        var ring = new RingGeometry(128, 2048);
+        var origin = new ChunkPos(0, 0);
+        int start = Integer.MAX_VALUE - 4;
+        var watch = new RingChunkFilter.Watch(new RingChunkFilter(origin, 8, ring.netherTorus()), start);
+        assertTrue(watch.arrivalLight(origin, start));
+        assertTrue(watch.arrivalLight(new ChunkPos(127, 63), start + 19));
+        assertFalse(watch.arrivalLight(new ChunkPos(126, 63), start));
+        assertFalse(watch.arrivalLight(new ChunkPos(127, 2), start));
+        assertFalse(watch.arrivalLight(origin, start + 20));
+        assertFalse(watch.arrivalLight(origin, start - 1));
+        var surface = new RingChunkFilter.Watch(new RingChunkFilter(origin, 8, ring), start);
+        assertTrue(surface.arrivalLight(new ChunkPos(127, 1), start));
+        assertFalse(surface.arrivalLight(new ChunkPos(127, 63), start));
+    }
+
     @Test void netherReferencesAreLocalOnlyWhileValidating() {
         var ring = new RingGeometry(128, 2048).netherTorus();
         var owner = new ChunkPos(66, 59);

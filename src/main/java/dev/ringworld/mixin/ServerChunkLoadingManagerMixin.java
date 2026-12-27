@@ -76,14 +76,17 @@ abstract class ServerChunkLoadingManagerMixin {
     @Shadow protected abstract void updateChunkTracking(ServerPlayer player, ChunkPos pos,
             MutableObject<ClientboundLevelChunkWithLightPacket> packet, boolean wasTracked, boolean isTracked);
 
-    @Unique private final Map<ServerPlayer, RingChunkFilter> ringworld$filters = new IdentityHashMap<>();
+    @Unique private final Map<ServerPlayer, RingChunkFilter.Watch> ringworld$filters = new IdentityHashMap<>();
 
     @Unique
     private void ringworld$updateWatch(ServerPlayer player) {
         RingChunkFilter next = new RingChunkFilter(player.getLastSectionPos().chunk(),
                 dev.ringworld.world.RingFilmWindow.watchRadius(level, viewDistance),
                 RingWorldServer.geometryFor(level));
-        RingChunkFilter previous = ringworld$filters.put(player, next);
+        RingChunkFilter.Watch watch = ringworld$filters.get(player);
+        RingChunkFilter previous = watch == null ? null : watch.filter();
+        ringworld$filters.put(player, new RingChunkFilter.Watch(next,
+                watch == null ? level.getServer().getTickCount() : watch.joinTick()));
         Consumer<ChunkPos> add = pos -> updateChunkTracking(player, pos, new MutableObject<>(), false, true);
         if (previous == null) next.forEach(add);
         else RingChunkFilter.forEachChanged(previous, next, add,
@@ -97,8 +100,8 @@ abstract class ServerChunkLoadingManagerMixin {
         if (!RingWorldServer.periodic(level)) return;
         if (tracking) ringworld$updateWatch(player);
         else {
-            RingChunkFilter previous = ringworld$filters.remove(player);
-            if (previous != null) previous.forEach(pos ->
+            RingChunkFilter.Watch previous = ringworld$filters.remove(player);
+            if (previous != null) previous.filter().forEach(pos ->
                     updateChunkTracking(player, pos, new MutableObject<>(), true, false));
         }
         ci.cancel();
@@ -132,8 +135,11 @@ abstract class ServerChunkLoadingManagerMixin {
         // A provider chooses its own watchers and simulation distance for claimed sections.
         if (dev.ringworld.world.ExternalChunkSpace.owns(level, RingWorldServer.geometryFor(level), pos.x, pos.z)) return;
         List<ServerPlayer> result = new ArrayList<>();
-        ringworld$filters.forEach((player, filter) -> {
-            if (filter.contains(pos.x, pos.z, true) && (!borderOnly || ringworld$isBorder(filter, pos))) {
+        int tick = level.getServer().getTickCount();
+        ringworld$filters.forEach((player, watch) -> {
+            RingChunkFilter filter = watch.filter();
+            if (filter.contains(pos.x, pos.z, true)
+                    && (!borderOnly || ringworld$isBorder(filter, pos) || watch.arrivalLight(pos, tick))) {
                 result.add(player);
             }
         });
