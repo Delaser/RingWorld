@@ -141,3 +141,19 @@ occurs with only RingWorld and Fabric API. An unlisted combination is
 - Positive conflict detection is a pure deterministic test. The release gate
   does not install unsupported third-party mods merely to force their startup
   paths.
+
+## Initial light delivery on 1.20.1
+
+A full chunk can arrive with an earlier light snapshot when blocks are edited
+on the same tick as dimension entry. The player received the resulting blocks
+but never saw their individual edits. A redraw cannot recompute that light.
+
+For a new ring or torus watch, allow pending server light updates within one
+chunk of the player for 20 server ticks. The existing watch filter still limits
+recipients. Moving or resizing the watch retains its original start time.
+This adds no chunk loads, world scans, new packet types or periodic resends.
+
+To verify, place a lit path across the width seam at dimension entry and
+compare server light with the client on both sides of a chunk boundary.
+Capture full and incremental light packets and check again after a redraw.
+Repeat with placement delayed until the receiving world has settled.

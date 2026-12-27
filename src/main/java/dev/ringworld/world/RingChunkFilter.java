@@ -22,6 +22,21 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
                 logicalCenter.x, viewDistance, circumferenceChunks, minChunkZ, maxChunkZ, false);
     }
 
+    /**
+     * The first chunk packet can snapshot lighting before edits made during entry have
+     * propagated. The client never saw those edits, so it cannot relight them locally.
+     * Include existing light deltas in the immediate 3x3 neighbourhood for the first
+     * second only. No extra tickets, forced light work or periodic resend.
+     */
+    public record Watch(RingChunkFilter filter, int joinTick) {
+        public boolean arrivalLight(ChunkPos pos, int tick) {
+            if (Integer.compareUnsigned(tick - joinTick, 20) >= 0) return false;
+            int dx = Math.floorMod(pos.x - filter.center.x, filter.circumferenceChunks);
+            return (dx <= 1 || dx == filter.circumferenceChunks - 1)
+                    && Math.abs(filter.localZ(pos.z) - filter.center.z) <= 1;
+        }
+    }
+
     private int localZ(int z) {
         if (!toroidal) return z;
         int period = maxChunkZ - minChunkZ + 1;
