@@ -31,9 +31,16 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".SodiumChartMixin")) {
+        boolean frame = mixinClassName.endsWith(".SodiumChartFrameMixin");
+        if (frame || mixinClassName.endsWith(".SodiumChartMixin")) {
             try {
                 var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+                if (frame) return node != null && node.fields.stream().anyMatch(f -> f.name.equals("world")
+                        && (f.access & Opcodes.ACC_STATIC) == 0
+                        && (f.desc.equals("Lnet/minecraft/client/multiplayer/ClientLevel;")
+                            || f.desc.equals("Lnet/minecraft/class_638;")))
+                        && node.methods.stream().anyMatch(method -> method.name.equals("setupTerrain")
+                            && method.desc.endsWith("/viewport/Viewport;IZZ)V"));
                 return node != null && supportsChart(node);
             } catch (ClassNotFoundException | IOException unavailable) {
                 return false;
