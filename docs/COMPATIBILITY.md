@@ -142,6 +142,19 @@ occurs with only RingWorld and Fabric API. An unlisted combination is
   does not install unsupported third-party mods merely to force their startup
   paths.
 
+### Secondary camera chunk storage
+
+Read the volatile storage installed on the active client chunk cache at
+the time of a chart shift or a long command teleport. A second camera can
+construct another storage with the same owner. The client binds a typed
+getter once, without retaining any level or map. If the storage layout is
+ambiguous, leave the maps untouched and log the incompatibility.
+
+Check a stationary observer and a mounted player before and after a whole
+grid shift. Confirm that the primary view centre follows the player, track
+chunks remain resident on both sides, the renderer still shows the bridge
+and incoming terrain is accepted. Repeat after changing view distance.
+
 ## Initial light delivery on 1.20.1
 
 A full chunk can arrive with an earlier light snapshot when blocks are edited

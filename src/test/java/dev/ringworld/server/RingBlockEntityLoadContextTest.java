@@ -69,12 +69,28 @@ class RingBlockEntityLoadContextTest {
                 geometry, 0, 16_388, 120, 20, new BlockPos(4, 120, 20)));
     }
 
+    @Test void onlyRestoreTorusAliasWithinTheActualSavedOwner() {
+        var torus = new RingGeometry(128, 2048).netherTorus();
+        var tag = new CompoundTag();
+        tag.putInt("x", -1);
+        tag.putInt("y", 128);
+        tag.putInt("z", 1024);
+        var vanilla = new BlockPos(2047, 128, 0);
+        assertEquals(new BlockPos(-1, 128, 1024), RingBlockEntityLoadContext.restoreSavedAlias(
+                torus, new net.minecraft.world.level.ChunkPos(127, 0), tag, vanilla));
+        assertSame(vanilla, RingBlockEntityLoadContext.restoreSavedAlias(
+                torus, new net.minecraft.world.level.ChunkPos(126, 0), tag, vanilla));
+        assertSame(vanilla, RingBlockEntityLoadContext.restoreSavedAlias(
+                torus, new net.minecraft.world.level.ChunkPos(127, 1), tag, vanilla));
+    }
+
     private static BlockPos restore(RingGeometry geometry, int ownerChunkZ,
                                     int x, int y, int z, BlockPos vanilla) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("x", x);
         tag.putInt("y", y);
         tag.putInt("z", z);
-        return RingBlockEntityLoadContext.restoreSavedAlias(geometry, ownerChunkZ, tag, vanilla);
+        return RingBlockEntityLoadContext.restoreSavedAlias(geometry,
+                new net.minecraft.world.level.ChunkPos(vanilla.getX() >> 4, ownerChunkZ), tag, vanilla);
     }
 }

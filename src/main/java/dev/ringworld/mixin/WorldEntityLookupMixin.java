@@ -66,6 +66,8 @@ abstract class WorldEntityLookupMixin {
         if (!((Object) this instanceof ServerLevel world) || !RingWorldServer.periodic(world)) return null;
         var geometry = RingWorldServer.geometryFor(world);
         if (!RingTopology.needsEntityImages(box, geometry)) return null;
+        if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry,
+                net.minecraft.core.BlockPos.containing(box.getCenter()))) return null;
         return new RingTopology(geometry);
     }
 }

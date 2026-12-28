@@ -1,5 +1,6 @@
 package dev.ringworld.mixin;
 
+import net.minecraft.world.level.chunk.ChunkStatus;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingChunkLevelContext;
 import dev.ringworld.world.RingGeometry;
@@ -10,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.ExternalChunkSpace;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -31,27 +33,47 @@ abstract class ServerChunkManagerMixin {
         }
     }
 
-    @ModifyVariable(
-            method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
+    @ModifyVariable(method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
             at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private int ringworld$canonicalChunkX(int chunkX) {
+    private int ringworld$requestedX(int chunkX, int originalX, int z, ChunkStatus status, boolean create) {
+        return ringworld$canonicalChunkX(chunkX, z);
+    }
+
+    @ModifyVariable(method = "getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;",
+            at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private int ringworld$immediateX(int chunkX, int originalX, int z) {
+        return ringworld$canonicalChunkX(chunkX, z);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private int ringworld$canonicalChunkX(int chunkX, int z) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
-        if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
-            return chunkX;
-        }
+        if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) return chunkX;
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
+        if (ExternalChunkSpace.owns(serverWorld, geometry, chunkX, z)) return chunkX;
         return RingChunkCoordinates.wrapChunkX(chunkX, geometry);
     }
 
-    @ModifyVariable(
-            method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
+    @ModifyVariable(method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
             at = @At("HEAD"), argsOnly = true, ordinal = 1)
-    private int ringworld$canonicalChunkZ(int chunkZ) {
+    private int ringworld$requestedZ(int chunkZ, int x, int originalZ, ChunkStatus status, boolean create) {
+        return ringworld$canonicalChunkZ(x, chunkZ);
+    }
+
+    @ModifyVariable(method = "getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;",
+            at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int ringworld$immediateZ(int chunkZ, int x, int originalZ) {
+        return ringworld$canonicalChunkZ(x, chunkZ);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private int ringworld$canonicalChunkZ(int x, int chunkZ) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
         if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
             return chunkZ;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
+        if (ExternalChunkSpace.owns(serverWorld, geometry, x, chunkZ)) return chunkZ;
         return geometry.wrapChunkZ(chunkZ);
     }
 
@@ -64,6 +86,7 @@ abstract class ServerChunkManagerMixin {
         }
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
+        if (ExternalChunkSpace.reservedForScheduling(serverWorld, geometry, pos.x, pos.z)) return packedPos;
         return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
@@ -81,6 +104,7 @@ abstract class ServerChunkManagerMixin {
             return pos;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
+        if (ExternalChunkSpace.reservedForScheduling(serverWorld, geometry, pos.x, pos.z)) return pos;
         return new ChunkPos(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
@@ -95,6 +119,6 @@ abstract class ServerChunkManagerMixin {
             return RingChunkLevelContext.run(null, () -> manager.runAllUpdates(loadingManager));
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
-        return RingChunkLevelContext.run(geometry, () -> manager.runAllUpdates(loadingManager));
+        return RingChunkLevelContext.run(serverWorld, geometry, () -> manager.runAllUpdates(loadingManager));
     }
 }

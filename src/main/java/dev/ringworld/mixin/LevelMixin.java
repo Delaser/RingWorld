@@ -24,6 +24,7 @@ public abstract class LevelMixin {
         LevelChunk chunk = (LevelChunk) (Object) this;
         if (cir.getReturnValue() != null && chunk.getLevel() instanceof ServerLevel world
                 && world.getServer().isSameThread()) {
+            dev.ringworld.server.ShipCollisionTerrain.changed(world, chunk, position);
             RingAtlasPregenerationService.blockChanged(world, chunk, position);
         }
     }
