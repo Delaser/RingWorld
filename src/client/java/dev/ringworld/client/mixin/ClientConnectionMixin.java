@@ -1,8 +1,10 @@
 package dev.ringworld.client.mixin;
 
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingInteractionCoordinates;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
@@ -35,6 +37,8 @@ abstract class ClientConnectionMixin {
         }
         if (packet instanceof ServerboundUseItemOnPacket interaction) {
             BlockHitResult hit = interaction.getHitResult();
+            // Preserve both the plot block and its fractional face hit in the owner's frame.
+            if (external(hit.getBlockPos(), geometry)) return packet;
             Vec3 hitPosition = hit.getLocation();
             RingInteractionCoordinates.CanonicalBlockHit canonical =
                     RingInteractionCoordinates.canonicalizeBlockHit(
@@ -88,7 +92,12 @@ abstract class ClientConnectionMixin {
         return packet;
     }
 
+    private static boolean external(BlockPos pos, RingGeometry geometry) {
+        return ExternalChunkSpace.owns(Minecraft.getInstance().level, geometry, pos);
+    }
+
     private static BlockPos canonical(BlockPos pos, RingGeometry geometry) {
+        if (external(pos, geometry)) return pos;
         return dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, geometry);
     }
 }

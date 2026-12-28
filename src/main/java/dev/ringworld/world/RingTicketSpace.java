@@ -10,7 +10,12 @@ public interface RingTicketSpace {
 
     static long canonical(ServerLevel world, long packed) {
         if (packed == ChunkPos.INVALID_CHUNK_POS || world == null || !RingWorldServer.periodic(world)) return packed;
-        RingGeometry ring = RingWorldServer.geometryFor(world);
+        return canonical(packed, RingWorldServer.geometryFor(world), world);
+    }
+
+    /** Use the bound graph's topology, including outside a distance-manager update. */
+    static long canonical(long packed, RingGeometry ring, ServerLevel world) {
+        if (ring == null || packed == ChunkPos.INVALID_CHUNK_POS) return packed;
         if (ExternalChunkSpace.owns(world, ring, ChunkPos.getX(packed), ChunkPos.getZ(packed))) return packed;
         return canonical(packed, ring);
     }

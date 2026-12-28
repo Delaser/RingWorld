@@ -18,6 +18,13 @@ work across the join.
 > See the [local 1.6 build and qualification plan](versions/mc1.21.1/QUALIFICATION_1_6.md)
 > for the scope of each loader check and remaining release work.
 
+> **Unreleased NeoForge fix for [#366](https://github.com/Delaser/RingWorld/issues/366).**
+> The published 1.6.0 build can lose Aeronautics ships on assembly with Sable
+> 2.0.7. Downgrading to 2.0.6 alone can still leave ships unresponsive. Back up
+> the world before testing. The repair detects Sable's storage API at startup
+> so compatible updates no longer need a version list change. See the
+> [reproduction and compatibility notes](docs/AERONAUTICS_366.md).
+
 ## What does it look like?
 
 Nearby Minecraft terrain visibly curves away from you. Beyond normal render
@@ -151,6 +158,11 @@ of being allowed to join with the wrong world geometry.
 
 The seam is shared multiplayer space. Players standing on opposite numerical
 sides of it should still be nearby, visible, and able to interact normally.
+
+On long trips the client periodically recenters its local coordinates by whole
+laps. The rider, vehicle and nearby scenery move together in the client's
+coordinate system. Each player can recenter independently. The server and
+saved world keep the same coordinates.
 
 ## Current limitations
 

@@ -49,12 +49,13 @@ abstract class ServerChunkManagerMixin {
             method = {"getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
                     "getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;"},
             at = @At("HEAD"), argsOnly = true, ordinal = 1)
-    private int ringworld$canonicalChunkZ(int chunkZ) {
+    private int ringworld$canonicalChunkZ(int chunkZ, @Local(argsOnly = true, ordinal = 0) int x) {
         Level world = ((ServerChunkCache) (Object) this).getLevel();
         if (!(world instanceof ServerLevel serverWorld) || !RingWorldServer.periodic(serverWorld)) {
             return chunkZ;
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
+        if (geometry.toroidal() && ExternalChunkSpace.owns(serverWorld, geometry, x, chunkZ)) return chunkZ;
         return geometry.wrapChunkZ(chunkZ);
     }
 
@@ -100,6 +101,6 @@ abstract class ServerChunkManagerMixin {
             return RingChunkLevelContext.run(null, () -> manager.runAllUpdates(loadingManager));
         }
         RingGeometry geometry = RingWorldServer.geometryFor(serverWorld);
-        return RingChunkLevelContext.run(geometry, () -> manager.runAllUpdates(loadingManager));
+        return RingChunkLevelContext.run(geometry, serverWorld, () -> manager.runAllUpdates(loadingManager));
     }
 }

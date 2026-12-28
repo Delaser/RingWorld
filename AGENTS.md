@@ -450,6 +450,12 @@ Use these exact terms in code and documentation:
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for formulas and data flow.
 
+Keep long-trip presentation rebasing client-only. Use whole periods that also
+preserve render-grid slots. Shift live state and its previous positions together
+at a quiet tick boundary. Never count that origin change as travel or send a
+corrective teleport. Check both rider and observer in both directions. See
+[the rebase test](docs/TESTING.md#long-trip-client-rebasing).
+
 ## Repository map
 
 - `src/main/java/dev/ringworld/world/`: pure geometry, topology, settings,

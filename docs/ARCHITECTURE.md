@@ -300,6 +300,30 @@ tasks, clears old disposable evidence before launch and retains a verifier
 finalizer so a missing/failed result, missing copied save, or corrupt projection
 PNG fails the invocation rather than reusing stale output.
 
+## Long-trip client rebasing
+
+`RingChartShift.plan` chooses an interval independently on each periodic
+axis. Its unit is the least common multiple of the period and the render
+grid span in blocks. Round 65,536 up to a whole unit. Once the absolute
+coordinate reaches that interval, subtract whole intervals toward zero.
+For example, on a 2,048 ring with a 17-section grid, 69,632.25 becomes
+0.25. Stepping back to −0.25 leaves the origin alone. Only a marked Nether
+torus permits a Z shift.
+
+`ClientChartRebase` checks the local player at the start of the client tick.
+It defers while the section dispatcher or asynchronous visibility update
+is busy. Complete queued light work in the old chart, then translate chunk
+keys, section origins, light maps, block entities and ticking indices together.
+The grid alignment keeps the compiled terrain in its original slots. Snapshot
+entities before changing section membership so every passenger moves once.
+Translate the camera, particles, entity history, packet bases, interpolation
+targets and last sent position by the same amount. This preserves relative
+motion, including for a remote rider whose observer rebases on a different tick.
+
+This operation changes neither canonical world data nor the wire format.
+Ordinary seam handling still resolves movement against the nearest image.
+Renderers replacing vanilla section storage need separate verification.
+
 ## Seam movement
 
 Natural movement deliberately avoids a teleport.
@@ -405,6 +429,23 @@ Relationships use periodic images rather than canonical subtraction:
 `RingTopology.canonicalWindows` splits a query crossing the seam into canonical
 storage windows and suppresses duplicate entities. A query at least one full
 circumference wide scans canonical storage once.
+
+### Private moving structures
+
+An external provider can own an off-band storage plot. Only the provider can
+identify those chunks. Terrain and the Nether torus retain their ordinary
+coordinate rules. On NeoForge 1.21.1 the optional Sable adapter registers
+the container bounds by API signature. Sable's version is diagnostic only.
+Missing Sable leaves the provider unset. An installed Sable with no compatible
+ownership API stops initialization before a world loads. Pose and physics
+event integration resolve separately from storage.
+
+Use the same ownership decision for storage, client packets and server reach.
+A block hit on a plot keeps both its exact block position and its fractional
+face coordinates. For reach, Sable transforms the observer's eye into the
+plot frame. Choose the eye image nearest the ship before applying the inverse
+rotation. Sable still checks the original interaction range. See
+[the assembly and interaction regression](AERONAUTICS_366.md).
 
 ## Client chart mapping
 

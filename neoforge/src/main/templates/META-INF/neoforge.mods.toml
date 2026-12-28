@@ -25,6 +25,8 @@ config="ringworld.client.mixins.json"
 
 [[mixins]]
 config="ringworld.neoforge.mixins.json"
+[[mixins]]
+config="ringworld.physics.mixins.json"
 
 [[mixins]]
 config="ringworld.create-6.0.10.neoforge.mixins.json"

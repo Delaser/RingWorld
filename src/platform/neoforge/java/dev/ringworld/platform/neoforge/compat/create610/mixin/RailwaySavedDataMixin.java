@@ -8,6 +8,7 @@ import com.simibubi.create.content.trains.graph.TrackGraph;
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrackGraphAccess;
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrackRuntime;
 import dev.ringworld.platform.neoforge.compat.create610.RingCreate610TrackSchemaNbt;
+import dev.ringworld.server.RingNether;
 import dev.ringworld.world.RingTrackCompatibilitySchema;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -36,8 +37,10 @@ public abstract class RailwaySavedDataMixin {
             MinecraftServer server, Operation<RailwaySavedData> original) {
         RingTrackCompatibilitySchema schema =
                 RingCreate610TrackRuntime.schemaFor(server.overworld());
-        return RingCreate610TrackRuntime.withGraphContext(
-                schema, true, () -> original.call(server));
+        // Create opens every dimension's track graph from the Overworld load event.
+        // Keep validation and edge construction in the same saved topology.
+        return RingNether.withSavedGraphTopology(server, () ->
+                RingCreate610TrackRuntime.withGraphContext(schema, true, () -> original.call(server)));
     }
 
     @Inject(method = "load(Lnet/minecraft/nbt/CompoundTag;"

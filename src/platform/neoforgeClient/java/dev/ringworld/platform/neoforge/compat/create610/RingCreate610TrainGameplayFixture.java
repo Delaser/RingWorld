@@ -479,6 +479,8 @@ public final class RingCreate610TrainGameplayFixture {
 
     private double lastFront = -100;
     private int picture;
+    private final dev.ringworld.client.chart.TrainRebaseProbe chartProbe =
+            new dev.ringworld.client.chart.TrainRebaseProbe();
     private String view;
     private CarriageContraptionEntity subject;
 
@@ -551,6 +553,7 @@ public final class RingCreate610TrainGameplayFixture {
     private void service(Minecraft client) {
         if (complete) {
             client.setCameraEntity(client.player);
+            chartProbe.verify();
             finish(client, true, "timetable completed with intermediate waypoint");
             return;
         }
@@ -562,6 +565,7 @@ public final class RingCreate610TrainGameplayFixture {
         for (int i = 1; i < CARS; i++)
             if (Math.abs(along(engine) - along(visible.get(i)) - SPACING * i) > 1.5)
                 throw new IllegalStateException("Client spacing changed");
+        chartProbe.observe(client, engine, NORTH_SOUTH);
         double front = along(engine);
         double centre = front - (SPACING * (CARS - 1) + 7) * .5;
         int section = leg;

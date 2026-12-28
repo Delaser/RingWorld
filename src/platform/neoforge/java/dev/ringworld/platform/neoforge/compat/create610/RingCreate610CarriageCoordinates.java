@@ -57,8 +57,8 @@ public final class RingCreate610CarriageCoordinates {
         requireFinite(second, "second coupling anchor");
         requireFinite(camera, "coupling camera");
         if (geometry == null) throw new IllegalStateException("missing Create coupling geometry");
-        Vec3 firstImage = image(first, camera, geometry);
-        Vec3 secondImage = image(second, firstImage, geometry);
+        Vec3 firstImage = pointNear(first, camera, geometry);
+        Vec3 secondImage = pointNear(second, firstImage, geometry);
         return new CouplingAnchors(firstImage, secondImage);
     }
 
@@ -68,7 +68,7 @@ public final class RingCreate610CarriageCoordinates {
         requireFinite(anchor, "coupling anchor");
         requireFinite(camera, "coupling camera");
         if (geometry == null) throw new IllegalStateException("missing Create coupling geometry");
-        return image(anchor, camera, geometry);
+        return pointNear(anchor, camera, geometry);
     }
 
     /** Returns a canonical ownership midpoint while keeping the relationship local. */
@@ -100,7 +100,8 @@ public final class RingCreate610CarriageCoordinates {
         return canonical;
     }
 
-    private static Vec3 image(Vec3 value, Vec3 reference, RingGeometry geometry) {
+    /** Resolve raw anchor or junction vectors without changing their stored endpoints. */
+    public static Vec3 pointNear(Vec3 value, Vec3 reference, RingGeometry geometry) {
         double x = geometry.nearestImageX(value.x, reference.x);
         if (!Double.isFinite(x))
             throw new IllegalStateException("non-finite Create coupling image");

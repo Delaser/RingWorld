@@ -144,7 +144,7 @@ public final class RingCreate610MixinPlugin implements IMixinConfigPlugin {
         if (!decision.enabled() && UNQUALIFIED_WARNING_EMITTED.compareAndSet(false, true)) {
             RingWorldMod.LOGGER.warn(
                     "Create compatibility adapter disabled for unqualified tuple {}; exact support requires "
-                            + "Minecraft 1.21.1, NeoForge 21.1.239 or 21.1.247, Create 6.0.10, Flywheel 1.0.6",
+                            + "Minecraft 1.21.1, stable NeoForge 21.1 from 21.1.239, Create 6.0.10, Flywheel 1.0.6",
                     decision.observedTuple());
         }
         if (!decision.enabled()) {
