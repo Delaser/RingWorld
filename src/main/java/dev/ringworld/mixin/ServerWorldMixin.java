@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.Unique;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkCoordinates;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingRaidSupport;
 import dev.ringworld.world.RingTickSchedulerAccess;
@@ -52,7 +53,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
                 ? RingWorldServer.attachTickSchedulerGeometry(world)
                 : dev.ringworld.server.RingNether.attach(world);
         if (geometry == null) return;
-        ((RingEntityManagerAccess) entityManager).ringworld$setGeometry(geometry);
+        ((RingEntityManagerAccess) entityManager).ringworld$setGeometry(world, geometry);
         ((RingTickSchedulerAccess) blockTicks).ringworld$setLevel(world, geometry);
         ((RingTickSchedulerAccess) fluidTicks).ringworld$setLevel(world, geometry);
     }
@@ -64,7 +65,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
         // Preserve the owner's key so its own block-entity ticking predicate can resolve it.
-        if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry, pos.x, pos.z)) return packedPos;
+        if (ExternalChunkSpace.owns(world, geometry, pos.x, pos.z)) return packedPos;
         return ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
@@ -93,6 +94,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
 
         ChunkPos pos = new ChunkPos(packedPos);
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (ExternalChunkSpace.owns(world, geometry, pos.x, pos.z)) return manager.inEntityTickingRange(packedPos);
         int canonicalX = RingChunkCoordinates.wrapChunkX(pos.x, geometry);
         long canonicalPos = ChunkPos.asLong(canonicalX, geometry.wrapChunkZ(pos.z));
         if (manager.inEntityTickingRange(canonicalPos)) return true;
@@ -117,6 +119,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
         ServerLevel world = (ServerLevel) (Object) this;
         if (!RingWorldServer.periodic(world)) return pos;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (ExternalChunkSpace.owns(world, geometry, pos.x, pos.z)) return pos;
         return new ChunkPos(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
     }
 
@@ -125,7 +128,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
         ServerLevel world = (ServerLevel) (Object) this;
         if (!RingWorldServer.periodic(world)) return pos;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
-        int x = geometry.wrapBlockX(pos.getX());
+        if (ExternalChunkSpace.owns(world, geometry, pos)) return pos;
         return dev.ringworld.world.RingBlockCoordinates.canonicalBlockPos(pos, geometry);
     }
 
@@ -169,7 +172,7 @@ abstract class ServerWorldMixin implements RingAtlasLightBatch.Owner {
         ServerLevel world = (ServerLevel) (Object) this;
         if (!RingWorldServer.periodic(world)) return pos;
         RingGeometry geometry = RingWorldServer.geometryFor(world);
-        if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry,
+        if (ExternalChunkSpace.owns(world, geometry,
                 net.minecraft.core.SectionPos.blockToSectionCoord(x),
                 net.minecraft.core.SectionPos.blockToSectionCoord(z))) return pos;
         int px = (int)Math.round(geometry.nearestImageX(pos.getX() + 0.5, x) - 0.5);

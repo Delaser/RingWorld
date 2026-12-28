@@ -66,6 +66,9 @@ abstract class WorldEntityLookupMixin {
         if (!((Object) this instanceof ServerLevel world) || !RingWorldServer.periodic(world)) return null;
         var geometry = RingWorldServer.geometryFor(world);
         if (!RingTopology.needsEntityImages(box, geometry)) return null;
+        // The provider queries its own entity sections in their original coordinates.
+        if (dev.ringworld.world.ExternalChunkSpace.ownsPosition(world, geometry,
+                (box.minX + box.maxX) * 0.5, (box.minZ + box.maxZ) * 0.5)) return null;
         return new RingTopology(geometry);
     }
 }

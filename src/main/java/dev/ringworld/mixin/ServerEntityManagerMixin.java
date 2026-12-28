@@ -1,6 +1,7 @@
 package dev.ringworld.mixin;
 
 import dev.ringworld.server.RingWorldServer;
+import dev.ringworld.world.ExternalChunkSpace;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingEntityManagerAccess;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -23,24 +24,25 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Stores every entity in the ring's one canonical circumference plane. */
+/** Stores world entities in one canonical plane and keeps provider-owned plots distinct. */
 @Mixin(PersistentEntitySectionManager.class)
 abstract class ServerEntityManagerMixin<T extends EntityAccess> implements RingEntityManagerAccess {
     @Shadow @Final private Long2ObjectMap<?> chunkLoadStatuses;
     @Invoker("ensureChunkQueuedForLoad")
     protected abstract void ringworld$queueChunkEntityLoad(long packedPos);
+    private ServerLevel ringworld$world;
     private RingGeometry ringworld$geometry;
 
     @Override
-    public void ringworld$setGeometry(RingGeometry geometry) {
+    public void ringworld$setGeometry(ServerLevel world, RingGeometry geometry) {
+        this.ringworld$world = world;
         this.ringworld$geometry = geometry;
     }
 
     @Override
     public void ringworld$ensureLoaded(ChunkPos pos) {
         if (ringworld$geometry == null) return;
-        int x = Math.floorMod(pos.x, ringworld$geometry.circumferenceChunks());
-        ChunkPos canonical = x == pos.x && ringworld$geometry.wrapChunkZ(pos.z) == pos.z ? pos : new ChunkPos(x, ringworld$geometry.wrapChunkZ(pos.z));
+        ChunkPos canonical = ringworld$canonicalOwner(pos);
         // FRESH is represented by the load map's default value. Queue its
         // entity read directly: updateChunkStatus also changes visibility and
         // can downgrade an already-ticking seam chunk to merely TRACKED.
@@ -72,25 +74,27 @@ abstract class ServerEntityManagerMixin<T extends EntityAccess> implements RingE
             method = "updateChunkStatus(Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/world/level/entity/Visibility;)V",
             at = @At("HEAD"), argsOnly = true)
     private ChunkPos ringworld$canonicalTrackingStatus(ChunkPos pos) {
-        if (ringworld$geometry == null) return pos;
-        int x = Math.floorMod(pos.x, ringworld$geometry.circumferenceChunks());
-        return x == pos.x && ringworld$geometry.wrapChunkZ(pos.z) == pos.z ? pos : new ChunkPos(x, ringworld$geometry.wrapChunkZ(pos.z));
+        return ringworld$canonicalOwner(pos);
     }
 
     @ModifyVariable(method = "areEntitiesLoaded", at = @At("HEAD"), argsOnly = true)
     private long ringworld$canonicalLoadedStatus(long packedPos) {
         if (ringworld$geometry == null) return packedPos;
-        ChunkPos pos = new ChunkPos(packedPos);
-        int x = Math.floorMod(pos.x, ringworld$geometry.circumferenceChunks());
-        return x == pos.x && ringworld$geometry.wrapChunkZ(pos.z) == pos.z ? packedPos : ChunkPos.asLong(x, ringworld$geometry.wrapChunkZ(pos.z));
+        return ringworld$canonicalOwner(new ChunkPos(packedPos)).toLong();
     }
 
     @ModifyVariable(method = "canPositionTick(Lnet/minecraft/world/level/ChunkPos;)Z",
             at = @At("HEAD"), argsOnly = true)
     private ChunkPos ringworld$canonicalTickStatus(ChunkPos pos) {
-        if (ringworld$geometry == null) return pos;
-        int x = Math.floorMod(pos.x, ringworld$geometry.circumferenceChunks());
-        return x == pos.x && ringworld$geometry.wrapChunkZ(pos.z) == pos.z ? pos : new ChunkPos(x, ringworld$geometry.wrapChunkZ(pos.z));
+        return ringworld$canonicalOwner(pos);
+    }
+
+    private ChunkPos ringworld$canonicalOwner(ChunkPos pos) {
+        RingGeometry geometry = ringworld$geometry;
+        if (geometry == null || ExternalChunkSpace.owns(ringworld$world, geometry, pos.x, pos.z)) return pos;
+        int x = Math.floorMod(pos.x, geometry.circumferenceChunks());
+        int z = geometry.wrapChunkZ(pos.z);
+        return x == pos.x && z == pos.z ? pos : new ChunkPos(x, z);
     }
 
     @Redirect(
@@ -110,6 +114,7 @@ abstract class ServerEntityManagerMixin<T extends EntityAccess> implements RingE
             return SectionPos.asLong(pos);
         }
         RingGeometry geometry = RingWorldServer.geometryFor(world);
+        if (ExternalChunkSpace.owns(world, geometry, pos)) return SectionPos.asLong(pos);
         return SectionPos.asLong(
                 Math.floorDiv(geometry.wrapBlockX(pos.getX()), 16),
                 SectionPos.blockToSectionCoord(pos.getY()),

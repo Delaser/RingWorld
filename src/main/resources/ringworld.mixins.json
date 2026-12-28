@@ -23,6 +23,7 @@
     "GameEventListenerRegistryMixin",
     "EntityDistanceMixin",
     "EntityNavigationMixin",
+    "EntityCollisionMixin",
     "EntityTrackingSectionMixin",
     "ExplosionImplMixin",
     "EyeOfEnderMixin",

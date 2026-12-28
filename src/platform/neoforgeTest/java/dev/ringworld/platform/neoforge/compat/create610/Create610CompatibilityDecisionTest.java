@@ -40,8 +40,26 @@ class Create610CompatibilityDecisionTest {
     @Test
     void newerLoaderStillRequiresExactModAbis() {
         assertTrue(Create610CompatibilityDecision.evaluate("1.21.1", "21.1.247", "6.0.10", "1.0.6").enabled());
-        assertUnqualified("1.21.1", "21.1.246", "6.0.10", "1.0.6");
+        assertUnqualified("1.21.1", "21.1.268", "6.0.11", "1.0.6");
+        assertUnqualified("1.21.1", "21.1.268", "6.0.10", "1.0.7");
         assertUnqualified("1.21.1", "21.1.247", "6.0.10", "1.0.7");
+    }
+
+    @Test
+    void loaderMaintenanceUpdatesUseTheSamePreflight() {
+        for (String loader : new String[] {"21.1.239", "21.1.246", "21.1.247", "21.1.268", "21.1.300"}) {
+            assertTrue(Create610CompatibilityDecision.matchesFlywheel("1.21.1", loader, "1.0.6"), loader);
+            assertTrue(Create610CompatibilityDecision.evaluate("1.21.1", loader, "6.0.10", "1.0.6").enabled(), loader);
+        }
+    }
+
+    @Test
+    void rejectsOtherLinesUnknownLoadersAndQualifiedBuilds() {
+        for (String loader : new String[] {null, "", "21.1", "21.1.", "21.1.238", "21.2.268", "21.10.268",
+                "21.1.0268", "21.1.+268", "21.1.268.1", "21.1.268-beta", "21.1.268 ", "21.1.2147483648"}) {
+            assertFalse(Create610CompatibilityDecision.matchesFlywheel("1.21.1", loader, "1.0.6"), loader);
+            assertUnqualified("1.21.1", loader, "6.0.10", "1.0.6");
+        }
     }
 
     @Test

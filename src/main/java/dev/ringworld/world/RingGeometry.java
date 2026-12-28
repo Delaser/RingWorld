@@ -111,6 +111,13 @@ public record RingGeometry(int widthBlocks, int circumferenceBlocks, boolean tor
         return RingPeriodicCoordinates.nearestX(canonicalX, referenceX, circumferenceBlocks);
     }
 
+    /** Pick the same image on both periodic axes before comparing absolute samples. */
+    public Vec3 nearestImage(Vec3 point, Vec3 reference) {
+        double x = nearestImageX(point.x, reference.x);
+        double z = nearestImageZ(point.z, reference.z);
+        return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
+    }
+
     /** Next presentation-chart seam strictly ahead while travelling in +X. */
     public double nextPositiveSeamX(double presentationX) {
         if (!Double.isFinite(presentationX)) {

@@ -1,5 +1,6 @@
 package dev.ringworld.server;
 
+import dev.ringworld.world.RingGeometry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,6 +11,51 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingTorusBootstrapTest {
     @TempDir Path world;
+
+    @Test void savedGraphReadsPrecedeLevelAttachmentAndRemainThreadLocal() throws IOException {
+        var marker = world.resolve("ringworld-torus-v1");
+        Files.writeString(marker, "torus-v1");
+        var source = new RingGeometry(416, 2048);
+        var before = RingNether.forGraph();
+        var result = RingNether.withSavedGraphTopology(marker, source, () -> {
+            assertEquals(source.netherTorus(), RingNether.forGraph());
+            assertTrue(RingNether.periodicId("minecraft:the_nether"));
+            assertFalse(RingNether.periodicId("minecraft:the_end"));
+            assertSame(before, java.util.concurrent.CompletableFuture.supplyAsync(RingNether::forGraph).join());
+            assertThrows(IllegalArgumentException.class, () -> RingNether.withSavedGraphTopology(
+                    world.resolve("unmarked"), source, () -> {
+                        assertNull(RingNether.forGraph());
+                        assertFalse(RingNether.periodicId("minecraft:the_nether"));
+                        assertTrue(RingNether.periodicId("minecraft:overworld"));
+                        throw new IllegalArgumentException("probe");
+                    }));
+            return RingNether.forGraph();
+        });
+        assertEquals(3328, result.widthBlocks());
+        assertSame(before, RingNether.forGraph());
+    }
+
+    @Test void anUnmarkedGraphCannotBorrowTheClientOrOverrideItAfterAFailure() throws IOException {
+        var marker = world.resolve("ringworld-torus-v1");
+        var source = new RingGeometry(128, 2048);
+        var old = RingNether.forGraph();
+        var stale = new RingGeometry(416, 4096).netherTorus();
+        RingNether.setClientGeometry(stale);
+        try {
+            assertThrows(IllegalStateException.class, () -> RingNether.withSavedGraphTopology(
+                    marker, source, () -> {
+                        assertNull(RingNether.forGraph());
+                        throw new IllegalStateException("reader stopped");
+                    }));
+            assertSame(stale, RingNether.forGraph());
+            Files.writeString(marker, "damaged");
+            assertThrows(IllegalStateException.class, () -> RingNether.withSavedGraphTopology(
+                    marker, source, () -> fail("must validate the marker first")));
+            assertSame(stale, RingNether.forGraph());
+        } finally {
+            RingNether.setClientGeometry(old);
+        }
+    }
 
     @Test void enabledCreatesOnlyTheExpectedMarker() throws IOException {
         Path marker = world.resolve("ringworld-torus-v1");

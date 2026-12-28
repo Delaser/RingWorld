@@ -2,6 +2,8 @@ package dev.ringworld.server;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingWorldConfig;
+import dev.ringworld.world.ExternalChunkSpace;
+import dev.ringworld.world.RingTopology;
 import dev.ringworld.world.RingBlockCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingGenerationBoundary;
@@ -75,10 +77,20 @@ public final class RingWorldServer {
     public static Vec3 nearestServerPosition(Level level, Vec3 point, Vec3 reference) {
         if (reference == null || !(level instanceof ServerLevel server)
                 || !RingNether.periodic(level.dimension())) return point;
+        return geometryFor(server).nearestImage(point, reference);
+    }
+
+    /**
+     * The broad phase returns the stored entity once. Clip its box in the ray's
+     * local coordinates, without moving that entity or changing the stored box.
+     */
+    public static AABB localHitbox(Level level, AABB box, Vec3 start) {
+        if (!(level instanceof ServerLevel server) || !periodic(server)) return box;
         var ring = geometryFor(server);
-        double x = ring.nearestImageX(point.x, reference.x);
-        double z = ring.nearestImageZ(point.z, reference.z);
-        return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
+        if (RingTopology.isLocalBox(ring, box, start.x, start.z)) return box;
+        if (ExternalChunkSpace.owns(level, ring, BlockPos.containing(start))
+                || ExternalChunkSpace.owns(level, ring, BlockPos.containing(box.getCenter()))) return box;
+        return new RingTopology(ring).projectBoxNear(box, start.x, start.z);
     }
 
     /** Shortest signed offset between two positions, without changing either storage address. */
@@ -244,7 +256,7 @@ public final class RingWorldServer {
         if (!periodic(world)) return;
         RingGeometry geometry = geometryFor(world);
         // The server owns exactly one circumference plane. Clients may keep a
-        // nearby presentation image for smooth seam rendering, but no entity
+        // nearby presentation image for smooth seam rendering, but no world-space
         // position outside [0, C) survives the authoritative tick boundary.
         for (Entity entity : world.getAllEntities()) {
             canonicalizeEntityPosition(entity, geometry);
@@ -273,6 +285,9 @@ public final class RingWorldServer {
         double canonicalX = geometry.wrapX(sourceX);
         double canonicalZ = geometry.wrapZ(entity.getZ());
         if (canonicalX == sourceX && canonicalZ == entity.getZ()) return 0.0;
+        // A provider can deliberately retain a seat or a mounted attachment
+        // inside its private plot. Folding just its X breaks the owning frame.
+        if (ExternalChunkSpace.owns(world, geometry, entity.blockPosition())) return 0.0;
         entity.setPos(canonicalX, entity.getY(), canonicalZ);
         double shift = canonicalX - sourceX;
         if (entity instanceof RingEntityFoldAccess access) {

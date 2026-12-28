@@ -1,7 +1,6 @@
-package dev.ringworld.platform.neoforge.mixin;
+package dev.ringworld.compat.physics.mixin;
 
-import dev.ringworld.platform.neoforge.PhysicsPlotAdapter;
-import net.minecraft.world.level.Level;
+import dev.ringworld.compat.physics.PhysicsPlotAdapter;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,7 +20,16 @@ abstract class PhysicsTrackingMixin {
     private double ringworld$observerX(double x, @Local(argsOnly = true) Player player,
                                        @Local(argsOnly = true) Vector3dc point) {
         if (!PhysicsPlotAdapter.active() || !(player.level() instanceof ServerLevel level)
-                || level.dimension() != Level.OVERWORLD || !RingWorldServer.periodic(level)) return x;
+                || !RingWorldServer.periodic(level)) return x;
         return RingWorldServer.geometryFor(level).nearestImageX(x, point.x());
+    }
+
+    @ModifyArg(method = "shouldLoad", at = @At(value = "INVOKE",
+            target = "Lorg/joml/Vector3dc;distanceSquared(DDD)D"), index = 2, require = 0)
+    private double ringworld$observerZ(double z, @Local(argsOnly = true) Player player,
+                                       @Local(argsOnly = true) Vector3dc point) {
+        if (!PhysicsPlotAdapter.active() || !(player.level() instanceof ServerLevel level)
+                || !RingWorldServer.periodic(level)) return z;
+        return RingWorldServer.geometryFor(level).nearestImageZ(z, point.z());
     }
 }

@@ -1,9 +1,9 @@
 {
   "required": true,
   "package": "dev.ringworld.platform.neoforge.mixin",
-  "plugin": "dev.ringworld.platform.neoforge.mixin.PhysicsSelectorPlugin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["NeoForgePlayerListMixin", "PhysicsTrackingMixin", "PhysicsDeckMixin", "PhysicsPassengerMixin"],
-  "client": ["PhysicsSampleMixin"],
+  "plugin": "dev.ringworld.platform.neoforge.compat.RingCameraBinding",
+  "mixins": ["NeoForgePlayerListMixin", "CannonProjectileMixin", "RailSwitchMixin", "RailCameraMoveMixin", "RailCameraWindowMixin"],
+  "client": ["RailCameraCorrectionMixin"],
   "injectors": {"defaultRequire": 1}
 }

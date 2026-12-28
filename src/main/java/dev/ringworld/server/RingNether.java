@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -26,11 +27,34 @@ public final class RingNether {
     // Graph nodes carry a dimension key but no Level. Keep the two lifetimes separate.
     private static volatile RingGeometry clientGeometry;
 
+    // Overworld data can contain graphs for dimensions whose levels do not exist yet.
+    // An unmarked save must also shadow any previous integrated-client geometry.
+    private record SavedGraph(RingGeometry torus) {}
+    private static final ThreadLocal<SavedGraph> READING_GRAPH = new ThreadLocal<>();
+
+    public static <T> T withSavedGraphTopology(MinecraftServer server, Supplier<T> read) {
+        return withSavedGraphTopology(marker(server), RingWorldServer.geometryFor(server.overworld()), read);
+    }
+
+    static <T> T withSavedGraphTopology(Path marker, RingGeometry source, Supplier<T> read) {
+        SavedGraph previous = READING_GRAPH.get();
+        SavedGraph current = new SavedGraph(marked(marker) ? source.netherTorus() : null);
+        READING_GRAPH.set(current);
+        try {
+            return read.get();
+        } finally {
+            if (previous == null) READING_GRAPH.remove();
+            else READING_GRAPH.set(previous);
+        }
+    }
+
     public static void setClientGeometry(RingGeometry geometry) {
         clientGeometry = geometry;
     }
 
     public static RingGeometry forGraph() {
+        SavedGraph saved = READING_GRAPH.get();
+        if (saved != null) return saved.torus();
         Session s = active;
         return s == null ? clientGeometry : s.geometry;
     }

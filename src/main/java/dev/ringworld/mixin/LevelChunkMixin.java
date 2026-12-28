@@ -22,9 +22,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Keeps runtime block-state and block-entity ownership on the one canonical
- * Overworld X plane. A neighbouring lookup may legitimately reach the same
- * chunk through X=-1 or X=C, but those aliases must never become map keys.
+ * Keep a terrain alias in its canonical chunk. External chunks retain their
+ * own keys, including while a storage provider is attaching or unloading.
  */
 @Mixin(LevelChunk.class)
 abstract class LevelChunkMixin {
@@ -73,6 +72,11 @@ abstract class LevelChunkMixin {
             LevelChunk.PostLoadProcessor processor, LevelChunk chunk) {
         if (level instanceof ServerLevel serverLevel && serverLevel.dimension() == Level.OVERWORLD) {
             RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
+            var owner = chunk.getPos();
+            if (dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, owner.x, owner.z)) {
+                processor.run(chunk);
+                return;
+            }
             RingBlockEntityLoadContext.withGeometry(
                     geometry, chunk.getPos(), () -> processor.run(chunk));
             RingBlockEntityOwnership.reconcileLoadedAliases(chunk, geometry);
@@ -134,14 +138,8 @@ abstract class LevelChunkMixin {
                 || !RingWorldServer.periodic(serverLevel)) {
             return position;
         }
-        RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
-        // Preserve the exact coordinates of a provider-owned, non-ring chunk.
-        var ownerChunk = ((LevelChunk)(Object)this).getPos();
-        if (ownerChunk.x == (position.getX() >> 4) && ownerChunk.z == (position.getZ() >> 4)
-                && dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, ownerChunk.x, ownerChunk.z)) return position;
-        int canonicalX = geometry.wrapBlockX(position.getX());
-        return canonicalX == position.getX() && geometry.wrapBlockZ(position.getZ()) == position.getZ()
-                ? position
-                : new BlockPos(canonicalX, position.getY(), geometry.wrapBlockZ(position.getZ()));
+        var owner = ((LevelChunk) (Object) this).getPos();
+        return RingBlockEntityOwnership.repairTarget(
+                position, RingWorldServer.geometryFor(serverLevel), owner.x, owner.z);
     }
 }

@@ -415,6 +415,24 @@ sourceSets.main.java.srcDir 'src/platform/fabric/java'
 sourceSets.main.resources.srcDir 'src/platform/fabric/resources'
 sourceSets.client.java.srcDir 'src/platform/fabricClient/java'
 
+// These handlers select methods contributed by a different mod at runtime.
+// The Mixin processor parses selectors even for remap=false injectors,
+// before our selector plugin exists. Keep mapped members in the main pass.
+def physicsCallbacks = ['Deck', 'Passenger', 'Reach'].collect {
+    'dev/ringworld/compat/physics/mixin/Physics' + it + 'Mixin.java'
+}
+def mappedMain = tasks.named('compileJava', JavaCompile) {
+    exclude(physicsCallbacks)
+}
+def compilePhysicsCallbacks = tasks.register('compilePhysicsCallbacks', JavaCompile) {
+    source(sourceSets.main.java.matching { include(physicsCallbacks) })
+    classpath = sourceSets.main.compileClasspath + files(mappedMain.flatMap { it.destinationDirectory })
+    destinationDirectory = layout.buildDirectory.dir('classes/java/physicsCallbacks')
+    options.annotationProcessorPath = files()
+}
+sourceSets.main.output.classesDirs.from(compilePhysicsCallbacks.flatMap { it.destinationDirectory })
+tasks.named('classes') { dependsOn(compilePhysicsCallbacks) }
+
 def checkedSaveId = { String value, String propertyName ->
 	def saveId = value == null ? "" : value.trim()
 	if (saveId.isEmpty() || saveId == "." || saveId == ".."

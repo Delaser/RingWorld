@@ -20,7 +20,7 @@ public final class NeoForgeRingWorldMod {
         logLoadedConflicts();
         RingWorldConfig.load();
         NeoForgeTerrainAtlasPlatform.configure();
-        PhysicsPlotAdapter.register();
+        NeoForgePhysics.register();
         RingWorldServer.configurePreLoadRejectionHandler(HeadlessPrewarmCoordinator::recordPreLoadRejection);
         modEventBus.addListener(NeoForgeRingWorldNetworking::registerPayloads);
         if (FMLEnvironment.dist.isClient()) {

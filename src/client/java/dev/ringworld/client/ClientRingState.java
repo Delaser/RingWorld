@@ -231,6 +231,15 @@ public final class ClientRingState {
     @Nullable
     public static RingPosition cameraPosition() { return cameraPosition; }
 
+    /** Account for a change of origin without inventing a seam crossing. */
+    public static void shiftPresentationOrigin(int dx) {
+        RingPosition previous = cameraPosition;
+        RingGeometry ring = geometry();
+        if (previous != null && ring != null && dx != 0) {
+            cameraPosition = RingPosition.fromPresentationX(previous.presentationX(ring) + dx, ring);
+        }
+    }
+
     public static long cameraSeamCrossings() { return cameraSeamCrossings; }
 
     public static void recordSeamCorrectionPacket() { seamCorrectionPackets++; }

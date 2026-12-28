@@ -3,15 +3,25 @@ package dev.ringworld.client.compat;
 import java.io.IOException;
 import java.util.List;
 import java.util.Set;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.MixinService;
 
-/** Sodium owns its section visibility and terrain handoff. */
+/** Select client integrations by the bytecode they use, without initializing optional classes. */
 public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
+        boolean aircraft = mixin.equals("dev.ringworld.client.mixin.chart.ChartAircraftMixin");
+        if (aircraft || mixin.equals("dev.ringworld.client.mixin.chart.ChartRestPoseMixin")) {
+            try {
+                var node = MixinService.getService().getBytecodeProvider().getClassNode(target);
+                return aircraft ? hasFlightHistory(node) : hasRestPose(node);
+            } catch (ClassNotFoundException | IOException unavailable) {
+                return false;
+            }
+        }
         if (!mixin.equals("dev.ringworld.client.mixin.LegacyTerrainHandoffBlendMixin")
                 && !mixin.equals("dev.ringworld.client.mixin.DetachedCameraVisibilityMixin")) return true;
         try {
@@ -22,6 +32,33 @@ public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
         } catch (IOException error) {
             throw new IllegalStateException("Could not inspect the Sodium renderer", error);
         }
+    }
+
+    /** Check the private pose reader in both named and Fabric intermediary namespaces. */
+    static boolean hasRestPose(ClassNode type) {
+        if (type == null) return false;
+        return type.fields.stream().anyMatch(field -> field.name.equals("restPosition")
+                && (field.access & Opcodes.ACC_STATIC) == 0
+                && (field.desc.equals("Lnet/minecraft/world/phys/Vec3;")
+                    || field.desc.equals("Lnet/minecraft/class_243;")))
+                && type.methods.stream().anyMatch(method -> method.name.equals("holdRestPose")
+                && method.desc.equals("()V") && (method.access & Opcodes.ACC_STATIC) == 0);
+    }
+
+    /** Skip the adapter if the owner switches to a different interpolation layout. */
+    static boolean hasFlightHistory(ClassNode type) {
+        if (type == null) return false;
+        int writable = 0;
+        for (var field : type.fields) {
+            if ((field.access & (Opcodes.ACC_STATIC | Opcodes.ACC_FINAL)) != 0) continue;
+            if (field.desc.equals("I") && field.name.equals("interpolationSteps")) writable++;
+            if (field.desc.equals("D")) {
+                switch (field.name) {
+                    case "x", "z", "lastX", "lastY", "lastZ", "secondLastX", "secondLastY", "secondLastZ" -> writable++;
+                }
+            }
+        }
+        return writable == 9;
     }
 
     @Override public void onLoad(String mixinPackage) {}
