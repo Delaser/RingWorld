@@ -6,7 +6,7 @@ manifests, frozen-candidate rules and test gates; launcher and process cleanup
 adapt to the host. Shared examples use `python`; use `python3` on macOS if that
 is the installed Python 3 command.
 It prepares eight JARs and their evidence. **Do not upload, publish, tag a release,
-or update the public server**. The published 1.5 JARs predate the latest fixes.
+or update the public server**. The published 1.6 JARs predate the latest fixes.
 Use fresh quick runs and test their exact frozen candidates throughout.
 
 ## Machine and source
@@ -166,16 +166,16 @@ python scripts/run_minecraft_qualification.py --tier quick --manifest config/min
 python scripts/run_minecraft_qualification.py --tier quick --manifest config/minecraft-version-matrix-26.4.json --all
 ```
 
-Each reviewed schema 2 manifest pins `candidate_version` to `1.6.0`. The loader
-pair for each group uses `release_label=1.6` and the following `mod_version`
+Each reviewed schema 2 manifest pins `candidate_version` to `1.6.1`. The loader
+pair for each group uses `release_label=1.6.1` and the following `mod_version`
 throughout quick, full and export.
 
 | Group | Frozen artifact version |
 | --- | --- |
-| 26.1.x | `1.6.0+mc26.1` |
-| 26.2 | `1.6.0+mc26.2` |
-| 26.3 | `1.6.0+mc26.3` |
-| 26.4 | `1.6.0+mc26.4` |
+| 26.1.x | `1.6.1+mc26.1` |
+| 26.2 | `1.6.1+mc26.2` |
+| 26.3 | `1.6.1+mc26.3` |
+| 26.4 | `1.6.1+mc26.4` |
 
 The isolated production-world bootstrap and per-cell diagnostic builds
 retain `0.0.0-qualification` versions. They cannot serve as frozen candidates.
@@ -386,7 +386,7 @@ source results. It does not qualify staged files.
 
 After all four full suites pass, prepare four reviewed release descriptors and
 changelogs, one per manifest, below an ignored directory such as
-`dist/release-inputs/windows-1.6`. Use the exact game versions, source commit
+`dist/release-inputs/windows-1.6.1`. Use the exact game versions, source commit
 and dependency metadata from the matching group. Include 26.4 explicitly.
 Retain exactly one `{{RINGWORLD_CORRESPONDING_SOURCE_URL}}` placeholder
 in each changelog. Do not edit

@@ -296,7 +296,7 @@ is uploaded; owner visuals remain pending. Preserve the clean pushed
 for later publication. The later documentation-only record does not alter the
 frozen candidates. See [`deploy/qualified/1.4/README.md`](deploy/qualified/1.4/README.md).
 
-For 1.6, all four schema 2 manifests pin `candidate_version` to `1.6.0`.
+For 1.6.1, all four schema 2 manifests pin `candidate_version` to `1.6.1`.
 Quick builds one frozen candidate per loader on each group's oldest ABI.
 Keep diagnostic build properties separate. See [`docs/JAR_EXPORT.md`](docs/JAR_EXPORT.md)
 for eight standalone runtime JARs, frozen qualification across all groups/loaders, explicit

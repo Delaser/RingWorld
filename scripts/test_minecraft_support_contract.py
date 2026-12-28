@@ -35,8 +35,8 @@ class SupportContractTest(unittest.TestCase):
                 with self.subTest(group=contract.group, loader=loader), tempfile.TemporaryDirectory() as folder:
                     cell = next(cell for cell in manifest["cells"] if cell["id"] == f"{oldest}-{loader}")
                     argv = frozen_candidate_plan(cell, ROOT, "candidate-test", contract=contract).command.argv
-                    self.assertIn(f"-Pmod_version=1.6.0+mc{oldest}", argv)
-                    self.assertIn("-Prelease_label=1.6", argv)
+                    self.assertIn(f"-Pmod_version=1.6.1+mc{oldest}", argv)
+                    self.assertIn("-Prelease_label=1.6.1", argv)
                     pins = dict(required_dependency_properties(cell))
                     self.assertEqual(len(pins), 5)
                     for key, value in pins.items():

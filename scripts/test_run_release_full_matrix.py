@@ -7,7 +7,7 @@ from run_release_full_matrix import GROUPS, nightly, parser, run_groups, release
 
 class ReleaseFullMatrixTest(unittest.TestCase):
     def test_all_groups_must_specify_a_single_pinned_candidate(self):
-        self.assertEqual("1.6.0", release_identity())
+        self.assertEqual("1.6.1", release_identity())
         manifests = [nightly.load_manifest(nightly.ROOT / path) for _, path, _ in GROUPS]
         manifests[-1]["candidate_version"] = "1.5.0"
         with patch.object(nightly, "load_manifest", side_effect=manifests), self.assertRaisesRegex(
