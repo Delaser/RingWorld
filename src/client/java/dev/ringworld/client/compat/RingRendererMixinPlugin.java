@@ -13,6 +13,14 @@ import org.spongepowered.asm.service.MixinService;
 public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
+        if (mixin.endsWith(".SodiumChartMixin")) {
+            try {
+                var node = MixinService.getService().getBytecodeProvider().getClassNode(target);
+                return node != null && supportsChart(node);
+            } catch (ClassNotFoundException | IOException unavailable) {
+                return false;
+            }
+        }
         boolean aircraft = mixin.equals("dev.ringworld.client.mixin.chart.ChartAircraftMixin");
         if (aircraft || mixin.equals("dev.ringworld.client.mixin.chart.ChartRestPoseMixin")) {
             try {
@@ -67,4 +75,14 @@ public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
     @Override public List<String> getMixins() { return null; }
     @Override public void preApply(String target, ClassNode node, String mixin, IMixinInfo info) {}
     @Override public void postApply(String target, ClassNode node, String mixin, IMixinInfo info) {}
+
+    static boolean supportsChart(ClassNode node) {
+        if (node.fields.stream().noneMatch(f -> f.name.equals("chunkStatus") && (f.access & Opcodes.ACC_STATIC) == 0
+                && f.desc.equals("Lit/unimi/dsi/fastutil/longs/Long2IntOpenHashMap;"))) return false;
+        for (String name : List.of("onChunkStatusAdded", "onChunkStatusRemoved")) {
+            if (node.methods.stream().noneMatch(m -> m.name.equals(name) && m.desc.equals("(III)V")
+                    && (m.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PUBLIC)) == Opcodes.ACC_PUBLIC)) return false;
+        }
+        return true;
+    }
 }

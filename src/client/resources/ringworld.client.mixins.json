@@ -43,6 +43,7 @@
     "SpriteContentsAccessor",
     "PauseScreenMixin",
     "ConfirmScreenAccessor",
+    "compat.SodiumChartMixin",
     "compat.SodiumViewportMixin",
     "compat.SodiumFrameSectionsMixin",
     "compat.SodiumSectionReadinessMixin",
