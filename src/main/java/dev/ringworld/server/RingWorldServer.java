@@ -38,6 +38,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.Fluids;
+import dev.ringworld.world.RingTopology;
+import dev.ringworld.world.ExternalChunkSpace;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
@@ -54,6 +56,13 @@ public final class RingWorldServer {
     private static final Map<UUID, TestProgress> TEST_PROGRESS = new HashMap<>();
     private static final Map<UUID, Integer> PLAYER_SEAM_CROSSINGS = new HashMap<>();
     private static final Map<UUID, Long> LAST_PLAYER_SEAM_CROSSING_TICK = new HashMap<>();
+    // Graph callbacks can have a dimension key without any Level or graph instance.
+    private static final ThreadLocal<RingGeometry> OVERWORLD_ON_SERVER_THREAD = new ThreadLocal<>();
+
+    public static RingGeometry overworldGeometryOnServerThread() {
+        return OVERWORLD_ON_SERVER_THREAD.get();
+    }
+
     private static final Map<ServerLevel, RingGeometry> WORLD_GEOMETRY = new IdentityHashMap<>();
     private static final Map<UUID, Integer> TEST_MOVING_ENTITIES = new HashMap<>();
     private static final Map<UUID, Integer> TEST_SEAM_ENTITIES = new HashMap<>();
@@ -71,11 +80,31 @@ public final class RingWorldServer {
     private record TestProgress(int stage, int ticks) { }
     private RingWorldServer() { }
 
+    /**
+     * The broad phase returns the stored entity once. Clip its box in the ray's
+     * local coordinates, without moving that entity or changing the stored box.
+     */
+    public static AABB localHitbox(Level level, AABB box, Vec3 start) {
+        if (!(level instanceof ServerLevel server) || !periodic(server)) return box;
+        var ring = geometryFor(server);
+        if (RingTopology.isLocalBox(ring, box, start.x, start.z)) return box;
+        if (ExternalChunkSpace.owns(level, ring, BlockPos.containing(start))) return box;
+        // A retained seat can supply a private storage AABB even while the rider is in world space.
+        // Transform before taking the nearest image, never union a plot address with a world box.
+        AABB physical = ExternalChunkSpace.physicalBounds(level, ring, box);
+        if (RingTopology.isLocalBox(ring, physical, start.x, start.z)) return physical;
+        if (ExternalChunkSpace.owns(level, ring, BlockPos.containing(physical.getCenter()))) return box;
+        return new RingTopology(ring).projectBoxNear(physical, start.x, start.z);
+    }
+
     /** Local position for comparing consecutive samples or a pair of interacting points. */
     public static Vec3 nearestServerPosition(Level level, Vec3 point, Vec3 reference) {
         if (reference == null || !(level instanceof ServerLevel server)
                 || !RingNether.periodic(level.dimension())) return point;
         var ring = geometryFor(server);
+        if (dev.ringworld.world.ExternalChunkSpace.owns(level, ring, BlockPos.containing(point))
+                || dev.ringworld.world.ExternalChunkSpace.owns(level, ring, BlockPos.containing(reference)))
+            return point;
         double x = ring.nearestImageX(point.x, reference.x);
         double z = ring.nearestImageZ(point.z, reference.z);
         return x == point.x && z == point.z ? point : new Vec3(x, point.y, z);
@@ -116,14 +145,19 @@ public final class RingWorldServer {
 
     /** Clears loader-neutral state after a platform level-unload callback. */
     public static void onLevelUnloaded(ServerLevel world) {
+        ShipCollisionTerrain.unload(world);
         RingNether.unload(world);
         WORLD_GEOMETRY.remove(world);
         PENDING_LEGACY_RIM_MIGRATIONS.remove(world);
-        if (isOverworld(world)) RingNoiseCoordinates.clearCache();
+        if (isOverworld(world)) {
+            OVERWORLD_ON_SERVER_THREAD.remove();
+            RingNoiseCoordinates.clearCache();
+        }
     }
 
     /** Final cleanup after world closing and its last geometry lookups finish. */
     public static void onServerStopped(MinecraftServer server) {
+        OVERWORLD_ON_SERVER_THREAD.remove();
         WORLD_GEOMETRY.keySet().removeIf(world -> world.getServer() == server);
         PENDING_LEGACY_RIM_MIGRATIONS.keySet().removeIf(world -> world.getServer() == server);
     }
@@ -148,6 +182,7 @@ public final class RingWorldServer {
         dev.ringworld.world.RingSkySettings.get(world);
         RingGeometry geometry = settings.geometry();
         WORLD_GEOMETRY.put(world, geometry);
+        OVERWORLD_ON_SERVER_THREAD.set(geometry);
         attachGeneratorSettings(world, geometry, settings.wallHeightBlocks(),
                 settings.wallStyle(), settings.terrainNoiseMapping(), settings.generationSettings(),
                 settings.generatorSeed());
@@ -243,9 +278,7 @@ public final class RingWorldServer {
     public static void tickRingWorld(ServerLevel world) {
         if (!periodic(world)) return;
         RingGeometry geometry = geometryFor(world);
-        // The server owns exactly one circumference plane. Clients may keep a
-        // nearby presentation image for smooth seam rendering, but no entity
-        // position outside [0, C) survives the authoritative tick boundary.
+        ShipCollisionTerrain.tick(world, geometry);
         for (Entity entity : world.getAllEntities()) {
             canonicalizeEntityPosition(entity, geometry);
         }
@@ -273,6 +306,14 @@ public final class RingWorldServer {
         double canonicalX = geometry.wrapX(sourceX);
         double canonicalZ = geometry.wrapZ(entity.getZ());
         if (canonicalX == sourceX && canonicalZ == entity.getZ()) return 0.0;
+        if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry, entity.blockPosition())) return 0.0;
+        // A provider-owned seat positions its passenger in the ship's physical
+        // frame. Folding only the passenger makes VS unwatch the ship and
+        // expands the player's vehicle search across an entire circumference.
+        // Section keys stay canonical. Resume normal folding on dismount.
+        Entity vehicle = entity.getVehicle();
+        if (vehicle != null && dev.ringworld.world.ExternalChunkSpace.owns(
+                world, geometry, vehicle.blockPosition())) return 0.0;
         entity.setPos(canonicalX, entity.getY(), canonicalZ);
         double shift = canonicalX - sourceX;
         if (entity instanceof RingEntityFoldAccess access) {

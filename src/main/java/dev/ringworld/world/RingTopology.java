@@ -133,12 +133,27 @@ public final class RingTopology {
         return geometry.toroidal() ? projected.move(0, 0, geometry.nearestImageZ(center, z) - center) : projected;
     }
 
+    /** The common case needs no copy. Keep exact half-period ties on the normal rounding path. */
+    public static boolean isLocalBox(RingGeometry ring, AABB box, double x, double z) {
+        return Math.abs((box.minX + box.maxX) * 0.5 - x) < ring.circumferenceBlocks() * 0.5
+                && (!ring.toroidal() || Math.abs((box.minZ + box.maxZ) * 0.5 - z) < ring.widthBlocks() * 0.5);
+    }
+
     /** Projects a canonical entity box into the image nearest an observer. */
     public AABB projectBoxNear(AABB canonicalBox, double observerChartX) {
         canonicalBox = canonicalBox(canonicalBox);
         double centerX = (canonicalBox.minX + canonicalBox.maxX) * 0.5;
         double projectedCenter = imageNear(centerX, observerChartX);
         return canonicalBox.move(projectedCenter - centerX, 0.0, 0.0);
+    }
+
+    /** Compare section members at their canonical storage coordinates on both periodic axes. */
+    public AABB storageBox(AABB box) {
+        AABB x = canonicalBox(box);
+        if (!geometry.toroidal() || x.getZsize() >= geometry.widthBlocks()) return x;
+        double center = (x.minZ + x.maxZ) * 0.5;
+        double dz = geometry.wrapZ(center) - center;
+        return dz == 0 ? x : x.move(0, 0, dz);
     }
 
     /** Moves a small chart-space box onto the single canonical storage plane. */

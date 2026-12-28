@@ -4,7 +4,7 @@ import dev.ringworld.server.RingInteractionReach;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
+import dev.ringworld.server.RingWorldServer;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.extensions.IForgePlayer;
 
@@ -24,7 +24,7 @@ public interface ForgePeriodicReach extends IForgePlayer {
     }
 
     @Override default boolean isCloseEnough(Entity entity, double distance) {
-        if (!(this instanceof ServerPlayer player) || player.level().dimension() != Level.OVERWORLD)
+        if (!(this instanceof ServerPlayer player) || !RingWorldServer.periodic(player.serverLevel()))
             return IForgePlayer.super.isCloseEnough(entity, distance);
         // Both normal and raw entity reach pass their final attribute-dependent distance here.
         var box = entity.getBoundingBox().inflate(entity.getPickRadius());

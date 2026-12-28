@@ -32,7 +32,7 @@ abstract class EntityTrackingSectionMixin<T extends EntityAccess> {
         RingTopology topology = topology();
         if (topology == null) return;
         for (T entity : storage) {
-            if (topology.canonicalBox(entity.getBoundingBox()).intersects(box)
+            if (topology.storageBox(entity.getBoundingBox()).intersects(box)
                     && consumer.accept(entity).shouldAbort()) {
                 cir.setReturnValue(AbortableIterationConsumer.Continuation.ABORT);
                 return;
@@ -51,7 +51,7 @@ abstract class EntityTrackingSectionMixin<T extends EntityAccess> {
         Collection<? extends T> matches = storage.find(type.getBaseClass());
         for (T entity : matches) {
             U typed = type.tryCast(entity);
-            if (typed != null && topology.canonicalBox(entity.getBoundingBox()).intersects(box)
+            if (typed != null && topology.storageBox(entity.getBoundingBox()).intersects(box)
                     && consumer.accept(typed).shouldAbort()) {
                 cir.setReturnValue(AbortableIterationConsumer.Continuation.ABORT);
                 return;
@@ -65,7 +65,10 @@ abstract class EntityTrackingSectionMixin<T extends EntityAccess> {
             if (entity instanceof Entity minecraftEntity
                     && minecraftEntity.level() instanceof ServerLevel world
                     && RingWorldServer.periodic(world)) {
-                return new RingTopology(RingWorldServer.geometryFor(world));
+                var geometry = RingWorldServer.geometryFor(world);
+                if (dev.ringworld.world.ExternalChunkSpace.owns(world, geometry, minecraftEntity.blockPosition()))
+                    return null;
+                return new RingTopology(geometry);
             }
             break;
         }

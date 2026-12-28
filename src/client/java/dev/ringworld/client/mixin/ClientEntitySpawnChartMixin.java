@@ -4,7 +4,8 @@ import dev.ringworld.client.ClientRingState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
+import dev.ringworld.client.chart.ChartHistory;
+import dev.ringworld.world.RingChartShift;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -23,14 +24,10 @@ abstract class ClientEntitySpawnChartMixin {
         if (client.level != (Object) this || client.player == null
                 || entity == client.player || entity.level() != client.level) return;
         var geometry = ClientRingState.terrainGeometry();
-        if (geometry == null) return;
-        double x = geometry.nearestImageX(entity.getX(), client.player.getX());
-        double z = geometry.nearestImageZ(entity.getZ(), client.player.getZ());
-        if (x == entity.getX() && z == entity.getZ()) return;
-
-        // Register in a ticking section and decode subsequent relative moves in the same chart.
-        entity.setPos(x, entity.getY(), z);
-        entity.setOldPosAndRot();
-        entity.syncPacketPositionCodec(x, entity.getY(), z);
+        if (geometry == null || dev.ringworld.world.ExternalChunkSpace.owns(client.level, geometry, entity.blockPosition())) return;
+        // Keep the original mod packet intact. Shift the decoded pose, box and codec together.
+        RingChartShift shift = RingChartShift.forSpawn(geometry, entity.getX(), entity.getZ(),
+                client.player.getX(), client.player.getZ());
+        if (shift != RingChartShift.NONE) ((ChartHistory) entity).ringworld$shiftHistory(shift);
     }
 }

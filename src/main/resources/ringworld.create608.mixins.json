@@ -20,6 +20,8 @@
     "DimensionalCarriageEntityMixin",
     "MultiblockControllerMixin",
     "NavigationMixin",
+    "RailCameraMoveMixin",
+    "RailSwitchMixin",
     "RailwaySavedDataMixin",
     "RedstoneLinkNetworkMixin",
     "TrackBlockEntityMixin",
@@ -35,6 +37,7 @@
     "TrainMixin"
   ],
   "client": [
+    "RailCameraCorrectionMixin",
     "BeltConnectorHandlerMixin",
     "ArmSelectionMixin",
     "ArmPointOffsetMixin",

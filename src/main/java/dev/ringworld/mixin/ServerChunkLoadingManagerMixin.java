@@ -55,9 +55,7 @@ abstract class ServerChunkLoadingManagerMixin {
         if (!RingWorldServer.periodic(level)) {
             return accessor.ringworld$getUpdatingChunkIfPresent(packedPos);
         }
-        ChunkPos pos = new ChunkPos(packedPos);
-        RingGeometry geometry = RingWorldServer.geometryFor(level);
-        long canonical = ChunkPos.asLong(RingChunkCoordinates.wrapChunkX(pos.x, geometry), geometry.wrapChunkZ(pos.z));
+        long canonical = dev.ringworld.world.RingTicketSpace.canonical(level, packedPos);
         return accessor.ringworld$getUpdatingChunkIfPresent(canonical);
     }
 
@@ -134,6 +132,8 @@ abstract class ServerChunkLoadingManagerMixin {
     private void ringworld$periodicUpdateWatchers(ChunkPos pos, boolean borderOnly,
                                                   CallbackInfoReturnable<List<ServerPlayer>> cir) {
         if (!RingWorldServer.periodic(level)) return;
+        // A provider chooses its own watchers and simulation distance for claimed sections.
+        if (dev.ringworld.world.ExternalChunkSpace.owns(level, RingWorldServer.geometryFor(level), pos.x, pos.z)) return;
         List<ServerPlayer> result = new ArrayList<>();
         int tick = level.getServer().getTickCount();
         ringworld$filters.forEach((player, watch) -> {
@@ -163,6 +163,8 @@ abstract class ServerChunkLoadingManagerMixin {
     private void ringworld$periodicTickDistance(ServerPlayer player, ChunkPos pos,
                                                  CallbackInfoReturnable<Boolean> cir) {
         if (!RingWorldServer.periodic(level)) return;
+        // A provider chooses its own watchers and simulation distance for claimed sections.
+        if (dev.ringworld.world.ExternalChunkSpace.owns(level, RingWorldServer.geometryFor(level), pos.x, pos.z)) return;
         if (player.isSpectator()) {
             cir.setReturnValue(false);
             return;
