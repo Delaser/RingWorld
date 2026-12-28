@@ -227,7 +227,9 @@ def fabricRaidSeamPort = {
 }
 
 // Iris is an optional compile-time ABI. The game and release jars do not include it.
-def irisAbi = project.minecraft_version.startsWith('26.1') ? '26.1' : project.minecraft_version
+// Reuse the renderer ABI within a patch line. Only the reviewed manifest
+// selects the exact game releases a frozen candidate can declare.
+def irisAbi = project.minecraft_version.tokenize('.').take(2).join('.')
 ext.ringDhApiDependency = "maven.modrinth:distanthorizonsapi:LTP8vW3B" // API 7.2.0
 ext.ringIrisCompileVersion = [
     '26.1': [fabric: 'sZbVsl2Q', neoforge: 'qE5Y7GrZ'],

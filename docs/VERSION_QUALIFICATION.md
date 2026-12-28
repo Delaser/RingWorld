@@ -40,6 +40,41 @@ forward upgrades; the production reader also binds the Atlas hash to those
 settings. Older saved option omissions use the runtime codec defaults.
 See [26.3 port status](26_3_PORT_STATUS.md).
 
+## 26.4.1 patch intake
+
+The [December 17 hotfix](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4-1)
+is a stable Java 25 target in the [26.4 manifest](../config/minecraft-version-matrix-26.4.json).
+It adds two pending cells with isolated ports 26411 and 26412. Fabric Loader
+0.20.1 uses API 0.170.1+26.4.1. NeoForge 26.4.1.7-beta supplies its own
+installer and universal JAR. Both builds retain Loom 1.19.7 and ModDevGradle
+2.0.150. Both loaders must use matching game downloads and build inputs for
+each patch.
+
+Use the [Mojang version metadata](https://piston-meta.mojang.com/v1/packages/9e644161ef390571bf01f72f722d6a428aedbbfd/26.4.1.json)
+to verify the game files. World data advances from 5136 to 5141 and the network
+protocol from 778 to 779. Use matching game patches for multiplayer. Upgrade
+disposable copies only, in the forward direction. Check saved terrain heightmaps,
+precipitation, maps, portal links and player edits after a clean stop and reopen.
+Keep the original saves and their Atlas files intact.
+
+The two clients have identical shader resources, pack versions 104.0 and
+129.0, and a shared 26.4 source adapter. The optional Iris compile dependency
+follows the game's major and minor version. This says nothing about runtime
+shader-pack compatibility. Check the hotfix's rendering changes in motion,
+including entity visibility, camera field of view, and terrain at the Atlas
+transition. The earlier Fabric train and conductor controls used development
+metadata and provide no NeoForge or release qualification.
+
+Use the [release runbook](RELEASE_RUNBOOK.md) with the existing 26.4 manifest
+path and group name. The complete quick run must build one JAR per loader on
+26.4 and exercise each unchanged on both patches. The frozen Minecraft ranges
+are `>=26.4 <=26.4.1` on Fabric and `[26.4,26.4.1]` on NeoForge. Retain the
+tested NeoForge bounds `[26.4.0.0-beta,26.4.1.7-beta]` in frozen evidence.
+An ordinary development build still names exactly its own patch. A prior
+two-cell report cannot qualify this four-cell manifest. Require all 40 full
+fixtures for this group, including multiplayer and native rendering, before
+advertising the added patch.
+
 ## 26.4 build preparation
 
 The pending [26.4 manifest](../config/minecraft-version-matrix-26.4.json)
@@ -89,7 +124,7 @@ dusk, night and rain at 16 chunks. Minecraft 26.4 can return early from
 the Atlas on method entry so that this vanilla path still draws the ring.
 
 The per-line nightly coordinator validates the inventoried copy of the retained
-26.1 production world and plans ten fixtures per loader when passed
+26.1 production world and plans ten fixtures per loader and patch when passed
 `--manifest config/minecraft-version-matrix-26.4.json`. Executing this plan
 requires a real quick-run ID for the reviewed source and frozen JARs.
 The development runs above precede strict quick and full qualification.

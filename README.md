@@ -222,6 +222,10 @@ loader, RingWorld version, other installed mods, logs, and reproduction steps.
 
 ## Version support and contributing
 
+Minecraft 26.4.1 is [in qualification](docs/VERSION_QUALIFICATION.md#2641-patch-intake)
+on Fabric and NeoForge. Check the game versions listed for the specific download
+before upgrading. Use the same Minecraft patch on the client and server.
+
 The project is building a repeatable qualification system for Minecraft
 26.1.x and later releases. It compiles each target, launches clean external
 servers and clients, runs gameplay/worldgen/Atlas/rendering fixtures, and

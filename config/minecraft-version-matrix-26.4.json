@@ -224,6 +224,228 @@
           "26.4"
         ]
       }
+    },
+    {
+      "id": "26.4.1-fabric",
+      "minecraft": {
+        "version": "26.4.1",
+        "java_major": 25,
+        "downloads": [
+          {
+            "name": "client",
+            "url": "https://piston-data.mojang.com/v1/objects/c51ee711a01fe08367403248f57ab6be85b372ac/client.jar",
+            "checksum": {
+              "algorithm": "sha1",
+              "value": "c51ee711a01fe08367403248f57ab6be85b372ac"
+            }
+          },
+          {
+            "name": "server",
+            "url": "https://piston-data.mojang.com/v1/objects/20079a472e74225dc17f924ae69eb7710b372f58/server.jar",
+            "checksum": {
+              "algorithm": "sha1",
+              "value": "20079a472e74225dc17f924ae69eb7710b372f58"
+            }
+          }
+        ]
+      },
+      "loader": "fabric",
+      "status": "pending",
+      "runtime_install": {
+        "name": "Fabric Installer",
+        "version": "1.1.1",
+        "url": "https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.1/fabric-installer-1.1.1.jar",
+        "checksum": {
+          "algorithm": "sha256",
+          "value": "2487a69dd6f9d9c2605265a7142d77c26ab62edc620e6bcf810d581d2ee31b79"
+        }
+      },
+      "dependencies": [
+        {
+          "name": "Fabric Loader",
+          "coordinate": "net.fabricmc:fabric-loader",
+          "version": "0.20.1",
+          "url": "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "d0c5a082e07410aaff9de7ab196aa6b4236002870f9ba3ad5c1260fcce5110ad"
+          }
+        },
+        {
+          "name": "Fabric Loom",
+          "coordinate": "net.fabricmc:fabric-loom",
+          "version": "1.19.7",
+          "url": "https://maven.fabricmc.net/net/fabricmc/fabric-loom/1.19.7/fabric-loom-1.19.7.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "8a7e5eff0e77373426ee14d576d99c2f286a2441454e2d5fb4ce4589d8b77636"
+          }
+        },
+        {
+          "name": "Fabric API",
+          "coordinate": "net.fabricmc.fabric-api:fabric-api",
+          "version": "0.170.1+26.4.1",
+          "url": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.170.1+26.4.1/fabric-api-0.170.1+26.4.1.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "f12968c58ba86ada3840f3cab59db7e695974498b7aa85f7b8c759201a1f977b"
+          }
+        },
+        {
+          "name": "NeoForge",
+          "version": "26.4.1.7-beta",
+          "url": "https://maven.neoforged.net/releases/net/neoforged/neoforge/26.4.1.7-beta/neoforge-26.4.1.7-beta-universal.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "01ba08068992f699eebd9d4051c89d829c7b13c6dc8401398b0ee621d9792867"
+          },
+          "coordinate": "net.neoforged:neoforge"
+        },
+        {
+          "name": "ModDevGradle",
+          "version": "2.0.150",
+          "url": "https://maven.neoforged.net/releases/net/neoforged/moddev-gradle/2.0.150/moddev-gradle-2.0.150.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "239e39c092370f8bad244d2ca408e50352b404af3df9e4631773122c4ecd23d5"
+          },
+          "coordinate": "net.neoforged:moddev-gradle"
+        }
+      ],
+      "pending_inputs": [
+        {
+          "name": "Qualification evidence",
+          "reason": "Run frozen quick and full qualification on both patches with the same 26.4-built JAR for this loader."
+        }
+      ],
+      "profile": {
+        "run_directory": "run/qualification/26.4.1/fabric",
+        "cache_directory": "run/qualification-cache/26.4.1/fabric",
+        "evidence_directory": "dist/qualification/ringworld/26.4.1/fabric",
+        "server_port": 26411,
+        "fixture": "safe-small",
+        "timeout_seconds": 1800,
+        "allowed_parallelism": 1
+      },
+      "expected_game_version_tags": {
+        "modrinth": [
+          "26.4.1"
+        ],
+        "curseforge": [
+          "26.4.1"
+        ]
+      }
+    },
+    {
+      "id": "26.4.1-neoforge",
+      "minecraft": {
+        "version": "26.4.1",
+        "java_major": 25,
+        "downloads": [
+          {
+            "name": "client",
+            "url": "https://piston-data.mojang.com/v1/objects/c51ee711a01fe08367403248f57ab6be85b372ac/client.jar",
+            "checksum": {
+              "algorithm": "sha1",
+              "value": "c51ee711a01fe08367403248f57ab6be85b372ac"
+            }
+          },
+          {
+            "name": "server",
+            "url": "https://piston-data.mojang.com/v1/objects/20079a472e74225dc17f924ae69eb7710b372f58/server.jar",
+            "checksum": {
+              "algorithm": "sha1",
+              "value": "20079a472e74225dc17f924ae69eb7710b372f58"
+            }
+          }
+        ]
+      },
+      "loader": "neoforge",
+      "status": "pending",
+      "runtime_install": {
+        "name": "NeoForge Installer",
+        "version": "26.4.1.7-beta",
+        "url": "https://maven.neoforged.net/releases/net/neoforged/neoforge/26.4.1.7-beta/neoforge-26.4.1.7-beta-installer.jar",
+        "checksum": {
+          "algorithm": "sha256",
+          "value": "48b18a9dc94dc87e201bd9b8f3db4207efe09640c05c321e8ce7d0b87014c2df"
+        }
+      },
+      "dependencies": [
+        {
+          "name": "Fabric Loader",
+          "coordinate": "net.fabricmc:fabric-loader",
+          "version": "0.20.1",
+          "url": "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "d0c5a082e07410aaff9de7ab196aa6b4236002870f9ba3ad5c1260fcce5110ad"
+          }
+        },
+        {
+          "name": "Fabric Loom",
+          "coordinate": "net.fabricmc:fabric-loom",
+          "version": "1.19.7",
+          "url": "https://maven.fabricmc.net/net/fabricmc/fabric-loom/1.19.7/fabric-loom-1.19.7.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "8a7e5eff0e77373426ee14d576d99c2f286a2441454e2d5fb4ce4589d8b77636"
+          }
+        },
+        {
+          "name": "Fabric API",
+          "coordinate": "net.fabricmc.fabric-api:fabric-api",
+          "version": "0.170.1+26.4.1",
+          "url": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.170.1+26.4.1/fabric-api-0.170.1+26.4.1.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "f12968c58ba86ada3840f3cab59db7e695974498b7aa85f7b8c759201a1f977b"
+          }
+        },
+        {
+          "name": "NeoForge",
+          "version": "26.4.1.7-beta",
+          "url": "https://maven.neoforged.net/releases/net/neoforged/neoforge/26.4.1.7-beta/neoforge-26.4.1.7-beta-universal.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "01ba08068992f699eebd9d4051c89d829c7b13c6dc8401398b0ee621d9792867"
+          },
+          "coordinate": "net.neoforged:neoforge"
+        },
+        {
+          "name": "ModDevGradle",
+          "version": "2.0.150",
+          "url": "https://maven.neoforged.net/releases/net/neoforged/moddev-gradle/2.0.150/moddev-gradle-2.0.150.jar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "239e39c092370f8bad244d2ca408e50352b404af3df9e4631773122c4ecd23d5"
+          },
+          "coordinate": "net.neoforged:moddev-gradle"
+        }
+      ],
+      "pending_inputs": [
+        {
+          "name": "Qualification evidence",
+          "reason": "Run frozen quick and full qualification on both patches with the same 26.4-built JAR for this loader."
+        }
+      ],
+      "profile": {
+        "run_directory": "run/qualification/26.4.1/neoforge",
+        "cache_directory": "run/qualification-cache/26.4.1/neoforge",
+        "evidence_directory": "dist/qualification/ringworld/26.4.1/neoforge",
+        "server_port": 26412,
+        "fixture": "safe-small",
+        "timeout_seconds": 1800,
+        "allowed_parallelism": 1
+      },
+      "expected_game_version_tags": {
+        "modrinth": [
+          "26.4.1"
+        ],
+        "curseforge": [
+          "26.4.1"
+        ]
+      }
     }
   ]
 }

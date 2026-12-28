@@ -71,6 +71,18 @@ class MinecraftVersionMatrixValidationTest(unittest.TestCase):
                     inputs.remove(pin)
                     self.assertTrue(any("missing build inputs" in error for error in self.errors(changed)))
 
+    def test_rejects_companion_loader_using_the_previous_patch_game_files(self) -> None:
+        manifest = json.loads((MANIFEST_PATH.parent / "minecraft-version-matrix-26.4.json").read_text())
+        games = {cell["id"]: cell["minecraft"] for cell in manifest["cells"]}
+        for side in ("client", "server"):
+            with self.subTest(side=side):
+                broken = copy.deepcopy(manifest)
+                older = next(pin for pin in games["26.4-neoforge"]["downloads"] if pin["name"] == side)
+                newer = next(cell for cell in broken["cells"] if cell["id"] == "26.4.1-neoforge")
+                new_pin = next(pin for pin in newer["minecraft"]["downloads"] if pin["name"] == side)
+                new_pin.update(older)
+                self.assertTrue(any("companion loader's pinned game" in error for error in self.errors(broken)))
+
     def test_rejects_floating_dependency_version(self) -> None:
         manifest = copy.deepcopy(self.manifest)
         manifest["cells"][0]["dependencies"][0]["version"] = "latest"

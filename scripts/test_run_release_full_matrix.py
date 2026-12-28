@@ -88,7 +88,7 @@ class ReleaseFullMatrixTest(unittest.TestCase):
             self.assertEqual('INCOMPLETE', run_groups(args)['verdict'])
             execute.assert_not_called()
         self.assertEqual([('one', [], 60), ('two', [], 20), ('three', ['old'], 20),
-                          ('four', ['first', 'second'], 20)], seen)
+                          ('four', ['first', 'second'], 40)], seen)
 
     def test_last_group_cannot_claim_pass_with_a_missing_or_misbound_fixture(self):
         args = parser().parse_args([

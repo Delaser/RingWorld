@@ -47,6 +47,34 @@ class SupportContractTest(unittest.TestCase):
                     with self.assertRaisesRegex(FrozenCandidateError, "oldest ABI identity"):
                         inspect_frozen_candidate(path, loader, contract=contract)
 
+    def test_26_4_patch_pair_requires_the_same_bounded_oldest_abi_candidate(self):
+        manifest = json.loads((ROOT / "config/minecraft-version-matrix-26.4.json").read_text())
+        contract = contract_from_manifest(manifest)
+        self.assertEqual(("26.4", "26.4.1"), contract.versions)
+        self.assertEqual(">=26.4 <=26.4.1", contract.minecraft_range("fabric"))
+        self.assertEqual("[26.4,26.4.1]", contract.minecraft_range("neoforge"))
+        self.assertEqual("[26.4.0.0-beta,26.4.1.7-beta]", contract.neoforge_range)
+        for loader in ("fabric", "neoforge"):
+            with self.subTest(loader=loader), tempfile.TemporaryDirectory() as directory:
+                oldest, patch = _full_loader_triplet(manifest["cells"], loader, contract)
+                self.assertEqual(contract.cell_ids(loader), (oldest["id"], patch["id"]))
+                self.assertIsNone(_full_loader_triplet([oldest], loader, contract))
+                self.assertIsNone(_full_loader_triplet([patch], loader, contract))
+                plan = frozen_candidate_plan(oldest, ROOT, "patch-pair", contract=contract)
+                self.assertIn("-Pminecraft_version=26.4", plan.command.argv)
+                self.assertIn("-PringQualificationMinecraftRange=" + contract.minecraft_range(loader),
+                              plan.command.argv)
+                path = Path(directory) / "frozen.jar"
+                write_candidate(path, loader, version=contract.artifact_version, label=contract.release_label(loader),
+                                minecraft_range=contract.minecraft_range(loader), loader_range=contract.neoforge_range)
+                inspection = inspect_frozen_candidate(path, loader, contract=contract)
+                cells = {oldest["id"]: inspection}
+                with self.assertRaises(FrozenCandidateError):
+                    verify_same_file_coverage(loader, cells, contract=contract)
+                cells[patch["id"]] = inspection
+                coverage = verify_same_file_coverage(loader, cells, contract=contract)
+                self.assertEqual(contract.versions, coverage.minecraft_versions)
+
     def test_release_manifest_rejects_missing_or_ambiguous_candidate_identity(self):
         for version in (None, 1.6, "1.6", "1.6.0-beta", "1.6.0+mc26.1", "01.6.0", "1.6.0\n"):
             manifest = self.manifest()
