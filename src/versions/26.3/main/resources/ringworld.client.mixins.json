@@ -27,6 +27,8 @@
     "chart.ChartMeshMixin",
     "chart.ChartTickingMixin",
     "chart.ChartLevelMixin",
+    "chart.ChartLevelPredictionAccess",
+    "chart.ChartPredictionAccess",
     "chart.ChartGridCenterMixin",
     "chart.ChartTrackerMixin",
     "chart.ChartDirtyStateMixin",

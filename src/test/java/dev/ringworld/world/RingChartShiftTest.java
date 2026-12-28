@@ -33,6 +33,21 @@ class RingChartShiftTest {
         }
     }
 
+    @Test void delayedEditOrOngoingMiningDefersTheEntireRebaseUntilAnIdleTick() {
+        for (int sign : new int[]{-1, 1}) {
+            double x = sign * 34 * 2048;
+            var shift = RingChartShift.plan(RING, x, 0, 17);
+            assertFalse(shift.canApply(true, false, false));
+            assertFalse(shift.canApply(false, true, false));
+            assertFalse(shift.canApply(false, false, true));
+            var retry = RingChartShift.plan(RING, x + sign * .5, 0, 17);
+            assertEquals(shift, retry);
+            assertTrue(retry.canApply(false, false, false));
+            assertEquals(sign * .5, x + sign * .5 + retry.dx());
+        }
+        assertFalse(RingChartShift.NONE.canApply(false, false, false));
+    }
+
     @Test void movingRiderAndObserverKeepSmallDeltasAcrossRepeatedReversals() {
         for (int sign : new int[]{1, -1}) {
             double rider = sign * (34 * 2048 - .125);

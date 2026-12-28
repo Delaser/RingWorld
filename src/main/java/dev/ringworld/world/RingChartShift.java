@@ -26,6 +26,11 @@ public record RingChartShift(int dx, int dz) {
         return dx == 0 && dz == 0 ? NONE : new RingChartShift(dx, dz);
     }
 
+    /** Never split a mining action or an unacknowledged client edit between images. */
+    public boolean canApply(boolean predicting, boolean awaitingAck, boolean mining) {
+        return (dx != 0 || dz != 0) && !predicting && !awaitingAck && !mining;
+    }
+
     private static int translation(double value, int period, int grid) {
         if (!Double.isFinite(value) || Math.abs(value) < MIN_INTERVAL) return 0;
         int a = period / 16;

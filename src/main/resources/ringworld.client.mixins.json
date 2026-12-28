@@ -28,6 +28,8 @@
     "chart.ChartMeshMixin",
     "chart.ChartTickingMixin",
     "chart.ChartLevelMixin",
+    "chart.ChartLevelPredictionAccess",
+    "chart.ChartPredictionAccess",
     "AxisFlightCameraMixin",
     "AxisFlightMouseMixin",
     "AxisFlightPlayerMixin",

@@ -2,6 +2,8 @@ package dev.ringworld.client.chart;
 
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.chunk.RingClientChunkMaps;
+import dev.ringworld.client.mixin.chart.ChartLevelPredictionAccess;
+import dev.ringworld.client.mixin.chart.ChartPredictionAccess;
 import dev.ringworld.world.RingChartShift;
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.client.Minecraft;
@@ -25,6 +27,12 @@ public final class ClientChartRebase {
 
     static void apply(Minecraft client, RingChartShift shift) {
         var level = client.level;
+        // Vanilla holds both a BlockPos key and a player rollback position in the old
+        // image until the server confirms the edit. Retry the whole shift next tick.
+        var prediction = ((ChartLevelPredictionAccess) level).ringworld$blockStatePredictionHandler();
+        if (!shift.canApply(prediction.isPredicting(),
+                !((ChartPredictionAccess) prediction).ringworld$serverVerifiedStates().isEmpty(),
+                client.gameMode != null && client.gameMode.isDestroying())) return;
         var storage = RingClientChunkMaps.get(level.getChunkSource());
         if (storage == null) return;
         // Moving an entity updates its section membership. Snapshot before moving

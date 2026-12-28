@@ -552,6 +552,11 @@ just before insertion into the client level. Use the nearest whole world
 period on each periodic axis. A fresh spawn has no resident sections and
 does not need the larger full-chart rebase interval.
 
+The client postpones a coordinate shift while mining, predicting a block edit
+or waiting for the server to acknowledge one. Vanilla can then restore both
+the block and the player in the same coordinate system if it rejects an edit.
+The next idle tick recalculates the shift from the current position.
+
 Verify the dimensions of a glued volume on the opposite image, its position
 after a chart rebase and the driver's view of nearby vehicles. Check both
 the integrated owner and a remote observer when testing mounts.
