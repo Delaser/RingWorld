@@ -11,6 +11,7 @@ work across the join.
 [Download on Modrinth](https://modrinth.com/mod/ringworld/versions) ·
 [Download on CurseForge](https://www.curseforge.com/minecraft/mc-mods/ringworld) ·
 [Project showcase](https://andwhatnotstudio.com/ringworld/) ·
+[Roadmap](ROADMAP.md) ·
 [Report a problem](https://github.com/Delaser/RingWorld/issues) ·
 [Join us on Discord](https://discord.com/invite/wBMY5Ab7su)
 
