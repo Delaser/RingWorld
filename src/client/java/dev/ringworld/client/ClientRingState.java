@@ -129,6 +129,8 @@ public final class ClientRingState {
         netherGeometry = null;
         axisFlightEnabled = false;
         geometry = newGeometry;
+        dev.ringworld.world.RingTrackSpace.overworld(geometry);
+        dev.ringworld.world.RingTrackSpace.nether(null);
         wallHeightBlocks = newWallHeightBlocks;
         surfaceReferenceY = newSurfaceReferenceY;
         terrainNoiseMapping = dev.ringworld.world.RingTerrainNoiseMapping.requireSupported(
@@ -189,6 +191,7 @@ public final class ClientRingState {
         RingGeometry source = geometry;
         if (source == null || payload.fingerprint() != layoutFingerprint) return;
         netherGeometry = payload.enabled() ? source.netherTorus() : null;
+        dev.ringworld.world.RingTrackSpace.nether(netherGeometry);
     }
 
     @Nullable
@@ -251,6 +254,15 @@ public final class ClientRingState {
 
     @Nullable
     public static RingPosition cameraPosition() { return cameraPosition; }
+
+    /** Account for a change of origin without inventing a seam crossing. */
+    public static void shiftPresentationOrigin(int dx) {
+        RingPosition previous = cameraPosition;
+        RingGeometry ring = geometry();
+        if (previous != null && ring != null && dx != 0) {
+            cameraPosition = RingPosition.fromPresentationX(previous.presentationX(ring) + dx, ring);
+        }
+    }
 
     public static long cameraSeamCrossings() { return cameraSeamCrossings; }
 
@@ -569,6 +581,8 @@ public final class ClientRingState {
         netherGeometry = null;
         axisFlightEnabled = false;
         geometry = null;
+        dev.ringworld.world.RingTrackSpace.overworld(null);
+        dev.ringworld.world.RingTrackSpace.nether(null);
         wallHeightBlocks = 0;
         surfaceReferenceY = 0;
         terrainNoiseMapping = 0;

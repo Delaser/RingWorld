@@ -127,26 +127,36 @@ public final class RingTopology {
         return boxes;
     }
 
+    public static boolean isLocalBox(RingGeometry ring, AABB box, double x, double z) {
+        return Math.abs((box.minX + box.maxX) * 0.5 - x) < ring.circumferenceBlocks() * 0.5
+                && (!ring.toroidal() || Math.abs((box.minZ + box.maxZ) * 0.5 - z) < ring.widthBlocks() * 0.5);
+    }
+
     public AABB projectBoxNear(AABB box, double x, double z) {
-        var projected = projectBoxNear(box, x);
-        double center = (box.minZ + box.maxZ) * 0.5;
-        return geometry.toroidal() ? projected.move(0, 0, geometry.nearestImageZ(center, z) - center) : projected;
+        if (isLocalBox(geometry, box, x, z)) return box;
+        double cx = (box.minX + box.maxX) * 0.5;
+        double cz = (box.minZ + box.maxZ) * 0.5;
+        double dx = geometry.nearestImageX(cx, x) - cx;
+        double dz = geometry.nearestImageZ(cz, z) - cz;
+        return dx == 0.0 && dz == 0.0 ? box : box.move(dx, 0.0, dz);
     }
 
-    /** Projects a canonical entity box into the image nearest an observer. */
-    public AABB projectBoxNear(AABB canonicalBox, double observerChartX) {
-        canonicalBox = canonicalBox(canonicalBox);
-        double centerX = (canonicalBox.minX + canonicalBox.maxX) * 0.5;
-        double projectedCenter = imageNear(centerX, observerChartX);
-        return canonicalBox.move(projectedCenter - centerX, 0.0, 0.0);
+    /** Project only X when the caller has no Z reference. */
+    public AABB projectBoxNear(AABB box, double x) {
+        return projectBoxNear(box, x, (box.minZ + box.maxZ) * 0.5);
     }
 
-    /** Moves a small chart-space box onto the single canonical storage plane. */
+    /** Move each bounded axis to its storage image. Large queries already span the entire axis. */
+    public static AABB storageBox(RingGeometry ring, AABB box) {
+        double x = (box.minX + box.maxX) * 0.5;
+        double z = (box.minZ + box.maxZ) * 0.5;
+        double dx = box.getXsize() < ring.circumferenceBlocks() ? ring.wrapX(x) - x : 0.0;
+        double dz = ring.toroidal() && box.getZsize() < ring.widthBlocks() ? ring.wrapZ(z) - z : 0.0;
+        return dx == 0.0 && dz == 0.0 ? box : box.move(dx, 0.0, dz);
+    }
+
     public AABB canonicalBox(AABB chartBox) {
-        if (chartBox.getXsize() >= geometry.circumferenceBlocks()) return chartBox;
-        double centerX = (chartBox.minX + chartBox.maxX) * 0.5;
-        double canonicalCenter = canonicalX(centerX);
-        return chartBox.move(canonicalCenter - centerX, 0.0, 0.0);
+        return storageBox(geometry, chartBox);
     }
 
     private static long floorImageIndex(double x, double circumference) {

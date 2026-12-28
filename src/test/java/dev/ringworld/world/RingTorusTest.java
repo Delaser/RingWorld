@@ -141,4 +141,29 @@ class RingTorusTest {
         assertEquals(63, o.nearestChunkZ(63, 0));
         assertEquals(-64, o.minWidthZ());
     }
+
+    @Test void projectileSearchFindsOneOwnerBeforeClippingInTheLocalImage() {
+        var overworld = new RingGeometry(128, 2048);
+        var ring = overworld.netherTorus();
+        var topology = new RingTopology(ring);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                var origin = new Vec3(ring.wrapX(dx == 0 ? 64 : -dx * 3.5), 70.5,
+                        ring.wrapZ(dz == 0 ? 64 : -dz * 3.5));
+                var end = origin.add(dx * 8, 0, dz * 8);
+                var center = origin.add(dx * 6, 0, dz * 6);
+                double x = ring.wrapX(center.x), z = ring.wrapZ(center.z);
+                var stored = new net.minecraft.world.phys.AABB(x - .4, 70, z - .4, x + .4, 72, z + .4);
+                var search = new net.minecraft.world.phys.AABB(origin, end).inflate(1.0);
+                assertTrue(RingTopology.needsEntityImages(search, ring));
+                assertSame(stored, topology.canonicalBox(stored));
+                assertEquals(1, topology.entityQueryBoxes(search).stream().filter(stored::intersects).count());
+                var hitbox = topology.projectBoxNear(stored, origin.x, origin.z);
+                assertTrue(hitbox.clip(origin, end).isPresent());
+                assertTrue(hitbox.clip(origin.add(0, 3, 0), end.add(0, 3, 0)).isEmpty());
+                if (dx == 0) assertFalse(RingTopology.needsEntityImages(search, overworld));
+            }
+        }
+    }
 }

@@ -10,6 +10,13 @@ import net.minecraft.world.level.ChunkPos;
 public record RingChunkFilter(ChunkPos center, int logicalCenterX,
                               int viewDistance, int circumferenceChunks,
                               int minChunkZ, int maxChunkZ, boolean toroidal) implements ChunkTrackingView {
+    /** Send the selected view centre canonically. Clients choose their nearest image. */
+    public static RingChunkFilter forView(ChunkPos selected, int distance, RingGeometry geometry) {
+        int canonicalX = RingChunkCoordinates.wrapChunkX(selected.x(), geometry);
+        return new RingChunkFilter(selected, canonicalX, distance, geometry.circumferenceChunks(),
+                geometry.minChunkZ(), geometry.maxChunkZ(), geometry.toroidal());
+    }
+
     public RingChunkFilter(ChunkPos center, int logicalCenterX, int viewDistance, int circumferenceChunks,
                            int minChunkZ, int maxChunkZ) {
         this(center, logicalCenterX, viewDistance, circumferenceChunks, minChunkZ, maxChunkZ, false);

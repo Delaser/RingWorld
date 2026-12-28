@@ -22,9 +22,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Keeps runtime block-state and block-entity ownership on the one canonical
- * Overworld X plane. A neighbouring lookup may legitimately reach the same
- * chunk through X=-1 or X=C, but those aliases must never become map keys.
+ * Keep a terrain alias in its canonical chunk. External chunks retain their
+ * own keys, including while a storage provider is attaching or unloading.
  */
 @Mixin(LevelChunk.class)
 abstract class LevelChunkMixin {
@@ -134,10 +133,8 @@ abstract class LevelChunkMixin {
                 || !RingWorldServer.periodic(serverLevel)) {
             return position;
         }
-        RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
-        int canonicalX = geometry.wrapBlockX(position.getX());
-        return canonicalX == position.getX() && geometry.wrapBlockZ(position.getZ()) == position.getZ()
-                ? position
-                : new BlockPos(canonicalX, position.getY(), geometry.wrapBlockZ(position.getZ()));
+        var owner = ((LevelChunk) (Object) this).getPos();
+        return RingBlockEntityOwnership.repairTarget(
+                position, RingWorldServer.geometryFor(serverLevel), owner.x(), owner.z());
     }
 }
