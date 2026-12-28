@@ -20,6 +20,7 @@
     "chart.ChartCartMixin",
     "chart.ChartInterpolationMixin",
     "chart.ChartTargetMixin",
+    "chart.ChartAttachmentMixin",
     "chart.ChartHistoryMixin",
     "chart.ChartGraphMixin",
     "chart.ChartWorkerMixin",

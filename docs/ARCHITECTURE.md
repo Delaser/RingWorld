@@ -312,6 +312,10 @@ entities before changing section membership so every passenger moves once.
 Translate the camera, particles, entity history, packet bases, interpolation
 targets and last sent position by the same amount. This preserves relative
 motion, including for a remote rider whose observer rebases on a different tick.
+Paintings, item frames and leash knots also retain the block that anchors
+them. Translate that block at spawn and during a rebase. Reconstructing it
+from the entity centre would move an even-width painting when a later
+variant update rebuilds its bounds.
 
 This operation changes neither canonical world data nor the wire format.
 Ordinary seam handling still resolves movement against the nearest image.

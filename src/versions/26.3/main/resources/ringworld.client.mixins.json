@@ -19,6 +19,7 @@
     "chart.ChartParticleGroupMixin",
     "chart.ChartCartMixin",
     "chart.ChartInterpolationMixin",
+    "chart.ChartAttachmentMixin",
     "chart.ChartHistoryMixin",
     "chart.ChartGraphMixin",
     "chart.ChartWorkerMixin",
