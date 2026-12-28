@@ -80,6 +80,7 @@
     "compat.SodiumShaderLoaderMixin",
     "compat.SodiumGlBufferAccessor",
     "compat.SodiumUniformBindingMixin",
+    "compat.SodiumChartMixin",
     "compat.SodiumProjectionChangesMixin"
   ],
   "injectors": {

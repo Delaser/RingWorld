@@ -42,13 +42,15 @@ public final class ClientChartRebase {
         if (!entities.contains(client.player)) return;
         Entity camera = client.getCameraEntity();
         if (camera != null && camera.level() == level && !entities.contains(camera)) entities.add(camera);
-        if (!((ChartLighting) level).ringworld$prepareLighting()) return;
+        var terrainTracker = dev.ringworld.client.compat.SodiumChartTracker.forShift(level);
+        if (terrainTracker == null || !((ChartLighting) level).ringworld$prepareLighting()) return;
         ChartParticipant.shift(level, shift);
         ChartParticipant.shift(storage, shift);
         for (Entity entity : entities) ((ChartHistory) entity).ringworld$shiftHistory(shift);
         ChartParticipant.shift(client.particleEngine, shift);
         ChartParticipant.shift(dev.ringworld.client.RingMinecraftClientAccess.camera(client), shift);
         ChartParticipant.shift(client.levelRenderer, shift);
+        terrainTracker.ringworld$shiftChart(shift);
         ClientRingState.shiftPresentationOrigin(shift.dx());
     }
 }

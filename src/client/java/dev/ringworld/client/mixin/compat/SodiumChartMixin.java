@@ -1,0 +1,23 @@
+package dev.ringworld.client.mixin.compat;
+
+import dev.ringworld.client.chart.ChartParticipant;
+import dev.ringworld.world.RingChartShift;
+import dev.ringworld.world.RingChunkStatusTransfer;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Shadow;
+
+@Pseudo
+@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.map.ChunkTracker", remap = false)
+abstract class SodiumChartMixin implements ChartParticipant {
+    @Shadow @Final private Long2IntOpenHashMap chunkStatus;
+    @Shadow public abstract void onChunkStatusAdded(int x, int z, int flags);
+    @Shadow public abstract void onChunkStatusRemoved(int x, int z, int flags);
+
+    @Override
+    public void ringworld$shiftChart(RingChartShift shift) {
+        RingChunkStatusTransfer.move(chunkStatus, shift, this::onChunkStatusRemoved, this::onChunkStatusAdded);
+    }
+}

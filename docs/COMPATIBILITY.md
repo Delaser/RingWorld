@@ -573,6 +573,14 @@ or waiting for the server to acknowledge one. Vanilla can then restore both
 the block and the player in the same coordinate system if it rejects an edit.
 The next idle tick recalculates the shift from the current position.
 
+Sodium tracks block and light availability separately from the Minecraft
+client chunk cache. At a coordinate shift RingWorld moves those flags via
+the renderer’s existing removal and addition callbacks. Partial chunks keep
+their original flags. No new world data is requested. On an unfamiliar
+tracker layout the client postpones the shift before touching the world.
+Test with a moving train and a second observer. Check visible terrain in
+the shifted image as well as after returning to smaller coordinates.
+
 Verify the dimensions of a glued volume on the opposite image, its position
 after a chart rebase and the driver's view of nearby vehicles. Check both
 the integrated owner and a remote observer when testing mounts.
