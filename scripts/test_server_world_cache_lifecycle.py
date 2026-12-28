@@ -36,10 +36,12 @@ import net.minecraft.server.level.ServerLevel;
 public final class ServerCacheOwnershipRegression {
     private static final Map<ServerLevel,Object> WORLD_GEOMETRY=new IdentityHashMap<>();
     private static final Map<ServerLevel,Object> PENDING_LEGACY_RIM_MIGRATIONS=new IdentityHashMap<>();
+    private static final ThreadLocal<Object> OVERWORLD_ON_SERVER_THREAD=new ThreadLocal<>();
     /* ACTUAL_CLEANUP_METHOD */
     private static WeakReference<?>[] closeOwnedGraph() {
         var server=new MinecraftServer();var world=new ServerLevel(server);
         WORLD_GEOMETRY.put(world,new Object());PENDING_LEGACY_RIM_MIGRATIONS.put(world,world);
+        OVERWORLD_ON_SERVER_THREAD.set(world);
         onServerStopped(server);
         return new WeakReference<?>[]{new WeakReference<>(server),new WeakReference<>(world)};
     }
@@ -61,7 +63,9 @@ public final class ServerCacheOwnershipRegression {
             WORLD_GEOMETRY.remove(world); // Earlier level-unload callback.
             WORLD_GEOMETRY.put(world,value); // Final closing work consults geometry again.
         }
+        OVERWORLD_ON_SERVER_THREAD.set(value);
         onServerStopped(closed);
+        if(OVERWORLD_ON_SERVER_THREAD.get()!=null)throw new AssertionError("Server thread retained geometry");
         if(args[0].equals("idempotent"))onServerStopped(closed);
         if(WORLD_GEOMETRY.size()!=1||WORLD_GEOMETRY.get(other)!=value
             ||PENDING_LEGACY_RIM_MIGRATIONS.size()!=1||PENDING_LEGACY_RIM_MIGRATIONS.get(other)!=other)
