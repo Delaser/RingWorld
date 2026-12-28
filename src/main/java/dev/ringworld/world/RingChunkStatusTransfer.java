@@ -2,7 +2,7 @@ package dev.ringworld.world;
 
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 
-/** Move a renderer’s status flags through its own lifecycle, without unloading world chunks. */
+/** Move a renderer's status flags through its own lifecycle, without unloading world chunks. */
 public final class RingChunkStatusTransfer {
     private RingChunkStatusTransfer() { }
 

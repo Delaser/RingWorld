@@ -575,12 +575,14 @@ The next idle tick recalculates the shift from the current position.
 
 Sodium tracks block and light availability separately from the Minecraft
 client chunk cache. At a coordinate shift RingWorld moves those flags via
-the renderer’s existing removal and addition callbacks. Partial chunks keep
+the renderer's existing removal and addition callbacks. Partial chunks keep
 their original flags. The first draw after that translation requests Sodium's
 immediate terrain path once, preventing a view of empty terrain while work
 is queued. This can add frame time at a shift. Ordinary seam crossings and
-subsequent draws keep their usual scheduling. On an unfamiliar
-tracker layout the client postpones the shift before touching the world.
+subsequent draws keep their usual scheduling. If the renderer is present
+but its per-level tracker accessor or status layout is unavailable, the
+client postpones the shift before touching the world. Clients without the
+renderer can still shift.
 Test with a moving train and a second observer. Check visible terrain in
 the shifted image as well as after returning to smaller coordinates.
 

@@ -18,18 +18,31 @@ public final class SodiumChartTracker {
         return true;
     }
 
+    // A changed public API must not be mistaken for an unmodified client.
+    // Probe resources once without loading or initializing the optional renderer.
+    private static final boolean EXPECT_TRACKER =
+            SodiumChartTracker.class.getClassLoader().getResource("net/caffeinemc/mods/sodium/client/SodiumClientMod.class") != null
+            || SodiumChartTracker.class.getClassLoader().getResource("net/caffeinemc/mods/sodium/client/render/SodiumWorldRenderer.class") != null;
+
     public static ChartParticipant forShift(ClientLevel level) {
+        ChartParticipant participant = resolve(level, EXPECT_TRACKER);
+        if (participant == null || participant == VANILLA) return participant;
+        return shift -> {
+            participant.ringworld$shiftChart(shift);
+            refresh = new WeakReference<>(level);
+        };
+    }
+
+    static ChartParticipant resolve(Object level, boolean expectTracker) {
         try {
             // Call the level's public tracker contract, never a global instance.
-            Object tracker = level.getClass().getMethod("sodium$getTracker").invoke(level);
-            if (!(tracker instanceof ChartParticipant participant)) return null;
-            return shift -> {
-                participant.ringworld$shiftChart(shift);
-                refresh = new WeakReference<>(level);
-            };
+            var accessor = level.getClass().getMethod("sodium$getTracker");
+            if (java.lang.reflect.Modifier.isStatic(accessor.getModifiers())) return null;
+            Object tracker = accessor.invoke(level);
+            return tracker instanceof ChartParticipant participant ? participant : null;
         } catch (NoSuchMethodException absent) {
-            return VANILLA;
-        } catch (ReflectiveOperationException unavailable) {
+            return expectTracker ? null : VANILLA;
+        } catch (ReflectiveOperationException | SecurityException | LinkageError unavailable) {
             return null;
         }
     }

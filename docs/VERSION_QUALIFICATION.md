@@ -183,7 +183,7 @@ NeoForge with Improved Fog on and off, Improved Transparency on and Fancy
 clouds at 16 chunks. In the 854-by-480 tangent view, scan row 379 for blue
 water whose immediate vertical neighbours agree within three blue-channel
 levels and exceed the centre by more than ten on average. The four original
-frames had 596–597 such pixels. All four repaired frames had zero.
+frames had 596-597 such pixels. All four repaired frames had zero.
 
 The 26.4 world-generation fixture compares the single-column structure height
 query with the generated chunk's density and aquifer output. Minecraft applies
