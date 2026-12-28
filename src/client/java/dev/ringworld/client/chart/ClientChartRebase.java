@@ -38,9 +38,11 @@ public final class ClientChartRebase {
         if (!entities.contains(client.player)) return;
         Entity camera = client.getCameraEntity();
         if (camera != null && camera.level() == level && !entities.contains(camera)) entities.add(camera);
-        if (!((ChartLighting) level).ringworld$prepareLighting()) return;
+        var terrainTracker = dev.ringworld.client.compat.SodiumChartTracker.forShift(level);
+        if (terrainTracker == null || !((ChartLighting) level).ringworld$prepareLighting()) return;
         ChartParticipant.shift(level, shift);
         ChartParticipant.shift(storage, shift);
+        terrainTracker.ringworld$shiftChart(shift);
         var geometry = ClientRingState.terrainGeometry();
         for (Entity entity : entities) {
             if (geometry != null && dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, entity.blockPosition())) continue;
