@@ -70,7 +70,7 @@ abstract class LevelChunkMixin {
                     target = "Lnet/minecraft/world/level/chunk/LevelChunk$PostLoadProcessor;run(Lnet/minecraft/world/level/chunk/LevelChunk;)V"))
     private void ringworld$preserveSavedAliasesDuringPostLoad(
             LevelChunk.PostLoadProcessor processor, LevelChunk chunk) {
-        if (level instanceof ServerLevel serverLevel && serverLevel.dimension() == Level.OVERWORLD) {
+        if (level instanceof ServerLevel serverLevel && RingWorldServer.periodic(serverLevel)) {
             RingGeometry geometry = RingWorldServer.geometryFor(serverLevel);
             var owner = chunk.getPos();
             if (dev.ringworld.world.ExternalChunkSpace.owns(level, geometry, owner.x, owner.z)) {
