@@ -531,6 +531,22 @@ image. Verify motion in both directions, including a pair of wheels straddling
 the join, multi-car spacing and a stopped save. Do not equate an intact track
 graph with a working train.
 
+Create tests collisions between pairs of trains separately from wheel and
+coupling distances. For matching `findCollidingTrain` implementations,
+RingWorld places the caller's trailing contact near its leading contact.
+It places the other carriage's first contact near the caller and the
+second near its own first contact. This keeps both segments short even
+when the other carriage straddles the far side of the ring. Create retains
+its dimension filter, range limit, intersection test and collision response.
+An unfamiliar signature or contact sequence leaves this adapter inactive.
+
+Compare a six-block carriage spanning X=2045 to X=3 on a 2,048 ring
+with a perpendicular carriage crossing at X=1 (hit) or X=2040 (miss).
+Reverse travel, swap train roles and repeat inland and at the marked
+Nether Z seam. Keep a train in a different dimension and a carriage at
+the opposite side as negative controls. Check the returned hit position
+in the caller's image and leave all graph coordinates unchanged.
+
 Station placement starts with the direction between a rail block centre and a
 discovered contact and continues a block at a time until the graph node. Keep
 each step local before normalization. Test both directions on every block of

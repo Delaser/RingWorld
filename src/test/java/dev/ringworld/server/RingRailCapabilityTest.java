@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 class RingRailCapabilityTest {
@@ -58,5 +59,30 @@ class RingRailCapabilityTest {
         get.access |= Opcodes.ACC_STATIC;
         assertFalse(RingOptionalChunkMixins.supportsBogey(type));
         assertFalse(RingOptionalChunkMixins.supportsCarriage(type));
+    }
+
+    @Test void collisionNeedsTwoContactsAndTheExactTrainSignature() {
+        for (String root : new String[]{"com/simibubi/create/", "com/zurrtum/create/"}) {
+            var type = new ClassNode();
+            type.name = root + "content/trains/entity/Train";
+            String pair = root.contains("zurrtum") ? "com/zurrtum/create/" : "net/createmod/";
+            var method = new MethodNode(Opcodes.ACC_PUBLIC, "findCollidingTrain",
+                    "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/phys/Vec3;"
+                            + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/resources/ResourceKey;)L"
+                            + pair + "catnip/data/Pair;", null, null);
+            type.methods.add(method);
+            for (int count = 1; count <= 3; count++) {
+                method.instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL,
+                        root + "content/trains/entity/TravellingPoint", "getPosition",
+                        "(L" + root + "content/trains/graph/TrackGraph;)Lnet/minecraft/world/phys/Vec3;", false));
+                assertEquals(count == 2, RingOptionalChunkMixins.supportsCollision(type));
+            }
+            method.instructions.remove(method.instructions.getLast());
+            method.access |= Opcodes.ACC_STATIC;
+            assertFalse(RingOptionalChunkMixins.supportsCollision(type));
+            method.access = Opcodes.ACC_PUBLIC;
+            method.desc = method.desc.replace("ResourceKey", "Holder");
+            assertFalse(RingOptionalChunkMixins.supportsCollision(type));
+        }
     }
 }

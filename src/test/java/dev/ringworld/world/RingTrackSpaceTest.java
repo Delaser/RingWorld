@@ -90,4 +90,42 @@ class RingTrackSpaceTest {
             }
         }
     }
+
+    @Test void bothCollisionSegmentsAndTheirSeparationStayLocal() {
+        for (var geometry : new RingGeometry[]{RING, RING.netherTorus()}) {
+            for (int sign : new int[]{1, -1}) {
+                boolean z = geometry.toroidal();
+                var start = z ? new Vec3(40, 73, geometry.wrapZ(-3 * sign))
+                              : new Vec3(geometry.wrapX(-3 * sign), 73, 8);
+                var end = z ? new Vec3(40, 73, geometry.wrapZ(3 * sign))
+                            : new Vec3(geometry.wrapX(3 * sign), 73, 8);
+                var lead = z ? new Vec3(37, 73, geometry.wrapZ(sign)) : new Vec3(geometry.wrapX(sign), 73, 5);
+                var tail = z ? lead.add(6, 0, 0) : lead.add(0, 0, 6);
+                var localEnd = RingTrackSpace.endpoint(geometry, start, end);
+                var peer = RingTrackSpace.endpoint(geometry, start, lead);
+                var other = RingTrackSpace.endpoint(geometry, peer, tail);
+                assertEquals(6, start.distanceTo(localEnd));
+                assertEquals(25, start.distanceToSqr(peer));
+                assertEquals(0.0, peer.lerp(other, .5).distanceTo(start.lerp(localEnd, 2.0 / 3.0)), 1.e-9);
+                // Reverse the query so the other train spans the seam.
+                var first = RingTrackSpace.endpoint(geometry, lead, start);
+                var second = RingTrackSpace.endpoint(geometry, first, end);
+                assertEquals(0.0, lead.lerp(tail, .5).distanceTo(first.lerp(second, 2.0 / 3.0)), 1.e-9);
+            }
+        }
+    }
+
+    @Test void oppositeCarriageCannotStretchAcrossTheCaller() {
+        var torus = RING.netherTorus();
+        var origin = new Vec3(0, 73, 0);
+        for (int sign : new int[]{1, -1}) {
+            var a = new Vec3(1024 - 3 * sign, 73, 512 - 3 * sign);
+            var b = new Vec3(1024 + 3 * sign, 73, 512 + 3 * sign);
+            var first = RingTrackSpace.endpoint(torus, origin, a);
+            var second = RingTrackSpace.endpoint(torus, first, b);
+            assertEquals(72, first.distanceToSqr(second));
+            assertEquals(1024, Math.abs(first.lerp(second, .5).x));
+            assertEquals(512, Math.abs(first.lerp(second, .5).z));
+        }
+    }
 }
