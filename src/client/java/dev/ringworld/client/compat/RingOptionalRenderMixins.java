@@ -19,11 +19,15 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
         String target = targetClassName.replace('.', '/') + ".class";
         if (loader.getResource("net/caffeinemc/mods/sodium/client/SodiumClientMod.class") == null
                 || loader.getResource(target) == null) return false;
-        if (!mixinClassName.endsWith(".SodiumChartMixin")) return true;
+        boolean frame = mixinClassName.endsWith(".SodiumChartFrameMixin");
+        if (!frame && !mixinClassName.endsWith(".SodiumChartMixin")) return true;
         try (var bytes = loader.getResourceAsStream(target)) {
             if (bytes == null) return false;
             var node = new ClassNode();
             new ClassReader(bytes).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
+            if (frame) return node.fields.stream().anyMatch(f -> f.name.equals("level")
+                    && (f.access & Opcodes.ACC_STATIC) == 0
+                    && f.desc.equals("Lnet/minecraft/client/multiplayer/ClientLevel;"));
             return supportsChart(node);
         } catch (IOException | IllegalArgumentException unsupported) {
             return false;

@@ -87,6 +87,7 @@
     "compat.SodiumRenderPassMixin",
     "compat.SodiumEngineShaderMixin",
     "compat.SodiumChartMixin",
+    "compat.SodiumChartFrameMixin",
     "compat.SodiumProjectionChangesMixin"
   ],
   "injectors": {
