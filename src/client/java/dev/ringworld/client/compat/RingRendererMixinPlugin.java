@@ -13,9 +13,16 @@ import org.spongepowered.asm.service.MixinService;
 public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
-        if (mixin.endsWith(".SodiumChartMixin")) {
+        boolean frame = mixin.endsWith(".SodiumChartFrameMixin");
+        if (frame || mixin.endsWith(".SodiumChartMixin")) {
             try {
                 var node = MixinService.getService().getBytecodeProvider().getClassNode(target);
+                if (frame) return node != null && node.fields.stream().anyMatch(f -> f.name.equals("level")
+                        && (f.access & Opcodes.ACC_STATIC) == 0
+                        && (f.desc.equals("Lnet/minecraft/client/multiplayer/ClientLevel;")
+                            || f.desc.equals("Lnet/minecraft/class_638;")))
+                        && node.methods.stream().anyMatch(method -> method.name.equals("setupTerrain")
+                            && method.desc.endsWith("/viewport/Viewport;ZZ)V"));
                 return node != null && supportsChart(node);
             } catch (ClassNotFoundException | IOException unavailable) {
                 return false;
