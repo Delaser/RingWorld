@@ -16,6 +16,6 @@ abstract class ChartAttachmentMixin implements ChartParticipant {
     public void ringworld$shiftChart(RingChartShift shift) {
         // ChartHistory already translated the exact centre and box. Recomputing the
         // anchor from the centre would move an even-width painting by a block.
-        if (pos != null) pos = pos.offset(shift.dx(), 0, shift.dz());
+        pos = ChartParticipant.shiftAnchor(pos, shift);
     }
 }
