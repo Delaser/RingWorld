@@ -1,0 +1,12 @@
+{
+  "name": "ringworld-citadel-title",
+  "private": true,
+  "scripts": {
+    "test": "node render.cjs --check",
+    "render": "node render.cjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "sharp": "0.35.5"
+  }
+}
