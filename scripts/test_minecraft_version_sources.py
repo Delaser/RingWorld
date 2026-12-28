@@ -185,6 +185,9 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         self.assertEqual("26.2", selected_source_abi("26.2"))
         self.assertEqual("26.3", selected_source_abi("26.3"))
         self.assertEqual("26.3", selected_source_abi("26.3.1"))
+        self.assertEqual("26.4", selected_source_abi("26.4.1"))
+        with self.assertRaises(ValueError):
+            selected_source_abi("26.4.1-rc4")
         with self.assertRaises(ValueError):
             selected_source_abi("26")
 

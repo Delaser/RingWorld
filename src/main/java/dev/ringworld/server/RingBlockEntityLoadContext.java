@@ -2,12 +2,11 @@ package dev.ringworld.server;
 
 import dev.ringworld.world.RingGeometry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.ChunkPos;
 
 /**
- * Preserves a saved periodic-X alias long enough for {@code LevelChunk} to
+ * Preserves a saved periodic alias long enough for {@code LevelChunk} to
  * detect an old canonical/alias block-entity collision without losing NBT.
  */
 public final class RingBlockEntityLoadContext {
@@ -52,18 +51,16 @@ public final class RingBlockEntityLoadContext {
 
     static BlockPos restoreSavedAlias(RingGeometry geometry, ChunkPos owner,
                                       CompoundTag tag, BlockPos vanillaPosition) {
-        return restoreSavedAlias(geometry, owner.z(), tag, vanillaPosition);
-    }
+        int x = tag.getIntOr("x", Integer.MIN_VALUE);
+        int z = tag.getIntOr("z", Integer.MIN_VALUE);
+        if (x == vanillaPosition.getX() && z == vanillaPosition.getZ()) return vanillaPosition;
+        if (x == Integer.MIN_VALUE || z == Integer.MIN_VALUE
+                || tag.getIntOr("y", Integer.MIN_VALUE) != vanillaPosition.getY()) return vanillaPosition;
 
-    static BlockPos restoreSavedAlias(RingGeometry geometry, int ownerChunkZ,
-                                      CompoundTag tag, BlockPos vanillaPosition) {
-        int rawX = tag.getIntOr("x", 0);
-        int rawY = tag.getIntOr("y", 0);
-        int rawZ = tag.getIntOr("z", 0);
-        if (rawX >= 0 && rawX < geometry.circumferenceBlocks()) return vanillaPosition;
-        if (SectionPos.blockToSectionCoord(rawZ) != ownerChunkZ) return vanillaPosition;
-        if (rawY != vanillaPosition.getY() || rawZ != vanillaPosition.getZ()) return vanillaPosition;
-        if (geometry.wrapBlockX(rawX) != vanillaPosition.getX()) return vanillaPosition;
-        return new BlockPos(rawX, rawY, rawZ);
+        // Keep the raw key only when vanilla's correction is exactly the periodic
+        // destination in this physical chunk. Other wrong-chunk repairs stand.
+        BlockPos raw = new BlockPos(x, vanillaPosition.getY(), z);
+        BlockPos target = RingBlockEntityOwnership.repairTarget(raw, geometry, owner.x(), owner.z());
+        return target.equals(vanillaPosition) ? raw : vanillaPosition;
     }
 }

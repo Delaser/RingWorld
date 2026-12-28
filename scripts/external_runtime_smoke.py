@@ -399,7 +399,7 @@ def external_runtime_smoke_plan(
         (
             "Verify the candidate jar SHA-256 after it is copied into mods.",
             "Inspect the candidate's declared loader and Minecraft metadata range before treating a smoke as PASS.",
-            "A same-loader frozen candidate is intentionally reusable across 26.1, 26.1.1, and 26.1.2; metadata-range validation is separate.",
+            "Reuse only the frozen candidate for this loader and manifest group. Validate its exact metadata ranges separately.",
         ),
     )
 

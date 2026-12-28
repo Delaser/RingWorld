@@ -205,7 +205,7 @@ from fresh frozen-candidate release qualification.
 
 ## Release-test setup and captures
 
-Release tooling uses `scripts/run_release_full_matrix.py` for serial 60+20+20+20
+Release tooling uses `scripts/run_release_full_matrix.py` for serial 60+20+20+40
 coverage on Windows/macOS. Independent failures continue, results checkpoint,
 and only recognized pre-claim infrastructure failures get two automatic retries.
 Same-source resume accepts explicit `--resume-26-1`, `--resume-26-2`,
@@ -244,7 +244,7 @@ review/merge the tested PR and restart qualification from clean pushed main.
 Do not stop for generic permission solely because a source repair is needed.
 Follow the autonomous recovery section in `docs/RELEASE_RUNBOOK.md`; preserve
 Windows/macOS support, all supported 26.x loader parity, default settles and all
-120 full fixtures. Source changes require fresh quick runs and candidates;
+140 full fixtures. Source changes require fresh quick runs and candidates;
 host-only repairs do not justify changing pins or weakening gates. Stop only at
 a real authorization/security boundary, unresolved diagnosis or owner usage
 floor. No uploads without the separate owner publication instruction.
@@ -256,7 +256,7 @@ launches Gradle's checked-in wrapper JAR directly through Java on Windows and us
 NeoForge's installer-generated Windows argument files; never run Unix scripts
 there or send dynamic paths through a command shell. Preserve tree-wide timeout
 cleanup and the Windows native parent/child probe. Windows static CI is not proof
-of full Minecraft runtime qualification. Fresh quick and all 120 full fixtures
+of full Minecraft runtime qualification. Fresh quick and all 140 full fixtures
 remain required, with one clean pushed source and unchanged frozen candidates.
 
 Sanitized child environments must retain Windows `USERPROFILE`, `HOMEDRIVE` and
@@ -296,7 +296,7 @@ is uploaded; owner visuals remain pending. Preserve the clean pushed
 for later publication. The later documentation-only record does not alter the
 frozen candidates. See [`deploy/qualified/1.4/README.md`](deploy/qualified/1.4/README.md).
 
-For 1.6, all four schema 2 manifests pin `candidate_version` to `1.6.0`.
+For 1.6.1, all four schema 2 manifests pin `candidate_version` to `1.6.1`.
 Quick builds one frozen candidate per loader on each group's oldest ABI.
 Keep diagnostic build properties separate. See [`docs/JAR_EXPORT.md`](docs/JAR_EXPORT.md)
 for eight standalone runtime JARs, frozen qualification across all groups/loaders, explicit
@@ -321,7 +321,11 @@ inputs. Do not duplicate the screen to adapt one API call. See the
 
 Every fix, performance improvement, and feature in a release must work on **all
 supported Minecraft 26.x versions**, currently 26.1–26.1.2, 26.2, 26.3 and 26.4,
-on both Fabric and NeoForge. Carry this rule forward as new 26.x versions are
+on both Fabric and NeoForge. The 26.4 group also targets 26.4.1 for qualification.
+Keep its 26.4-built pair unchanged across both patches. Test matching game
+versions on both ends and only upgrade disposable copies. See
+[26.4.1 intake](docs/VERSION_QUALIFICATION.md#2641-patch-intake) for the gates.
+Carry this rule forward as new 26.x versions are
 added. Version-specific source adapters may differ internally to accommodate
 Minecraft API changes; they must deliver equivalent player-facing behaviour.
 Do not describe a feature as shared in a future release until its older-line
@@ -778,6 +782,12 @@ Use these exact terms in code and documentation:
   presentation X.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for formulas and data flow.
+
+Keep long-trip presentation rebasing client-only. Use whole periods that also
+preserve render-grid slots. Shift live state and its previous positions together
+at a quiet tick boundary. Never count that origin change as travel or send a
+corrective teleport. Check both rider and observer in both directions. See
+[the rebase test](docs/TESTING.md#long-trip-client-rebasing).
 
 ## Repository map
 
@@ -1536,9 +1546,10 @@ version numbers.
   sampler suggestion. Keep it scoped to first-world creation; saved-world
   runtime logic must never read bootstrap geometry.
 - Runtime block entities are owned by canonical server positions even when a
-  neighbour traversal reaches them through X=`-1` or X=`C`. Keep
-  `LevelChunkMixin` server-Overworld-only: client chunks deliberately key
-  block entities by presentation coordinates. Canonicalize the `LevelChunk`
+  neighbour traversal reaches them through X=`-1` or X=`C`. Limit
+  `LevelChunkMixin` to server Overworld X and marked Nether X/Z. Client
+  chunks key block entities by presentation coordinates. Require the exact
+  physical owner chunk before repairing a saved alias. Canonicalize the `LevelChunk`
   block-state and block-entity map arguments before vanilla creates, reads,
   removes, or serializes an entry; do not patch individual double-container
   blocks. Saved chunk post-load must retain a raw periodic alias until the

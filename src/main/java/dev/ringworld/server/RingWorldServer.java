@@ -3,6 +3,7 @@ package dev.ringworld.server;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.world.RingWorldConfig;
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingTopology;
 import dev.ringworld.world.RingGenerationBoundary;
 import dev.ringworld.world.RingWorldGeneratorAccess;
 import dev.ringworld.world.RingWorldSettings;
@@ -78,6 +79,7 @@ public final class RingWorldServer {
     /** Clears loader-neutral state after a platform level-unload callback. */
     public static void onLevelUnloaded(ServerLevel world) {
         WORLD_GEOMETRY.remove(world);
+        if (isOverworld(world)) dev.ringworld.world.RingTrackSpace.overworld(null);
         RingNether.unload(world);
         if (isOverworld(world)) RingNoiseCoordinates.clearCache();
     }
@@ -98,6 +100,7 @@ public final class RingWorldServer {
         RingWorldSettings settings = RingWorldSettings.get(world);
         RingGeometry geometry = settings.geometry();
         WORLD_GEOMETRY.put(world, geometry);
+        dev.ringworld.world.RingTrackSpace.overworld(geometry);
         attachGeneratorSettings(world, geometry, settings.wallHeightBlocks(),
                 settings.wallStyle(), settings.terrainNoiseMapping(), settings.generationSettings(),
                 settings.generatorSeed());
@@ -172,6 +175,14 @@ public final class RingWorldServer {
 
     public static boolean periodic(ServerLevel world) {
         return isOverworld(world) || (world.dimension() == Level.NETHER && RingNether.geometry(world.getServer()) != null);
+    }
+
+    /** Use the ray's image without moving the stored entity or allocating for a nearby target. */
+    public static AABB localHitbox(Level level, AABB box, Vec3 start) {
+        if (!(level instanceof ServerLevel server) || !periodic(server)) return box;
+        var ring = geometryFor(server);
+        if (RingTopology.isLocalBox(ring, box, start.x, start.z)) return box;
+        return new RingTopology(ring).projectBoxNear(box, start.x, start.z);
     }
 
     /** Allocation-free geometry lookup for chunk and network hot paths. */

@@ -11,6 +11,7 @@ work across the join.
 [Download on Modrinth](https://modrinth.com/mod/ringworld/versions) ·
 [Download on CurseForge](https://www.curseforge.com/minecraft/mc-mods/ringworld) ·
 [Project showcase](https://andwhatnotstudio.com/ringworld/) ·
+[Roadmap](ROADMAP.md) ·
 [Report a problem](https://github.com/Delaser/RingWorld/issues) ·
 [Join us on Discord](https://discord.com/invite/wBMY5Ab7su)
 
@@ -193,6 +194,11 @@ of being allowed to join with the wrong world geometry.
 The seam is shared multiplayer space. Players standing on opposite numerical
 sides of it should still be nearby, visible, and able to interact normally.
 
+On long trips the client periodically recenters its local coordinates by whole
+laps. The rider, vehicle and nearby scenery move together in the client's
+coordinate system. Each player can recenter independently. The server and
+saved world keep the same coordinates.
+
 ## Current limitations
 
 - Shader packs and mods that assume an unmodified flat Overworld renderer may
@@ -216,6 +222,10 @@ Compatibility reports are welcome. Please include the Minecraft version,
 loader, RingWorld version, other installed mods, logs, and reproduction steps.
 
 ## Version support and contributing
+
+Minecraft 26.4.1 is [in qualification](docs/VERSION_QUALIFICATION.md#2641-patch-intake)
+on Fabric and NeoForge. Check the game versions listed for the specific download
+before upgrading. Use the same Minecraft patch on the client and server.
 
 The project is building a repeatable qualification system for Minecraft
 26.1.x and later releases. It compiles each target, launches clean external

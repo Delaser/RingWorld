@@ -6,7 +6,7 @@ manifests, frozen-candidate rules and test gates; launcher and process cleanup
 adapt to the host. Shared examples use `python`; use `python3` on macOS if that
 is the installed Python 3 command.
 It prepares eight JARs and their evidence. **Do not upload, publish, tag a release,
-or update the public server**. The published 1.5 JARs predate the latest fixes.
+or update the public server**. The published 1.6 JARs predate the latest fixes.
 Use fresh quick runs and test their exact frozen candidates throughout.
 
 ## Machine and source
@@ -166,16 +166,16 @@ python scripts/run_minecraft_qualification.py --tier quick --manifest config/min
 python scripts/run_minecraft_qualification.py --tier quick --manifest config/minecraft-version-matrix-26.4.json --all
 ```
 
-Each reviewed schema 2 manifest pins `candidate_version` to `1.6.0`. The loader
-pair for each group uses `release_label=1.6` and the following `mod_version`
+Each reviewed schema 2 manifest pins `candidate_version` to `1.6.1`. The loader
+pair for each group uses `release_label=1.6.1` and the following `mod_version`
 throughout quick, full and export.
 
 | Group | Frozen artifact version |
 | --- | --- |
-| 26.1.x | `1.6.0+mc26.1` |
-| 26.2 | `1.6.0+mc26.2` |
-| 26.3 | `1.6.0+mc26.3` |
-| 26.4 | `1.6.0+mc26.4` |
+| 26.1.x | `1.6.1+mc26.1` |
+| 26.2 | `1.6.1+mc26.2` |
+| 26.3 | `1.6.1+mc26.3` |
+| 26.4 | `1.6.1+mc26.4` |
 
 The isolated production-world bootstrap and per-cell diagnostic builds
 retain `0.0.0-qualification` versions. They cannot serve as frozen candidates.
@@ -184,8 +184,9 @@ four manifests together before starting another release. Gradle configures
 both loader projects even for one loader. Within each Minecraft patch, pin
 the same five dependency records in both cells, including their checksums.
 
-This creates eight frozen candidates and tests twelve runtime cells. The 26.1.x pair
-must run unchanged on 26.1, 26.1.1 and 26.1.2. Use manifest pins, not the checkout's
+This creates eight frozen candidates and tests fourteen runtime cells. The 26.1.x
+pair must run unchanged on 26.1, 26.1.1 and 26.1.2. The 26.4 pair must run
+unchanged on 26.4 and 26.4.1. Use manifest pins, not the checkout's
 ordinary development defaults. Optional verified caches may be supplied using
 the existing cache flags; Mac caches and absolute paths are not prerequisites.
 
@@ -195,7 +196,7 @@ Replace the run-ID and world-path placeholders below with the **new PASS quick
 run IDs** and prepared world's absolute path. Use the serial all-group coordinator below.
 It records failures and continues independent fixtures and groups; a nonzero
 final exit still blocks staging. Run all ten
-fixtures per cell without `--cell` or `--fixture` filters: 60 + 20 + 20 + 20 = 120.
+fixtures per cell without `--cell` or `--fixture` filters (60 + 20 + 20 + 40 = 140).
 
 ```text
 python scripts/run_release_full_matrix.py --quick-26-1 NEW_26_1_X_QUICK_RUN_ID --quick-26-2 NEW_26_2_QUICK_RUN_ID --quick-26-3 NEW_26_3_QUICK_RUN_ID --quick-26-4 NEW_26_4_QUICK_RUN_ID --production-world "PATH_TO_COMPLETE_26_1_WORLD" --execute
@@ -214,7 +215,9 @@ The ten fixtures are creation UI, world generation, Atlas recovery, Atlas UI,
 multiplayer, raids, map/compass, production lifecycle, curved objects, and
 production rendering. Preserve the default settle times and four weather/time
 conditions. A dry run or filtered run is INCOMPLETE, not full-release PASS.
-Review upgrades separately from the 120 fixtures. Use copies of ordinary 1.5
+Review upgrades separately from the 140 fixtures. On each loader, verify
+forward-only 26.4 to 26.4.1 upgrades on disposable world copies. Keep all peers
+on the same game patch for each session. Use copies of ordinary 1.5
 worlds and marked torus saves. Check dimension ownership, both directions
 through portals, stop, reopen and verify the same topology and retained edits.
 Keep original saves immutable. Record upgrade results alongside the matrix.
@@ -309,7 +312,7 @@ and merge of a verified repair. It does not authorize publication or weaker gate
 5. Review the diff and native CI results, merge the verified PR within the
    authorized repair scope, then start from clean pushed main. Any source change,
    including test harness changes, requires fresh quick runs, frozen candidates
-   and all 120 full fixtures. Development probes and previous-source PASS results
+   and all 140 full fixtures. Development probes and previous-source PASS results
    cannot qualify those replacements. An unchanged-source host repair may retain
    its quick candidates, but still needs a complete fresh unfiltered full run.
 6. Continue the next suite automatically after a complete PASS. Stage all eight
@@ -320,7 +323,7 @@ Next-run continuation changes only the handling of independent failures; it does
 not relax source/candidate requirements. Separating the in-game Java fixture
 implementation from shipped JARs remains follow-up work. Until that is implemented
 and its provenance/reuse rules are qualified, a harness source repair still
-requires fresh candidates and all 120 fixtures. Do not label checkpoint retention
+requires fresh candidates and all 140 fixtures. Do not label checkpoint retention
 as having solved that rebuild requirement.
 
 Stop for a specific action outside the authorized scope, an unavailable OS
@@ -386,8 +389,8 @@ source results. It does not qualify staged files.
 
 After all four full suites pass, prepare four reviewed release descriptors and
 changelogs, one per manifest, below an ignored directory such as
-`dist/release-inputs/windows-1.6`. Use the exact game versions, source commit
-and dependency metadata from the matching group. Include 26.4 explicitly.
+`dist/release-inputs/windows-1.6.1`. Use the exact game versions, source commit
+and dependency metadata from the matching group. Include both 26.4 and 26.4.1 explicitly.
 Retain exactly one `{{RINGWORLD_CORRESPONDING_SOURCE_URL}}` placeholder
 in each changelog. Do not edit
 the historical staged changelogs or treat their hashes as current qualification.
@@ -398,7 +401,7 @@ For each group, call `scripts/stage_qualified_release.py` with its matching
 checks. Review all eight files together for the same frozen source commit, correct game
 ranges/loaders, eight SHA-256 hashes, complete quick/full reports and screenshot bank.
 
-Return the eight staged JAR paths, hashes/sizes, the twelve-cell/120-fixture checklist,
+Return the eight staged JAR paths, hashes/sizes, the fourteen-cell/140-fixture checklist,
 source SHA, any failures or composite repairs, and representative screenshots.
 Owner visual confirmation comes before upload. No publication credentials are
 needed for this handoff.
@@ -419,7 +422,7 @@ dependency timeouts also affected some children. Two creation-UI children saved
 52 screenshots, but cleanup failure prevented coordinator PASS. Preserve those
 reports as failed evidence. After the runner fixes, first verify the native
 regressions and a targeted development fixture, then use fresh quick candidates
-and all 120 full fixtures from the approved pushed source. Do not combine the
+and all 140 full fixtures from the approved pushed source. Do not combine the
 earlier quick runs with a changed-source full run or claim the old candidates
 are staged releases.
 

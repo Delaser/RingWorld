@@ -414,6 +414,7 @@ def validate_manifest(manifest: Any) -> list[str]:
     # A Gradle invocation configures both loader projects. Even a single-loader
     # run must pin the companion project to the same Minecraft patch level.
     paired_inputs: dict[str, dict[str, Any]] = {}
+    paired_games: dict[str, dict[str, Any]] = {}
     coordinates = {key for pins in DEPENDENCY_PROPERTIES.values() for key, _ in pins}
     cell_keys: set[tuple[str, str]] = set()
     ids: set[str] = set()
@@ -437,6 +438,9 @@ def validate_manifest(manifest: Any) -> list[str]:
             if minecraft.get("java_major") != 25:
                 _error(errors, f"{location}.minecraft.java_major", "must be Java 25")
             _validate_downloads(minecraft.get("downloads"), f"{location}.minecraft.downloads", errors)
+            if (document.get("schema_version") == 2 and minecraft_version
+                    and paired_games.setdefault(minecraft_version, minecraft) != minecraft):
+                _error(errors, f"{location}.minecraft", "must match the companion loader's pinned game inputs")
         loader = cell.get("loader")
         if loader not in ALLOWED_LOADERS:
             _error(errors, f"{location}.loader", "must be fabric or neoforge")

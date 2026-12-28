@@ -18,4 +18,24 @@ public final class RingEntityTracking {
         return vanillaChunkTracked || exteriorChunkWatched
                 || alreadyPaired && canonicalChunkWatched;
     }
+
+    /**
+     * The rider's immediate mount packet can precede another seat change in
+     * the same tick. Include the final snapshot for that rider as well.
+     */
+    public static boolean needsFinalSeats(java.util.List<?> previous, java.util.List<?> current, Object rider) {
+        int oldSeat = previous.indexOf(rider);
+        int newSeat = current.indexOf(rider);
+        if ((oldSeat < 0) == (newSeat < 0)) return false;
+        boolean boarded = newSeat >= 0;
+        var longer = boarded ? current : previous;
+        var shorter = boarded ? previous : current;
+        if (longer.size() != shorter.size() + 1) return true;
+        // A net change of one can hide swaps or a change of seat order.
+        int changed = boarded ? newSeat : oldSeat;
+        for (int i = 0; i < shorter.size(); i++) {
+            if (!java.util.Objects.equals(shorter.get(i), longer.get(i < changed ? i : i + 1))) return true;
+        }
+        return false;
+    }
 }

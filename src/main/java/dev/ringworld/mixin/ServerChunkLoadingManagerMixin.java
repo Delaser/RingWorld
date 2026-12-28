@@ -1,5 +1,6 @@
 package dev.ringworld.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkFilter;
 import dev.ringworld.world.RingChunkCoordinates;
@@ -30,7 +31,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
-import net.minecraft.world.level.entity.EntityAccess;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.phys.Vec3;
 
 /** Makes chunk visibility use the nearest periodic image for each player. */
@@ -78,33 +79,26 @@ abstract class ServerChunkLoadingManagerMixin {
         return RingRegionContext.run(RingWorldServer.geometryFor(level), () -> ChunkGenerationTask.create(manager, status, pos));
     }
 
-    /** Keep the player's loading/watch center in the finite canonical graph. */
-    @Redirect(
+    /** Keep another camera provider's choice of section, then fold that section. */
+    @ModifyExpressionValue(
             method = {"updatePlayerStatus", "updatePlayerPos", "move", "tick()V"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/core/SectionPos;of(Lnet/minecraft/world/level/entity/EntityAccess;)Lnet/minecraft/core/SectionPos;"))
-    private net.minecraft.core.SectionPos ringworld$canonicalWatchedSection(EntityAccess entity) {
-        net.minecraft.core.SectionPos actual = net.minecraft.core.SectionPos.of(entity);
+    private SectionPos ringworld$canonicalWatchedSection(SectionPos actual) {
         if (!RingWorldServer.periodic(level)) return actual;
         RingGeometry geometry = RingWorldServer.geometryFor(level);
-        return net.minecraft.core.SectionPos.of(
-                RingChunkCoordinates.wrapChunkX(actual.x(), geometry),
-                actual.y(), geometry.wrapChunkZ(actual.z()));
+        int x = RingChunkCoordinates.wrapChunkX(actual.x(), geometry);
+        int z = geometry.wrapChunkZ(actual.z());
+        return x == actual.x() && z == actual.z() ? actual : SectionPos.of(x, actual.y(), z);
     }
 
     @Redirect(
             method = "updateChunkTracking(Lnet/minecraft/server/level/ServerPlayer;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkTrackingView;of(Lnet/minecraft/world/level/ChunkPos;I)Lnet/minecraft/server/level/ChunkTrackingView;"))
-    private ChunkTrackingView ringworld$periodicWatchFilter(ChunkPos center, int viewDistance,
-                                                       ServerPlayer player) {
+    private ChunkTrackingView ringworld$periodicWatchFilter(ChunkPos center, int viewDistance) {
         if (!RingWorldServer.periodic(level)) return ChunkTrackingView.of(center, viewDistance);
-        RingGeometry geometry = RingWorldServer.geometryFor(level);
-        // The client maps this canonical centre into whichever nearby visual
-        // chart it currently occupies, so a 99 -> 0 server fold remains a
-        // smooth 99 -> 100 presentation update.
-        ChunkPos canonicalCenter = new ChunkPos(
-                ((int)Math.floor(player.getX())) >> 4,
-                center.z());
-        return new RingChunkFilter(canonicalCenter, viewDistance, geometry);
+        // A remote camera can be many chunks from the viewer's body.
+        // Mixing the body's X with the camera's Z invents a third location.
+        return RingChunkFilter.forView(center, viewDistance, RingWorldServer.geometryFor(level));
     }
 
     @Inject(

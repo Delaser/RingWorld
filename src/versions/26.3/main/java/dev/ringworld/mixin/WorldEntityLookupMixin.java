@@ -21,7 +21,7 @@ import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.phys.AABB;
 
-/** Splits entity lookup boxes that cross a circumference seam. */
+/** Split lookups on every periodic axis, including marked Nether corners. */
 @Mixin(Level.class)
 abstract class WorldEntityLookupMixin {
     @Shadow protected abstract LevelEntityGetter<Entity> getEntities();
@@ -63,7 +63,7 @@ abstract class WorldEntityLookupMixin {
     }
 
     private RingTopology topologyFor(AABB box) {
-        if (!((Object) this instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD) return null;
+        if (!((Object) this instanceof ServerLevel world) || !RingWorldServer.periodic(world)) return null;
         var geometry = RingWorldServer.geometryFor(world);
         if (!RingTopology.needsEntityImages(box, geometry)) return null;
         return new RingTopology(geometry);

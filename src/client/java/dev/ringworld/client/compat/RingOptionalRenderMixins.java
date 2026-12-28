@@ -1,7 +1,10 @@
 package dev.ringworld.client.compat;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -13,8 +16,32 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         if (!mixinClassName.contains(".compat.")) return true;
         var loader = getClass().getClassLoader();
-        return loader.getResource("net/caffeinemc/mods/sodium/client/SodiumClientMod.class") != null
-                && loader.getResource(targetClassName.replace('.', '/') + ".class") != null;
+        String target = targetClassName.replace('.', '/') + ".class";
+        if (loader.getResource("net/caffeinemc/mods/sodium/client/SodiumClientMod.class") == null
+                || loader.getResource(target) == null) return false;
+        boolean frame = mixinClassName.endsWith(".SodiumChartFrameMixin");
+        if (!frame && !mixinClassName.endsWith(".SodiumChartMixin")) return true;
+        try (var bytes = loader.getResourceAsStream(target)) {
+            if (bytes == null) return false;
+            var node = new ClassNode();
+            new ClassReader(bytes).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
+            if (frame) return node.fields.stream().anyMatch(f -> f.name.equals("level")
+                    && (f.access & Opcodes.ACC_STATIC) == 0
+                    && f.desc.equals("Lnet/minecraft/client/multiplayer/ClientLevel;"));
+            return supportsChart(node);
+        } catch (IOException | IllegalArgumentException unsupported) {
+            return false;
+        }
+    }
+
+    static boolean supportsChart(ClassNode node) {
+        if (node.fields.stream().noneMatch(f -> f.name.equals("chunkStatus") && (f.access & Opcodes.ACC_STATIC) == 0
+                && f.desc.equals("Lit/unimi/dsi/fastutil/longs/Long2IntOpenHashMap;"))) return false;
+        for (String name : List.of("onChunkStatusAdded", "onChunkStatusRemoved")) {
+            if (node.methods.stream().noneMatch(m -> m.name.equals(name) && m.desc.equals("(III)V")
+                    && (m.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PUBLIC)) == Opcodes.ACC_PUBLIC)) return false;
+        }
+        return true;
     }
     public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) { }
     public List<String> getMixins() { return null; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict inspection and same-file evidence for 26.1.x frozen candidates.
+"""Strict inspection and same-file evidence for a manifest group of frozen candidates.
 
 This module checks declarations and byte identity only.  It does not infer
 runtime compatibility: every covered cell still needs its external smoke and
@@ -189,7 +189,7 @@ def verify_same_file_coverage(
     inspections_by_cell: Mapping[str, FrozenCandidateInspection],
     *, contract: SupportContract = LEGACY_CONTRACT,
 ) -> SameFileCoverage:
-    """Require all three loader cells to reference one byte-identical file."""
+    """Require every patch on this loader to reference one byte-identical file."""
     expected_cells = contract.cell_ids(loader)
     if tuple(sorted(inspections_by_cell)) != tuple(sorted(expected_cells)):
         raise FrozenCandidateError("same-file evidence must contain exactly the expected loader group cells")

@@ -7,7 +7,7 @@ from run_release_full_matrix import GROUPS, nightly, parser, run_groups, release
 
 class ReleaseFullMatrixTest(unittest.TestCase):
     def test_all_groups_must_specify_a_single_pinned_candidate(self):
-        self.assertEqual("1.6.0", release_identity())
+        self.assertEqual("1.6.1", release_identity())
         manifests = [nightly.load_manifest(nightly.ROOT / path) for _, path, _ in GROUPS]
         manifests[-1]["candidate_version"] = "1.5.0"
         with patch.object(nightly, "load_manifest", side_effect=manifests), self.assertRaisesRegex(
@@ -88,7 +88,7 @@ class ReleaseFullMatrixTest(unittest.TestCase):
             self.assertEqual('INCOMPLETE', run_groups(args)['verdict'])
             execute.assert_not_called()
         self.assertEqual([('one', [], 60), ('two', [], 20), ('three', ['old'], 20),
-                          ('four', ['first', 'second'], 20)], seen)
+                          ('four', ['first', 'second'], 40)], seen)
 
     def test_last_group_cannot_claim_pass_with_a_missing_or_misbound_fixture(self):
         args = parser().parse_args([

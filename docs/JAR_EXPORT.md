@@ -1,7 +1,7 @@
 # JAR export and publication
 
 This is the current export route for supported Minecraft 26.x releases.
-The published 1.5 files predate the current 1.6 candidate.
+The published 1.6 files predate the current 1.6.1 candidate.
 The latest development source requires fresh qualification before another release.
 
 Use the [full release runbook](RELEASE_RUNBOOK.md) on either macOS or Windows.
@@ -16,19 +16,20 @@ production-world preparation, all four qualification groups and staging.
 | 26.1–26.1.2 | `config/minecraft-version-matrix.json` | Fabric + NeoForge |
 | 26.2 | `config/minecraft-version-matrix-26.2.json` | Fabric + NeoForge |
 | 26.3 | `config/minecraft-version-matrix-26.3.json` | Fabric + NeoForge |
-| 26.4 | `config/minecraft-version-matrix-26.4.json` | Fabric + NeoForge |
+| 26.4 and 26.4.1 | `config/minecraft-version-matrix-26.4.json` | Fabric + NeoForge |
 
-Export **eight standalone runtime JARs**, one per group/loader. The 26.1.x pair
-is built against the oldest ABI and tested unchanged on all supported patches.
+Export **eight standalone runtime JARs**, one per group/loader. Build each multi-patch
+pair on its oldest ABI. The 26.4 pair must pass unchanged on 26.4 and 26.4.1,
+just as the 26.1 pair must pass all three of its patches.
 Source JARs, manifests, inventories and checksums are review material; upload
 only each runtime JAR. Fabric declares Fabric API as required; NeoForge declares
 no external dependency. Optional launcher/server bundles are a separate workflow.
 
 ## Frozen candidate identity
 
-For 1.6, schema 2 fixes `candidate_version` at `1.6.0` before the first quick run.
+For 1.6.1, schema 2 fixes `candidate_version` at `1.6.1` before the first quick run.
 Both loaders retain the group’s oldest Minecraft ABI in the version suffix.
-The release config must use that exact artifact version and label `1.6`.
+The release config must use that exact artifact version and label `1.6.1`.
 With `--from-frozen`, Fabric keeps the tested archive SHA-256. Only the
 NeoForge loader dependency changes for public export, retaining the tested
 minimum without the test ceiling. The closed Minecraft range and every other

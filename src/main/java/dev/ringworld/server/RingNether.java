@@ -93,6 +93,7 @@ public final class RingNether {
         var fortress = marked(fortressMarker(marker(server)), "fortress-v1")
                 && world.structureManager().shouldGenerateStructures() ? RingFortress.plan(world, ring) : null;
         active = new Session(server, ring, fortress);
+        dev.ringworld.world.RingTrackSpace.nether(ring);
         RingWorldMod.LOGGER.info("[torus] attached {} x {} Nether without Atlas", ring.circumferenceBlocks(), ring.widthBlocks());
         return ring;
     }
@@ -108,6 +109,9 @@ public final class RingNether {
     }
 
     public static void unload(ServerLevel world) {
-        if (world.dimension() == Level.NETHER && geometry(world.getServer()) != null) active = null;
+        if (world.dimension() == Level.NETHER && geometry(world.getServer()) != null) {
+            active = null;
+            dev.ringworld.world.RingTrackSpace.nether(null);
+        }
     }
 }

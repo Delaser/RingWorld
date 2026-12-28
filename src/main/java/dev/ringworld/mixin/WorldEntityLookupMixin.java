@@ -21,7 +21,7 @@ import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.phys.AABB;
 
-/** Splits entity lookup boxes that cross a circumference seam. */
+/** Split lookups on every periodic axis, including marked Nether corners. */
 @Mixin(Level.class)
 abstract class WorldEntityLookupMixin {
     @Shadow protected abstract LevelEntityGetter<Entity> getEntities();

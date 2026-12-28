@@ -492,3 +492,174 @@ shader include callbacks on Windows with NeoForge and Sodium. Leave bulk
 precompilation asynchronous. Check a fresh launch, both opaque shader stages,
 and resource reloads at 32 chunks. The opt-in cloud fixture may repeat setup
 once after a grounded first takeoff. All camera and clearance checks still apply.
+
+## Moving vehicles and rail graphs
+
+When a railway exposes Create's half-block node and straight-edge contract, RingWorld
+indexes newly discovered endpoints in the saved dimension's coordinates. Distance
+and interpolation use the nearest image of the far endpoint. The Overworld wraps X.
+Only a marked toroidal Nether also wraps Z. Unrelated dimensions and cross-dimension
+connections keep their native coordinates. Track materials belong to the upstream
+registry. This applies equally to ordinary and add-on track with the same graph.
+
+Inspect the capabilities before attaching an optional node adapter. Keep unrelated
+startup paths free of a hard Create dependency. To test, compare 65 straight rails
+across the join to 65 inland, remove and replace the centre rail, save and reopen.
+Require one network per intact line, local edge lengths and midpoints, and unchanged
+track material on disk. Existing duplicate networks are not rewritten on load.
+
+### Local projectile queries
+
+The server keeps vanilla's target choice, clipping and piercing rules. For a
+periodic dimension it projects each candidate hitbox into the ray origin's image.
+Check selection, direct projectiles and piercing in both directions. Include
+inland hits, high misses, X crossings and marked Nether Z and corner crossings.
+Check both typed and untyped queries before narrow clipping. Both continuation
+APIs must include marked torus levels in their broad-phase query windows.
+An ordinary Nether stays unwrapped. The client and saved entity positions do not
+change during a query.
+
+When a switch compares incoming and outgoing vectors, form each vector with
+both endpoints in the same local image. Include branches on each side of X=0
+and at X=0 in both directions. The three forward exits must match the inland
+junction, with the approach excluded. This does not change switch state on disk.
+
+Wheel contacts, heading, wheelbase and coupling measurements use short local
+vectors in the graph dimension. The resulting axle centre stays canonical for
+storage. Only the client selects the carriage position relative to its current
+image. Verify motion in both directions, including a pair of wheels straddling
+the join, multi-car spacing and a stopped save. Do not equate an intact track
+graph with a working train.
+
+Create tests collisions between pairs of trains separately from wheel and
+coupling distances. For matching `findCollidingTrain` implementations,
+RingWorld places the caller's trailing contact near its leading contact.
+It places the other carriage's first contact near the caller and the
+second near its own first contact. This keeps both segments short even
+when the other carriage straddles the far side of the ring. Create retains
+its dimension filter, range limit, intersection test and collision response.
+An unfamiliar signature or contact sequence leaves this adapter inactive.
+
+Compare a six-block carriage spanning X=2045 to X=3 on a 2,048 ring
+with a perpendicular carriage crossing at X=1 (hit) or X=2040 (miss).
+Reverse travel, swap train roles and repeat inland and at the marked
+Nether Z seam. Keep a train in a different dimension and a carriage at
+the opposite side as negative controls. Check the returned hit position
+in the caller's image and leave all graph coordinates unchanged.
+
+Station placement starts with the direction between a rail block centre and a
+discovered contact and continues a block at a time until the graph node. Keep
+each step local before normalization. Test both directions on every block of
+the span leading into X=0. Confirm the station is saved and can assemble a train.
+
+For projectile clip tests, match the full method descriptor used by the
+running game. The two piercing implementations differ in a final boolean
+parameter. Both clips must see the same local box. Exercise single impact,
+selection and piercing with a miss as a negative control. The binding test
+checks the compiled selectors and call counts in the loaded game classes.
+
+### Entity creation and presentation coordinates
+
+Give the original add-entity packet to the entity. Some entities use a
+specialised packet to restore state such as the two corners of a glued
+volume. Replacing it with a base packet can disconnect a client before the
+first frame. After decoding, translate the new entity and its history once,
+just before insertion into the client level. Use the nearest whole world
+period on each periodic axis. A fresh spawn has no resident sections and
+does not need the larger full-chart rebase interval.
+
+The client postpones a coordinate shift while mining, predicting a block edit
+or waiting for the server to acknowledge one. Vanilla can then restore both
+the block and the player in the same coordinate system if it rejects an edit.
+The next idle tick recalculates the shift from the current position.
+
+Sodium tracks block and light availability separately from the Minecraft
+client chunk cache. At a coordinate shift RingWorld moves those flags via
+the renderer's existing removal and addition callbacks. Partial chunks keep
+their original flags. The first draw after that translation requests Sodium's
+immediate terrain path once, preventing a view of empty terrain while work
+is queued. This can add frame time at a shift. Ordinary seam crossings and
+subsequent draws keep their usual scheduling. If the renderer is present
+but its per-level tracker accessor or status layout is unavailable, the
+client postpones the shift before touching the world. Clients without the
+renderer can still shift.
+Test with a moving train and a second observer. Check visible terrain in
+the shifted image as well as after returning to smaller coordinates.
+
+Verify the dimensions of a glued volume on the opposite image, its position
+after a chart rebase and the driver's view of nearby vehicles. Check both
+the integrated owner and a remote observer when testing mounts.
+
+### Saved block entity ownership
+
+A lone legacy block entity can change its key during load only within the
+chunk that owns its canonical destination on both axes. Preserve conflicting
+entries and raw records held in another physical chunk. An item count in
+memory alone cannot establish that the inventory survived. Check the owner
+position, save, reopen, unload the moving structure and inspect the resulting
+block and inventory on disk.
+
+### Remote cameras and chunk tickets
+
+The view that selects the section also selects both coordinates for the
+chunk window. First let the game choose its camera. Then fold the returned
+section and the centre used to send chunks. Preserve section height and
+nonperiodic Z. Reconstructing the window from the viewer's feet can load
+the wrong band while they are looking through a different entity.
+
+Verify switching to a conductor on either side of the join, returning to
+the player and inspecting the section ticket, sent centre and visible
+chunks from a second connected client.
+
+### Secondary camera chunk storage
+
+Read the volatile storage installed on the active client chunk cache at
+the time of a chart shift or a long command teleport. A second camera can
+construct another storage with the same owner. The client binds a typed
+getter once, without retaining any level or map. If the storage layout is
+ambiguous, leave the maps untouched and log the incompatibility.
+
+Check a stationary observer and a mounted player before and after a whole
+grid shift. Confirm that the primary view centre follows the player, track
+chunks remain resident on both sides, the renderer still shows the bridge
+and incoming terrain is accepted. Repeat after changing view distance.
+
+### Simultaneous boarding
+
+Some servers send the new passenger an immediate snapshot, then skip that
+player when sending the final passenger list. A second seat change in the
+same tick leaves the first snapshot stale. In periodic levels, include the
+affected rider in that final update when other seats also changed. The
+ordinary single-seat path and the server's tracking range stay intact.
+Servers that already broadcast the final list need no hook.
+
+Compare two players mounting together and on different ticks. Inspect the
+actual passenger IDs on each connection. Check steering, the second seat,
+landing, dismount and a direction reversal across the join.
+
+### Post effects on 26.4
+
+The 26.4 client draws fullscreen post passes with a triangle. Some effects still
+request the earlier Minecraft screen quad. During pass creation RingWorld resolves
+that one stock vertex name to the current fullscreen triangle when the active
+resources contain the replacement and no original. An explicit pack override wins.
+The effect keeps its own fragment shader, inputs, uniforms and output. This applies
+only to post passes. Other namespaces and missing shaders keep their own diagnostics.
+
+### Remote vehicle cameras
+
+A remote operator can see the same entity one or more laps away from its server
+address. The optional rail camera bridge expresses the validated movement and both
+previous positions beside the controlled entity, including Z on the marked Nether
+torus. A correction updates the client position and packet codec together.
+Permission, finite-value, collision and speed checks remain with the controller.
+Binding requires both coordinate clamps and the matching movement history or the
+client position and codec calls. Unrecognised packet layouts use their own code.
+
+### Shared interaction and storage rules
+
+Both typed and untyped section queries bind by full signature across the 26.3 continuation change. Their type filters and early exits stay with the game. Block and entity reach, collision shapes, placement obstruction, projectile clipping and mounted item collection use the same local box projection. The weapon-specific attack calculation also receives a local box on games with that separate path. Minecraft still evaluates the distance, held item and permission checks. The rider's vehicle box moves into the rider's frame **before** the pickup union. Only X wraps in the Overworld. Both horizontal axes wrap in a marked Nether. Ordinary dimensions stay unchanged.
+
+A physical chunk may normalize a block or block entity key only when the projected X and Z both address that chunk. This check also applies during registration and saves. It does not allocate new off-ring storage, grant chunk tickets, or infer ownership from a large coordinate. Pending and conflicting keys retain their original contents.
+
+Regression probes use vanilla boats, dropped items, direct reach, projectile hits and misses, and barrels with inventory. A mod that supplies its own coordinate system must translate to world space before using these rules. Mod-specific bridges are confined to operations outside those engine paths.

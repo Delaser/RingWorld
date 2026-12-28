@@ -149,7 +149,7 @@ class SourceProvenance:
 
 @dataclass(frozen=True)
 class FrozenCandidatePlan:
-    """One loader-wide candidate built from the oldest 26.1 ABI once.
+    """One loader-wide candidate built once from the oldest ABI in the group.
 
     The candidate is not a cell build.  It has a synthetic, isolated Gradle
     cell solely so Gradle cannot write into a real matrix cell, then its one

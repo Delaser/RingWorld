@@ -56,6 +56,10 @@ jobs:
             manifest: config/minecraft-version-matrix-26.2.json
           - version: "26.3"
             manifest: config/minecraft-version-matrix-26.3.json
+          - version: "26.4"
+            manifest: config/minecraft-version-matrix-26.4.json
+          - version: "26.4.1"
+            manifest: config/minecraft-version-matrix-26.4.json
         loader:
           - Fabric
           - NeoForge
