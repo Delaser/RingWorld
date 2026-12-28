@@ -2,7 +2,9 @@ package dev.ringworld.client.mixin.chart;
 
 import dev.ringworld.client.chart.ChartLighting;
 import dev.ringworld.client.chart.ChartParticipant;
+import dev.ringworld.client.chart.ChartPrediction;
 import dev.ringworld.world.RingChartShift;
+import net.minecraft.client.multiplayer.prediction.BlockStatePredictionHandler;
 import java.util.Deque;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
@@ -12,7 +14,15 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(ClientLevel.class)
-abstract class ChartLevelMixin implements ChartParticipant, ChartLighting {
+abstract class ChartLevelMixin implements ChartParticipant, ChartLighting, ChartPrediction {
+    @Shadow @Final private BlockStatePredictionHandler blockStatePredictionHandler;
+
+    @Override
+    public boolean ringworld$pendingEdits() {
+        return blockStatePredictionHandler.isPredicting()
+                || ((ChartPrediction) blockStatePredictionHandler).ringworld$pendingEdits();
+    }
+
     @Shadow @Final private Deque<Runnable> lightUpdateQueue;
     @Shadow @Final private TransientEntitySectionManager<Entity> entityStorage;
 

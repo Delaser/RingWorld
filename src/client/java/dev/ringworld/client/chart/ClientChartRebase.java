@@ -26,6 +26,9 @@ public final class ClientChartRebase {
 
     static void apply(Minecraft client, RingChartShift shift) {
         var level = client.level;
+        // Wait for vanilla to finish the edit in its original chart, including the correction position.
+        if ((client.gameMode != null && client.gameMode.isDestroying())
+                || ((ChartPrediction) level).ringworld$pendingEdits()) return;
         var storage = RingClientChunkMaps.get(level.getChunkSource());
         if (storage == null) return;
         // Moving an entity updates its section membership. Snapshot before moving
