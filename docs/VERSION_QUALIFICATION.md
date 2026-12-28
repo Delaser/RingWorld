@@ -48,7 +48,8 @@ It adds two pending cells with isolated ports 26411 and 26412. Fabric Loader
 0.20.1 uses API 0.170.1+26.4.1. NeoForge 26.4.1.7-beta supplies its own
 installer and universal JAR. Both builds retain Loom 1.19.7 and ModDevGradle
 2.0.150. Both loaders must use matching game downloads and build inputs for
-each patch.
+each patch. The Java workflow compiles and tests each of these four cells
+with its own game and loader pins. It does not exercise a frozen JAR.
 
 Use the [Mojang version metadata](https://piston-meta.mojang.com/v1/packages/9e644161ef390571bf01f72f722d6a428aedbbfd/26.4.1.json)
 to verify the game files. World data advances from 5136 to 5141 and the network
