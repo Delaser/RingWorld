@@ -1542,9 +1542,10 @@ version numbers.
   sampler suggestion. Keep it scoped to first-world creation; saved-world
   runtime logic must never read bootstrap geometry.
 - Runtime block entities are owned by canonical server positions even when a
-  neighbour traversal reaches them through X=`-1` or X=`C`. Keep
-  `LevelChunkMixin` server-Overworld-only: client chunks deliberately key
-  block entities by presentation coordinates. Canonicalize the `LevelChunk`
+  neighbour traversal reaches them through X=`-1` or X=`C`. Limit
+  `LevelChunkMixin` to server Overworld X and marked Nether X/Z. Client
+  chunks key block entities by presentation coordinates. Require the exact
+  physical owner chunk before repairing a saved alias. Canonicalize the `LevelChunk`
   block-state and block-entity map arguments before vanilla creates, reads,
   removes, or serializes an entry; do not patch individual double-container
   blocks. Saved chunk post-load must retain a raw periodic alias until the

@@ -96,9 +96,12 @@ serialization. This makes a double chest spanning `C-1`/`0` one ordinary
 presentation-chart keys are transient render state, not persistent ownership.
 During saved-chunk post-load, a narrowly scoped RingWorld context prevents
 vanilla's wrong-chunk repair from collapsing a periodic alias before ownership
-can be resolved. A lone saved alias moves to its canonical key. If both keys
-contain different block entities, both NBT payloads remain addressable for
-explicit recovery; the mod never guesses which inventory should win.
+can be resolved. X wraps in the Overworld and both X and Z wrap in a
+marked Nether. The restored coordinates must map to the exact corrected
+position within the physical owner chunk. A lone saved alias moves to its
+canonical key. If both keys contain different block entities, both NBT
+payloads remain addressable for explicit recovery. The mod never guesses
+which inventory should win.
 Direct saved entries are reconciled only after the complete post-load list is
 known, and packed pending NBT reserves its canonical key before alias
 promotion. Save/removal lookup preserves an exact alias whether it is already
