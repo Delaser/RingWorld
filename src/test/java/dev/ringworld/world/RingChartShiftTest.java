@@ -95,4 +95,14 @@ class RingChartShiftTest {
             assertEquals(next.add(shift.dx(), 0, shift.dz()), codec.decode(321, -9, 64));
         }
     }
+
+    @Test void variantAnchorFollowsSpawnAndRebaseInBothAxes() {
+        var saved = new net.minecraft.core.BlockPos(2047, 85, 1023);
+        var local = new RingChartShift(-2048, -1024).anchor(saved);
+        assertEquals(new net.minecraft.core.BlockPos(-1, 85, -1), local);
+        var moved = new RingChartShift(65536, -65536).anchor(local);
+        assertEquals(new net.minecraft.core.BlockPos(65535, 85, -65537), moved);
+        assertEquals(local, new RingChartShift(-65536, 65536).anchor(moved));
+        assertNull(RingChartShift.NONE.anchor(null));
+    }
 }

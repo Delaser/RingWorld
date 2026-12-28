@@ -28,9 +28,25 @@ public final class SodiumChartTracker {
                 refresh = new WeakReference<>(level);
             };
         } catch (NoSuchMethodException absent) {
-            return VANILLA;
-        } catch (ReflectiveOperationException unavailable) {
+            return hasRenderer(level.getClass().getClassLoader()) ? null : VANILLA;
+        } catch (ReflectiveOperationException | LinkageError | SecurityException unavailable) {
             return null;
         }
+    }
+
+    // A changed accessor must not silently enable a vanilla-only rebase.
+    static boolean hasRenderer(ClassLoader loader) {
+        for (String root : new String[] {"net.caffeinemc.mods.sodium", "me.jellysquid.mods.sodium",
+                "org.embeddedt.embeddium"}) {
+            try {
+                Class.forName(root + ".client.render.SodiumWorldRenderer", false, loader);
+                return true;
+            } catch (ClassNotFoundException absent) {
+                // Check the next supported namespace.
+            } catch (LinkageError | SecurityException incompatible) {
+                return true;
+            }
+        }
+        return false;
     }
 }

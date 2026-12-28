@@ -23,6 +23,7 @@
     "chart.ChartAircraftMixin",
     "chart.ChartLivingEntityMixin",
     "chart.ChartHistoryMixin",
+    "chart.ChartAttachmentMixin",
     "chart.ChartWorkerMixin",
     "chart.ChartRendererMixin",
     "chart.ChartViewMixin",
