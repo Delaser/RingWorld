@@ -64,4 +64,8 @@ public record RingChartShift(int dx, int dz) {
 
     public int chunkX() { return dx / 16; }
     public int chunkZ() { return dz / 16; }
+
+    public net.minecraft.core.BlockPos anchor(net.minecraft.core.BlockPos position) {
+        return position == null ? null : position.offset(dx, 0, dz);
+    }
 }
