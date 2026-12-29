@@ -95,7 +95,7 @@ public final class SodiumChartTracker {
 
     // A changed accessor must not silently enable a vanilla-only rebase.
     static boolean hasRenderer(ClassLoader loader) {
-        for (String root : new String[] {"me.jellysquid.mods.sodium", "me.jellysquid.mods.sodium",
+        for (String root : new String[] {"net.caffeinemc.mods.sodium", "me.jellysquid.mods.sodium",
                 "org.embeddedt.embeddium"}) {
             try {
                 Class.forName(root + ".client.render.SodiumWorldRenderer", false, loader);
