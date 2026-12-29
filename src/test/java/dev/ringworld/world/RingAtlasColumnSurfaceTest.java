@@ -22,6 +22,27 @@ class RingAtlasColumnSurfaceTest {
         assertEquals(64, select(y -> y <= 64 ? TERRAIN : y >= 73 && y <= 136 ? BUILT : AIR, 136));
         assertEquals(137, select(y -> y <= 64 ? TERRAIN : y >= 73 ? BUILT : AIR, 137));
     }
+    @Test void floatingStorageLeavesTheActualWaterSurfaceAtTheRim() {
+        for (String id : new String[]{"barrel", "chest", "trapped_chest", "ender_chest",
+                "shulker_box", "red_shulker_box"}) {
+            var storage = RingAtlasColumnSurface.untaggedMaterial("minecraft", id);
+            assertEquals(BUILT, storage, id);
+            // Y288 over water at Y62 used to produce an Atlas face from Y63 to Y289.
+            assertEquals(63, 1 + select(y -> y == 288 ? storage : y <= 62 ? TERRAIN : AIR, 288), id);
+            assertEquals(288, select(y -> y == 288 ? storage : TERRAIN, 288), id);
+            assertEquals(288, select(y -> y == 288 ? storage : y <= 280 ? TERRAIN : AIR, 288), id);
+            assertEquals(288, select(y -> y == 288 ? storage : AIR, 288), id);
+        }
+    }
+
+    @Test void storageNamesDoNotClassifyUnknownOrNaturalRoofsAsDetached() {
+        for (String id : new String[]{"barrel", "chest", "red_shulker_box", "iron_block"})
+            assertEquals(TERRAIN, RingAtlasColumnSurface.untaggedMaterial("example", id));
+        for (String id : new String[]{"oak_log", "bee_nest", "stone", "water", "new_chest"})
+            assertEquals(TERRAIN, RingAtlasColumnSurface.untaggedMaterial("minecraft", id));
+        assertEquals(BUILT, RingAtlasColumnSurface.untaggedMaterial("minecraft", "quartz_block"));
+    }
+
     @Test void hasBoundedReadsAndRetainsBuildsWithoutGround() {
         int[] reads = {0};
         assertEquals(319, RingAtlasColumnSurface.select(319, -64, y -> {

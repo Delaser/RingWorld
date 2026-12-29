@@ -148,19 +148,22 @@ other dimensions bypass this effect.
 
 With the switch on, the sky and fog colour use a shared smooth transition
 toward the Night palette. Star brightness rises to the same minimum as Night.
-The effect uses the rendered camera, so turning around on a wall restores the
-inward view. Exposure increases within twelve blocks of the inside face, over
-the final five blocks of wall height and as the camera turns outward. Outside
-the wall, it reaches full exposure over 24 blocks. The independent altitude
-fade scales with ring radius and completes before the axis crossing. Both
-curves retrace on descent. Weather, sun, clouds, world light, Atlas data,
-fog distances and saved world settings are unchanged.
+At the rim the sky starts fading halfway up the wall's rise above the
+reference surface. The transition covers at least four blocks for very
+short walls. It reaches 80% of the way to the Night palette at the top
+even when facing inward or along the wall. Turning outward adds the
+remaining 20%. The effect eases in across the last twelve blocks before
+the inner face. Outside the wall it reaches full exposure over 24 blocks.
+
+The independent altitude fade still scales with ring radius and completes
+before the axis crossing. It can only increase the exposure at a tall rim.
+Weather, world lighting, fog distances and saved settings are unchanged.
 
 For review, compare both rims facing in and out, a ground view and a climb
 and descent with the option off and on. Check the first-person view on
 both sides of the axis, cloudy and wet weather, submersion and rejoining.
 
-### Live sky fade comparison
+### Earlier comparison before the height-scaled rim fade
 
 On 26.4.1 Fabric and NeoForge, the same sixteen views on separate upgraded
 copies of a 2,048 × 128 ring showed the following behaviour on High.

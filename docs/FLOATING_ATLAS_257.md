@@ -21,7 +21,7 @@ neighbour chunk or scans the world for structural connectivity.
 
 `RingAtlasSurfaceSampler` recognizes planks, wool, stone-brick blocks, slabs,
 stairs and walls via Minecraft tags, plus an explicit vanilla list for concrete,
-glass, quartz, metal/gem storage blocks, sea lanterns and selected polished
+glass, quartz, storage containers, metal/gem storage blocks, sea lanterns and selected polished
 stone/deepslate masonry. Natural stone, dirt, logs, foliage, fluids, ores and
 unrecognized materials are retained. An explicitly manufactured tag can opt a
 modded block into the rule; registry-name matching applies only to vanilla IDs.
@@ -157,3 +157,22 @@ at (0.5, 128, 0), facing yaw −67°. From the identical position, the
 corrected view showed clear sky in the affected area by day and stars
 by night. A separate 16-chunk view checked the actual sea lanterns
 on the nearby industrial wall.
+
+## Detached storage above the terrain
+
+A single surface height cannot describe a barrel floating far above water.
+At Y288 above water ending at Y62, the old Atlas joined Y289 to Y63.
+The temporary terrain shown during arrival exposed that 226-block side
+even inside the normal live view. Changing sky colour did not cause it.
+
+Dry vanilla barrels, chests (including trapped and ender chests) and
+shulker boxes now follow the manufactured-layer rule. A layer needs a
+real surface below it, at least eight air blocks and at most 64 blocks
+of thickness. A continuous support beneath the column keeps the top.
+Fluid states retain priority, and names in other namespaces do not opt in.
+The sampler reads block states only. Real blocks and inventories are untouched.
+
+This affects initial capture, chunk-load refresh and queued edits. Existing
+Atlas files keep their format and refresh as their actual chunks are sampled.
+An old distant sample can remain until then. No neighbour loads, global
+regeneration or changes to water, terrain coverage or sky shaders are needed.
