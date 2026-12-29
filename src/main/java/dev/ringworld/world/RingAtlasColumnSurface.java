@@ -9,6 +9,26 @@ public final class RingAtlasColumnSurface {
     public enum Material { AIR, BUILT, TERRAIN }
     private RingAtlasColumnSurface() { }
 
+    /** Registry fallback after the sampler has checked air, fluids and explicit build tags. */
+    public static Material untaggedMaterial(String namespace, String name) {
+        if (!"minecraft".equals(namespace)) return Material.TERRAIN;
+        boolean built = name.endsWith("_concrete") || name.endsWith("_stained_glass")
+                || name.endsWith("_shulker_box")
+                || switch (name) {
+                    case "barrel", "chest", "trapped_chest", "ender_chest", "shulker_box" -> true;
+                    case "bricks", "quartz_block", "quartz_pillar", "quartz_bricks",
+                         "chiseled_quartz_block", "smooth_quartz", "glass", "tinted_glass",
+                         "iron_block", "gold_block", "diamond_block", "emerald_block",
+                         "netherite_block", "copper_block", "cut_copper", "sea_lantern",
+                         "polished_deepslate", "deepslate_bricks", "deepslate_tiles",
+                         "cracked_deepslate_bricks", "cracked_deepslate_tiles", "polished_andesite",
+                         "polished_diorite", "polished_granite", "polished_blackstone",
+                         "polished_blackstone_bricks", "chiseled_polished_blackstone" -> true;
+                    default -> false;
+                };
+        return built ? Material.BUILT : Material.TERRAIN;
+    }
+
     /** Returns a block Y, just like WORLD_SURFACE; never reads below the dimension minimum. */
     public static int select(int top, int minimumY, IntFunction<Material> column) {
         int candidate = top;

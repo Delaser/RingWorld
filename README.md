@@ -220,7 +220,8 @@ saved world keep the same coordinates.
   buildings, mobs, transparent layers, exact light geometry, or live weather
   volumes.
 - In upcoming development builds, recognized thin floating structures are omitted
-  from the distant Atlas and the ground beneath is sampled. They still render
+  from the distant Atlas and the ground beneath is sampled. This includes
+  floating barrels, chests and shulker boxes. They still render
   normally in real chunks nearby. Natural-material builds and short gaps are
   retained; see [the sampling limits](docs/FLOATING_ATLAS_257.md).
 - Existing worlds cannot be converted or resized in place.
