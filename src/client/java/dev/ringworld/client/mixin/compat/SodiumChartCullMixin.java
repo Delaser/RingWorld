@@ -17,6 +17,13 @@ abstract class SodiumChartCullMixin {
     @Shadow @Final private ClientLevel level;
     @Shadow private void consumeCullTaskResults(boolean wait) { throw new AssertionError(); }
 
+    // A cull may still read old region coordinates. Join it before removing
+    // sections from the old chart, then let the tracker apply paired events.
+    @Inject(method = "beforeSectionUpdates", at = @At("HEAD"), require = 0)
+    private void ringworld$finishOldRead(CallbackInfo ci) {
+        if (SodiumChartTracker.awaitingCull(level)) consumeCullTaskResults(true);
+    }
+
     // A previous camera's task can otherwise keep the new one from being scheduled.
     @Inject(method = "prepareRenderTrees", at = @At("HEAD"), require = 0)
     private void ringworld$finishOldView(CallbackInfo ci) {

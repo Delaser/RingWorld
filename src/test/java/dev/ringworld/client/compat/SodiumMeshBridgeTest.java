@@ -1,0 +1,49 @@
+package dev.ringworld.client.compat;
+
+import dev.ringworld.world.RingChartShift;
+import net.minecraft.core.SectionPos;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SodiumMeshBridgeTest {
+    @Test void requireSameResidentReadyOwnerAndNonemptyReplacement() {
+        Object chunk = new Object();
+        assertTrue(SodiumMeshBridge.keep(chunk, chunk, true, false));
+        assertFalse(SodiumMeshBridge.keep(chunk, new Object(), true, false));
+        assertFalse(SodiumMeshBridge.keep(chunk, null, true, false));
+        assertFalse(SodiumMeshBridge.keep(chunk, chunk, false, false));
+        assertFalse(SodiumMeshBridge.keep(chunk, chunk, true, true));
+        assertFalse(SodiumMeshBridge.keep(null, null, true, false));
+        assertFalse(SodiumMeshBridge.retain(null)); // ordinary removals always free their slot
+    }
+
+    @Test void unalignedCustomRingCannotReuseStorage() {
+        assertTrue(SodiumMeshBridge.aligned(new RingChartShift(-65_536, 128)));
+        assertFalse(SodiumMeshBridge.aligned(new RingChartShift(65_536, -16)));
+        assertFalse(SodiumMeshBridge.aligned(new RingChartShift(32, 0)));
+        assertFalse(SodiumMeshBridge.aligned(RingChartShift.NONE));
+    }
+
+    @Test void regionKeysFollowRepeatedShiftsBothWaysAndResetWithTheirManager() {
+        var index = new SodiumMeshBridge.Keys();
+        var forward = new RingChartShift(65_536, -131_072);
+        var reverse = new RingChartShift(-65_536, 131_072);
+        long old = SectionPos.asLong(-16, -2, 1);
+        for (int i = 1; i <= 20_000; ++i) {
+            Object batch = new Object();
+            index.translate(batch, forward);
+            index.translate(batch, forward);
+            long next = SectionPos.asLong(-16 + i * 512, -2, 1 - i * 1024);
+            assertEquals(old, index.key(next));
+            assertNotEquals(old, index.key(next + 1));
+        }
+        assertEquals(old, new SodiumMeshBridge.Keys().key(old));
+        for (int i = 1; i <= 20_000; ++i) index.translate(new Object(), reverse);
+        assertEquals(old, index.key(old));
+    }
+
+    @Test void absentLayoutLeavesTheSynchronousPathAvailable() {
+        assertFalse(SodiumMeshLayout.supports(new ClassLoader(null) { }));
+    }
+}

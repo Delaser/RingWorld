@@ -1,0 +1,35 @@
+package dev.ringworld.client.mixin.compat;
+
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.ringworld.client.compat.SodiumMeshBridge;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
+
+@Pseudo
+@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager", remap = false)
+abstract class SodiumBridgeManagerMixin {
+    // Use the ordinary path which installs initial section information, so
+    // visibility, global block entities and the new section are registered together.
+    @ModifyExpressionValue(method = "onSectionAdded", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;hasOnlyAir()Z"))
+    private boolean ringworld$hasInitialMesh(boolean air, int x, int y, int z) {
+        return air || SodiumMeshBridge.has(x, y, z);
+    }
+
+    @WrapOperation(method = "onSectionAdded", at = @At(value = "INVOKE",
+            target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/RenderSectionManager;updateSectionInfo("
+                    + "Lnet/caffeinemc/mods/sodium/client/render/chunk/RenderSection;"
+                    + "Lnet/caffeinemc/mods/sodium/client/render/chunk/data/BuiltSectionInfo;)I"))
+    private int ringworld$install(@Coerce Object manager, @Coerce Object value, @Coerce Object empty,
+                                  Operation<Integer> update) {
+        var section = (SodiumMeshBridge.Section) value;
+        Object retained = SodiumMeshBridge.take(section);
+        int result = update.call(manager, value, retained == null ? empty : retained);
+        if (retained != null) section.ringworld$refreshMesh();
+        return result;
+    }
+}
