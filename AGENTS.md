@@ -874,6 +874,13 @@ contain Microsoft/Minecraft tokens in `accounts.json`. Never remove `dist/`
 from `.gitignore`, stage it, archive it for sharing after login, or print its
 credential files.
 
+## Detached storage in the Atlas
+
+Keep the vanilla name fallback in RingAtlasColumnSurface after the sampler's
+fluid and tag checks. Test the Y288 barrel row over water on arrival and
+again after reload. Preserve supported containers and real inventories.
+See [floating terrain samples](docs/FLOATING_ATLAS_257.md).
+
 ## Change workflow
 
 **Documentation is part of every change.** For every code, configuration,
