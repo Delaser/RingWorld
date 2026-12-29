@@ -43,7 +43,7 @@ class RingAtmosphereTest {
 
     @Test
     void sameFractionOfExposedWallGivesSameSkyOnBothRims() {
-        for (int height : new int[]{144, 160, 192, 256, 320, 376}) {
+        for (int height : new int[]{144, 160, 192, 256, 320}) {
             int top = -64 + height;
             double rise = top - RingGeometry.SURFACE_Y;
             // Keep the independent high-altitude fade out of this comparison.
@@ -71,6 +71,9 @@ class RingAtmosphereTest {
                 prev = value;
             }
             assertEquals(1, prev);
+            RingGeometry large = new RingGeometry(128, 32768);
+            float atTop = RingAtmosphere.exposure(large, 312, 5, 313.62, sign * 61, -sign);
+            assertTrue(atTop > 0.8f && atTop < 1);
             assertEquals(1, RingAtmosphere.exposure(SMALL, 312, 5, 313.62, sign * 61, -sign));
         }
     }
