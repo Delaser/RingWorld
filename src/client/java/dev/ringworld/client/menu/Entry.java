@@ -22,7 +22,7 @@ public final class Entry extends MenuButton {
         active=original.active;
     }
     @Override public void onPress() {
-        if(original.active) original.onPress();
+        if (original.active) state.press(index, () -> original.onPress());
     }
     @Override protected void drawFace(GuiGraphics g) {
         var mc=Minecraft.getInstance();
