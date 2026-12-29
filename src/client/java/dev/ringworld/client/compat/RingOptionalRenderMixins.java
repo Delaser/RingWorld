@@ -37,13 +37,17 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     }
 
     static boolean supportsChartCull(ClassNode node) {
+        // The older renderer supplies Camera before Viewport. Only bind by name
+        // when there is exactly one instance method with a known signature.
+        var trees = node.methods.stream().filter(m -> m.name.equals("prepareRenderTrees")).toList();
+        if (trees.size() != 1 || (trees.getFirst().access & Opcodes.ACC_STATIC) != 0) return false;
+        String params = "Lnet/caffeinemc/mods/sodium/client/render/viewport/Viewport;"
+                + "Lnet/caffeinemc/mods/sodium/client/util/FogParameters;Z)V";
+        String desc = trees.getFirst().desc;
+        if (!desc.equals("(" + params) && !desc.equals("(Lnet/minecraft/client/Camera;" + params)) return false;
         return node.fields.stream().anyMatch(f -> f.name.equals("level")
                 && (f.access & (Opcodes.ACC_STATIC | Opcodes.ACC_FINAL)) == Opcodes.ACC_FINAL
                 && f.desc.equals("Lnet/minecraft/client/multiplayer/ClientLevel;"))
-                && node.methods.stream().anyMatch(m -> m.name.equals("prepareRenderTrees")
-                && (m.access & Opcodes.ACC_STATIC) == 0
-                && m.desc.equals("(Lnet/caffeinemc/mods/sodium/client/render/viewport/Viewport;"
-                + "Lnet/caffeinemc/mods/sodium/client/util/FogParameters;Z)V"))
                 && node.methods.stream().anyMatch(m -> m.name.equals("consumeCullTaskResults")
                 && (m.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == Opcodes.ACC_PRIVATE
                 && m.desc.equals("(Z)V"));

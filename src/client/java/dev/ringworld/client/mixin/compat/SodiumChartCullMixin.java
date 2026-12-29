@@ -18,15 +18,13 @@ abstract class SodiumChartCullMixin {
     @Shadow private void consumeCullTaskResults(boolean wait) { throw new AssertionError(); }
 
     // A previous camera's task can otherwise keep the new one from being scheduled.
-    @Inject(method = "prepareRenderTrees(Lnet/caffeinemc/mods/sodium/client/render/viewport/Viewport;"
-            + "Lnet/caffeinemc/mods/sodium/client/util/FogParameters;Z)V", at = @At("HEAD"), require = 0)
+    @Inject(method = "prepareRenderTrees", at = @At("HEAD"), require = 0)
     private void ringworld$finishOldView(CallbackInfo ci) {
         if (SodiumChartTracker.awaitingCull(level)) consumeCullTaskResults(true);
     }
 
     // Waiting for mesh jobs alone is ineffective until the culler submits its task list.
-    @Inject(method = "prepareRenderTrees(Lnet/caffeinemc/mods/sodium/client/render/viewport/Viewport;"
-            + "Lnet/caffeinemc/mods/sodium/client/util/FogParameters;Z)V", at = @At("RETURN"), require = 0)
+    @Inject(method = "prepareRenderTrees", at = @At("RETURN"), require = 0)
     private void ringworld$prepareNewView(CallbackInfo ci) {
         if (SodiumChartTracker.takeCull(level)) consumeCullTaskResults(true);
     }

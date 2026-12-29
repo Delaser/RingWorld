@@ -22,6 +22,12 @@ class RingOptionalRenderMixinsTest {
         var consume = new MethodNode(Opcodes.ACC_PRIVATE, "consumeCullTaskResults", "(Z)V", null, null);
         node.methods.add(consume);
         assertTrue(RingOptionalRenderMixins.supportsChartCull(node));
+        prepare.desc = "(Lnet/minecraft/client/Camera;" + prepare.desc.substring(1);
+        assertTrue(RingOptionalRenderMixins.supportsChartCull(node));
+        var overload = new MethodNode(Opcodes.ACC_PUBLIC, "prepareRenderTrees", "()V", null, null);
+        node.methods.add(overload);
+        assertFalse(RingOptionalRenderMixins.supportsChartCull(node));
+        node.methods.remove(overload);
         consume.access |= Opcodes.ACC_STATIC;
         assertFalse(RingOptionalRenderMixins.supportsChartCull(node));
         consume.access = Opcodes.ACC_PRIVATE;
