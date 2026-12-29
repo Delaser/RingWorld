@@ -21,6 +21,13 @@ abstract class ClientChunkMapMixin implements RingClientChunkMapAccess {
     @Shadow private volatile int viewCenterZ;
     @Shadow protected abstract LevelChunk replace(int index, LevelChunk expected, LevelChunk replacement);
 
+    @Shadow protected abstract boolean inRange(int x, int z);
+
+    @Override
+    public boolean ringworld$accepts(int x, int z) {
+        return inRange(x, z);
+    }
+
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ringworld$bindChunkMap(ClientChunkCache owner, int radius, CallbackInfo ci) {
         RingClientChunkMaps.bind(java.lang.invoke.MethodHandles.lookup());

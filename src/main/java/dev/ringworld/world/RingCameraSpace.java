@@ -2,6 +2,10 @@ package dev.ringworld.world;
 
 /** Absolute control points and movement history have to use one local chart. */
 public final class RingCameraSpace {
+    /** An authorized camera with its own chunk stream, independent of the body cache. */
+    public interface Secondary {
+    }
+
     private RingCameraSpace() {}
 
     public static double x(RingGeometry ring, double value, double eye) {

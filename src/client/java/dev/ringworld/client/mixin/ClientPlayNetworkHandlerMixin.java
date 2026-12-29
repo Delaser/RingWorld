@@ -2,6 +2,7 @@ package dev.ringworld.client.mixin;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.chunk.RingPacketView;
 import dev.ringworld.client.chunk.RingPendingChunkLight;
 import dev.ringworld.client.chunk.RingClientChunkMapAccess;
 import dev.ringworld.client.chunk.RingClientChunkMaps;
@@ -79,8 +80,8 @@ abstract class ClientPlayNetworkHandlerMixin {
 
         if (ExternalChunkSpace.owns(client.level, geometry, client.player.blockPosition())
                 || ExternalChunkSpace.owns(client.level, geometry, packet.getX(), packet.getZ())) return;
-        int nextX = mapChunkX(packet.getX(), packet.getZ());
-        rekeyClientChart(client, nextX, mapChunkZ(packet.getX(), packet.getZ()));
+        int nextX = mapChunkX(packet.getX(), packet.getZ(), false);
+        rekeyClientChart(client, nextX, mapChunkZ(packet.getX(), packet.getZ(), false));
     }
 
     private void rekeyClientChart(Minecraft client, int nextX, int nextZ) {
@@ -320,14 +321,14 @@ abstract class ClientPlayNetworkHandlerMixin {
             method = "handleSetChunkCacheCenter",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundSetChunkCacheCenterPacket;getX()I"))
     private int ringworld$mapChunkCenterX(ClientboundSetChunkCacheCenterPacket packet) {
-        return mapChunkX(packet.getX(), packet.getZ());
+        return mapChunkX(packet.getX(), packet.getZ(), false);
     }
 
     @Redirect(
             method = "handleSetChunkCacheCenter",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundSetChunkCacheCenterPacket;getZ()I"))
     private int ringworld$mapChunkCenterZ(ClientboundSetChunkCacheCenterPacket packet) {
-        return mapChunkZ(packet.getX(), packet.getZ());
+        return mapChunkZ(packet.getX(), packet.getZ(), false);
     }
 
     @Redirect(
@@ -500,6 +501,9 @@ abstract class ClientPlayNetworkHandlerMixin {
         RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.player == null || ExternalChunkSpace.owns(client.level, geometry, canonicalPos)) return canonicalPos;
+        if (client.getCameraEntity() instanceof dev.ringworld.world.RingCameraSpace.Secondary)
+            return RingPacketView.payload(client, geometry, canonicalPos.getX() >> 4, canonicalPos.getZ() >> 4)
+                    .block(geometry, canonicalPos);
         double nearestX = geometry.nearestImageX(canonicalPos.getX(), client.player.getX());
         return new BlockPos((int) Math.floor(nearestX), canonicalPos.getY(), (int) Math.floor(mapZ(canonicalPos.getZ())));
     }
@@ -512,10 +516,15 @@ abstract class ClientPlayNetworkHandlerMixin {
     }
 
     private int mapChunkZ(int canonicalX, int canonicalZ) {
+        return mapChunkZ(canonicalX, canonicalZ, true);
+    }
+
+    private int mapChunkZ(int canonicalX, int canonicalZ, boolean payload) {
         RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.player == null) return canonicalZ;
         if (ExternalChunkSpace.owns(client.level, geometry, canonicalX, canonicalZ)) return canonicalZ;
+        if (payload) return RingPacketView.payload(client, geometry, canonicalX, canonicalZ).chunkZ(geometry, canonicalZ);
         return geometry.nearestChunkZ(canonicalZ, Math.floorDiv((int) Math.floor(client.player.getZ()), 16));
     }
 
@@ -527,10 +536,15 @@ abstract class ClientPlayNetworkHandlerMixin {
     }
 
     private int mapChunkX(int canonicalChunkX, int canonicalChunkZ) {
+        return mapChunkX(canonicalChunkX, canonicalChunkZ, true);
+    }
+
+    private int mapChunkX(int canonicalChunkX, int canonicalChunkZ, boolean payload) {
         RingGeometry geometry = ClientRingState.terrainGeometry();
         Minecraft client = Minecraft.getInstance();
         if (geometry == null || client.player == null) return canonicalChunkX;
         if (ExternalChunkSpace.owns(client.level, geometry, canonicalChunkX, canonicalChunkZ)) return canonicalChunkX;
+        if (payload) return RingPacketView.payload(client, geometry, canonicalChunkX, canonicalChunkZ).chunkX(geometry, canonicalChunkX);
         return RingChunkCoordinates.nearestImageChunkX(canonicalChunkX,
                 Math.floorDiv((int) Math.floor(client.player.getX()), 16), geometry);
     }

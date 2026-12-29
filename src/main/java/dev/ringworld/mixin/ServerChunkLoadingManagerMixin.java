@@ -7,6 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkFilter;
+import dev.ringworld.world.RingCameraSpace;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingWorldConfig;
@@ -76,6 +77,7 @@ abstract class ServerChunkLoadingManagerMixin {
     @Shadow protected abstract void updateChunkTracking(ServerPlayer player, ChunkPos pos,
             MutableObject<ClientboundLevelChunkWithLightPacket> packet, boolean wasTracked, boolean isTracked);
 
+    @Unique private final Map<ServerPlayer, RingChunkFilter> ringworld$cameras = new IdentityHashMap<>();
     @Unique private final Map<ServerPlayer, RingChunkFilter.Watch> ringworld$filters = new IdentityHashMap<>();
 
     @Unique
@@ -88,8 +90,15 @@ abstract class ServerChunkLoadingManagerMixin {
         ringworld$filters.put(player, new RingChunkFilter.Watch(next,
                 watch == null ? level.getServer().getTickCount() : watch.joinTick()));
         Consumer<ChunkPos> add = pos -> updateChunkTracking(player, pos, new MutableObject<>(), false, true);
-        if (previous == null) next.forEach(add);
-        else RingChunkFilter.forEachChanged(previous, next, add,
+        // This replaces the flat diff before the normal move tail. Include only
+        // an active secondary view, leaving the player's section and tickets alone.
+        var eye = player.getCamera();
+        RingChunkFilter camera = eye instanceof RingCameraSpace.Secondary && !eye.isRemoved()
+                && eye.level() == level ? new RingChunkFilter(eye.chunkPosition(), next.viewDistance(),
+                        RingWorldServer.geometryFor(level)) : null;
+        RingChunkFilter lastCamera = camera == null ? ringworld$cameras.remove(player)
+                : ringworld$cameras.put(player, camera);
+        RingChunkFilter.diffWindows(previous, lastCamera, next, camera, add,
                 pos -> updateChunkTracking(player, pos, new MutableObject<>(), true, false));
     }
 
@@ -101,7 +110,8 @@ abstract class ServerChunkLoadingManagerMixin {
         if (tracking) ringworld$updateWatch(player);
         else {
             RingChunkFilter.Watch previous = ringworld$filters.remove(player);
-            if (previous != null) previous.filter().forEach(pos ->
+            RingChunkFilter camera = ringworld$cameras.remove(player);
+            if (previous != null) RingChunkFilter.diffWindows(previous.filter(), camera, null, null, pos -> {}, pos ->
                     updateChunkTracking(player, pos, new MutableObject<>(), true, false));
         }
         ci.cancel();
@@ -138,8 +148,10 @@ abstract class ServerChunkLoadingManagerMixin {
         int tick = level.getServer().getTickCount();
         ringworld$filters.forEach((player, watch) -> {
             RingChunkFilter filter = watch.filter();
-            if (filter.contains(pos.x, pos.z, true)
-                    && (!borderOnly || ringworld$isBorder(filter, pos) || watch.arrivalLight(pos, tick))) {
+            boolean body = filter.contains(pos.x, pos.z, true);
+            if (!body) filter = ringworld$cameras.get(player);
+            if (filter != null && (body || filter.contains(pos.x, pos.z, true))
+                    && (!borderOnly || ringworld$isBorder(filter, pos) || (body && watch.arrivalLight(pos, tick)))) {
                 result.add(player);
             }
         });

@@ -4,5 +4,6 @@ package dev.ringworld.client.chunk;
 public interface RingClientChunkMapAccess {
     int ringworld$centerChunkX();
     int ringworld$centerChunkZ();
+    boolean ringworld$accepts(int x, int z);
     void ringworld$clearAllChunks();
 }
