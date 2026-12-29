@@ -24,15 +24,17 @@ final class RingWallTexture {
                 int inward = side == 0 ? 1 : -1;
                 int anchorZ = edge + inward * (style.thicknessBlocks() + 3);
                 int previousCenter = -1;
-                int base = bottom;
+                Anchor anchorRange = null;
                 for (int col = 0; col < columns; col++) {
                     int x = (int)((col + 0.5) * geometry.circumferenceBlocks() / columns);
                     var feature = RingIndustrialElements.feature(x, geometry.circumferenceBlocks(), seed, side);
                     if (feature.centerX() != previousCenter) {
-                        base = featureBase(atlas, feature, anchorZ, bottom);
+                        anchorRange = anchors(atlas, feature, anchorZ, bottom);
                         previousCenter = feature.centerX();
                     }
-                    terrainHash ^= base;
+                    terrainHash ^= anchorRange.base();
+                    terrainHash *= 0x100000001b3L;
+                    terrainHash ^= anchorRange.lowest();
                     terrainHash *= 0x100000001b3L;
                 }
             }
@@ -113,13 +115,14 @@ final class RingWallTexture {
                         // Alpha stores inverse light coverage. Motifs replace occluded lamps.
                         boolean lantern = lamps && y < crest[col]
                                 && RingWallPattern.seaLantern(style, xs[col], y, depth, circumference, seed);
-                        int base = lantern ? palette[100] & 0xFFFFFF : 0xFF000000 | palette[roll];
+                        int plain = 0xFF000000 | palette[roll];
+                        int base = lantern ? palette[100] & 0xFFFFFF : plain;
                         north[0][start + col] = relief && left[col] != null
-                                ? left[col].color(y, top, style.thicknessBlocks(), palette, base) : base;
+                                ? left[col].color(y, top, style.thicknessBlocks(), palette, base, plain) : base;
                         if (legacy) south[0][start + col] = 0xff000000
                                 | palette[RingWallPattern.legacyMaterialRoll(xs[col], y, atlas.geometry().maxWidthZ() - depth)];
                         else if (relief) south[0][start + col] = right[col] != null
-                                ? right[col].color(y, top, style.thicknessBlocks(), palette, base) : base;
+                                ? right[col].color(y, top, style.thicknessBlocks(), palette, base, plain) : base;
                     }
                     previousY = y;
                 }
@@ -154,22 +157,38 @@ final class RingWallTexture {
         int anchor = side == 0 ? g.minWidthZ() + inset : g.maxWidthZ() - inset;
         Motif[] result = new Motif[xs.length];
         int center = -1;
-        int base = bottom;
+        Anchor anchorRange = null;
         for (int i = 0; i < xs.length; i++) {
             var feature = RingIndustrialElements.feature(xs[i], g.circumferenceBlocks(), seed, side);
             if (!RingIndustrialElements.intersects(feature, 1 - style.thicknessBlocks(),
                     RingIndustrialElements.MAX_RELIEF)) continue;
             if (center != feature.centerX()) {
                 center = feature.centerX();
-                base = featureBase(atlas, feature, anchor, bottom);
+                anchorRange = anchors(atlas, feature, anchor, bottom);
             }
-            result[i] = new Motif(feature, base);
+            result[i] = new Motif(feature, anchorRange);
         }
         return result;
     }
 
-    private record Motif(RingIndustrialElements.Feature feature, int base) {
-        int color(int y, int top, int thickness, int[] palette, int background) {
+    record Anchor(int base, int lowest) {
+        // Terrain capture includes trees and later edits. Generation used the bare terrain.
+        // Keep the existing motif, but don't shine a lamp through a plausible cutout or brace.
+        boolean coversLamp(RingIndustrialElements.Feature feature, int y, int top, int thickness) {
+            for (int h = Math.min(Math.min(y, base), top - 24); h >= Math.max(lowest, y - 32); h--) {
+                if (RingIndustrialElements.roll(feature, y - h, top - h, 0, thickness)
+                        != RingIndustrialElements.UNCHANGED) return true;
+            }
+            return false;
+        }
+    }
+
+    private record Motif(RingIndustrialElements.Feature feature, Anchor anchor) {
+        int color(int y, int top, int thickness, int[] palette, int background, int plain) {
+            if ((background >>> 24) == 0 && anchor.coversLamp(feature, y, top, thickness)) {
+                background = plain;
+            }
+            int base = anchor.base();
             if (y < base || y >= base + 33) return background;
             for (int relief = RingIndustrialElements.MAX_RELIEF; relief >= -Math.min(3, thickness - 1); relief--) {
                 int roll = RingIndustrialElements.roll(feature, y - base, top - base, relief, thickness);
@@ -185,13 +204,35 @@ final class RingWallTexture {
         }
     }
 
-    private static int featureBase(RingTerrainAtlas atlas, RingIndustrialElements.Feature feature,
+    private static Anchor anchors(RingTerrainAtlas atlas, RingIndustrialElements.Feature feature,
                                    int anchorZ, int bottom) {
-        int base = bottom;
+        int base = bottom, lowest = bottom;
         for (int dx : new int[]{-18, 0, 18}) {
             var sample = atlas.sample(feature.centerX() + dx, anchorZ);
             base = Math.max(base, sample.coverage() > 0 ? (int)Math.ceil(sample.height()) + 1 : 64);
+            lowest = Math.max(lowest, groundEstimate(atlas, feature.centerX() + dx, anchorZ, bottom));
         }
-        return base;
+        return new Anchor(base, lowest == bottom ? base : Math.min(base, lowest));
+    }
+
+    // Generation takes the highest of three bare-ground samples. Approximate each one
+    // using the lowest captured surface in a footprint one relief deep, always inland.
+    // Taking the highest of those estimates keeps steep hills from hiding real lamps.
+    private static int groundEstimate(RingTerrainAtlas atlas, int x, int z, int bottom) {
+        int step = atlas.sampleStep();
+        int column = atlas.geometry().wrapBlockX(x) / step;
+        int row = Math.floorDiv(z - atlas.geometry().minWidthZ(), step);
+        int inland = z < 0 ? 1 : -1;
+        int radius = RingIndustrialElements.MAX_RELIEF / step;
+        int ground = Integer.MAX_VALUE;
+        for (int dz = 0; dz <= radius; dz++) {
+            int r = row + dz * inland;
+            for (int dx = -radius; dx <= radius; dx++) {
+                if (atlas.hasCell(column + dx, r)) {
+                    ground = Math.min(ground, atlas.cellHeight(column + dx, r));
+                }
+            }
+        }
+        return ground == Integer.MAX_VALUE ? bottom : ground;
     }
 }
