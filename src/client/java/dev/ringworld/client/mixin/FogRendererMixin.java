@@ -2,15 +2,12 @@ package dev.ringworld.client.mixin;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.RingAtmosphereTuning;
 import dev.ringworld.world.RingSkyCycle;
 import dev.ringworld.world.RingSkyProfile;
 import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.FogRenderer;
-import net.minecraft.util.Mth;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
@@ -35,7 +32,7 @@ abstract class FogRendererMixin {
             int renderDistanceChunks, float darkenWorldAmount, CallbackInfo ci) {
         if (ClientRingState.geometry() == null || level.dimension() != Level.OVERWORLD
                 || camera.getFluidInCamera() != FogType.NONE
-                || hasSpecialFog(camera, level)) return;
+                || RingAtmosphereTuning.hasSpecialFog(camera, level)) return;
 
         RingSkyProfile profile = ClientRingState.skyProfile();
         float blend = 1.0F; // A cylinder has no altitude-dependent horizontal horizon.
@@ -45,20 +42,10 @@ abstract class FogRendererMixin {
                 new RingSkyCycle.FogColor(fogRed, fogGreen, fogBlue),
                 new RingSkyCycle.FogColor((float)sky.x, (float)sky.y, (float)sky.z),
                 blend);
-        fogRed = matched.red();
-        fogGreen = matched.green();
-        fogBlue = matched.blue();
+        float fade = RingAtmosphereTuning.exposure(level, camera);
+        fogRed = RingAtmosphereTuning.red(matched.red(), fade);
+        fogGreen = RingAtmosphereTuning.green(matched.green(), fade);
+        fogBlue = RingAtmosphereTuning.blue(matched.blue(), fade);
         RenderSystem.clearColor(fogRed, fogGreen, fogBlue, 0.0F);
-    }
-
-    private static boolean hasSpecialFog(Camera camera, ClientLevel level) {
-        Vec3 position = camera.getPosition();
-        if (level.effects().isFoggyAt(Mth.floor(position.x), Mth.floor(position.y))
-                || Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog()) {
-            return true;
-        }
-        return camera.getEntity() instanceof LivingEntity living
-                && (living.hasEffect(MobEffects.BLINDNESS)
-                    || living.hasEffect(MobEffects.DARKNESS));
     }
 }
