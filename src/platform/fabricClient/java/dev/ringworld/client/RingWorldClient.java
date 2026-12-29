@@ -136,6 +136,8 @@ public final class RingWorldClient implements ClientModInitializer {
                     DefaultVertexFormat.POSITION_TEX, RingSurfaceTextureRenderer::installStarShader);
         });
         RingClientPayloadTransport.configure(new FabricRingClientPayloadTransport());
+        dev.ringworld.client.menu.OrbitalMenu.initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir(),
+                dev.ringworld.world.RingWorldConfig.load().testMode());
         ClientRingState.configureCacheDirectory(
                 FabricLoader.getInstance().getGameDir().resolve("ringworld-cache"));
         // Fabric 1.21.1 invokes play payload handlers on the render thread.

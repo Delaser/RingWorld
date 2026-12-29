@@ -101,6 +101,8 @@ public final class NeoForgeRingWorldClient {
         modEventBus.addListener((net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) ->
                 event.enqueueWork(() -> dev.ringworld.client.compat.DhAtlasSupport.initialize(
                         net.neoforged.fml.ModList.get().isLoaded("distanthorizons"))));
+        dev.ringworld.client.menu.OrbitalMenu.initialize(FMLPaths.CONFIGDIR.get(),
+                dev.ringworld.world.RingWorldConfig.load().testMode());
         ClientRingState.configureCacheDirectory(FMLPaths.GAMEDIR.get().resolve("ringworld-cache"));
         RingClientPayloadTransport.configure(new NeoForgePayloadTransport());
         NeoForgeRingWorldNetworking.configureClientPayloadHandler(
