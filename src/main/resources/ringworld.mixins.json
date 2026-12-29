@@ -35,6 +35,7 @@
     "MinecraftServerMixin",
     "MultiTickSchedulerMixin",
     "NoiseChunkGeneratorMixin",
+    "TerrainTaskMixin",
     "OceanMonumentStructureMixin",
     "PathfindToRaidGoalMixin",
     "PortalForcerMixin",

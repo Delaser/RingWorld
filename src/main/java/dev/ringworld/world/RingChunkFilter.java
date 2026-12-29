@@ -113,6 +113,29 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
         return periodicDistance > overlapDiameter;
     }
 
+    /** Difference of two independent windows. Never fill the space between them. */
+    public static void diffWindows(RingChunkFilter oldBody, RingChunkFilter oldCamera,
+                                   RingChunkFilter body, RingChunkFilter camera,
+                                   Consumer<ChunkPos> add, Consumer<ChunkPos> remove) {
+        if (oldCamera == null && camera == null) {
+            if (oldBody == null) body.forEach(add);
+            else if (body == null) oldBody.forEach(remove);
+            else forEachChanged(oldBody, body, add, remove);
+            return;
+        }
+        if (java.util.Objects.equals(oldBody, body) && java.util.Objects.equals(oldCamera, camera)) return;
+        LongSet before = windows(oldBody, oldCamera);
+        LongSet after = windows(body, camera);
+        for (long pos : before) if (!after.contains(pos)) remove.accept(new ChunkPos(pos));
+        for (long pos : after) if (!before.contains(pos)) add.accept(new ChunkPos(pos));
+    }
+
+    private static LongSet windows(RingChunkFilter body, RingChunkFilter camera) {
+        LongSet keys = body == null ? new LongOpenHashSet() : collect(body);
+        if (camera != null) camera.forEach(pos -> keys.add(pos.toLong()));
+        return keys;
+    }
+
     private static LongSet collect(RingChunkFilter filter) {
         LongSet chunks = new LongOpenHashSet();
         filter.forEach(pos -> chunks.add(pos.toLong()));

@@ -34,6 +34,11 @@ public final class ClientChunkCache {
         }
         public int ringworld$centerChunkX(){return 7;}
         public int ringworld$centerChunkZ(){return -9;}
+        // Model a one-chunk radius around the test view centre.
+        @Override public boolean ringworld$accepts(int x,int z){
+            return Math.abs((long)x-ringworld$centerChunkX())<=1
+                    && Math.abs((long)z-ringworld$centerChunkZ())<=1;
+        }
         public void ringworld$clearAllChunks(){}
     }
     public RingClientChunkMapAccess install(){return storage=new Storage(this);}

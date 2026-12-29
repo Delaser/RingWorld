@@ -27,7 +27,11 @@ class RingSurfacePixelsTest {
     }
 
     private static RingTerrainAtlas terrain() {
-        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        return terrain(1024);
+    }
+
+    private static RingTerrainAtlas terrain(int circumference) {
+        var a = new RingTerrainAtlas(new RingGeometry(128, circumference), 17, 1);
         for (int z = 0; z < a.rows(); z++) {
             for (int x = 0; x < a.columns(); x++) {
                 int rgb = (x * 3137 + z * 1234) & 0xFFFFFF;
@@ -54,6 +58,28 @@ class RingSurfacePixelsTest {
                     shaded = crownReference(source, x, z, 1024, shaded);
                     assertEquals(((x & 15) * 17 << 24) | shaded, pixels[z * 1024 + x]);
                 }
+            }
+        }
+    }
+
+    @Test
+    void rowWindowMatchesIndependentNeighbourSamplesEvenOnTinyAndOddTextures() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 31, 1);
+        for (int z = 0; z < a.rows(); z++)
+            for (int x = 0; x < a.columns(); x++)
+                a.putCell(x, z, (x * 19 + z * z) % 119, 0xC06030, 7);
+        int width = 131;
+        for (int height : new int[]{1, 2, 3, 5, 37, 127}) {
+            int[] pixels = RingSurfacePixels.build(a, a, width, height, null);
+            double dx = 1024.0 / width, dz = 128.0 / height;
+            for (int z = 0; z < height; z++) for (int x = 0; x < width; x++) {
+                double u = (x + 0.5) * dx, v = -64 + (z + 0.5) * dz;
+                int expected = RingSurfaceLod.shadeSurfaceColor(0xC06030,
+                        (float)a.sample(u, v).height(),
+                        (float)a.sample(u - dx, v).height(), (float)a.sample(u + dx, v).height(),
+                        (float)a.sample(u, z == 0 ? v : v - dz).height(),
+                        (float)a.sample(u, z + 1 == height ? v : v + dz).height(), dx, dz);
+                assertEquals(0x77000000 | expected, pixels[z * width + x]);
             }
         }
     }
@@ -150,21 +176,24 @@ class RingSurfacePixelsTest {
     }
 
     @Test
-    void pairedColumnsMatchGeneralSamplerAtRimsAndWrap() {
-        var source = terrain();
+    void mediumStripsMatchGeneralSamplerAtRimsAndWrap() {
+        var source = terrain(1040);
         var display = RingLodQuality.MEDIUM.displaySnapshot(source);
-        int[] pixels = RingSurfacePixels.build(display, source, 512, 128, null);
-        for (int z : new int[]{0, 1, 2, 63, 64, 126, 127}) {
-            for (int x = 0; x < 512; x++) {
-                double u = x * 2 + 1, v = z - 63.5;
-                int texel = RingSurfaceLod.detailTexel(source, x, z, 512, 128, 0, true);
-                int shaded = RingSurfaceLod.shadeSurfaceColor(texel & 0xFFFFFF,
-                        display.sample(u, v).height(),
-                        display.sample(u - 2, v).height(), display.sample(u + 2, v).height(),
-                        display.sample(u, Math.max(-63.5, v - 1)).height(),
-                        display.sample(u, Math.min(63.5, v + 1)).height(), 2, 1);
-                int expected = crownReference(source, x, z, 512, shaded);
-                assertEquals((texel & 0xFF000000) | expected, pixels[z * 512 + x]);
+        for (int span : new int[]{2, 4, 5, 8}) {
+            int width = source.columns() / span;
+            int[] pixels = RingSurfacePixels.build(display, source, width, 128, null);
+            for (int z : new int[]{0, 1, 2, 63, 64, 126, 127}) {
+                for (int x = 0; x < width; x++) {
+                    double u = (x + 0.5) * span, v = z - 63.5;
+                    int texel = RingSurfaceLod.detailTexel(source, x, z, width, 128, 0, true);
+                    int shaded = RingSurfaceLod.shadeSurfaceColor(texel & 0xFFFFFF,
+                            display.sample(u, v).height(),
+                            display.sample(u - span, v).height(), display.sample(u + span, v).height(),
+                            display.sample(u, Math.max(-63.5, v - 1)).height(),
+                            display.sample(u, Math.min(63.5, v + 1)).height(), span, 1);
+                    int expected = crownReference(source, x, z, width, shaded);
+                    assertEquals((texel & 0xFF000000) | expected, pixels[z * width + x]);
+                }
             }
         }
     }
