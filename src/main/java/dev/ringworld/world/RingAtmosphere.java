@@ -2,6 +2,8 @@ package dev.ringworld.world;
 
 /** Local sky exposure. Never changes the world's light level, weather or fog distances. */
 public final class RingAtmosphere {
+    private static final double RIM_EXPOSURE = 0.8;
+
     private RingAtmosphere() { }
 
     public static float exposure(RingGeometry ring, int wallTop, int wallThickness,
@@ -15,13 +17,17 @@ public final class RingAtmosphere {
         double altitude = smooth(start, end, eyeY - ring.surfaceReferenceY());
         if (altitude == 1 || wallThickness <= 0) return (float) altitude;
 
-        // Both width edges are measured from block boundaries, not block centres.
+        // Use the exposed rise above the surface, excluding the underground foundation.
+        // A low or buried rim still needs a smooth approach to its walking surface.
         double edge = Math.abs(eyeZ) - ring.widthBlocks() * 0.5;
+        if (edge <= -wallThickness - 12) return (float) altitude;
+        double band = Math.max(4.0, (wallTop - ring.surfaceReferenceY()) * 0.5);
         double rim = smooth(-wallThickness - 12, -wallThickness, edge)
-                * smooth(wallTop - 5, wallTop + 1, eyeY);
+                * smooth(wallTop - band, wallTop, eyeY);
         double outward = smooth(0.05, 0.92, eyeZ < 0 ? -forwardZ : forwardZ);
         double exterior = smooth(0, 24, edge);
-        double side = exterior + (1 - exterior) * rim * outward;
+        double facing = RIM_EXPOSURE + (1 - RIM_EXPOSURE) * outward;
+        double side = exterior + (1 - exterior) * rim * facing;
         return (float) (altitude + (1 - altitude) * side);
     }
 
