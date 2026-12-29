@@ -76,6 +76,7 @@
     "compat.FlywheelProgramMixin",
     "compat.SodiumChartMixin",
     "compat.SodiumChartFrameMixin",
+    "compat.SodiumChartRadiusMixin",
     "compat.SodiumViewportMixin",
     "compat.SodiumFaceVisibilityMixin",
     "compat.SodiumDripstoneOffsetMixin",

@@ -1,0 +1,25 @@
+package dev.ringworld.client.mixin.compat;
+
+import dev.ringworld.client.compat.SodiumChartTracker;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+
+/** Limit only the preliminary pass. Ordinary culling always uses the user's distance. */
+@Pseudo
+@Mixin(targets = "me.jellysquid.mods.sodium.client.render.chunk.RenderSectionManager", remap = false)
+abstract class SodiumChartRadiusMixin implements SodiumChartTracker.LimitedBuild {
+    @Unique private boolean ringworld$preparing;
+
+    @Override public void ringworld$preparing(boolean preparing) {
+        ringworld$preparing = preparing;
+    }
+
+    @ModifyArg(method = "createTerrainRenderList", index = 2, require = 1, allow = 1,
+            at = @At(value = "INVOKE", target = SodiumChartTracker.VISIBLE_CALL))
+    private float ringworld$nearSections(float distance) {
+        return SodiumChartTracker.searchDistance(distance, ringworld$preparing);
+    }
+}

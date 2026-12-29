@@ -31,6 +31,25 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".SodiumChartRadiusMixin")) {
+            try {
+                var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+                if (node == null || node.methods.stream().noneMatch(m -> m.name.equals("runAsyncTasks")
+                        && m.desc.equals("()V"))) return false;
+                for (var method : node.methods) {
+                    if (!method.name.equals("createTerrainRenderList")) continue;
+                    for (var instruction : method.instructions) {
+                        if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode call
+                                && SodiumChartTracker.VISIBLE_CALL.equals("L" + call.owner + ";" + call.name + call.desc)) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (ClassNotFoundException | IOException unavailable) {
+                return false;
+            }
+            return false;
+        }
         boolean frame = mixinClassName.endsWith(".SodiumChartFrameMixin");
         if (frame || mixinClassName.endsWith(".SodiumChartMixin")) {
             try {
