@@ -7,7 +7,8 @@ package dev.ringworld.world;
  */
 public final class RingSurfaceWork {
     // At most 16 MiB of pixels and 12 MiB of Medium data on the default ring.
-    // Large uses 32 MiB of pixels plus 48 MiB for its Medium display grid.
+    // Large uses 32 MiB of pixels plus 48 MiB for its Medium display grid,
+    // or 64 MiB of pixels for direct High with no separate display grid.
     // Only retain that size on heaps of at least 4 GiB. The source pages
     // are copy-on-write and shared with the client Atlas until an edit.
     private static final long MAX_CELLS = Math.min(8_388_608L, Runtime.getRuntime().maxMemory() / 512);
@@ -87,9 +88,12 @@ public final class RingSurfaceWork {
         boolean direct = source.sampleStep() == 1 && source.rows() == height
                 && ((source.columns() == width && (!complete || quality != RingLodQuality.LOW))
                     || (pairs && (!complete || quality == RingLodQuality.MEDIUM)));
-        // A reduced texture must not retain an arbitrarily large source.
-        // Match the source limit of the two-block Medium path.
-        boolean eligible = quality != null && cells <= incrementalLimit && source.cellCount() <= 2 * incrementalLimit;
+        // A complete one-to-one High image shares its display grid with the
+        // source. Its extra pixels cost less than the Medium grid they replace.
+        // Keep the same source bound, including on smaller heaps.
+        boolean directHigh = complete && quality == RingLodQuality.HIGH && direct;
+        boolean eligible = quality != null && source.cellCount() <= 2 * incrementalLimit
+                && (cells <= incrementalLimit || directHigh);
         // Kept frames and their GPU mip staging require immutable pixels.
         // The large, untracked path copies to native images before returning.
         if (complete || eligible || cells > scratchLimit) {
