@@ -157,3 +157,22 @@ at 35 eye ticks. A cold camera has to receive new terrain. A coordinate
 reset on a train has a different requirement. The chunks are already in
 memory and need to be drawn immediately at their new presentation
 coordinates.
+
+## Moving train and slower delivery
+
+The same two-player setup also carried the conductor on a moving
+two-carriage Create train. The camera crossed X 1024 three times
+while the operator stayed at (3.5, 16.5) in X and Z. We recorded
+753 remote eye positions, with at most 0.865 blocks between samples.
+Both players observed all 25 marker changes. The control without
+RingWorld traversed the same route with 747 samples and the scanline
+effect disabled.
+
+In a separate test the operator advertised a preference for 0.5
+chunks per tick for 10.5 seconds after dismount. This is a delivery
+preference, so the server can send more. On the second request the
+operator received the target chunk at tick one, the conductor at
+tick two and the camera view at tick three. The control without
+RingWorld timed out after 100 ticks on the second request. That
+run also disabled the scanline effect. These observations describe
+loopback traffic without added network latency.

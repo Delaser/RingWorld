@@ -235,3 +235,11 @@ The Java heap peaked at 2,676 MiB with no full collection. The first
 draw still took 8.84 seconds after the world became playable and the
 first mesh upload had a 26.78 ms step. This change targets live edits.
 These worker timings do not measure frame rate.
+
+On the same revision and route, first draw after the world became
+playable took 6.35 seconds on Medium and 8.84 seconds on High. After
+rejoining it took 3.45 seconds and 4.74 seconds respectively. Peak
+dedicated GPU memory was 889 MiB and 975 MiB on the test machine.
+In a separate Small world, all 49 placed lanterns were present on
+disk with all 49 Atlas entries at light level 15. Four matched
+views of that world were pixel-identical before and after the change.

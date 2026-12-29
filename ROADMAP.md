@@ -23,8 +23,10 @@ No release date is set.
    blocks already lost.
 3. **Long journeys and trains.** On 26.4 Fabric with Sodium 0.9.4,
    both clients lost the first terrain frame after a coordinate reset.
-   Waiting for the new view before submitting terrain restored all
-   eight sampled first frames. Keep measuring the cost of that wait.
+   [Reusing the terrain already on the GPU](docs/COMPATIBILITY.md)
+   restored all eight sampled first frames at 24 chunks. Setup still
+   took 121–228 ms on the single-worker test clients. Continue to
+   reduce this hitch without losing distant scenery.
 4. **Attached objects and upgrades.** All 80 live attachment checks passed
    on 26.4 Fabric, including paintings, normal and glow item frames and
    leash knots on both Nether axes. Fabric and NeoForge upgrades from
