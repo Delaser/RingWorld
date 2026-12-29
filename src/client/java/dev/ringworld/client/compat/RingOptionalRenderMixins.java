@@ -31,6 +31,7 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.contains(".SodiumBridge")) return MeshSupport.ENABLED;
         if (mixinClassName.endsWith(".SodiumChartRadiusMixin")) {
             try {
                 var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
@@ -104,6 +105,10 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public List<String> getMixins() { return null; }
     public void preApply(String name, ClassNode node, String mixin, IMixinInfo info) { }
     public void postApply(String name, ClassNode node, String mixin, IMixinInfo info) { }
+
+    private static final class MeshSupport {
+        static final boolean ENABLED = SodiumMeshLayout.supports(RingOptionalRenderMixins.class.getClassLoader());
+    }
 
     static boolean supportsChart(ClassNode node) {
         if (node.fields.stream().noneMatch(f -> f.name.equals("chunkStatus") && (f.access & Opcodes.ACC_STATIC) == 0

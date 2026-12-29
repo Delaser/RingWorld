@@ -28,6 +28,7 @@ public final class SodiumChartTracker {
             if (!(tracker instanceof ChartParticipant participant)) return null;
             return shift -> {
                 participant.ringworld$shiftChart(shift);
+                SodiumMeshBridge.request(level, tracker, shift);
                 refresh = new WeakReference<>(level);
             };
         } catch (NoSuchMethodException absent) {
@@ -94,7 +95,7 @@ public final class SodiumChartTracker {
 
     // A changed accessor must not silently enable a vanilla-only rebase.
     static boolean hasRenderer(ClassLoader loader) {
-        for (String root : new String[] {"net.caffeinemc.mods.sodium", "me.jellysquid.mods.sodium",
+        for (String root : new String[] {"me.jellysquid.mods.sodium", "me.jellysquid.mods.sodium",
                 "org.embeddedt.embeddium"}) {
             try {
                 Class.forName(root + ".client.render.SodiumWorldRenderer", false, loader);

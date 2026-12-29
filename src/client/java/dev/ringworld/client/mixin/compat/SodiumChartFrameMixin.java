@@ -1,6 +1,7 @@
 package dev.ringworld.client.mixin.compat;
 
 import dev.ringworld.client.compat.SodiumChartTracker;
+import dev.ringworld.client.compat.SodiumMeshBridge;
 import java.lang.invoke.MethodHandles;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -26,7 +27,22 @@ abstract class SodiumChartFrameMixin {
     private boolean ringworld$drawShiftedTerrain(boolean immediate) {
         // Consume even when the caller already requested immediate rendering.
         ringworld$shifted = SodiumChartTracker.takeRefresh(world);
+        SodiumMeshBridge.arm(ringworld$shifted ? world : null, immediate);
         return ringworld$shifted || immediate;
+    }
+
+    @Inject(method = {"reload", "setWorld"}, at = @At("HEAD"), require = 0)
+    private void ringworld$resetBridge(CallbackInfo ci) {
+        SodiumMeshBridge.reset();
+    }
+
+    @ModifyVariable(method = "setupTerrain", ordinal = 1, argsOnly = true, require = 0, allow = 1,
+            at = @At(value = "INVOKE",
+                    target = "Lme/jellysquid/mods/sodium/client/render/chunk/RenderSectionManager;runAsyncTasks()V"))
+    private boolean ringworld$afterTransfer(boolean immediate) {
+        if (!SodiumMeshBridge.consumeInstalled()) return immediate;
+        ringworld$shifted = false;
+        return false;
     }
 
     // Embeddium drains its tasks before updating chunks. The rebuild lists at
