@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Leave soundtrack selection, volume and gameplay entirely to the game. */
+/** Pause the menu scheduler while muted. Gameplay and the original title use the normal scheduler. */
 @Mixin(MusicManager.class)
 abstract class OrbitalMusicMixin {
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
