@@ -83,7 +83,7 @@ final class MenuAtlas {
 
     private static void schedule(Globe globe, Slot slot, int width, int height, long last) {
         // Respect the game's own idle cap. Keep motion in real seconds at lower frame limits.
-        int cap = Minecraft.getInstance().getFramerateLimitTracker().getFramerateLimit();
+        int cap = 60; // Vanilla caps the title at 60 while there is no level.
         long tail = FRAMES.isEmpty() ? last : FRAMES.getLast().index;
         slot.index = tail < 0 ? 0 : tail + Math.max(1, Math.round(60f / Math.max(1, cap)));
         int version = generation;
