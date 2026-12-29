@@ -23,7 +23,6 @@ uniform sampler2D Sampler3;
 in vec2 texCoord0;
 in vec4 vertexColor;
 in float intrinsicDistance;
-in float handoffDistance;
 in float intrinsicHeight;
 in float intrinsicWidth;
 flat in vec3 depthMapping;
@@ -139,6 +138,10 @@ vec4 filteredWall(vec2 uv, float strip, vec2 dx, vec2 dy) {
 }
 
 void main() {
+    // A tall face can cross eye height. Interpolate the signed height before
+    // taking the distance, so the middle of the face yields to nearby terrain.
+    float worldY = RingWorldVertical.w - intrinsicHeight;
+    float handoffDistance = length(vec2(intrinsicDistance, worldY - RingWorldCamera.y));
     vec2 surfaceUv = texCoord0;
     bool water = surfaceUv.x < 0.0;
     if (water) surfaceUv.x = -1.0 - surfaceUv.x;
@@ -167,7 +170,6 @@ void main() {
     vec2 wallUv = surfaceUv;
     float strip = 0.0;
     if (rimBridge) {
-        float worldY = RingWorldVertical.w - intrinsicHeight;
         float bottomY = RingWorldVertical.y - float(RingWorldLayout.w);
         float vertical = clamp((worldY - bottomY) / max(1.0, float(RingWorldLayout.w)), 0.0, 0.999999);
         // Inner V markers are -1 / 2; outer/top marker is shared.

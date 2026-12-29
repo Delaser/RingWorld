@@ -109,4 +109,22 @@ class RingAtlasLightGpuSourceContractTest {
         assertTrue(live.contains("color.a = matchedAlpha;"));
         assertFalse(live.contains("ringSmootherstep(RingWorldHandoff.z, RingWorldHandoff.x, ringHandoffDistance)"));
     }
+
+    @Test
+    void tallFacesUseFragmentHeightForTerrainHandoff() throws IOException {
+        String vertex = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.vsh");
+        String fragment = read("src/client/resources/assets/ringworld/shaders/core/ring_surface.fsh");
+        assertFalse(vertex.contains("handoffDistance"));
+        assertFalse(fragment.contains("in float handoffDistance;"));
+        assertTrue(fragment.contains("float worldY = RingWorldVertical.w - intrinsicHeight;"));
+        assertTrue(fragment.contains("handoffDistance = length(vec2(intrinsicDistance, worldY - RingWorldCamera.y))"));
+
+        // An Atlas side between ground and an isolated barrel. Both ends are
+        // distant, but the pixel at eye level is only five blocks away.
+        double t = (128.0 - 64.0) / (288.0 - 64.0);
+        double height = 64.0 + t * (288.0 - 64.0);
+        double oldDistance = (1 - t) * Math.hypot(5, 64 - 128) + t * Math.hypot(5, 288 - 128);
+        assertTrue(oldDistance > 48);
+        assertTrue(Math.hypot(5, height - 128) == 5);
+    }
 }
