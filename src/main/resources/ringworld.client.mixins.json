@@ -86,6 +86,7 @@
     "compat.SodiumChartMixin",
     "compat.SodiumChartFrameMixin",
     "compat.SodiumChartCullMixin",
+    "compat.SodiumBridgeFrameMixin",
     "compat.SodiumBridgeManagerMixin",
     "compat.SodiumBridgeRegionKeysMixin",
     "compat.SodiumBridgeRegionMixin",

@@ -3,6 +3,7 @@ package dev.ringworld.client.compat;
 import dev.ringworld.world.RingChartShift;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongCollection;
+import java.util.ArrayList;
 import java.lang.ref.WeakReference;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.SectionPos;
@@ -18,6 +19,8 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 public final class SodiumMeshBridge {
     private SodiumMeshBridge() {}
 
+    public static final int INITIAL_BUILD = 8; // validated against the renderer at startup
+
     public interface Ready {
         LongCollection getReadyChunks();
     }
@@ -28,6 +31,8 @@ public final class SodiumMeshBridge {
         int getChunkZ();
         Object ringworld$meshInfo();
         void ringworld$refreshMesh();
+        void ringworld$own(LevelChunk owner);
+        LevelChunk ringworld$owner();
     }
 
     // Only private lookup keys are periodic. All region coordinates exposed
@@ -62,90 +67,112 @@ public final class SodiumMeshBridge {
         return before != null && before == after && ready && !air;
     }
 
-    private static LevelChunk owner(ClientLevel level, int x, int z) {
-        return level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
+    public static final class Slot {
+        final Object info;
+        final ArrayList<Runnable> release = new ArrayList<>();
+        Slot(Object info) { this.info = info; }
+        public void defer(Runnable free) { release.add(free); }
+        void discard() { release.forEach(Runnable::run); }
     }
 
-    static final class Batch {
+    private static final class Batch {
         final Object token = new Object();
         final WeakReference<ClientLevel> level;
         final WeakReference<Ready> tracker;
-        final Long2ObjectOpenHashMap<WeakReference<LevelChunk>> owners = new Long2ObjectOpenHashMap<>();
-        final Long2ObjectOpenHashMap<Object> metadata = new Long2ObjectOpenHashMap<>();
-        RingChartShift shift;
+        final Long2ObjectOpenHashMap<Slot> slots = new Long2ObjectOpenHashMap<>();
+        final RingChartShift shift;
+        LongCollection loads;
+        int installed;
 
-        Batch(ClientLevel level, Ready tracker) {
+        Batch(ClientLevel level, Ready tracker, RingChartShift shift) {
             this.level = new WeakReference<>(level);
             this.tracker = new WeakReference<>(tracker);
-            for (var it = tracker.getReadyChunks().iterator(); it.hasNext();) {
-                long pos = it.nextLong();
-                var chunk = owner(level, (int) pos, (int) (pos >> 32));
-                if (chunk != null) owners.put(pos, new WeakReference<>(chunk));
-            }
+            this.shift = shift;
         }
 
-        boolean retain(Section old) {
+        Slot retain(Section old) {
             Object info = old.ringworld$meshInfo();
-            if (info == null) return false;
+            if (info == null) return null;
             var l = level.get();
-            var ready = tracker.get();
-            int x = old.getChunkX(), y = old.getChunkY(), z = old.getChunkZ();
-            var prior = owners.get(ChunkPos.pack(x, z));
-            if (prior == null || l == null || ready == null) return false;
-            x += shift.chunkX();
-            z += shift.chunkZ();
-            var chunk = owner(l, x, z);
-            if (chunk == null || !keep(prior.get(), chunk, ready.getReadyChunks().contains(ChunkPos.pack(x, z)),
-                    chunk.getSections()[l.getSectionIndexFromSectionY(y)].hasOnlyAir())) return false;
-            metadata.put(SectionPos.asLong(x, y, z), info);
-            return true;
+            if (l == null) return null;
+            int x = old.getChunkX() + shift.chunkX();
+            int y = old.getChunkY();
+            int z = old.getChunkZ() + shift.chunkZ();
+            long pos = ChunkPos.pack(x, z);
+            if (!loads.contains(pos)) return null;
+            var chunk = l.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
+            if (chunk == null || !keep(old.ringworld$owner(), chunk, tracker.get().getReadyChunks().contains(pos),
+                    chunk.getSections()[l.getSectionIndexFromSectionY(y)].hasOnlyAir())) return null;
+            var slot = new Slot(info);
+            slots.put(SectionPos.asLong(x, y, z), slot);
+            return slot;
         }
     }
 
     private static Batch pending;
     private static Batch armed;
     private static Batch active;
+    private static boolean installed;
 
-    static Batch snapshot(ClientLevel level, Object participant) {
-        return participant instanceof Ready ready ? new Batch(level, ready) : null;
+    static void request(ClientLevel level, Object participant, RingChartShift shift) {
+        // Repeated translations before rendering have coalesced tracker events.
+        // Keep the full terrain pass until the next setup in this case.
+        boolean repeated = pending != null && pending.level.refersTo(level);
+        pending = participant instanceof Ready ready ? new Batch(level, ready,
+                !repeated && aligned(shift) ? shift : RingChartShift.NONE) : null;
     }
 
-    static void request(Batch batch, RingChartShift shift) {
-        // A second translation before the renderer sees the first one cannot
-        // safely claim the old unloads. Fall back to the full terrain pass.
-        boolean repeated = pending != null && batch != null && pending.level.refersTo(batch.level.get());
+    static void arm(ClientLevel level, boolean immediate) {
+        armed = !immediate && pending != null && pending.level.refersTo(level)
+                && pending.shift != RingChartShift.NONE ? pending : null;
         pending = null;
-        if (batch != null && !repeated && aligned(shift) && !batch.owners.isEmpty()) {
-            batch.shift = shift;
-            pending = batch;
+        installed = false;
+    }
+
+    public static void reset() {
+        pending = armed = active = null;
+        installed = false;
+    }
+
+    public static boolean consumeInstalled() {
+        boolean result = installed;
+        armed = null;
+        installed = false;
+        return result;
+    }
+
+    public static boolean armed(Ready tracker) {
+        return armed != null && armed.tracker.refersTo(tracker);
+    }
+
+    public static void dispatch(LongCollection loads, Runnable events) {
+        Batch batch = armed;
+        armed = null;
+        batch.loads = loads;
+        active = batch;
+        try {
+            events.run();
+            installed = active == batch && batch.installed > 0 && batch.slots.isEmpty();
+        } finally {
+            active = null;
+            // A skipped or interrupted addition must not leave an orphaned slot.
+            batch.slots.values().forEach(Slot::discard);
         }
     }
 
-    static boolean arm(ClientLevel level) {
-        armed = pending != null && pending.level.refersTo(level) ? pending : null;
-        pending = null;
-        return armed != null;
-    }
-
-    public static void open(Ready tracker) {
-        active = armed != null && armed.tracker.refersTo(tracker) ? armed : null;
-        armed = null;
-    }
-
-    public static void close() {
-        active = null;
-    }
-
-    public static boolean retain(Section section) {
-        return active != null && active.retain(section);
+    public static Slot retain(Section section) {
+        return active == null ? null : active.retain(section);
     }
 
     public static boolean has(int x, int y, int z) {
-        return active != null && active.metadata.containsKey(SectionPos.asLong(x, y, z));
+        return active != null && active.slots.containsKey(SectionPos.asLong(x, y, z));
     }
 
     public static Object take(Section section) {
-        return active == null ? null : active.metadata.remove(SectionPos.asLong(
-                section.getChunkX(), section.getChunkY(), section.getChunkZ()));
+        if (active == null) return null;
+        var slot = active.slots.remove(SectionPos.asLong(section.getChunkX(), section.getChunkY(), section.getChunkZ()));
+        if (slot == null) return null;
+        active.installed++;
+        return slot.info;
     }
 }

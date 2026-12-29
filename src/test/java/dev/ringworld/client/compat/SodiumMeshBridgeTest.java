@@ -15,7 +15,7 @@ class SodiumMeshBridgeTest {
         assertFalse(SodiumMeshBridge.keep(chunk, chunk, false, false));
         assertFalse(SodiumMeshBridge.keep(chunk, chunk, true, true));
         assertFalse(SodiumMeshBridge.keep(null, null, true, false));
-        assertFalse(SodiumMeshBridge.retain(null)); // ordinary removals always free their slot
+        assertNull(SodiumMeshBridge.retain(null)); // ordinary removals always free their slot
     }
 
     @Test void unalignedCustomRingCannotReuseStorage() {
@@ -41,6 +41,17 @@ class SodiumMeshBridgeTest {
         assertEquals(old, new SodiumMeshBridge.Keys().key(old));
         for (int i = 1; i <= 20_000; ++i) index.translate(new Object(), reverse);
         assertEquals(old, index.key(old));
+    }
+
+    @Test void anUnclaimedPairReleasesEveryDeferredSlot() {
+        var slot = new SodiumMeshBridge.Slot(new Object());
+        var released = new java.util.ArrayList<Integer>();
+        slot.defer(() -> released.add(1));
+        slot.defer(() -> released.add(2));
+        slot.discard();
+        assertEquals(java.util.List.of(1, 2), released);
+        SodiumMeshBridge.reset();
+        assertFalse(SodiumMeshBridge.consumeInstalled());
     }
 
     @Test void absentLayoutLeavesTheSynchronousPathAvailable() {

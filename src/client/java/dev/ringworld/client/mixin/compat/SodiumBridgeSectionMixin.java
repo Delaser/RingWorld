@@ -1,6 +1,7 @@
 package dev.ringworld.client.mixin.compat;
 
 import dev.ringworld.client.compat.SodiumMeshBridge;
+import net.minecraft.world.level.chunk.LevelChunk;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -19,6 +20,10 @@ abstract class SodiumBridgeSectionMixin implements SodiumMeshBridge.Section {
     @Shadow public abstract boolean isBuilt();
 
     @Unique private Object ringworld$info;
+    @Unique private LevelChunk ringworld$chunk;
+
+    @Override public void ringworld$own(LevelChunk owner) { ringworld$chunk = owner; }
+    @Override public LevelChunk ringworld$owner() { return ringworld$chunk; }
 
     @Inject(method = "setInfo", at = @At("RETURN"))
     private void ringworld$rememberMesh(@Coerce Object info, CallbackInfoReturnable<Integer> cir) {
@@ -33,6 +38,6 @@ abstract class SodiumBridgeSectionMixin implements SodiumMeshBridge.Section {
         // This is a new section but it already has a visible mesh. Do not
         // fade it again when the new build and translucent sorter arrive.
         consumeFade();
-        setPendingUpdate(8, System.nanoTime());
+        setPendingUpdate(SodiumMeshBridge.INITIAL_BUILD, System.nanoTime());
     }
 }

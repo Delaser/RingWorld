@@ -1,7 +1,8 @@
 package dev.ringworld.client.mixin.compat;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.ringworld.client.compat.SodiumMeshBridge;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -10,7 +11,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion", remap = false)
@@ -18,7 +18,7 @@ abstract class SodiumBridgeRegionMixin {
     @Unique private boolean ringworld$hasOrigin;
     @Unique private int ringworld$x;
     @Unique private int ringworld$z;
-    @Unique private boolean ringworld$keepSlot;
+    @Unique private SodiumMeshBridge.Slot ringworld$keepSlot;
 
     @Inject(method = "addSection", at = @At("HEAD"))
     private void ringworld$anchor(@Coerce Object value, CallbackInfo ci) {
@@ -42,9 +42,15 @@ abstract class SodiumBridgeRegionMixin {
         ringworld$keepSlot = SodiumMeshBridge.retain((SodiumMeshBridge.Section) value);
     }
 
-    @WrapWithCondition(method = "removeSection", at = @At(value = "INVOKE",
+    @WrapOperation(method = "removeSection", at = @At(value = "INVOKE",
             target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/data/SectionRenderDataStorage;removeData(I)V"))
-    private boolean ringworld$freeSlot(@Coerce Object storage, int index) {
-        return !ringworld$keepSlot;
+    private void ringworld$freeSlot(@Coerce Object storage, int index, Operation<Void> remove) {
+        if (ringworld$keepSlot == null) remove.call(storage, index);
+        else ringworld$keepSlot.defer(() -> remove.call(storage, index));
+    }
+
+    @Inject(method = "removeSection", at = @At("RETURN"))
+    private void ringworld$endRemove(CallbackInfo ci) {
+        ringworld$keepSlot = null;
     }
 }
