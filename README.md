@@ -107,6 +107,12 @@ CurseForge provides the 1.3 mod files; Modrinth provides 1.1 files. The
 [showcase site](https://andwhatnotstudio.com/ringworld/) has additional project
 information and demo material.
 
+## Development title screen
+
+The 26.x development build opens on a [moving Large ring](docs/ORBITAL_MENU.md).
+Choose **Original menu** for the standard title and extra mod buttons.
+**Mute music** affects only the orbital title. Both choices are saved on this computer.
+
 ## Creating a RingWorld
 
 RingWorld is selected while creating a new world:
