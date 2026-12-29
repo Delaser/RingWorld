@@ -109,6 +109,13 @@ public final class RingWallPattern {
         return unsignedMod(mix(value), 1_000) < frequencyPerThousand;
     }
 
+    /** Real wall generation and Atlas use identical positions for the rare sea lanterns. */
+    public static boolean seaLantern(RingWallStyle style, int x, int y, int depth,
+                                     int circumference, long seed) {
+        return style.palette() == RingWallStyle.Palette.INDUSTRIAL
+                && rareAccent(style, x, y, depth, circumference, seed, 1);
+    }
+
     /** Number of blocks removed downward from the wall top at this longitude. */
     public static int topCollapseDepth(RingWallStyle style, int x, int circumference,
                                        long worldSeed) {
