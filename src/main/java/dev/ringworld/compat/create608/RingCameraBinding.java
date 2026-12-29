@@ -21,10 +21,33 @@ final class RingCameraBinding {
             if (data == null) return false;
             var node = new ClassNode();
             new ClassReader(data).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            if (client && name.equals("com.railwayteam.railways.multiloader.PacketSet")) return dispatch(node);
             return accepts(node, client);
         } catch (IOException | IllegalArgumentException unsupported) {
             return false;
         }
+    }
+
+    // Forge 1.20.1 decodes on the render thread, then queues the view
+    // change behind the chunk packets which follow it on the connection.
+    static boolean dispatch(ClassNode node) {
+        var methods = node.methods.stream().filter(m -> m.name.equals("handleS2CPacket")).toList();
+        if (methods.size() != 1) return false;
+        var method = methods.get(0);
+        if ((method.access & Opcodes.ACC_STATIC) != 0 || !method.desc.equals(
+                "(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/FriendlyByteBuf;)V")) return false;
+        int stage = 0;
+        for (var instruction : method.instructions) {
+            if (!(instruction instanceof MethodInsnNode call)) continue;
+            if (call.owner.equals("java/util/function/Function") && call.name.equals("apply")) {
+                if (stage != 0 || !call.desc.equals("(Ljava/lang/Object;)Ljava/lang/Object;")) return false;
+                stage = 1;
+            } else if (call.owner.equals("net/minecraft/client/Minecraft") && call.name.equals("execute")) {
+                if (stage != 1 || !call.desc.equals("(Ljava/lang/Runnable;)V")) return false;
+                stage = 2;
+            }
+        }
+        return stage == 2;
     }
 
     static boolean accepts(ClassNode node, boolean client) {

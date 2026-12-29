@@ -69,6 +69,8 @@ public final class ForgeRingWorldClient {
     private ForgeRingWorldClient() { }
 
     public static void register(IEventBus modEventBus) {
+        dev.ringworld.client.menu.OrbitalMenu.initialize(FMLPaths.CONFIGDIR.get(),
+                dev.ringworld.world.RingWorldConfig.load().testMode());
         ClientRingState.configureCacheDirectory(FMLPaths.GAMEDIR.get().resolve("ringworld-cache"));
         RingClientPayloadTransport.configure(new ForgePayloadTransport());
         RingClientPlay.register(ForgeRingWorldClient::registerReceiver, RingWorldClientSession::clear);

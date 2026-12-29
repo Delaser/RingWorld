@@ -31,6 +31,27 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.contains(".SodiumBridge")) return MeshSupport.ENABLED;
+        if (mixinClassName.endsWith(".SodiumChartRadiusMixin")) {
+            try {
+                var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+                if (node == null || node.methods.stream().noneMatch(m -> m.name.equals("updateChunks")
+                        && m.desc.equals("(Z)V"))) return false;
+                for (var method : node.methods) {
+                    if (!method.name.equals("createTerrainRenderList") || !method.desc.endsWith(
+                            "Lme/jellysquid/mods/sodium/client/render/viewport/Viewport;IZ)V")) continue;
+                    for (var instruction : method.instructions) {
+                        if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode call
+                                && SodiumChartTracker.VISIBLE_CALL.equals("L" + call.owner + ";" + call.name + call.desc)) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (ClassNotFoundException | IOException unavailable) {
+                return false;
+            }
+            return false;
+        }
         boolean frame = mixinClassName.endsWith(".SodiumChartFrameMixin");
         if (frame || mixinClassName.endsWith(".SodiumChartMixin")) {
             try {
@@ -84,6 +105,10 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public List<String> getMixins() { return null; }
     public void preApply(String name, ClassNode node, String mixin, IMixinInfo info) { }
     public void postApply(String name, ClassNode node, String mixin, IMixinInfo info) { }
+
+    private static final class MeshSupport {
+        static final boolean ENABLED = SodiumMeshLayout.supports(RingOptionalRenderMixins.class.getClassLoader());
+    }
 
     static boolean supportsChart(ClassNode node) {
         if (node.fields.stream().noneMatch(f -> f.name.equals("chunkStatus") && (f.access & Opcodes.ACC_STATIC) == 0
