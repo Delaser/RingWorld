@@ -35,7 +35,11 @@ public final class RingSurfacePixels {
         boolean aligned = source.sampleStep() == 1 && width == source.columns() && height == source.rows();
         boolean pairs = source.sampleStep() == 1 && source.columns() == 2L * width && source.rows() == height;
         boolean relief = sourceRelief(atlas, source);
-        if (relief && source.sampleStep() == 1 && source.rows() == height && source.columns() % width == 0) {
+        // A capped full-detail texture and Low both use source heights.
+        // Share their strip filter so a lamp or shoreline between sample
+        // centres contributes even on a narrow device texture.
+        if ((relief || reducedSource(atlas, source, width, height)) && source.sampleStep() == 1
+                && source.rows() == height && source.columns() % width == 0) {
             // At integral scale the texel centre falls on one block or
             // exactly halfway between two. No four-tap material sample needed.
             int span = source.columns() / width;
@@ -178,9 +182,17 @@ public final class RingSurfacePixels {
         }
     }
 
+    private static boolean reducedSource(RingTerrainAtlas atlas, RingTerrainAtlas source, int width, int height) {
+        return atlas == source && source.isComplete() && source.sampleStep() == 1
+                && (width < source.columns() || height < source.rows());
+    }
+
     private static int sampledTexel(RingTerrainAtlas atlas, RingTerrainAtlas source,
                                     RingTerrainAtlas.SurfaceSample sample, int x, int z,
                                     int width, int height, int color) {
+        if (reducedSource(atlas, source, width, height)) {
+            return RingSurfaceLod.detailTexel(source, x, z, width, height, 0, true);
+        }
         if (atlas.isComplete() && source != atlas) {
             boolean material = atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
                     || sourceRelief(atlas, source) || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);

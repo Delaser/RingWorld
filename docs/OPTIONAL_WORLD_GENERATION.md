@@ -20,8 +20,12 @@ does not alter generation settings or regenerate the server Atlas.
 | Medium | 2 blocks | 16,384×1,024 | 4 blocks |
 | High | 1 block | 32,768×2,048 | 1 block |
 
-Hardware texture limits still apply. Legacy serialized fidelity IDs are retained
-as metadata; they no longer select production sampling or client quality.
+Hardware texture limits can make several blocks share a texel. On a completed
+one-block Atlas, High keeps the terrain height at the texel centre and averages
+the tinted colours across its footprint. It combines the brightest block light
+with the mean light, so an isolated lamp near the edge stays visible. The same
+filter applies to subsequent edits. Incomplete previews keep their existing
+coverage rules. Legacy serialized fidelity IDs remain metadata only.
 
 ## Historical fidelity benchmark
 
