@@ -4,6 +4,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingLodQualityTest {
+    @Test void mediumFootprintsKeepEveryRoundedWaterFractionAndMixedEdge() {
+        var source = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        for (int z = 0; z < source.rows(); z++) for (int x = 0; x < source.columns(); x++) {
+            int total = (x / 2) % 61;
+            int offset = (z & 1) * 2 + (x & 1);
+            int coverage = Math.min(15, Math.max(total - offset * 15, 0));
+            source.putCell(x, z, 63, 0x123456, 0, 0x123456, coverage);
+        }
+        var medium = RingLodQuality.MEDIUM.displaySnapshot(source);
+        for (int total = 0; total <= 60; total++) {
+            int expected = total == 0 ? 0 : total == 60 ? 15 : Math.min(14, Math.max(Math.round(total / 4F), 1));
+            assertEquals(expected, medium.cellWaterCoverage(total, medium.rows() - 1));
+        }
+    }
+
     @Test void exposesOnlyTheThreeAgreedBudgets() {
         assertArrayEquals(new String[]{"low", "medium", "high"},
                 java.util.Arrays.stream(RingLodQuality.values()).map(RingLodQuality::command).toArray(String[]::new));
