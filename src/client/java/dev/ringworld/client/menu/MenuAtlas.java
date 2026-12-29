@@ -23,6 +23,7 @@ final class MenuAtlas {
     private static boolean warmed; // Accessed only by the serial loader.
     private static boolean failed;
     private static volatile int generation;
+    private static final MenuReturn RETURN = new MenuReturn();
     private static long next;
     private static Frame current;
     private static final Camera OPENING = RingFlight.opening();
@@ -72,7 +73,21 @@ final class MenuAtlas {
         }, LOADER);
     }
 
+    static void pauseForOptions() {
+        // Keep only already scheduled CPU work. No new frames are queued on a child screen.
+        if (texture != null) texture.close();
+        texture = null;
+        current = null;
+        next = System.nanoTime();
+        RETURN.pause(next);
+    }
+
+    static void expirePause() {
+        if (RETURN.expired(System.nanoTime())) release();
+    }
+
     static void release() {
+        RETURN.clear();
         generation++;
         SkyLayers.discard();
         if (world != null) world.cancel(false);
@@ -107,6 +122,8 @@ final class MenuAtlas {
     }
 
     static void enter(int width, int height) {
+        expirePause();
+        RETURN.clear();
         SkyTexture.install();
         update(width, height, false);
     }

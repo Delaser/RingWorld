@@ -21,3 +21,5 @@ A local resource pack can supply the optional sound event `ringworld:music.orbit
 On the RingWorld map, enable **Sky fade** to see stars at altitude or when looking out over a wall. It starts off each session and applies only to the Atmosphere sky. Underwater and special fog effects keep their normal behaviour.
 
 The distant industrial walls show the generated lantern pattern. Trees and later edits can hide the original ground level, so the preview estimates it from nearby terrain to avoid showing a light through a brace. The preview does not edit blocks or regenerate terrain.
+
+Opening Options pauses the camera for up to 20 seconds. Returning within that time resumes the flight. Other destinations release the preview immediately.
