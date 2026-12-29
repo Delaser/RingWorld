@@ -137,3 +137,16 @@ To reproduce, enable `-Dringworld.captureFloatingAtlas=true` on `:runClient` or
 The fixture's `RingWorld Floating Atlas Review` save is mutated intentionally;
 never point it at a valued world. Use the corresponding supported-version
 Gradle pins and `-Dringworld.backgroundTestWindow=true` for a hidden, muted run.
+
+## Long side faces close to the camera
+
+A material outside the omission rule can leave a tall Atlas side between
+the canopy and the top of a build. A player looking across it may have both
+the ground and the top outside the vertical draw range. Interpolating two
+absolute distances then draws a column through the player's line of sight.
+
+The surface shader now interpolates signed height first, then computes the
+distance to the camera's height for each fragment. Nearby air stays clear.
+The same horizontal and vertical limits still allow distant terrain above
+and below the live range. This changes rendering only. It leaves block
+selection, collision and the saved Atlas unchanged.

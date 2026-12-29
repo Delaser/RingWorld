@@ -493,6 +493,18 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
                 self.assertLess(inner, outer)
                 self.assertLessEqual(outer, min(native_start, 32.0))
 
+    def test_tall_atlas_side_recedes_at_eye_height_inside_live_range(self):
+        # A nearby detached block at Y 288 above a forest. The old varying
+        # interpolated two positive distances even where the face met the eye.
+        bottom, eye, top, horizontal = 78.0, 130.0, 289.0, 8.0
+        distance = lambda height: max(horizontal, abs(height - eye))
+        t = (eye - bottom) / (top - bottom)
+        old = distance(bottom) * (1.0 - t) + distance(top) * t
+        self.assertGreater(old, 3 * 16)
+        self.assertEqual(distance(bottom + t * (top - bottom)), horizontal)
+        self.assertGreater(distance(top), 3 * 16)
+        self.assertGreater(distance(bottom), 3 * 16)
+
     def test_altitude_handoff_covers_terrain_below_native_vertical_range(self):
         shared = ROOT / "src/client/resources"
         v263 = VERSION_ROOT / "26.3/client/resources"
@@ -507,7 +519,11 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
             self.assertIn("ring_trial_position(point, TextureMat[3].xyz)", proxy_vertex)
             self.assertIn("TextureMat[3].y > waterY", proxy_fragment)
             self.assertIn("float worldY = RingWorldVertical.w - intrinsicHeight", proxy_vertex)
-            self.assertIn("handoffDistance = ring_handoff_distance(intrinsicDistance, worldY - cameraY)", proxy_vertex)
+            self.assertNotIn("out float handoffDistance;", proxy_vertex)
+            self.assertNotIn("in float handoffDistance;", proxy_fragment)
+            self.assertIn("<ringworld:projection.glsl>", proxy_fragment)
+            self.assertIn("float worldY = RingWorldVertical.w - intrinsicHeight;", proxy_fragment)
+            self.assertIn("handoffDistance = ring_handoff_distance(intrinsicDistance, worldY - TextureMat[3].y)", proxy_fragment)
             self.assertRegex(proxy_fragment, r"RingWorldHandoff\.w,\s+handoffDistance")
             self.assertIn("ringHandoffDistance = ring_handoff_distance(ringIntrinsicDistance, vanillaPos.y)", live_vertex)
             self.assertIn("ringHandoffDistance = -1.0", live_vertex)
