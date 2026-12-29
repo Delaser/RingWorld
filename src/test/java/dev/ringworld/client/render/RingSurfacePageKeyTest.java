@@ -14,6 +14,8 @@ class RingSurfacePageKeyTest {
         var source = ByteBuffer.allocateDirect(8 + vertices * stride).position(8);
         int[] unique = {44, 0};
         var keys = RingSurfacePageKey.compute(source, vertices, unique);
+        assertEquals(44 * stride + page * Short.BYTES, keys[0].uploadBytes());
+        assertEquals(6 * stride, keys[1].uploadBytes());
         int firstIndex = 8 + 44 * stride;
         source.put(firstIndex + 2 * page, (byte)42);
         assertArrayEquals(keys, RingSurfacePageKey.compute(source, vertices, unique));
