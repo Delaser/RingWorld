@@ -150,3 +150,10 @@ distance to the camera's height for each fragment. Nearby air stays clear.
 The same horizontal and vertical limits still allow distant terrain above
 and below the live range. This changes rendering only. It leaves block
 selection, collision and the saved Atlas unchanged.
+
+On a copy of the 26.4 upgrade test world, four barrels at Y 288 over a
+forest caused a pillar at a three-chunk view distance. The camera was
+at (0.5, 128, 0), facing yaw −67°. From the identical position, the
+corrected view showed clear sky in the affected area by day and stars
+by night. A separate 16-chunk view checked the actual sea lanterns
+on the nearby industrial wall.

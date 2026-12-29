@@ -214,3 +214,24 @@ and village-night shots were identical. The other views matched at least
 99.5% of pixels. These timings isolate the cleanup work. One texture copy
 took 134.56 ms in the second run, so a client can still stall during a
 graphics operation. Keep Medium as the default.
+
+## Editing a complete High Atlas
+
+When a complete High texture maps one pixel to each source column, it
+does not need a second display grid. Keep the existing source limit and
+retain 64 MiB of pixels as a reference on a Large world with a 4 GiB
+heap. Reduced views, incomplete images and smaller heaps still use
+their own limits.
+The optimisation does not increase the maximum eligible source size.
+
+On the same 26.4.1 NeoForge route, the median worker CPU time for four
+intermediate updates dropped from 2,809 ms to 248 ms including mipmaps.
+The updated renderer touched 57 to 611 texels and repacked 294,912 to
+753,072 vertices per update. The main edit reused 116 of 118 GPU pages.
+All 49 test blocks survived rejoin. The day, night and village-night
+views matched the previous replay exactly.
+
+The Java heap peaked at 2,676 MiB with no full collection. The first
+draw still took 8.84 seconds after the world became playable and the
+first mesh upload had a 26.78 ms step. This change targets live edits.
+These worker timings do not measure frame rate.

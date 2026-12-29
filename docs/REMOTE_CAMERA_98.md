@@ -137,3 +137,23 @@ first update showed all five markers. The camera matched the requested X
 in all 320 samples on that run. Another run showed the previous X for
 one frame at a scripted move. These checks cover discrete server moves.
 They do not measure smoothness on a moving train.
+
+## Acquiring an untracked conductor
+
+A separate 26.4 Fabric run started the two players with the operator
+near the seam and the conductor close to the opposite side. With
+RingWorld, the entity arrived three ticks after the initial camera
+packet. The first conductor frame followed at tick four. Both players
+observed all 25 marker changes. The five final lights survived shutdown.
+
+The first control without RingWorld failed when the spy effect requested
+the missing `minecraft:core/screenquad` shader. Disabling that effect for
+the control gave the same three-tick arrival and four-tick camera switch.
+Each run supplied 364 valid camera samples for the operator.
+
+The first twelve sampled frames showed the distant Atlas with RingWorld
+and sky in the control. Both showed the full platform by the next sample
+at 35 eye ticks. A cold camera has to receive new terrain. A coordinate
+reset on a train has a different requirement. The chunks are already in
+memory and need to be drawn immediately at their new presentation
+coordinates.
