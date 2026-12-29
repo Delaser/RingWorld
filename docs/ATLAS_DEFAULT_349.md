@@ -198,3 +198,19 @@ checks integration and leaves occasional frame spikes for investigation.
 
 NeoForge SHA-256
 `f52636c5370336a2e70cf4cd2a5de6d192931524a4f9dacf72a44cfbf53c7b2a`.
+
+## Timing the release of staging memory
+
+An additional paired 26.4.1 NeoForge replay used the same Large terrain,
+High detail, a 24-chunk view and a 4 GiB Java heap on a GTX 1080 Ti with
+Vulkan. The old renderer freed completed CPU buffers in five render-thread
+calls lasting 53.69 to 83.13 ms. The revised renderer queued that work
+on the existing serial surface worker. The six measured releases there
+took 51.17 to 75.42 ms. GPU objects still close on their owning thread.
+A discarded upload follows the same order as a completed one.
+
+Both runs saved the 49 test blocks and rejoined. The matched day, night
+and village-night shots were identical. The other views matched at least
+99.5% of pixels. These timings isolate the cleanup work. One texture copy
+took 134.56 ms in the second run, so a client can still stall during a
+graphics operation. Keep Medium as the default.

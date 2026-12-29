@@ -168,3 +168,21 @@ this on seed 297. Other seeds may produce different borders.
 
 Run `python -B -m unittest scripts.test_hexlands_preset` from the checkout
 to check the preset files and sampled grid positions.
+
+## HexLands seam checks
+
+The optional cobblestone preset was checked on three saved Fabric worlds.
+For each one, the survey reads the last 32 columns of the circumference
+and the first 32 across the seam. It excludes the wall strip when searching
+for a route. Each step needs a solid floor, two clear blocks and no more
+than one block of height change from the previous step.
+
+| Size | Seed | Atlas heights equal to surface plus one | Matching border pairs at Y 64 | Columns on a route |
+| --- | ---: | ---: | ---: | ---: |
+| 2,048 × 128 | 297 | 8,192 | 12 | 79 |
+| 2,048 × 256 | 871 | 16,384 | 24 | 82 |
+| 32,768 × 512 | −2162056627494116761 | 32,768 | 46 | 69 |
+
+The saves contained vegetation on each side and roofed openings crossing
+the seam underground. A route through this sample establishes local
+clearance only. Survival conditions depend on the seed and biome.

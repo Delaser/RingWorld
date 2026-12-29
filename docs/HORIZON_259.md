@@ -159,3 +159,22 @@ fog distances and saved world settings are unchanged.
 For review, compare both rims facing in and out, a ground view and a climb
 and descent with the option off and on. Check the first-person view on
 both sides of the axis, cloudy and wet weather, submersion and rejoining.
+
+### Live sky fade comparison
+
+On 26.4.1 Fabric and NeoForge, the same sixteen views on separate upgraded
+copies of a 2,048 × 128 ring showed the following behaviour on High.
+
+| Daylight camera | Exposure on both loaders |
+| --- | --- |
+| Ground or either rim facing inward | 0 |
+| Facing outward above the north or south rim | 1 |
+| Y 255, on the way up and again on the way down | 0.509687 |
+| Y 342 | 1 |
+| Disabled at altitude or over the rim | 0 |
+
+The outward view changed from blue to a dark field with stars on both
+loaders. At Y 255 the mean absolute image difference between ascent and
+descent was under 0.03 levels per colour channel on an eight-bit scale.
+The test used dry weather, a fixed time and the same camera pose in
+each pair. Twilight and night wall views were checked separately.
