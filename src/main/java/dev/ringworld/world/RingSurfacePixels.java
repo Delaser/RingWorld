@@ -27,85 +27,83 @@ public final class RingSurfacePixels {
         RingSurfacePlaceholder.Surface placeholder = complete ? null
                 : RingSurfacePlaceholder.resolve(atlas, width, height, preview, scratch);
         int[] pixels = complete ? new int[Math.multiplyExact(width, height)] : placeholder.argb();
-        float[] heights = complete ? new float[pixels.length] : placeholder.heights();
-
-        // One source block per texel. At Medium the coarse height grid is still
-        // interpolated, but its RGB, water and light would all be overwritten.
+        // A complete image only needs the row being shaded and its two neighbours.
+        // Partial images already own the full, gap-filled height field.
+        float[] heights = complete ? new float[Math.min(3, height) * width] : placeholder.heights();
         boolean medium = source != atlas && atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep();
         boolean aligned = source.sampleStep() == 1 && width == source.columns() && height == source.rows();
         boolean pairs = source.sampleStep() == 1 && source.columns() == 2L * width && source.rows() == height;
         boolean relief = sourceRelief(atlas, source);
-        if (relief && source.sampleStep() == 1 && source.rows() == height && source.columns() % width == 0) {
-            // At integral scale the texel centre falls on one block or
-            // exactly halfway between two. No four-tap material sample needed.
-            int span = source.columns() / width;
-            int shift = span <= 256 && Integer.bitCount(span) == 1 ? Integer.numberOfTrailingZeros(span) : -1;
-            for (int row = 0; row < height; row++) {
+        // A capped full-detail texture and Low both use source heights.
+        // Share their strip filter so a lamp or shoreline between sample
+        // centres contributes even on a narrow device texture.
+        int span = (relief || reducedSource(atlas, source, width, height)) && source.sampleStep() == 1
+                && source.rows() == height && source.columns() % width == 0 ? source.columns() / width : 0;
+        int shift = span <= 256 && Integer.bitCount(span) == 1 ? Integer.numberOfTrailingZeros(span) : -1;
+        var crown = CrownShade.create(atlas, source, width, height);
+        for (int row = 0; row < height; row++) {
+            int start = row * width;
+            int base = complete ? row % 3 * width : start;
+            if (span > 0) {
+                // At integral scale the texel centre falls on one block or
+                // exactly halfway between two. No four-tap material sample needed.
                 for (int col = 0; col < width; col++) {
-                    int i = row * width + col;
+                    int i = start + col;
                     int left = col * span, mid = left + span / 2;
                     float h = source.cellHeight(mid, row);
                     if ((span & 1) == 0) h = (h + source.cellHeight(mid - 1, row)) * 0.5f;
-                    heights[i] = h;
+                    heights[base + col] = h;
                     pixels[i] = span == 1 ? source.surfaceTexel(i, 0)
                             : shift > 0 ? stripTexel(source, i, shift)
                             : RingSurfaceLod.detailRegion(source, left, row, left + span, row + 1, 0, true);
                 }
-            }
-        } else if (pairs && (complete ? medium : source == atlas)) {
-            // The Large preset on Medium fits two source blocks in the long
-            // direction of each texel, with no scaling across the width.
-            for (int row = 0; row < height; row++) {
+            } else if (pairs && (complete ? medium : source == atlas)) {
                 for (int col = 0; col < width; col++) {
-                    int i = row * width + col;
-                    if (complete) heights[i] = pairHeight(atlas, col, row);
+                    int i = start + col;
+                    if (complete) heights[base + col] = pairHeight(atlas, col, row);
                     pixels[i] = complete ? pairTexel(source, i) : partialPair(source, col, row, pixels[i]);
                 }
-            }
-        } else if (!complete && aligned && source == atlas) {
-            for (int i = 0; i < pixels.length; i++) {
-                pixels[i] = source.surfaceTexel(i, pixels[i]);
-            }
-        } else if (complete && aligned && (source == atlas || medium)) {
-            for (int row = 0; row < height; row++) {
+            } else if (!complete && aligned && source == atlas) {
+                for (int i = start; i < start + width; i++) pixels[i] = source.surfaceTexel(i, pixels[i]);
+            } else if (complete && aligned && (source == atlas || medium)) {
                 for (int col = 0; col < width; col++) {
-                    int i = row * width + col;
-                    heights[i] = medium ? mediumHeight(atlas, col, row) : source.cellHeight(col, row);
-                    pixels[i] = source.surfaceTexel(i, 0);
+                    heights[base + col] = medium ? mediumHeight(atlas, col, row) : source.cellHeight(col, row);
+                    pixels[start + col] = source.surfaceTexel(start + col, 0);
                 }
-            }
-        } else {
-            for (int row = 0; row < height; row++) {
+            } else {
                 double z = geometry.minWidthZ() + (row + 0.5) * dz;
                 for (int col = 0; col < width; col++) {
-                    int i = row * width + col;
+                    int i = start + col;
                     RingTerrainAtlas.SurfaceSample sample = (relief ? source : atlas).sample((col + 0.5) * dx, z);
-                    if (complete) heights[i] = (float)sample.height();
+                    if (complete) heights[base + col] = (float)sample.height();
                     pixels[i] = sampledTexel(atlas, source, sample, col, row, width, height,
                             complete ? sample.color() : pixels[i]);
                 }
             }
+            // Shade only after both neighbouring rows exist. Clamp at the two rims.
+            if (row > 0) shadeRow(pixels, heights, width, row - 1, dx, dz, crown);
         }
-        var crown = CrownShade.create(atlas, source, width, height);
-        // Shading reads only neighbouring heights, so light can stay in the
-        // high byte throughout. No second full-size light buffer is needed.
-        for (int row = 0; row < height; row++) {
-            int start = row * width;
-            int lower = Math.max(0, row - 1) * width;
-            int upper = Math.min(height - 1, row + 1) * width;
-            for (int col = 0; col < width; col++) {
-                int i = start + col;
-                float center = heights[i];
-                int shaded = RingSurfaceLod.shadeSurfaceColor(pixels[i] & 0xFFFFFF, center,
-                        heightOr(heights, col == 0 ? start + width - 1 : i - 1, center),
-                        heightOr(heights, col + 1 == width ? start : i + 1, center),
-                        heightOr(heights, lower + col, center),
-                        heightOr(heights, upper + col, center), dx, dz);
-                if (crown != null) shaded = crown.apply(col, row, shaded);
-                pixels[i] = (pixels[i] & 0xFF000000) | shaded;
-            }
-        }
+        shadeRow(pixels, heights, width, height - 1, dx, dz, crown);
         return pixels;
+    }
+
+    private static void shadeRow(int[] pixels, float[] heights, int width, int row,
+                                 double dx, double dz, CrownShade crown) {
+        int start = row * width;
+        int base = start % heights.length;
+        int lower = Math.max(0, start - width) % heights.length;
+        int upper = Math.min(pixels.length - width, start + width) % heights.length;
+        for (int col = 0; col < width; col++) {
+            int i = start + col;
+            float center = heights[base + col];
+            int shaded = RingSurfaceLod.shadeSurfaceColor(pixels[i] & 0xFFFFFF, center,
+                    heightOr(heights, col == 0 ? base + width - 1 : base + col - 1, center),
+                    heightOr(heights, col + 1 == width ? base : base + col + 1, center),
+                    heightOr(heights, lower + col, center),
+                    heightOr(heights, upper + col, center), dx, dz);
+            if (crown != null) shaded = crown.apply(col, row, shaded);
+            pixels[i] = (pixels[i] & 0xFF000000) | shaded;
+        }
     }
 
     /** Beyond the split band Medium collapses to the same single surface
@@ -178,9 +176,17 @@ public final class RingSurfacePixels {
         }
     }
 
+    private static boolean reducedSource(RingTerrainAtlas atlas, RingTerrainAtlas source, int width, int height) {
+        return atlas == source && source.isComplete() && source.sampleStep() == 1
+                && (width < source.columns() || height < source.rows());
+    }
+
     private static int sampledTexel(RingTerrainAtlas atlas, RingTerrainAtlas source,
                                     RingTerrainAtlas.SurfaceSample sample, int x, int z,
                                     int width, int height, int color) {
+        if (reducedSource(atlas, source, width, height)) {
+            return RingSurfaceLod.detailTexel(source, x, z, width, height, 0, true);
+        }
         if (atlas.isComplete() && source != atlas) {
             boolean material = atlas.sampleStep() == RingLodQuality.MEDIUM.sampleStep()
                     || sourceRelief(atlas, source) || (sample.waterCoverage() > 0 && sample.waterCoverage() < 1);
