@@ -232,9 +232,7 @@ public final class RingGenerationBoundary {
         if (style.equals(RingWallStyle.LEGACY)) return texturedRimBlock(x, y, z);
         // One independently sampled block in a thousand. Keeping this outside
         // the 0-99 palette roll avoids the former minimum density of one percent.
-        if (style.palette() == RingWallStyle.Palette.INDUSTRIAL
-                && RingWallPattern.rareAccent(
-                        style, x, y, depth, circumference, worldSeed, 1)) {
+        if (RingWallPattern.seaLantern(style, x, y, depth, circumference, worldSeed)) {
             return Blocks.SEA_LANTERN.defaultBlockState();
         }
         int roll = RingWallPattern.materialRoll(style, x, y, depth, circumference, worldSeed);

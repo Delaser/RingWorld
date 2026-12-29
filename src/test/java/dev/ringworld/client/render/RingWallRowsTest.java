@@ -1,6 +1,7 @@
 package dev.ringworld.client.render;
 
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingIndustrialElements;
 import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.world.RingWallStyle;
 import dev.ringworld.world.RingWallPattern;
@@ -75,6 +76,73 @@ class RingWallRowsTest {
                 }
             }
         }
+    }
+
+    @Test
+    void lanternsMatchGeneratedBlocksAndFadeByAreaOnAllFaces() {
+        var style = RingWallStyle.custom(5, RingWallStyle.Palette.INDUSTRIAL,
+                RingWallStyle.Pattern.MASONRY, 25);
+        int[] palette = new int[101];
+        palette[100] = 0xB6DBCA;
+        long seed = 297L;
+        int columns = 2048;
+        int rows = 128;
+        int[] lamps = new int[4];
+        int[] litMip = new int[4];
+        RingWallTexture.writeRows(terrain(), style, seed, -64, 64, columns, rows, palette,
+                () -> false, (level, y, pixels, start) -> {
+                    int face = y / (rows >> level);
+                    int depth = face < 2 ? 4 : 0;
+                    if (level == 0) {
+                        int blockY = (y % rows) - 64;
+                        for (int x = 0; x < columns; x++) {
+                            boolean lamp = RingWallPattern.rareAccent(style, x, blockY, depth, columns, seed, 1)
+                                    && blockY < 64 - RingWallPattern.topCollapseDepth(style, x, depth, columns, seed);
+                            if (lamp) lamps[face]++;
+                            assertEquals(lamp ? 0x00B6DBCA : 0xFF000000, pixels[start + x]);
+                        }
+                    } else if (level == 1) {
+                        for (int x = 0; x < columns / 2; x++)
+                            litMip[face] += 255 - (pixels[start + x] >>> 24);
+                    }
+                });
+        for (int i = 0; i < 4; i++) {
+            assertTrue(lamps[i] > 100);
+            assertEquals(255.0 * lamps[i] / 4, litMip[i], lamps[i] * 0.5);
+        }
+        assertEquals(lamps[0], lamps[1]);
+        assertEquals(lamps[2], lamps[3]);
+        assertNotEquals(lamps[0], lamps[2]);
+    }
+
+    @Test
+    void aCanopyDoesNotExposeLampsBehindIndustrialBracesOrRecesses() {
+        var canopy = new RingWallTexture.Anchor(80, 63);
+        var brace = new RingIndustrialElements.Feature(5, 720, 0);
+        var bay = new RingIndustrialElements.Feature(7, 729, -9);
+        assertTrue(canopy.coversLamp(brace, 76, 96, 5));
+        assertTrue(canopy.coversLamp(bay, 76, 96, 5));
+        assertFalse(canopy.coversLamp(brace, 62, 96, 5));
+        assertFalse(canopy.coversLamp(brace, 76, 85, 5));
+        assertFalse(canopy.coversLamp(brace, 76, 96, 1));
+        assertFalse(canopy.coversLamp(new RingIndustrialElements.Feature(5, 720, 8), 76, 96, 5));
+        assertFalse(new RingWallTexture.Anchor(80, 80).coversLamp(bay, 76, 96, 5));
+    }
+
+    @Test
+    void changingTheLowerAnchorInvalidatesTheWallEvenWhenTheHighestSampleIsUnchanged() {
+        var atlas = new RingTerrainAtlas(new RingGeometry(128, 2048), 19L, 1);
+        var style = RingWallStyle.DEFAULT;
+        var palette = new int[101];
+        int x = RingIndustrialElements.feature(0, 2048, 297, 0).centerX();
+        int row = style.thicknessBlocks() + 3;
+        atlas.putCell(x, row, 80, 0x444444);
+        atlas.putCell(x + 1, row + 1, 70, 0x444444);
+        var first = RingWallTexture.contentKey(atlas, style, 297, -64, 96, 2048, palette);
+        atlas.putCell(x + 1, row + 1, 63, 0x444444);
+        assertNotEquals(first, RingWallTexture.contentKey(atlas, style, 297, -64, 96, 2048, palette));
+        atlas.putCell(x + 1, row + 1, 70, 0x444444);
+        assertEquals(first, RingWallTexture.contentKey(atlas, style, 297, -64, 96, 2048, palette));
     }
 
     @Test

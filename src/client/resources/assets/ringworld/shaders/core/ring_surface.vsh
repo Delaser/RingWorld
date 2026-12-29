@@ -20,7 +20,6 @@ uniform vec4 RingWorldDistortion;
 out vec2 texCoord0;
 out vec4 vertexColor;
 out float intrinsicDistance;
-out float handoffDistance;
 out float intrinsicHeight;
 out float intrinsicWidth;
 flat out vec3 depthMapping;
@@ -84,7 +83,6 @@ void main() {
     }
 
     intrinsicHeight = circumference / TAU + RingWorldVertical.x - point.y;
-    handoffDistance = length(vec2(intrinsicDistance, point.y - RingWorldCamera.y));
     intrinsicWidth = Position.z;
     // Retain the native handoff distance used by the live terrain shaders.
     // Perspective interpolation gives the actual ray for this fragment.

@@ -105,12 +105,7 @@ public final class RingSurfaceTextureRenderer {
     private static RingSurfaceStaging staging;
     private static volatile long textureBuildGeneration;
     // Serial even across clear/reload: abandoned jobs cannot multiply peak native allocations.
-    private static final java.util.concurrent.ExecutorService BUILD_WORKER =
-            java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
-                Thread thread = new Thread(task, "RingWorld surface builder");
-                thread.setDaemon(true);
-                return thread;
-            });
+    private static final RingSurfaceWorker BUILD_WORKER = new RingSurfaceWorker();
 
     private RingSurfaceTextureRenderer() { }
 
@@ -321,12 +316,12 @@ public final class RingSurfaceTextureRenderer {
                 try {
                     stagedTextureBuild = new StagedTextureBuild(build);
                 } catch (RuntimeException | Error failure) {
-                    build.close();
+                    BUILD_WORKER.release(build::close);
                     throw failure;
                 }
                 return null;
             }
-            build.close();
+            BUILD_WORKER.release(build::close);
         }
 
         scheduleTextureBuild(geometry, atlas, revision);
@@ -492,7 +487,7 @@ public final class RingSurfaceTextureRenderer {
      * while live terrain still renders and must therefore stay opaque.
      */
     public static void beginLegacyProxyFrame() {
-        if (staging != null) staging.expire(System.nanoTime());
+        if (staging != null) staging.expire(System.nanoTime(), BUILD_WORKER);
         legacyProxyRevealScale = 0.0F;
         legacyProxyVisibleCompletion = 0.0F;
         legacyProxyGenerationFog = RingSurfaceGenerationFog.amount(0.0F);
@@ -775,7 +770,10 @@ public final class RingSurfaceTextureRenderer {
                 if (surface != null) surface.close();
                 if (wall != null) wall.close();
                 if (upload != null) upload.close();
-            } finally { build.close(); }
+            } finally {
+                // All GPU resources above stay on this thread. Release only the CPU buffers.
+                BUILD_WORKER.release(build::close);
+            }
         }
     }
 
@@ -890,9 +888,9 @@ public final class RingSurfaceTextureRenderer {
         stagedTextureBuild = null;
         if (staged != null) staged.close();
         CompletableFuture<TextureBuild> abandonedBuild = pendingTextureBuild;
-        if (abandonedBuild != null) abandonedBuild.thenAccept(TextureBuild::close);
+        if (abandonedBuild != null) BUILD_WORKER.abandon(abandonedBuild, TextureBuild::close);
         pendingTextureBuild = null;
-        if (staging != null) staging.close();
+        if (staging != null) BUILD_WORKER.release(staging::close);
         staging = null;
         if (vertexBuffer != null) vertexBuffer.close();
         vertexBuffer = null;

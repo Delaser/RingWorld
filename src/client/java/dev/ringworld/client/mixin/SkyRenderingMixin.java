@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.RingAtmosphereTuning;
 import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.client.render.RingCloudShaderState;
 import dev.ringworld.world.RingGeometry;
@@ -80,7 +81,10 @@ abstract class SkyRenderingMixin {
                     GlStateManager.DestFactor.ZERO);
             float weatherAlpha = 1.0F - level.getRainLevel(tickProgress);
             float starBrightness = RingSkyCycle.starBrightness(
-                    profile, level.getStarBrightness(tickProgress)) * weatherAlpha;
+                    profile, level.getStarBrightness(tickProgress));
+            float fade = RingAtmosphereTuning.exposure(level, camera);
+            starBrightness += (Math.max(0.88F, starBrightness) - starBrightness) * fade;
+            starBrightness *= weatherAlpha;
             if (starBrightness > 0.0F) {
                 poseStack.pushPose();
                 poseStack.mulPose(Axis.YP.rotationDegrees(-90.0F));

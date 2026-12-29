@@ -64,6 +64,7 @@
     "ServerChunkManagerMixin",
     "DistanceManagerTicketMixin",
     "TickingTrackerTicketMixin",
+    "PlayerChunkSenderMixin",
     "ServerChunkLoadingManagerMixin",
     "ServerEntityManagerMixin",
     "ServerEntityManagerListenerMixin",
