@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 /** Some controllers allocate a second view rather than replacing the operator's view. */
 @Pseudo
 @Mixin(targets = "com.railwayteam.railways.content.conductor.ConductorEntity", remap = false)
-abstract class RailCameraWindowMixin {
+abstract class RailCameraWindowMixin implements dev.ringworld.world.RingCameraSpace.Secondary {
     @ModifyReturnValue(method = {
             "getCameraChunks()Lnet/minecraft/server/level/ChunkTrackingView;",
             "getOldCameraChunks()Lnet/minecraft/server/level/ChunkTrackingView;"

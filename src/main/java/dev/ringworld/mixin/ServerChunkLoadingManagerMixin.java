@@ -2,6 +2,7 @@ package dev.ringworld.mixin;
 
 import dev.ringworld.server.RingWorldServer;
 import dev.ringworld.world.RingChunkFilter;
+import dev.ringworld.world.RingCameraSpace;
 import dev.ringworld.world.RingChunkCoordinates;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingWorldConfig;
@@ -145,7 +146,8 @@ abstract class ServerChunkLoadingManagerMixin {
         int canonicalX = RingChunkCoordinates.wrapChunkX(chunkX, geometry);
         int canonicalZ = geometry.wrapChunkZ(chunkZ);
         long canonicalChunk = ChunkPos.asLong(canonicalX, canonicalZ);
-        cir.setReturnValue(player.getChunkTrackingView().contains(canonicalX, canonicalZ)
+        cir.setReturnValue((player.getChunkTrackingView().contains(canonicalX, canonicalZ)
+                || ringworld$cameraView(player).contains(canonicalX, canonicalZ))
                 && !player.connection.chunkSender.isPending(canonicalChunk));
     }
 
@@ -175,8 +177,13 @@ abstract class ServerChunkLoadingManagerMixin {
         int canonicalX = RingChunkCoordinates.wrapChunkX(pos.x, geometry);
         int canonicalZ = geometry.wrapChunkZ(pos.z);
         for (ServerPlayer player : level.players()) {
-            if (!player.getChunkTrackingView().contains(canonicalX, canonicalZ)) continue;
-            if (!onlyOnWatchDistanceEdge || isCanonicalTrackEdge(player, canonicalX, canonicalZ, geometry)) result.add(player);
+            ChunkTrackingView view = player.getChunkTrackingView();
+            if (!view.contains(canonicalX, canonicalZ)) {
+                view = ringworld$cameraView(player);
+                if (!view.contains(canonicalX, canonicalZ)
+                        || player.connection.chunkSender.isPending(ChunkPos.asLong(canonicalX, canonicalZ))) continue;
+            }
+            if (!onlyOnWatchDistanceEdge || isCanonicalTrackEdge(view, canonicalX, canonicalZ, geometry)) result.add(player);
         }
         cir.setReturnValue(List.copyOf(result));
     }
@@ -198,7 +205,13 @@ abstract class ServerChunkLoadingManagerMixin {
         cir.setReturnValue(dx * dx + dz * dz < 16_384.0);
     }
 
-    private static boolean isCanonicalTrackEdge(ServerPlayer player, int chunkX, int chunkZ,
+    private static ChunkTrackingView ringworld$cameraView(ServerPlayer player) {
+        var eye = player.getCamera();
+        return eye instanceof RingCameraSpace.Secondary secondary && eye.level() == player.level()
+                && !eye.isRemoved() ? secondary.getCameraChunks() : ChunkTrackingView.EMPTY;
+    }
+
+    private static boolean isCanonicalTrackEdge(ChunkTrackingView view, int chunkX, int chunkZ,
                                                 RingGeometry geometry) {
         // The finite rim is also a light propagation boundary even when
         // the watch window extends into the empty exterior.
@@ -206,7 +219,7 @@ abstract class ServerChunkLoadingManagerMixin {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 int neighborX = RingChunkCoordinates.wrapChunkX(chunkX + dx, geometry);
-                if ((dx != 0 || dz != 0) && !player.getChunkTrackingView().contains(neighborX, chunkZ + dz)) {
+                if ((dx != 0 || dz != 0) && !view.contains(neighborX, geometry.wrapChunkZ(chunkZ + dz))) {
                     return true;
                 }
             }
