@@ -7,6 +7,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SodiumChartTrackerTest {
+    @Test void onlyWaitForFirstCullAfterARebaseOnTheRightLevel() {
+        var refresh = new SodiumChartTracker.Refresh<Object>();
+        var main = new Object();
+        var other = new Object();
+        assertFalse(refresh.begin(main));
+        refresh.request(main);
+        assertFalse(refresh.begin(other));
+        assertFalse(refresh.takeCull(main));
+        assertTrue(refresh.begin(main));
+        assertTrue(refresh.awaitingCull(main));
+        assertFalse(refresh.takeCull(other));
+        assertTrue(refresh.takeCull(main));
+        assertFalse(refresh.takeCull(main));
+        assertFalse(refresh.begin(main));
+
+        // No optional culling hook on an older renderer.
+        refresh.request(main);
+        assertTrue(refresh.begin(main));
+        assertFalse(refresh.begin(main));
+        assertFalse(refresh.takeCull(main));
+    }
+
     @Test void onlyAnUnmodifiedClientCanShiftWithoutTheTrackerAccessor() {
         Object vanilla = new Object();
         var participant = SodiumChartTracker.resolve(vanilla, false);

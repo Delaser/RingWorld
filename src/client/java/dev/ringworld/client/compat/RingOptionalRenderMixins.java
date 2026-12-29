@@ -20,11 +20,13 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
         if (loader.getResource("net/caffeinemc/mods/sodium/client/SodiumClientMod.class") == null
                 || loader.getResource(target) == null) return false;
         boolean frame = mixinClassName.endsWith(".SodiumChartFrameMixin");
-        if (!frame && !mixinClassName.endsWith(".SodiumChartMixin")) return true;
+        boolean cull = mixinClassName.endsWith(".SodiumChartCullMixin");
+        if (!frame && !cull && !mixinClassName.endsWith(".SodiumChartMixin")) return true;
         try (var bytes = loader.getResourceAsStream(target)) {
             if (bytes == null) return false;
             var node = new ClassNode();
             new ClassReader(bytes).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
+            if (cull) return supportsChartCull(node);
             if (frame) return node.fields.stream().anyMatch(f -> f.name.equals("level")
                     && (f.access & Opcodes.ACC_STATIC) == 0
                     && f.desc.equals("Lnet/minecraft/client/multiplayer/ClientLevel;"));
@@ -32,6 +34,23 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
         } catch (IOException | IllegalArgumentException unsupported) {
             return false;
         }
+    }
+
+    static boolean supportsChartCull(ClassNode node) {
+        // The older renderer supplies Camera before Viewport. Only bind by name
+        // when there is exactly one instance method with a known signature.
+        var trees = node.methods.stream().filter(m -> m.name.equals("prepareRenderTrees")).toList();
+        if (trees.size() != 1 || (trees.getFirst().access & Opcodes.ACC_STATIC) != 0) return false;
+        String params = "Lnet/caffeinemc/mods/sodium/client/render/viewport/Viewport;"
+                + "Lnet/caffeinemc/mods/sodium/client/util/FogParameters;Z)V";
+        String desc = trees.getFirst().desc;
+        if (!desc.equals("(" + params) && !desc.equals("(Lnet/minecraft/client/Camera;" + params)) return false;
+        return node.fields.stream().anyMatch(f -> f.name.equals("level")
+                && (f.access & (Opcodes.ACC_STATIC | Opcodes.ACC_FINAL)) == Opcodes.ACC_FINAL
+                && f.desc.equals("Lnet/minecraft/client/multiplayer/ClientLevel;"))
+                && node.methods.stream().anyMatch(m -> m.name.equals("consumeCullTaskResults")
+                && (m.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == Opcodes.ACC_PRIVATE
+                && m.desc.equals("(Z)V"));
     }
 
     static boolean supportsChart(ClassNode node) {
