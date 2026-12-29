@@ -172,6 +172,8 @@ saved world keep the same coordinates.
   be incompatible.
 - Mods that assume infinite chunk X, ordinary global distance, or untouched
   world-generation internals may need explicit RingWorld support.
+- The Atlas samples the ground or water below [detached storage](docs/FLOATING_ATLAS_257.md)
+  such as floating barrels. You can still see and use those blocks up close.
 - The distant Atlas is a surface summary. It cannot reproduce individual
   distant blocks, buildings, mobs, transparent layers, local block lights, or
   live weather volumes.
