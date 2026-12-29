@@ -11,6 +11,8 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 /** Optional renderer adapters do not load foreign classes during discovery. */
 public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
+    private Boolean supportsBridge;
+
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
@@ -19,6 +21,10 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
         String target = targetClassName.replace('.', '/') + ".class";
         if (loader.getResource("net/caffeinemc/mods/sodium/client/SodiumClientMod.class") == null
                 || loader.getResource(target) == null) return false;
+        if (mixinClassName.contains(".SodiumBridge")) {
+            if (supportsBridge == null) supportsBridge = SodiumMeshLayout.supports(loader);
+            return supportsBridge;
+        }
         boolean frame = mixinClassName.endsWith(".SodiumChartFrameMixin");
         boolean cull = mixinClassName.endsWith(".SodiumChartCullMixin");
         if (!frame && !cull && !mixinClassName.endsWith(".SodiumChartMixin")) return true;

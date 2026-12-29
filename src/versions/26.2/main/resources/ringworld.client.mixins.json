@@ -91,6 +91,12 @@
     "compat.SodiumChartMixin",
     "compat.SodiumChartFrameMixin",
     "compat.SodiumChartCullMixin",
+    "compat.SodiumBridgeFrameMixin",
+    "compat.SodiumBridgeManagerMixin",
+    "compat.SodiumBridgeRegionKeysMixin",
+    "compat.SodiumBridgeRegionMixin",
+    "compat.SodiumBridgeSectionMixin",
+    "compat.SodiumBridgeTrackerMixin",
     "compat.SodiumProjectionChangesMixin"
   ],
   "injectors": {

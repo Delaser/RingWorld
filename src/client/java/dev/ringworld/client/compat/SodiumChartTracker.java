@@ -12,7 +12,11 @@ public final class SodiumChartTracker {
 
     private static final Refresh<ClientLevel> REFRESH = new Refresh<>();
 
-    public static boolean takeRefresh(ClientLevel level) { return REFRESH.begin(level); }
+    public static boolean takeRefresh(ClientLevel level, boolean immediate) {
+        if (!REFRESH.begin(level)) return false;
+        SodiumMeshBridge.arm(level, immediate);
+        return true;
+    }
     public static boolean awaitingCull(ClientLevel level) { return REFRESH.awaitingCull(level); }
     public static boolean takeCull(ClientLevel level) { return REFRESH.takeCull(level); }
 
@@ -54,6 +58,7 @@ public final class SodiumChartTracker {
         if (participant == null || participant == VANILLA) return participant;
         return shift -> {
             participant.ringworld$shiftChart(shift);
+            SodiumMeshBridge.request(level, participant, shift);
             REFRESH.request(level);
         };
     }
