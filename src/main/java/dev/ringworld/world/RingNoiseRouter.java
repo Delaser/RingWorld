@@ -1,7 +1,12 @@
 package dev.ringworld.world;
 
 import dev.ringworld.world.RingMacroTerrain.Mode;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.KeyDispatchDataCodec;
+import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.synth.BlendedNoise;
@@ -15,17 +20,31 @@ public final class RingNoiseRouter {
     }
 
     public static NoiseRouter wrap(NoiseRouter router, RingGeometry geometry, int mappingVersion) {
+        return wrap(router, geometry, mappingVersion, false);
+    }
+
+    private static NoiseRouter wrap(NoiseRouter router, RingGeometry geometry, int mappingVersion,
+                                    boolean legacyChildren) {
         if (geometry.toroidal()) {
             return router.mapAll(function -> function instanceof RingCoordinateDensityFunction
                     || function instanceof BlendedNoise ? new Periodic(function, geometry) : function);
         }
-        return router.mapAll(new CylindricalVisitor(
-                RingNoiseCoordinates.forGeometry(geometry, mappingVersion), mappingVersion));
+        var visitor = new CylindricalVisitor(RingNoiseCoordinates.forGeometry(geometry, mappingVersion), mappingVersion);
+        return router.mapAll(legacyChildren ? visitor::mapLegacyChildren : visitor);
     }
 
     public static NoiseRouter wrap(NoiseRouter router, RingGeometry geometry, int mappingVersion,
                                    RingWorldGenerationSettings settings, long seed, int seaLevel) {
-        NoiseRouter periodic = wrap(router, geometry, mappingVersion);
+        return wrap(router, geometry, mappingVersion, settings, seed, seaLevel, null);
+    }
+
+    public static NoiseRouter wrap(NoiseRouter router, RingGeometry geometry, int mappingVersion,
+                                   RingWorldGenerationSettings settings, long seed, int seaLevel,
+                                   BiomeSource source) {
+        boolean legacyChildren = source instanceof MultiNoiseBiomeSource multi && multi.stable(ResourceKey.create(
+                Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST,
+                Identifier.fromNamespaceAndPath("ringworld", "overworld_height_first")));
+        NoiseRouter periodic = wrap(router, geometry, mappingVersion, legacyChildren);
         if (geometry.toroidal()) return periodic;
         RingMacroTerrain macro = new RingMacroTerrain(geometry, seed, settings);
         if (!macro.active()) return periodic;
@@ -98,6 +117,15 @@ public final class RingNoiseRouter {
                 return new CylindricalDensityFunction(function, coordinates);
             }
             return function;
+        }
+
+        // 26.2 walks mapChildren. Older simple wrappers can still have children that
+        // are reachable only through mapAll. Pass the plain visitor into that traversal
+        // so vanilla leaves are wrapped once and the compatibility step cannot recurse.
+        DensityFunction mapLegacyChildren(DensityFunction function) {
+            DensityFunction mapped = apply(function);
+            return mapped == function && function instanceof DensityFunction.SimpleFunction
+                    ? function.mapAll(this) : mapped;
         }
 
         private boolean isCoordinateConsumer(DensityFunction function) {
