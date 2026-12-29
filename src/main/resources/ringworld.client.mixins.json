@@ -85,6 +85,7 @@
     "compat.SodiumUniformBindingMixin",
     "compat.SodiumChartMixin",
     "compat.SodiumChartFrameMixin",
+    "compat.SodiumChartCullMixin",
     "compat.SodiumProjectionChangesMixin"
   ],
   "injectors": {
