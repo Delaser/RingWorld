@@ -5,6 +5,9 @@
   "compatibilityLevel": "JAVA_17",
   "plugin": "dev.ringworld.client.compat.RingOptionalRenderMixins",
   "client": [
+    "OrbitalPixels",
+    "OrbitalTitleMixin",
+    "OrbitalMusicMixin",
     "chart.ChartChunkMixin",
     "chart.ChartTickerMixin",
     "chart.ChartBlockEntityMixin",
