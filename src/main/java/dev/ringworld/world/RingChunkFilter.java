@@ -17,6 +17,11 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
                 geometry.minChunkZ(), geometry.maxChunkZ(), geometry.toroidal());
     }
 
+    /** Rank pending terrain from the granted window, even while its viewer stays far away. */
+    public static ChunkPos sendOrigin(ChunkTrackingView view, ChunkPos fallback) {
+        return view instanceof RingChunkFilter ring ? ring.center() : fallback;
+    }
+
     public RingChunkFilter(ChunkPos center, int logicalCenterX, int viewDistance, int circumferenceChunks,
                            int minChunkZ, int maxChunkZ) {
         this(center, logicalCenterX, viewDistance, circumferenceChunks, minChunkZ, maxChunkZ, false);
