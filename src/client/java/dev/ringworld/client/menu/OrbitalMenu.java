@@ -30,8 +30,17 @@ public final class OrbitalMenu {
     private static MenuPreferences settings;
     private static OrbitalMenu active;
     private final Entry[] rows = new Entry[Orbit.KEYS.length];
-    private int mouseX = Integer.MIN_VALUE, mouseY = Integer.MIN_VALUE;
-    int choice;
+    private boolean openingOptions;
+    int choice = -1;
+
+    void press(int index, Runnable action) {
+        openingOptions = "menu.options".equals(Orbit.KEYS[index]);
+        try {
+            action.run();
+        } finally {
+            openingOptions = false;
+        }
+    }
 
     private OrbitalMenu() {}
 
@@ -83,6 +92,7 @@ public final class OrbitalMenu {
 
     public static boolean suppressMusic() {
         if (settings == null) return false;
+        MenuAtlas.expirePause();
         Minecraft client = Minecraft.getInstance();
         if (client.level != null) {
             MenuAtlas.discardPreload();
@@ -100,6 +110,7 @@ public final class OrbitalMenu {
             return null;
         }
         if (!settings.orbital()) {
+            MenuAtlas.discardPreload();
             add.accept(new MenuControl(6, 6, 96, MenuControl.Kind.RETURN));
             return null;
         }
@@ -162,13 +173,11 @@ public final class OrbitalMenu {
             if (muted()) stopTitleMusic();
         }
         Orbit.draw(graphics, width, height);
-        boolean moved = mouseX != x || mouseY != y;
-        mouseX = x;
-        mouseY = y;
+        boolean keyboard = Minecraft.getInstance().getLastInputType().isKeyboard();
+        choice = -1;
         for (int i = 0; i < rows.length; i++) {
             Entry row = rows[i];
-            if (row.active && (moved ? row.isMouseOver(x, y)
-                    : row.isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard())) choice = i;
+            if (row.active && MenuReturn.selected(keyboard, row.isFocused(), row.isMouseOver(x, y))) choice = i;
         }
     }
 
@@ -176,7 +185,8 @@ public final class OrbitalMenu {
         if (active == this) {
             active = null;
             Minecraft.getInstance().getMusicManager().stopPlaying(THEME);
-            MenuAtlas.release();
+            if (openingOptions) MenuAtlas.pauseForOptions();
+            else MenuAtlas.release();
         }
     }
 }
