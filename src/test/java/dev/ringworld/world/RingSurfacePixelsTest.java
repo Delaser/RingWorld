@@ -57,6 +57,28 @@ class RingSurfacePixelsTest {
         }
     }
 
+    @Test
+    void rowWindowMatchesIndependentNeighbourSamplesEvenOnTinyAndOddTextures() {
+        var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 31, 1);
+        for (int z = 0; z < a.rows(); z++)
+            for (int x = 0; x < a.columns(); x++)
+                a.putCell(x, z, (x * 19 + z * z) % 119, 0xC06030, 7);
+        int width = 131;
+        for (int height : new int[]{1, 2, 3, 5, 37, 127}) {
+            int[] pixels = RingSurfacePixels.build(a, a, width, height, null);
+            double dx = 1024.0 / width, dz = 128.0 / height;
+            for (int z = 0; z < height; z++) for (int x = 0; x < width; x++) {
+                double u = (x + 0.5) * dx, v = -64 + (z + 0.5) * dz;
+                int expected = RingSurfaceLod.shadeSurfaceColor(0xC06030,
+                        (float)a.sample(u, v).height(),
+                        (float)a.sample(u - dx, v).height(), (float)a.sample(u + dx, v).height(),
+                        (float)a.sample(u, z == 0 ? v : v - dz).height(),
+                        (float)a.sample(u, z + 1 == height ? v : v + dz).height(), dx, dz);
+                assertEquals(0x77000000 | expected, pixels[z * width + x]);
+            }
+        }
+    }
+
     // Independently visit every source block, without paired anchors or
     // packed multiplies. These fixtures have one source row per output row.
     private static int crownReference(RingTerrainAtlas a, int x, int z, int width, int rgb) {

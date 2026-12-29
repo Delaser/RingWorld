@@ -27,6 +27,12 @@ with the mean light, so an isolated lamp near the edge stays visible. The same
 filter applies to subsequent edits. Incomplete previews keep their existing
 coverage rules. Legacy serialized fidelity IDs remain metadata only.
 
+For a full rebuild of a complete Atlas, the client shades each texture row
+once the heights on both sides are available. At 32,768 × 512 this requires
+384 KiB of temporary heights instead of 64 MiB. The output texture, mesh and
+server Atlas keep their existing dimensions. Progressive builds still use the
+full height field to fill gaps.
+
 ## Historical fidelity benchmark
 
 The following measurements describe the former selectable server profiles,
