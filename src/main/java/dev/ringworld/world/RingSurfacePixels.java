@@ -34,11 +34,12 @@ public final class RingSurfacePixels {
         boolean aligned = source.sampleStep() == 1 && width == source.columns() && height == source.rows();
         boolean pairs = source.sampleStep() == 1 && source.columns() == 2L * width && source.rows() == height;
         boolean relief = sourceRelief(atlas, source);
-        // A capped full-detail texture and Low both use source heights.
-        // Share their strip filter so a lamp or shoreline between sample
-        // centres contributes even on a narrow device texture.
-        int span = (relief || reducedSource(atlas, source, width, height)) && source.sampleStep() == 1
-                && source.rows() == height && source.columns() % width == 0 ? source.columns() / width : 0;
+        // Filter every block in the strip, keeping isolated lamps and wet
+        // blocks. Medium retains its own height anchors at the same centre.
+        boolean mediumStrip = complete && medium && !aligned && !pairs;
+        int span = (relief || mediumStrip || reducedSource(atlas, source, width, height))
+                && source.sampleStep() == 1 && source.rows() == height && source.columns() % width == 0
+                ? source.columns() / width : 0;
         int shift = span <= 256 && Integer.bitCount(span) == 1 ? Integer.numberOfTrailingZeros(span) : -1;
         var crown = CrownShade.create(atlas, source, width, height);
         for (int row = 0; row < height; row++) {
@@ -50,8 +51,11 @@ public final class RingSurfacePixels {
                 for (int col = 0; col < width; col++) {
                     int i = start + col;
                     int left = col * span, mid = left + span / 2;
-                    float h = source.cellHeight(mid, row);
-                    if ((span & 1) == 0) h = (h + source.cellHeight(mid - 1, row)) * 0.5f;
+                    float h = mediumStrip ? mediumHeight(atlas, mid, row) : source.cellHeight(mid, row);
+                    if ((span & 1) == 0) {
+                        float other = mediumStrip ? mediumHeight(atlas, mid - 1, row) : source.cellHeight(mid - 1, row);
+                        h = (h + other) * 0.5f;
+                    }
                     heights[base + col] = h;
                     pixels[i] = span == 1 ? source.surfaceTexel(i, 0)
                             : shift > 0 ? stripTexel(source, i, shift)
