@@ -125,3 +125,11 @@ shader applies this to the wall's night lighting only. Crest geometry and
 final opacity are independent. This approximates the generated wall, so a
 player removing a lantern does not edit the distant texture. No additional
 light sources are placed and no saved terrain is modified.
+
+Terrain captured after decoration can include trees above an anchor used
+during generation. To avoid shining through a brace or a recess, estimate
+the bare ground from the lowest available surface within one relief depth
+inland of each of the three anchors. Keep the highest of those estimates,
+as the generator does on hills. Only the rare face lights need this extra
+occlusion check. The estimate can still differ from the original terrain
+where players reshape a hillside.

@@ -1,6 +1,7 @@
 package dev.ringworld.client.render;
 
 import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingIndustrialElements;
 import dev.ringworld.world.RingTerrainAtlas;
 import dev.ringworld.world.RingWallStyle;
 import dev.ringworld.world.RingWallPattern;
@@ -112,6 +113,36 @@ class RingWallRowsTest {
         assertEquals(lamps[0], lamps[1]);
         assertEquals(lamps[2], lamps[3]);
         assertNotEquals(lamps[0], lamps[2]);
+    }
+
+    @Test
+    void aCanopyDoesNotExposeLampsBehindIndustrialBracesOrRecesses() {
+        var canopy = new RingWallTexture.Anchor(80, 63);
+        var brace = new RingIndustrialElements.Feature(5, 720, 0);
+        var bay = new RingIndustrialElements.Feature(7, 729, -9);
+        assertTrue(canopy.coversLamp(brace, 76, 96, 5));
+        assertTrue(canopy.coversLamp(bay, 76, 96, 5));
+        assertFalse(canopy.coversLamp(brace, 62, 96, 5));
+        assertFalse(canopy.coversLamp(brace, 76, 85, 5));
+        assertFalse(canopy.coversLamp(brace, 76, 96, 1));
+        assertFalse(canopy.coversLamp(new RingIndustrialElements.Feature(5, 720, 8), 76, 96, 5));
+        assertFalse(new RingWallTexture.Anchor(80, 80).coversLamp(bay, 76, 96, 5));
+    }
+
+    @Test
+    void changingTheLowerAnchorInvalidatesTheWallEvenWhenTheHighestSampleIsUnchanged() {
+        var atlas = new RingTerrainAtlas(new RingGeometry(128, 2048), 19L, 1);
+        var style = RingWallStyle.DEFAULT;
+        var palette = new int[101];
+        int x = RingIndustrialElements.feature(0, 2048, 297, 0).centerX();
+        int row = style.thicknessBlocks() + 3;
+        atlas.putCell(x, row, 80, 0x444444);
+        atlas.putCell(x + 1, row + 1, 70, 0x444444);
+        var first = RingWallTexture.contentKey(atlas, style, 297, -64, 96, 2048, palette);
+        atlas.putCell(x + 1, row + 1, 63, 0x444444);
+        assertNotEquals(first, RingWallTexture.contentKey(atlas, style, 297, -64, 96, 2048, palette));
+        atlas.putCell(x + 1, row + 1, 70, 0x444444);
+        assertEquals(first, RingWallTexture.contentKey(atlas, style, 297, -64, 96, 2048, palette));
     }
 
     @Test
