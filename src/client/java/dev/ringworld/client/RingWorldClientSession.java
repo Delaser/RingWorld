@@ -7,6 +7,7 @@ public final class RingWorldClientSession {
     private RingWorldClientSession() { }
 
     public static void clear() {
+        RingAtmosphereTuning.select(false);
         RingSurfaceTextureRenderer.clear();
         RingClientLodTuning.clearSession();
         RingDistortionTuning.clearSession();
@@ -16,7 +17,8 @@ public final class RingWorldClientSession {
     }
 
     public static boolean isCleared() {
-        return RingAtlasPerformanceFeedback.sessionCleared()
+        return !RingAtmosphereTuning.enabled()
+                && RingAtlasPerformanceFeedback.sessionCleared()
                 && RingDistortionTuning.sessionCleared()
                 && RingSurfaceTextureRenderer.sessionCleared()
                 && AtlasPregenerationClientState.sessionCleared()
