@@ -1,12 +1,31 @@
 package dev.ringworld.world;
 
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RingGenerationBoundaryTest {
+    @Test
+    void terrainDispatchSkipsOnlyWholeExteriorRowsOfTheRegisteredOverworld() {
+        RingGeometry band = new RingGeometry(128, 2048);
+        for (int x : new int[]{-1, 0, 127, 128}) {
+            for (int z : new int[]{-8, -5, -4, 0, 3, 4, 7}) {
+                assertEquals(z < -4 || z >= 4, RingGenerationBoundary.isExterior(new ChunkPos(x, z), band));
+            }
+        }
+        ChunkPos remote = new ChunkPos(5, -80);
+        assertFalse(RingGenerationBoundary.isExterior(remote, null));
+        assertFalse(RingGenerationBoundary.isExterior(remote, band.netherTorus()));
+        // A 144-block width cuts through the two outer chunk rows.
+        RingGeometry partial = new RingGeometry(144, 2048);
+        assertFalse(RingGenerationBoundary.isExterior(new ChunkPos(0, -5), partial));
+        assertFalse(RingGenerationBoundary.isExterior(new ChunkPos(0, 4), partial));
+    }
+
     @Test
     void defaultWallHeightUsesTheVanillaOverworldBottom() {
         assertEquals(96, RingGenerationBoundary.wallTopExclusive(-64, 384, 160));
