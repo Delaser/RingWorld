@@ -16,12 +16,13 @@ The preview uses a compact snapshot of RingWorld's 32,768 × 512 terrain, a reco
 
 ## What to expect on first load
 
-The first image matches the opening pose of the moving preview. Leaving
-the title releases the preview textures. When you return from Options
-the opening image can stay still briefly while the new frames load.
-This took about a second in a 26.4 NeoForge check on a GTX 1080 Ti.
+The first image matches the opening pose of the moving preview. Opening
+Options releases the dynamic GPU texture and pauses the camera. Returning
+within 20 seconds resumes the queued flight with its existing terrain.
+A longer visit lets the preview expire. Entering a world or choosing the
+original title also releases it.
 
-In that check, the title supplied 2,749 distinct poses in 45.984 seconds
+In an earlier 26.4 NeoForge test on a GTX 1080 Ti, the title supplied 2,749 distinct poses in 45.984 seconds
 with a 60 FPS cap. The 95th percentile between GUI extractions was
 17.53 ms. These timings describe frames prepared by the game. Display
 refresh and presentation can differ.
