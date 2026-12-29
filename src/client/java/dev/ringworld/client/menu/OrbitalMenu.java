@@ -12,11 +12,20 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.PlainTextButton;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.Music;
 import net.minecraft.sounds.Musics;
+import net.minecraft.sounds.SoundEvent;
 
 /** Keep the game's own actions, availability checks, parent screen and narration. */
 public final class OrbitalMenu {
+    private static final Identifier TITLE_EVENT =
+            Identifier.fromNamespaceAndPath("ringworld", "music.orbital");
+    private static final Music THEME = new Music(Holder.direct(
+            SoundEvent.createVariableRangeEvent(TITLE_EVENT)), 0, 0, true);
+
     private static Path directory;
     private static MenuPreferences settings;
     private static OrbitalMenu active;
@@ -51,7 +60,20 @@ public final class OrbitalMenu {
 
     static void toggleMute() {
         remember(new MenuPreferences(settings.orbital(), !muted()));
-        if (muted()) Minecraft.getInstance().getMusicManager().stopPlaying(Musics.MENU);
+        if (muted()) stopTitleMusic();
+    }
+
+    private static void stopTitleMusic() {
+        var music = Minecraft.getInstance().getMusicManager();
+        music.stopPlaying(THEME);
+        music.stopPlaying(Musics.MENU);
+    }
+
+    /** Vanilla schedules and streams the event. An absent resource leaves its normal choice intact. */
+    public static Music titleMusic(Minecraft client) {
+        if (active == null || client.level != null || muted()
+                || !(RingMinecraftClientAccess.screen(client) instanceof TitleScreen)) return null;
+        return client.getSoundManager().getSoundEvent(TITLE_EVENT) == null ? null : THEME;
     }
 
     static void toggle() {
@@ -127,7 +149,7 @@ public final class OrbitalMenu {
         int cell = Math.min(98, (width - 18) / 2);
         add.accept(new MenuControl(6, y, cell, MenuControl.Kind.MUSIC));
         add.accept(new MenuControl(width - 6 - cell, y, cell, MenuControl.Kind.ORIGINAL));
-        if (muted()) client.getMusicManager().stopPlaying(Musics.MENU);
+        if (muted()) stopTitleMusic();
         active = menu;
         return menu;
     }
@@ -137,7 +159,7 @@ public final class OrbitalMenu {
         if (active != this) {
             active = this;
             MenuAtlas.enter(width, height);
-            if (muted()) Minecraft.getInstance().getMusicManager().stopPlaying(Musics.MENU);
+            if (muted()) stopTitleMusic();
         }
         Orbit.draw(graphics, width, height);
         boolean moved = mouseX != x || mouseY != y;
@@ -153,6 +175,7 @@ public final class OrbitalMenu {
     public void leave() {
         if (active == this) {
             active = null;
+            Minecraft.getInstance().getMusicManager().stopPlaying(THEME);
             MenuAtlas.release();
         }
     }
