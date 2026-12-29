@@ -22,6 +22,28 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
         return view instanceof RingChunkFilter ring ? ring.center() : fallback;
     }
 
+    /** Include the outer edge that vanilla tracks one chunk beyond the view distance. */
+    public boolean crossesSeam() {
+        int reach = viewDistance + 1;
+        return center.x() < reach || center.x() + reach >= circumferenceChunks
+                || toroidal && (center.z() < reach || center.z() + reach > maxChunkZ);
+    }
+
+    /** Vanilla squared distance, but measured to the closest image on each periodic axis. */
+    public int sendDistance(int x, int z) {
+        long dx = periodicDistance(center.x(), x, circumferenceChunks);
+        long dz = toroidal ? periodicDistance(center.z(), z, maxChunkZ + 1)
+                : Math.abs((long) center.z() - z);
+        if (dx > 46_340 || dz > 46_340) return Integer.MAX_VALUE;
+        return (int) Math.min(Integer.MAX_VALUE, dx * dx + dz * dz);
+    }
+
+    private static long periodicDistance(int a, int b, int period) {
+        long distance = Math.abs((long) a - b);
+        if (distance >= period) distance %= period;
+        return Math.min(distance, period - distance);
+    }
+
     public RingChunkFilter(ChunkPos center, int logicalCenterX, int viewDistance, int circumferenceChunks,
                            int minChunkZ, int maxChunkZ) {
         this(center, logicalCenterX, viewDistance, circumferenceChunks, minChunkZ, maxChunkZ, false);
