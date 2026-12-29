@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
@@ -29,8 +30,18 @@ public final class RingGenerationBoundary {
     }
 
     public static boolean isExterior(ChunkAccess chunk, RingGeometry geometry) {
-        ChunkPos pos = chunk.getPos();
-        return pos.getMaxBlockZ() < geometry.minWidthZ() || pos.getMinBlockZ() > geometry.maxWidthZ();
+        return isExterior(chunk.getPos(), geometry);
+    }
+
+    static boolean isExterior(ChunkPos pos, RingGeometry geometry) {
+        return geometry != null && !geometry.toroidal()
+                && (pos.getMaxBlockZ() < geometry.minWidthZ() || pos.getMinBlockZ() > geometry.maxWidthZ());
+    }
+
+    /** Check the registered generator before a subclass can add work after a skipped super call. */
+    public static boolean skipExteriorTerrain(ChunkGenerator generator, ChunkAccess chunk) {
+        return generator instanceof RingWorldGeneratorAccess access
+                && isExterior(chunk.getPos(), access.ringworld$getGeometry());
     }
 
     public static boolean containsRim(ChunkAccess chunk, RingGeometry geometry) {
