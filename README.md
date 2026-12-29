@@ -76,11 +76,16 @@ original Nether regardless of this preference.
 
 ## Download and requirements
 
-**RingWorld 1.3 supports Minecraft Java 26.1, 26.1.1, 26.1.2, 26.2 and 26.3.**
-Choose the file for your Minecraft version and loader. The 26.1.x files cover
-all three patches; 26.2 and 26.3 have separate files. All six 1.3 files are
-on CurseForge; Modrinth currently has the older 1.1 release.
-See the [1.3 publication record](docs/RELEASE_1_3_PUBLICATION_2026-09-30.md).
+RingWorld 1.6.0 has separate downloads for 26.1.x, 26.2 and 26.3,
+plus 26.4. Choose the file for your game and loader. The 26.1.x file
+covers 26.1, 26.1.1 and 26.1.2. The
+[1.21.1](https://github.com/Delaser/RingWorld/tree/port/mc-1.21.1)
+and [1.20.1](https://github.com/Delaser/RingWorld/tree/port/mc-1.20.1)
+backports have their own builds. Check the version listing before installing.
+
+**Development builds** also target 26.4.1. The table shows the 26.x
+test configurations. The title and rendering changes described below
+are under development for 1.6.1.
 
 | Minecraft | Fabric Loader / API | NeoForge |
 | --- | --- | --- |
@@ -89,23 +94,17 @@ See the [1.3 publication record](docs/RELEASE_1_3_PUBLICATION_2026-09-30.md).
 | 26.1.2 | 0.19.3 / Fabric API 0.155.2+26.1.2 | 26.1.2.87 |
 | 26.2 | 0.19.3 / Fabric API 0.158.0+26.2 | 26.2.0.69 |
 | 26.3 | 0.19.5 / Fabric API 0.160.5+26.3 | 26.3.0.7-beta |
+| 26.4 | 0.20.1 / Fabric API 0.169.3+26.4 | 26.4.0.0-beta |
+| 26.4.1 | 0.20.1 / Fabric API 0.170.1+26.4.1 | 26.4.1.7-beta |
 
-All five versions require **Java 25**. The table lists the tested dependency
-versions; NeoForge does not need Fabric API. Back up worlds before upgrading
-Minecraft and do not reopen upgraded saves in older versions.
+All 26.x versions require **Java 25**. Install one RingWorld JAR in the
+game’s `mods` folder. NeoForge runs without Fabric API. The NeoForge
+release files specify a minimum loader version and a separate Minecraft
+version range. The qualification builds pin the loaders under test.
 
-The 1.3 NeoForge jars remove the upper loader-version cap while retaining the
-minimum loader and supported Minecraft versions. The older 1.2 jars still
-reject loader builds above their original tested range.
-
-Install the Fabric **or** NeoForge RingWorld jar in the normal `mods` folder.
-Do not install both. A Fabric client joins a Fabric RingWorld server; a
-NeoForge client joins a NeoForge RingWorld server. The server and every client
-must use compatible RingWorld builds.
-
-CurseForge provides the 1.3 mod files; Modrinth provides 1.1 files. The
-[showcase site](https://andwhatnotstudio.com/ringworld/) has additional project
-information and demo material.
+Use compatible RingWorld builds on every client and the server, with the
+same loader and game version. Back up your world before upgrading.
+Keep the original copy for use with older versions.
 
 ## Development title screen
 
@@ -350,6 +349,5 @@ shared projection/material rules from Minecraft's shader state. Sodium now uses
 that same curve and Atlas handoff. Native development checks pass on Fabric and
 NeoForge for Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3, using Sodium 0.8.9/0.9.2
 as listed in the [validation record](docs/SODIUM_COMPATIBILITY_2026_10_13.md).
-These results use macOS OpenGL; they do not certify arbitrary modpacks, shader
-packs or other graphics backends. This draft is separate from the active 1.4
-release qualification. See the [compatibility contract](docs/COMPATIBILITY.md).
+These historical results cover macOS OpenGL. Other graphics backends and
+modpacks require separate tests. See the [compatibility contract](docs/COMPATIBILITY.md).
