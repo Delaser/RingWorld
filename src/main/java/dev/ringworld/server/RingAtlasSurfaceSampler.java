@@ -109,20 +109,6 @@ final class RingAtlasSurfaceSampler {
                 || state.is(BlockTags.STAIRS) || state.is(BlockTags.WALLS))
             return RingAtlasColumnSurface.Material.BUILT;
         var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        if (!id.getNamespace().equals("minecraft")) return RingAtlasColumnSurface.Material.TERRAIN;
-        String name = id.getPath();
-        boolean built = name.endsWith("_concrete") || name.endsWith("_stained_glass")
-                || switch (name) {
-                    case "bricks", "quartz_block", "quartz_pillar", "quartz_bricks",
-                         "chiseled_quartz_block", "smooth_quartz", "glass", "tinted_glass",
-                         "iron_block", "gold_block", "diamond_block", "emerald_block",
-                         "netherite_block", "copper_block", "cut_copper", "sea_lantern",
-                         "polished_deepslate", "deepslate_bricks", "deepslate_tiles",
-                         "cracked_deepslate_bricks", "cracked_deepslate_tiles", "polished_andesite",
-                         "polished_diorite", "polished_granite", "polished_blackstone",
-                         "polished_blackstone_bricks", "chiseled_polished_blackstone" -> true;
-                    default -> false;
-                };
-        return built ? RingAtlasColumnSurface.Material.BUILT : RingAtlasColumnSurface.Material.TERRAIN;
+        return RingAtlasColumnSurface.untaggedMaterial(id.getNamespace(), id.getPath());
     }
 }

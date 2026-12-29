@@ -31,13 +31,63 @@ class RingAtmosphereTest {
     void wallsFaceInOppositeDirectionsWithoutAChangeAtTheCentre() {
         for (int sign : new int[]{-1, 1}) {
             assertEquals(1, sample(SMALL, 97.6, sign * 61, sign));
-            assertEquals(0, sample(SMALL, 97.6, sign * 61, -sign));
-            assertEquals(0, sample(SMALL, 97.6, sign * 61, 0));
-            assertEquals(0, sample(SMALL, 89, sign * 61, sign));
+            assertEquals(0.8f, sample(SMALL, 97.6, sign * 61, -sign));
+            assertEquals(0.8f, sample(SMALL, 97.6, sign * 61, 0));
+            assertEquals(0, sample(SMALL, 80, sign * 61, sign));
             assertEquals(0, sample(SMALL, 100, sign * 40, sign));
             assertEquals(1, sample(SMALL, 64, sign * 90, -sign));
             assertEquals(0.5, sample(SMALL, 97.6, sign * 53, sign), 1e-6);
-            assertEquals(0.5, sample(SMALL, 97.6, sign * 60, sign * 0.485), 1e-6);
+            assertEquals(0.9, sample(SMALL, 97.6, sign * 60, sign * 0.485), 1e-6);
+        }
+    }
+
+    @Test
+    void sameFractionOfExposedWallGivesSameSkyOnBothRims() {
+        for (int height : new int[]{144, 160, 192, 256, 320}) {
+            int top = -64 + height;
+            double rise = top - RingGeometry.SURFACE_Y;
+            // Keep the independent high-altitude fade out of this comparison.
+            RingGeometry wide = new RingGeometry(512, 32768);
+            for (int sign : new int[]{-1, 1}) {
+                int z = sign * 254;
+                assertEquals(0, RingAtmosphere.exposure(wide, top, 5, top - rise / 2, z, sign));
+                assertEquals(0.4f, RingAtmosphere.exposure(wide, top, 5, top - rise / 4, z, -sign));
+                assertEquals(0.8f, RingAtmosphere.exposure(wide, top, 5, top, z, -sign));
+                assertEquals(0.8f, RingAtmosphere.exposure(wide, top, 5, top + 1.62, z, 0));
+                assertEquals(1, RingAtmosphere.exposure(wide, top, 5, top + 1.62, z, sign));
+            }
+        }
+        assertEquals(0.8f, RingAtmosphere.exposure(SMALL, 96, 5, 96, 61, 0));
+        assertEquals(0, RingAtmosphere.exposure(SMALL, 128, 5, 96, 61, 0));
+    }
+
+    @Test
+    void turningBackKeepsStarsAndNeverDimsAnAlreadyExposedSky() {
+        for (int sign : new int[]{-1, 1}) {
+            float prev = 0.8f;
+            for (int i = -100; i <= 100; i++) {
+                float value = sample(SMALL, 97.62, sign * 61, sign * i / 100.0);
+                assertTrue(value >= prev && value - prev < 0.004 && value <= 1);
+                prev = value;
+            }
+            assertEquals(1, prev);
+            RingGeometry large = new RingGeometry(128, 32768);
+            float atTop = RingAtmosphere.exposure(large, 312, 5, 313.62, sign * 61, -sign);
+            assertTrue(atTop > 0.8f && atTop < 1);
+            assertEquals(1, RingAtmosphere.exposure(SMALL, 312, 5, 313.62, sign * 61, -sign));
+        }
+    }
+
+    @Test
+    void lowWallsStillFadeAndDistantCamerasKeepTheirOrdinaryAltitudeCurve() {
+        for (int top : new int[]{-32, 64, 66}) {
+            assertEquals(0, RingAtmosphere.exposure(SMALL, top, 2, top - 4, 63, 1));
+            assertEquals(0.4f, RingAtmosphere.exposure(SMALL, top, 2, top - 2, 63, -1));
+            assertEquals(0.8f, RingAtmosphere.exposure(SMALL, top, 2, top, 63, -1));
+        }
+        for (int y = 64; y < 360; y++) {
+            assertEquals(RingAtmosphere.exposure(SMALL, 96, 0, y, 0, 0),
+                    RingAtmosphere.exposure(SMALL, 192, 5, y, 0, 1));
         }
     }
 
