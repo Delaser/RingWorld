@@ -179,3 +179,22 @@ controlled the copies. All product archives remained unchanged.
 | Fabric (original) | `ff861b52c53154350d9f0ebd33e8bc3dd80d82affb9e4175790d1dc6074df376` |
 | NeoForge (original) | `101378e02a9450cac859a15d5e71ffb1e05e0a161ea8715aba28a13374bd438b` |
 | NeoForge (batch repair) | `12fabca3760bce3c4aa82f79d518082d7318e6304155de16c17e2ac978c41797` |
+
+## Combined build check
+
+After integrating the filter, height storage and batching changes,
+the same Large High route ran again on NeoForge 26.4.1 with the 26.4
+development JAR at `db655602`. The client displayed all 17,268,144
+vertices, updated the Atlas after edits, then disconnected and reopened
+the copied world. All 49 lamps survived on disk. The first complete Atlas
+appeared 13.34 seconds after opening and 7.78 seconds after reopening.
+
+All four matched daylight and night views were pixel-identical to the
+earlier batch repair. Over 99.73% of seam and rejoin pixels matched.
+Six surface updates coincided with possible stalls of 37.77 to 66.54 ms.
+Travel frame time at the 95th percentile was 19.59 ms. For live edits the
+95th percentile was 8.95 ms, with a 51.21 ms frame. This single repeat
+checks integration and leaves occasional frame spikes for investigation.
+
+NeoForge SHA-256
+`f52636c5370336a2e70cf4cd2a5de6d192931524a4f9dacf72a44cfbf53c7b2a`.

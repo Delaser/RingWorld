@@ -46,16 +46,28 @@ loss during assembly. It cannot restore blocks that have already disappeared.
 
 ## Priority 2 · Performance and compatibility
 
-1. [Atlas detail default #349](https://github.com/Delaser/RingWorld/issues/349).
-   Compare High and Medium on the same worlds. Check memory use, frame times
-   and first-load delay before changing the default.
-2. [Hexlands #350](https://github.com/Delaser/RingWorld/issues/350).
-   Reproduce the terrain discontinuity and test generation on both sides of the seam.
+Development findings below apply to local builds. The published 1.6.0
+files are unchanged.
+
+1. [Atlas detail #349](https://github.com/Delaser/RingWorld/issues/349).
+   **Keep Medium.** High remains available. Fixed the missing Large ring
+   on High and preserved small lights when the device limits texture width.
+   See the [native comparisons](docs/ATLAS_DEFAULT_349.md) and
+   [memory and lighting checks](docs/ATLAS_CAPS_349.md).
+2. [HexLands #350](https://github.com/Delaser/RingWorld/issues/350).
+   [Optional new-world preset](examples/README.md) for circumferences
+   divisible by 2,048. On seed 297 the worst step across the Small seam
+   fell from 39 blocks to five. Existing worlds keep their generator.
 3. [Moving structures and modpacks #98](https://github.com/Delaser/RingWorld/issues/98).
-   Test a remote conductor camera opposite the player's body. Code review
-   identified a possible gap in adjacent chunks. Reproduce it in game first.
+   [Remote conductor view](docs/REMOTE_CAMERA_98.md) tested with two
+   players on 26.4 Fabric. The operator's rejected chunks fell from 344 to
+   zero. The delayed Nether test also passed. Separate camera caches passed
+   mounted round trips on 1.21.1 NeoForge and 1.20.1 Forge. Keep additional
+   modpacks and acquisition of distant, untracked conductors under review.
 4. [Launcher verification #179](https://github.com/Delaser/RingWorld/issues/179).
-   Finish the historical installation checks before closing the
+   Published 26.4 Fabric and NeoForge files match the archived 1.6.0
+   checksums in the public catalogue. Fresh Modrinth App discovery,
+   installation and installed-file checks remain before closing the
    [qualification epic #168](https://github.com/Delaser/RingWorld/issues/168).
 
 ## 1.7 candidates

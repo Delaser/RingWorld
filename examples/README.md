@@ -105,12 +105,31 @@ stone-brick prototype. Its largest step was 3 and all 16,384 checked
 Atlas heights matched. All 14 structure references in that strip and
 54 in the Large strip resolved to saved starts.
 
+The combined Fabric builds repeated the Small check at seed 297 on all
+four versions above. The 26.1.2 and 26.2 runs used `dfb39a92`. The 26.3
+and 26.4 runs used `db655602`. After shutdown, 128 full chunks contained
+32,768 matching Atlas heights. All 48 border pairs met at Y 64. No border
+blocks appeared in the 3,120 partial exterior chunk records we inspected.
+On 26.1.2 and 26.2 the live commands did not confirm both chunks were
+loaded at that instant. The checks above use saved chunks and Atlas data.
+
+On 26.2 a legacy density wrapper previously left a cliff at Z 4, with Y 71
+on one side and Y 158 on the other. The new preset produced grass at Y 97
+on both sides. All 1,260 repeated density samples agreed. The check covers
+a strip around the join and makes no guarantee about other terrain mods.
+
 A copy of the control retained its original settings and cliff after a
 level-type change. On the aligned stone-brick prototype, a copied save
 preserved the checked heights, biomes and Atlas colours. Reversing the
 order of force-load requests kept the same top blocks at the join.
-Vegetation and water away from the seam varied. A 26.4.1 client walked
-both ways across that prototype at Z −34.5, staying grounded at Y 65.
+Vegetation and water away from the seam varied.
+
+The 26.4.1 Fabric client repeated the prototype walk using the final
+cobblestone preset and the 26.4 development JAR at `db655602`. At Z −34.5
+the player crossed the seam in both directions. The client and integrated
+server both recorded grounded movement at Y 65 in all 76 samples and no
+horizontal collisions. The Atlas was still filling during this walk. The
+height comparisons above use the saved Atlas.
 
 The server's coarse preview queries the ocean floor before vegetation.
 Its first and last samples on Small are at X 8 and 2,040. A tree canopy

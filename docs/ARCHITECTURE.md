@@ -456,6 +456,13 @@ they execute before vanilla queues the handler through its packet-thread
 guard. The queued game-thread replay performs the actual nearest-image
 mapping. Calls redirected later in the handler are already behind that guard.
 
+For an incoming chunk centre, `RingPacketView` uses the active camera in
+the current level. The rest of the inbound stream uses the installed
+storage centre so adjacent chunks stay together when the camera is
+opposite the body. Map blocks by their owner chunk. Player corrections
+still use the body and cannot displace a remote camera's window. See the
+[two-player check](REMOTE_CAMERA_98.md) for packet order and test cases.
+
 Outbound positional block packets are converted back to canonical positions
 by `ClientConnectionMixin`. This includes break/use, signs, pick-block and NBT
 queries, plus command, structure, jigsaw, test-block, and test-instance editor
@@ -822,12 +829,14 @@ bands across its width, even on High. The GPU's maximum texture dimension
 also limits each axis. A larger texture cannot restore missing source detail.
 The [native comparisons](ATLAS_DEFAULT_349.md) cover the effect on play.
 
-The texture worker reduces only complete Atlases. Each reduced sample keeps
-height, colour and light at its source anchor and averages water coverage
-over the footprint. The texture and mesh share the derived snapshot. A
-change invalidates pending builds and local GPU resources. Generation checks
-discard stale results. Neither the saved Atlas nor server settings change.
-
+The worker derives a coarser display grid from a complete Atlas. A display
+sample keeps height, colour and light at its source anchor and averages water
+coverage across the footprint. A device can impose a further limit on texture
+size. For High, the [texture filter](ATLAS_CAPS_349.md) then uses the centre
+height and combines material and light across the entire footprint. This
+preserves off-centre lights. The texture and mesh share the derived snapshot.
+Changing detail invalidates pending builds and local GPU resources. Generation
+checks discard stale results. The saved Atlas and server settings stay intact.
 
 ## Local LOD experiments — 2026-09-06
 

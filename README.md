@@ -139,10 +139,11 @@ The optional generation panel offers a continuous ring river and increased
 built-in structures, both Off by default. These choices are saved with the
 world. Archipelago is hidden for this release.
 
-Distant ring detail is a client performance setting: choose Low, Medium or High
-on the RingWorld Map or with `/ringworld lod`. Medium is the default; every
-level draws from the same one-block server Atlas. See the
-[technical guide](docs/OPTIONAL_WORLD_GENERATION.md).
+Choose Low, Medium or High on the RingWorld Map or with `/ringworld lod`.
+[Medium is the default](docs/ATLAS_DEFAULT_349.md). High adds finer terrain
+detail at the cost of more graphics memory and a longer wait for the distant
+ring on larger worlds. Each player can change detail independently. All
+three settings use the [same server Atlas](docs/OPTIONAL_WORLD_GENERATION.md).
 
 Upcoming development builds also offer **Nearby block correction** on the
 Display page or through `/ringworld distortion on|off|show` and

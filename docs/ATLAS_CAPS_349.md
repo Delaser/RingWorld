@@ -91,3 +91,24 @@ the row change alone. At 4,096 the corresponding values were 56.72 and
 in a separate run using the earlier 2,048 × 416 control for the wide ring.
 The unit reference includes odd and even strip widths and samples the
 original bilinear height function at the seam and both rims.
+
+## In-game texture check
+
+A disposable test mod limited the Atlas texture to 4,096 pixels on a GTX
+1080 Ti with a physical limit of 32,768. Two 26.4.1 Fabric clients ran
+sequentially with a 4 GiB heap, High, 24 chunks and independent copies of
+the same fully generated 16,384 × 256 save. The test read the completed
+4,096 × 256 texture on the worker before upload. For each pixel it checked
+whether any of the four underlying light values was nonzero.
+
+| Capture | Lit source footprints | Missing on original | Missing on corrected |
+| --- | ---: | ---: | ---: |
+| Initial revision 3,172 | 34,688 | 4,747 | 0 |
+| Rejoin after surface edits | 34,982 | 4,768 | 0 |
+
+Neither build produced a lit texel over an unlit footprint. The 27 edited
+footprints were lit on rejoin. Both clients saved and exited normally.
+These are pre-upload counts and do not measure screen brightness after
+fog and perspective. The comparison used the 26.4 Fabric artifacts from
+`630662ed` and `66cee493` with the same test mod. The subsequent
+Medium-only optimisation and mesh batching were tested separately.
