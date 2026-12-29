@@ -20,6 +20,6 @@ abstract class SodiumChartFrameMixin {
             at = @At("HEAD"), ordinal = 1, argsOnly = true, require = 0, allow = 1)
     private boolean ringworld$drawShiftedTerrain(boolean immediate) {
         // Consume even when the caller already requested immediate rendering.
-        return SodiumChartTracker.takeRefresh(level) || immediate;
+        return SodiumChartTracker.takeRefresh(level, immediate) || immediate;
     }
 }

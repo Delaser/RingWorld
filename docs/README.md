@@ -2,9 +2,10 @@
 
 - [Choosing between Medium and High Atlas detail](ATLAS_DEFAULT_349.md)
 - [Lights and memory use at smaller texture limits](ATLAS_CAPS_349.md)
+- [Nether portal arrival on 26.3](NETHER_VISIBILITY_374.md)
+- [Orbital menu and music controls](ORBITAL_MENU.md)
 - [Remote camera chunk delivery and two-player checks](REMOTE_CAMERA_98.md)
 - [Optional HexLands Updated preset for new worlds](../examples/README.md)
-
 - [RingWorld title artwork and 4K exports](design/citadel-title/README.md)
 - [Atlas rendering and generation review, 14 December 2026](ATLAS_REVIEW_2026-12-14.md)
 - [RingWorld 1.4 publication, files and qualification](RELEASE_1_4_PUBLICATION_2026-10-14.md)

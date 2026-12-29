@@ -114,10 +114,18 @@ public final class RingWorldMapScreen extends RingGuiScreen {
                             + RingDistortionTuning.chunks() + " chunks each way"), button -> {
                         RingDistortionTuning.distance(RingDistortionTuning.chunks() % 8 + 1); rebuild();
                     }).bounds(left, layout.distanceY(), panel, 20).build());
+            int half = (panel - gap) / 2;
             addRenderableWidget(Button.builder(Component.literal(
-                            showDetails ? "Hide detail information" : "Detail information"),
+                            showDetails ? "Hide details" : "Detail information"),
                     button -> { showDetails = !showDetails; rebuild(); })
-                    .bounds(left, layout.detailButtonY(), panel, 20).build());
+                    .bounds(left, layout.detailButtonY(), half, 20).build());
+            var fade = Button.builder(Component.literal("Sky fade: "
+                            + (RingAtmosphereTuning.enabled() ? "On" : "Off")), button -> {
+                        RingAtmosphereTuning.select(!RingAtmosphereTuning.enabled()); rebuild();
+                    }).bounds(left + half + gap, layout.detailButtonY(), panel - half - gap, 20).build();
+            fade.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+                    "Fade the Atmosphere sky to stars at altitude or when looking out over a wall. This session only.")));
+            addRenderableWidget(fade);
         } else {
             AtlasPregenerationStatus status = buttonStatus;
             if (status != null && !(showDetails && layout.compactTechnical())) {

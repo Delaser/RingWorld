@@ -111,3 +111,25 @@ Review mode uses `ringworld.floatingStructureReview=true` on the original saved
 study. `ringworld.keepReviewPose=true` keeps the saved pose/heading instead of
 resetting to the original building-study viewpoint. With the background-window
 flag, it shows the muted game without activating it and returns normal controls.
+
+## Industrial lanterns
+
+Industrial walls roll a rare sea lantern separately from the main material.
+The distant wall now uses that generation rule on both inner and outer
+faces, with the original seed, column, depth and top collapse. An opaque
+foreground motif can cover it. The material comes from the current pack.
+
+The independent wall texture stores inverse lamp coverage in its alpha
+channel. Box filtering reduces the visible area at distance. The fragment
+shader applies this to the wall's night lighting only. Crest geometry and
+final opacity are independent. This approximates the generated wall, so a
+player removing a lantern does not edit the distant texture. No additional
+light sources are placed and no saved terrain is modified.
+
+Terrain captured after decoration can include trees above an anchor used
+during generation. To avoid shining through a brace or a recess, estimate
+the bare ground from the lowest available surface within one relief depth
+inland of each of the three anchors. Keep the highest of those estimates,
+as the generator does on hills. Only the rare face lights need this extra
+occlusion check. The estimate can still differ from the original terrain
+where players reshape a hillside.

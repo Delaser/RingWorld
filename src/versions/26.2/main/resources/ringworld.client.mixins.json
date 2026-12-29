@@ -3,6 +3,8 @@
   "package": "dev.ringworld.client.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "OrbitalTitleMixin",
+    "OrbitalMusicMixin",
     "chart.ChartChunkMixin",
     "chart.ChartTickerMixin",
     "chart.ChartBlockEntityMixin",
@@ -88,6 +90,13 @@
     "compat.SodiumEngineShaderMixin",
     "compat.SodiumChartMixin",
     "compat.SodiumChartFrameMixin",
+    "compat.SodiumChartCullMixin",
+    "compat.SodiumBridgeFrameMixin",
+    "compat.SodiumBridgeManagerMixin",
+    "compat.SodiumBridgeRegionKeysMixin",
+    "compat.SodiumBridgeRegionMixin",
+    "compat.SodiumBridgeSectionMixin",
+    "compat.SodiumBridgeTrackerMixin",
     "compat.SodiumProjectionChangesMixin"
   ],
   "injectors": {

@@ -172,8 +172,7 @@ public final class RingGenerationBoundary {
         var rolls = RingWallPattern.materialColumn(style, x, depth, circumference, seed);
         return y -> {
             // Keep rare accents independent of the 0-99 material roll.
-            if (style.palette() == RingWallStyle.Palette.INDUSTRIAL
-                    && RingWallPattern.rareAccent(style, x, y, depth, circumference, seed, 1)) {
+            if (RingWallPattern.seaLantern(style, x, y, depth, circumference, seed)) {
                 return Blocks.SEA_LANTERN.defaultBlockState();
             }
             return styledRimBlockForRoll(style, rolls.applyAsInt(y));

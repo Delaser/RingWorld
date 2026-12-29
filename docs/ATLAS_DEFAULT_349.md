@@ -198,3 +198,48 @@ checks integration and leaves occasional frame spikes for investigation.
 
 NeoForge SHA-256
 `f52636c5370336a2e70cf4cd2a5de6d192931524a4f9dacf72a44cfbf53c7b2a`.
+
+## Timing the release of staging memory
+
+An additional paired 26.4.1 NeoForge replay used the same Large terrain,
+High detail, a 24-chunk view and a 4 GiB Java heap on a GTX 1080 Ti with
+Vulkan. The old renderer freed completed CPU buffers in five render-thread
+calls lasting 53.69 to 83.13 ms. The revised renderer queued that work
+on the existing serial surface worker. The six measured releases there
+took 51.17 to 75.42 ms. GPU objects still close on their owning thread.
+A discarded upload follows the same order as a completed one.
+
+Both runs saved the 49 test blocks and rejoined. The matched day, night
+and village-night shots were identical. The other views matched at least
+99.5% of pixels. These timings isolate the cleanup work. One texture copy
+took 134.56 ms in the second run, so a client can still stall during a
+graphics operation. Keep Medium as the default.
+
+## Editing a complete High Atlas
+
+When a complete High texture maps one pixel to each source column, it
+does not need a second display grid. Keep the existing source limit and
+retain 64 MiB of pixels as a reference on a Large world with a 4 GiB
+heap. Reduced views, incomplete images and smaller heaps still use
+their own limits.
+The optimisation does not increase the maximum eligible source size.
+
+On the same 26.4.1 NeoForge route, the median worker CPU time for four
+intermediate updates dropped from 2,809 ms to 248 ms including mipmaps.
+The updated renderer touched 57 to 611 texels and repacked 294,912 to
+753,072 vertices per update. The main edit reused 116 of 118 GPU pages.
+All 49 test blocks survived rejoin. The day, night and village-night
+views matched the previous replay exactly.
+
+The Java heap peaked at 2,676 MiB with no full collection. The first
+draw still took 8.84 seconds after the world became playable and the
+first mesh upload had a 26.78 ms step. This change targets live edits.
+These worker timings do not measure frame rate.
+
+On the same revision and route, first draw after the world became
+playable took 6.35 seconds on Medium and 8.84 seconds on High. After
+rejoining it took 3.45 seconds and 4.74 seconds respectively. Peak
+dedicated GPU memory was 889 MiB and 975 MiB on the test machine.
+In a separate Small world, all 49 placed lanterns were present on
+disk with all 49 Atlas entries at light level 15. Four matched
+views of that world were pixel-identical before and after the change.

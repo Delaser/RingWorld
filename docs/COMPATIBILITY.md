@@ -583,17 +583,43 @@ the block and the player in the same coordinate system if it rejects an edit.
 The next idle tick recalculates the shift from the current position.
 
 Sodium tracks block and light availability separately from the Minecraft
-client chunk cache. At a coordinate shift RingWorld moves those flags via
-the renderer's existing removal and addition callbacks. Partial chunks keep
-their original flags. The first draw after that translation requests Sodium's
-immediate terrain path once, preventing a view of empty terrain while work
-is queued. This can add frame time at a shift. Ordinary seam crossings and
-subsequent draws keep their usual scheduling. If the renderer is present
-but its per-level tracker accessor or status layout is unavailable, the
-client postpones the shift before touching the world. Clients without the
-renderer can still shift.
-Test with a moving train and a second observer. Check visible terrain in
-the shifted image as well as after returning to smaller coordinates.
+client chunk cache. At a coordinate reset RingWorld moves those flags via
+the renderer's removal and addition callbacks. Partial chunks keep their
+original flags. Ordinary seam crossings do not trigger this operation.
+
+With Sodium 0.9.4, a translated camera needs a new visibility pass. The
+adapter waits for the previous one, then consumes the new result before
+submitting meshes. For shifts aligned to the renderer's eight-chunk
+regions, a section can reuse its graphics allocation if both events are
+paired and the same ready chunk still owns a nonempty section. Sodium
+registers the new section and refreshes the geometry in the background.
+Unclaimed allocations are released at the end of the event batch.
+
+RingWorld requests an immediate terrain update if the renderer reloads,
+if the transfer restores no allocations or if the layout fails the
+reuse checks. A request from Sodium itself always takes precedence.
+Unknown method signatures disable the corresponding optional hooks.
+If the per-level tracker or its status layout is unavailable, the client
+postpones the reset before changing world state. Clients without the
+renderer can still reset.
+
+On 26.4 Fabric at 24 chunks, with two clients and one terrain worker
+each, forcing a full terrain rebuild took 5.85 to 6.67 seconds in
+Sodium's terrain setup. Restricting that rebuild to a small radius
+left visible gaps in the hillside. Reusing the existing geometry kept
+the rails and hillside in all eight first frames sampled across driver
+and observer. Each frame retained and installed 1,110 to 1,226 sections.
+The panel placed beside the track disappeared after removal.
+Setup took 121 to 228 ms, with a median of 154 ms. A reset can still
+cause a visible hitch. These timings cover only the forced coordinate
+changes on this test machine.
+
+A separate NeoForge 26.3.0.119 replay at ten chunks covered
+twelve forced shifts above, inside and below clouds. All twelve
+restored terrain. Median time from the start of the first frame to
+the render callback fell from 1,158 to 21 ms. Median terrain setup
+fell from 1,145 to 10 ms. The callback measurement excludes display
+latency.
 
 Verify the dimensions of a glued volume on the opposite image, its position
 after a chart rebase and the driver's view of nearby vehicles. Check both

@@ -1,3 +1,7 @@
 {
-  "ringworld.command.settings": "RingWorld: width %s, circumference %s, radius %.2f"
+  "ringworld.command.settings": "RingWorld: width %s, circumference %s, radius %.2f",
+  "ringworld.menu.mute": "Mute music",
+  "ringworld.menu.unmute": "Unmute music",
+  "ringworld.menu.original": "Original menu",
+  "ringworld.menu.return": "RingWorld menu"
 }

@@ -8,6 +8,7 @@ import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.client.render.RingSkyView;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingSkyCycle;
+import dev.ringworld.client.RingAtmosphereTuning;
 import dev.ringworld.world.RingSkyProfile;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -51,7 +52,16 @@ abstract class SkyRenderingMixin {
         state.sunriseAndSunsetColor = new org.joml.Vector4f();
         RingSkyProfile skyProfile = view.profile();
         switch (skyProfile.backdrop()) {
-            case ATMOSPHERE -> { }
+            case ATMOSPHERE -> {
+                float fade = view.fluid() == net.minecraft.world.level.material.FogType.NONE
+                        ? RingAtmosphereTuning.exposure(world, camera) : 0;
+                if (fade > 0) {
+                    var sky = state.skyColor;
+                    state.skyColor = new org.joml.Vector3f(RingAtmosphereTuning.red(sky.x(), fade),
+                            RingAtmosphereTuning.green(sky.y(), fade), RingAtmosphereTuning.blue(sky.z(), fade));
+                    state.starBrightness += (Math.max(0.88F, state.starBrightness) - state.starBrightness) * fade;
+                }
+            }
             case NIGHT -> {
                 state.skyColor = new org.joml.Vector3f(5/255f, 8/255f, 16/255f);
                 state.starBrightness = Math.max(state.starBrightness, 0.88F);

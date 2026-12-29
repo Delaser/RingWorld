@@ -10,12 +10,41 @@ public final class SodiumChartTracker {
 
     private static final ChartParticipant VANILLA = shift -> { };
 
-    private static WeakReference<ClientLevel> refresh;
+    private static final Refresh<ClientLevel> REFRESH = new Refresh<>();
 
-    public static boolean takeRefresh(ClientLevel level) {
-        if (refresh == null || level == null || !refresh.refersTo(level)) return false;
-        refresh = null;
+    public static boolean takeRefresh(ClientLevel level, boolean immediate) {
+        if (!REFRESH.begin(level)) return false;
+        SodiumMeshBridge.arm(level, immediate);
         return true;
+    }
+    public static boolean awaitingCull(ClientLevel level) { return REFRESH.awaitingCull(level); }
+    public static boolean takeCull(ClientLevel level) { return REFRESH.takeCull(level); }
+
+    // Only the first tree pass of the first frame after a translation may block.
+    // Older renderers without the tree hook discard the request at the next setup.
+    static final class Refresh<T> {
+        private WeakReference<T> pending;
+        private WeakReference<T> cull;
+
+        void request(T level) { pending = new WeakReference<>(level); }
+
+        boolean begin(T level) {
+            cull = null;
+            if (pending == null || level == null || !pending.refersTo(level)) return false;
+            cull = pending;
+            pending = null;
+            return true;
+        }
+
+        boolean awaitingCull(T level) {
+            return cull != null && level != null && cull.refersTo(level);
+        }
+
+        boolean takeCull(T level) {
+            if (!awaitingCull(level)) return false;
+            cull = null;
+            return true;
+        }
     }
 
     // A changed public API must not be mistaken for an unmodified client.
@@ -29,7 +58,8 @@ public final class SodiumChartTracker {
         if (participant == null || participant == VANILLA) return participant;
         return shift -> {
             participant.ringworld$shiftChart(shift);
-            refresh = new WeakReference<>(level);
+            SodiumMeshBridge.request(level, participant, shift);
+            REFRESH.request(level);
         };
     }
 

@@ -138,3 +138,43 @@ effect, fluid or gameplay qualification. Owner visual acceptance is complete
 for 26.3 Fabric. These checks do not qualify multiplayer, packaged release JARs,
 performance, third-party shaders/resource packs, or the shelved pink-End-sky
 report (#258).
+
+## Optional Sky fade
+
+The Display page offers a client-only **Sky fade** switch for the Atmosphere
+backdrop. It starts off each session. The default continues to match the
+live sky at every height. Night, Void, fluid fog, blindness, darkness and
+other dimensions bypass this effect.
+
+With the switch on, the sky and fog colour use a shared smooth transition
+toward the Night palette. Star brightness rises to the same minimum as Night.
+The effect uses the rendered camera, so turning around on a wall restores the
+inward view. Exposure increases within twelve blocks of the inside face, over
+the final five blocks of wall height and as the camera turns outward. Outside
+the wall, it reaches full exposure over 24 blocks. The independent altitude
+fade scales with ring radius and completes before the axis crossing. Both
+curves retrace on descent. Weather, sun, clouds, world light, Atlas data,
+fog distances and saved world settings are unchanged.
+
+For review, compare both rims facing in and out, a ground view and a climb
+and descent with the option off and on. Check the first-person view on
+both sides of the axis, cloudy and wet weather, submersion and rejoining.
+
+### Live sky fade comparison
+
+On 26.4.1 Fabric and NeoForge, the same sixteen views on separate upgraded
+copies of a 2,048 × 128 ring showed the following behaviour on High.
+
+| Daylight camera | Exposure on both loaders |
+| --- | --- |
+| Ground or either rim facing inward | 0 |
+| Facing outward above the north or south rim | 1 |
+| Y 255, on the way up and again on the way down | 0.509687 |
+| Y 342 | 1 |
+| Disabled at altitude or over the rim | 0 |
+
+The outward view changed from blue to a dark field with stars on both
+loaders. At Y 255 the mean absolute image difference between ascent and
+descent was under 0.03 levels per colour channel on an eight-bit scale.
+The test used dry weather, a fixed time and the same camera pose in
+each pair. Twilight and night wall views were checked separately.

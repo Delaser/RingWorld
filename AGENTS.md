@@ -1371,6 +1371,21 @@ version numbers.
 
 ## Current implementation cautions
 
+- The [orbital title](docs/ORBITAL_MENU.md) uses a fixed local preview.
+  Preserve normal game actions, the original menu and the bypass for
+  automated clients. Keep the menu client-only. Use no external music.
+- Atlas staging buffers and CPU images retire on the serial surface worker.
+  Never release GPU resources there. Preserve the order of abandonment,
+  staging close and the next build on reload or disconnect.
+- Generated industrial sea lanterns are independent of material rolls.
+  Match them on the distant walls, preserving inverse light coverage
+  through mips without changing the final opacity of the walls.
+
+- Keep the session-local Sky fade option off by default. When enabled on
+  Atmosphere, use the same smooth exposure for fog colour and sky extraction.
+  Preserve camera fluid, darkness and non-Overworld guards. See
+  [Sky fade](docs/HORIZON_259.md#optional-sky-fade).
+
 - RingWorld's Atmosphere backdrop matches fog to the live sky colour at every
   height (#259), not only near wall tops. Skip flat upper/lower sky discs and
   sunrise/sunset fans in both sky adapters; do not restore the lower-disc draw. Preserve fog distances, fluid and special darkness

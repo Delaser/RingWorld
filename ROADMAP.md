@@ -1,62 +1,88 @@
 # RingWorld roadmap
 
-**29 December 2026 · Published version 1.6.0 · In development 1.6.1**
+**30 December 2026 · Published version 1.6.0 · In development 1.6.1**
 
-The next priority is to reproduce a [report of a completely clear Nether
-on 26.3 Fabric](https://github.com/Delaser/RingWorld/issues/374). The report
-doesn't establish whether terrain is missing or the player can't see it.
-The team is working on stability and performance. No release date is set.
+Follow the current changes on [26.x](https://github.com/Delaser/RingWorld/pull/379),
+[1.21.1](https://github.com/Delaser/RingWorld/pull/380) and
+[1.20.1](https://github.com/Delaser/RingWorld/pull/381).
+No release date is set.
 
-## 1 · Investigate world and multiplayer problems
+## 1 · World integrity and multiplayer
 
-| Order | Work | What would settle it |
-| --- | --- | --- |
-| 1 | [Nether on 26.3 Fabric #374](https://github.com/Delaser/RingWorld/issues/374) | Compare published 1.6.0 with current source on a fresh world and a copied save. Check the portal destination, server blocks, saved chunks and client view at the same coordinates. Repeat after returning and reopening. Use NeoForge as a control. |
-| 2 | [Aeronautics assembly #366](https://github.com/Delaser/RingWorld/issues/366) | Repeat the 1.21.1 NeoForge test on the combined build with Create 6.0.10, Aeronautics 1.3.3 and Sable 2.0.7. Both host and guest should see and edit one assembled ship across the seam. Verify its contents after restart. |
-| 3 | Long journeys with Sodium and trains | Record the first rendered frame after a coordinate reset from the driver and observer views. Check terrain, clouds, vehicle alignment and frame time. Include 26.3 NeoForge. |
-| 4 | Attached objects and copied worlds | Check paintings, item frames and leash knots after position and metadata changes on both Nether axes. Upgrade copies of 26.4 saves on both 26.4.1 loaders and compare geometry, inventories and Atlas contents. Keep originals untouched. |
+1. **[Nether visibility #374](https://github.com/Delaser/RingWorld/issues/374).**
+   On Fabric 26.3 the client briefly showed fog as terrain arrived.
+   Client, server and saved terrain agreed across 36,992 positions.
+   We need a seed, ring dimensions, mod list, screenshot and log from
+   an affected world to investigate a persistently clear Nether.
+   See the [reproduction steps and controls](docs/NETHER_VISIBILITY_374.md).
+2. **[Aeronautics #366](https://github.com/Delaser/RingWorld/issues/366).**
+   The 1.21.1 NeoForge replay with Create 6.0.10, Aeronautics 1.3.3 and
+   Sable 2.0.7 passed. The host and guest could edit one ship across the
+   seam. The deck, lever and gold block survived a copied restart.
+   Back up a 1.6.0 world before assembly. The repair cannot restore
+   blocks already lost.
+3. **Long journeys and trains.** On 26.4 Fabric with Sodium 0.9.4,
+   both clients lost the first terrain frame after a coordinate reset.
+   [Reusing the terrain already on the GPU](docs/COMPATIBILITY.md)
+   restored all eight sampled first frames at 24 chunks. Setup still
+   took 121–228 ms on the single-worker test clients. Continue to
+   reduce this hitch without losing distant scenery.
+4. **Attached objects and upgrades.** All 80 live attachment checks passed
+   on 26.4 Fabric, including paintings, normal and glow item frames and
+   leash knots on both Nether axes. Fabric and NeoForge upgrades from
+   26.4 to 26.4.1 kept all four test inventories
+   and all 262,144 Atlas cells per copy. The second restart changed
+   zero cells.
 
-**For players using Aeronautics on 1.6.0**, back up the world before
-assembling ships. The assembly repair is in the 1.21.1 source branch.
-It cannot recover blocks that have already disappeared.
+## 2 · Performance and compatibility
 
-## 2 · Improve smoothness and compatibility
+5. **[Large High Atlas #349](https://github.com/Delaser/RingWorld/issues/349).**
+   The [24-chunk replay](docs/ATLAS_DEFAULT_349.md) traced 54–83 ms
+   pauses to CPU buffer cleanup. That work now runs on the surface
+   worker. GPU cleanup stays on the render thread. Medium remains
+   the default. For four edits to a complete High image, median worker
+   time dropped from 2,809 to 248 ms. Keep profiling slow texture copies.
+6. **[Remote cameras #98](https://github.com/Delaser/RingWorld/issues/98).**
+   Send terrain near the active camera first, including across the
+   coordinate seam. The [delivery tests](docs/REMOTE_CAMERA_98.md)
+   cover a restricted send rate, distant camera acquisition, marker
+   edits and dismount. A cold view still has to wait for terrain.
+7. **[HexLands #350](https://github.com/Delaser/RingWorld/issues/350).**
+   The [optional preset](examples/README.md) matched 57,344 saved
+   Atlas heights and 82 border pairs across three seeds. Keep it
+   opt-in for new rings with circumferences divisible by 2,048.
 
-- **Large Atlas.** Profile the six possible stalls of 38–67 ms seen during
-  the combined Large High replay. Time terrain preparation, upload and
-  presentation separately. Compare the same camera route, edits, lighting
-  and rejoin before accepting a change. Keep Medium as the default.
-- **[Conductor cameras and modpacks #98](https://github.com/Delaser/RingWorld/issues/98).**
-  Try acquiring an untracked conductor from far away with and without
-  RingWorld. Compare a moving train against the scripted camera jumps.
-  Check the first visible frame, block edits and return to body view.
-- **[HexLands #350](https://github.com/Delaser/RingWorld/issues/350).**
-  Try more seeds and widths with the final cobblestone preset.
-  Recheck caves, vegetation, border continuity and survival routes.
-  Keep the preset optional for new worlds with circumferences divisible
-  by 2,048. Existing saves retain their original generator.
+## Home screen and visuals
+
+8. **[Orbital home screen](docs/ORBITAL_MENU.md).** The Large High
+   preview works without loading a world. The menu retains the game
+   actions, original menu and remembered music setting. The source
+   build uses Minecraft's menu music unless an optional track is present.
+   The 26.x visual review covered ten loader and version combinations,
+   including a vanilla-menu override on 26.4.1 Fabric.
+9. **[Atmosphere #299](https://github.com/Delaser/RingWorld/issues/299)
+   and walls.** [Sky fading](docs/HORIZON_259.md) is off by default.
+   Both 26.4.1 loaders showed the same response above both rims and
+   at matching heights on ascent and descent. The day and night wall
+   checks exposed [a false column under tall builds](docs/FLOATING_ATLAS_257.md).
+   The shader now checks the height at each pixel. Copper weathering
+   remains on hold.
 
 ## 3 · Explore for 1.7
 
 These are candidates. Their order reflects the current development plan.
 
-1. **Orbital home screen.** Finish the optional title screen with a
-   distributable soundtrack. Check first load, frame pacing, resizing,
-   remembered mute and access to the original menu.
-2. **Atmosphere and walls.** Prototype [altitude and rim-view fades
-   #299](https://github.com/Delaser/RingWorld/issues/299). Compare wall
-   materials up close and in the distant Atlas at day and night.
-3. **[Archipelago #161](https://github.com/Delaser/RingWorld/issues/161).**
+10. **[Archipelago #161](https://github.com/Delaser/RingWorld/issues/161).**
    Revisit the hidden prototype's seam test and survival balance. Keep
    vanilla terrain as the default.
-4. **[Ring map viewer and exporter #365](https://github.com/Delaser/RingWorld/issues/365).**
+11. **[Ring map viewer and exporter #365](https://github.com/Delaser/RingWorld/issues/365).**
    Start with an offline save, a rotatable ring and a static export.
    Evaluate optional live player locations separately.
 
 Longer-term research includes [one JAR for Fabric and NeoForge
 #144](https://github.com/Delaser/RingWorld/issues/144) and further End layouts.
 
-## Already merged
+## Earlier work
 
 | Source | Earlier stability work | Latest improvements |
 | --- | --- | --- |
@@ -83,8 +109,8 @@ Longer-term research includes [one JAR for Fabric and NeoForge
 
 ## When a release is requested
 
-The twelve development builds passed 11,123 automated tests. Release
-qualification is a separate step on the chosen revisions.
+The development checks cover several revisions. Start release
+qualification on the chosen revisions when an update is requested.
 
 - [ ] Repeat the targeted gameplay checks above on the final builds.
 - [ ] Follow the [release runbook](docs/RELEASE_RUNBOOK.md) for all 14

@@ -82,6 +82,31 @@ since a non-null empty fallback can pass a presence test.
    ordinary End coordinates (2112.5, 1360.5). Stop the server cleanly and
    check the saved block states in the canonical chunks.
 
+## Sending the first terrain around the camera
+
+For a player watching a remote part of the ring, the server can have the
+correct pending chunks and still send the most useful one last. Ranking
+them around the player's body put the camera behind distant scenery.
+At the seam, a plain distance comparison also ranked chunk 127 far behind
+chunk 1 even though both touch chunk 0 on a 128-chunk ring.
+
+On 26.x the sender uses the centre of the current authorised tracking
+window. When that window straddles a seam, both full and quota-limited
+batches use the closest periodic image on each wrapped axis. Vanilla
+still determines which chunks can be sent and how many fit in a batch.
+A normal non-ring view retains vanilla ordering.
+
+In a throttled 26.4 Fabric server replay the first camera chunk moved from
+157th in the queue at tick 124 to first at tick 1. In two separate returns
+to the seam, chunk 127 went from 311th at tick 33 to third at tick 1.
+Both adjacent chunks arrived in that first batch. These timings describe
+server sends. A client still has to build and display the terrain.
+
+In a live two-client run, an operator acquired an initially untracked
+conductor four client ticks after the request. Both players received all
+25 test edits and the operator returned to the original view. The distant
+Atlas was visible before the close terrain finished drawing.
+
 ## Backport comparison
 
 The older Steam ’n’ Rails builds have an additional chunk store. The
@@ -112,3 +137,42 @@ first update showed all five markers. The camera matched the requested X
 in all 320 samples on that run. Another run showed the previous X for
 one frame at a scripted move. These checks cover discrete server moves.
 They do not measure smoothness on a moving train.
+
+## Acquiring an untracked conductor
+
+A separate 26.4 Fabric run started the two players with the operator
+near the seam and the conductor close to the opposite side. With
+RingWorld, the entity arrived three ticks after the initial camera
+packet. The first conductor frame followed at tick four. Both players
+observed all 25 marker changes. The five final lights survived shutdown.
+
+The first control without RingWorld failed when the spy effect requested
+the missing `minecraft:core/screenquad` shader. Disabling that effect for
+the control gave the same three-tick arrival and four-tick camera switch.
+Each run supplied 364 valid camera samples for the operator.
+
+The first twelve sampled frames showed the distant Atlas with RingWorld
+and sky in the control. Both showed the full platform by the next sample
+at 35 eye ticks. A cold camera has to receive new terrain. A coordinate
+reset on a train has a different requirement. The chunks are already in
+memory and need to be drawn immediately at their new presentation
+coordinates.
+
+## Moving train and slower delivery
+
+The same two-player setup also carried the conductor on a moving
+two-carriage Create train. The camera crossed X 1024 three times
+while the operator stayed at (3.5, 16.5) in X and Z. We recorded
+753 remote eye positions, with at most 0.865 blocks between samples.
+Both players observed all 25 marker changes. The control without
+RingWorld traversed the same route with 747 samples and the scanline
+effect disabled.
+
+In a separate test the operator advertised a preference for 0.5
+chunks per tick for 10.5 seconds after dismount. This is a delivery
+preference, so the server can send more. On the second request the
+operator received the target chunk at tick one, the conductor at
+tick two and the camera view at tick three. The control without
+RingWorld timed out after 100 ticks on the second request. That
+run also disabled the scanline effect. These observations describe
+loopback traffic without added network latency.
