@@ -54,4 +54,27 @@ final class RingViewCenterTest {
         assertSame(body, RingChunkFilter.sendOrigin(ChunkTrackingView.of(camera, 8), body));
         assertSame(body, RingChunkFilter.sendOrigin(ChunkTrackingView.EMPTY, body));
     }
+
+    @Test
+    void theTwoNeighboursOfASeamHaveEqualPriority() {
+        var view = RingChunkFilter.forView(new ChunkPos(0, 1), 8, RING);
+        assertTrue(view.crossesSeam());
+        assertEquals(1, view.sendDistance(127, 1));
+        assertEquals(view.sendDistance(1, 1), view.sendDistance(127, 1));
+        assertEquals(81, view.sendDistance(9, 1));
+        assertEquals(36, view.sendDistance(0, -5));
+        assertFalse(RingChunkFilter.forView(new ChunkPos(64, 1), 8, RING).crossesSeam());
+    }
+
+    @Test
+    void theTorusOrdersBothAxesAndCornersUsingTheSameWindow() {
+        var torus = RING.netherTorus();
+        var view = RingChunkFilter.forView(new ChunkPos(0, 0), 8, torus);
+        assertEquals(2, view.sendDistance(127, 63));
+        assertEquals(2, view.sendDistance(1, 1));
+        var north = RingChunkFilter.forView(new ChunkPos(63, 63), 8, torus);
+        assertTrue(north.crossesSeam());
+        assertEquals(1, north.sendDistance(63, 0));
+        assertFalse(RingChunkFilter.forView(new ChunkPos(63, 31), 8, torus).crossesSeam());
+    }
 }
