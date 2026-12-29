@@ -14,7 +14,8 @@ public final class TrainMixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String target, String mixin) {
         if (!FlywheelVersion.supportsTrains()) return false;
         if (mixin.endsWith(".RailCameraMoveMixin")) return RingCameraBinding.supports(target, false);
-        if (mixin.endsWith(".RailCameraCorrectionMixin")) return RingCameraBinding.supports(target, true);
+        if (mixin.endsWith(".RailCameraCorrectionMixin") || mixin.endsWith(".RailCameraGrantMixin"))
+            return RingCameraBinding.supports(target, true);
         return true;
     }
     public void acceptTargets(Set<String> mine, Set<String> others) { }

@@ -38,7 +38,7 @@
     "TrainMixin"
   ],
   "client": [
-    "RailCameraController", "RailCameraCorrectionMixin",
+    "RailCameraController", "RailCameraCorrectionMixin", "RailCameraGrantMixin",
     "BeltConnectorHandlerMixin",
     "ArmSelectionMixin",
     "ArmPointOffsetMixin",
