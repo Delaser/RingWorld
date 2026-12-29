@@ -12,4 +12,12 @@ For a completely unmodified title, start the game with the JVM argument `-Dringw
 
 ## Assets
 
-The preview uses a compact snapshot of RingWorld's 32,768 × 512 terrain, a reconstructed rim and an opening frame from the same renderer. The block lettering, cube planet, shading and procedural sky were created for the RingWorld menu. The logo is the approved [Citadel title](design/citadel-title/). The mod ships no title music or game sound files.
+The preview uses a compact snapshot of RingWorld's 32,768 × 512 terrain, a reconstructed rim and an opening frame from the same renderer. The block lettering, cube planet, shading and procedural sky were created for the RingWorld menu. The logo is the approved Citadel title. The mod ships no title music or game sound files.
+
+A local resource pack can supply the optional sound event `ringworld:music.orbital`. The orbital title uses the usual game music when that event is absent. Switching to the original menu or entering a world stops the optional track.
+
+## In a world
+
+On the RingWorld map, enable **Sky fade** to see stars at altitude or when looking out over a wall. It starts off each session and applies only to the Atmosphere sky. Underwater and special fog effects keep their normal behaviour.
+
+The distant industrial walls show the generated lantern pattern. Trees and later edits can hide the original ground level, so the preview estimates it from nearby terrain to avoid showing a light through a brace. The preview does not edit blocks or regenerate terrain.
