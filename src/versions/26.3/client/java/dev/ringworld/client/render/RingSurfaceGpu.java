@@ -22,10 +22,8 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
-import dev.ringworld.world.RingSurfaceMesh;
 import java.nio.ByteBuffer;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -58,32 +56,8 @@ public final class RingSurfaceGpu {
     public static float farBackgroundDepth() {
         return RenderSystem.getDevice().getDeviceInfo().isZZeroToOne() ? 0.0001F : -0.9999F;
     }
-    /** CPU-only packing. The returned native storage belongs to the build job. */
-    public static PackedMesh packMesh(RingSurfaceMesh.Mesh mesh, int vertexArgb) {
-        VertexFormat format = DefaultVertexFormat.POSITION_TEX_COLOR;
-        ByteBufferBuilder allocator = ByteBufferBuilder.exactlySized(
-                Math.multiplyExact(mesh.packedVertexCount(), format.getVertexSize()));
-        try {
-            BufferBuilder builder = new BufferBuilder(allocator, PrimitiveTopology.TRIANGLES, format);
-            mesh.emitTriangles(new RingSurfaceMesh.VertexConsumer() {
-                private int color = vertexArgb;
-                @Override public void sideColor(int rgb) { color = rgb < 0 ? vertexArgb : 0xFF000000 | rgb; }
-                @Override public void vertex(float x, float y, float z, float u, float v) {
-                    builder.addVertex(x, y, z).setUv(u, v).setColor(color);
-                }
-            });
-            var data = builder.buildOrThrow();
-            try {
-                int[] unique = RingSurfacePageIndices.pack(data.vertexBuffer(), mesh.packedVertexCount(), format.getVertexSize());
-                return new PackedMesh(allocator, data, mesh.packedVertexCount(), mesh.layerOffsets(), unique);
-            } catch (RuntimeException | Error ex) {
-                data.close();
-                throw ex;
-            }
-        } catch (RuntimeException | Error exception) {
-            allocator.close();
-            throw exception;
-        }
+    static BufferBuilder triangleBuilder(ByteBufferBuilder allocator, VertexFormat format) {
+        return new BufferBuilder(allocator, PrimitiveTopology.TRIANGLES, format);
     }
 
     record MeshPage(GpuBuffer buffer, GpuBuffer indices) implements AutoCloseable {
@@ -101,13 +75,6 @@ public final class RingSurfaceGpu {
         } catch (RuntimeException | Error ex) {
             vertices.close();
             throw ex;
-        }
-    }
-
-    public record PackedMesh(ByteBufferBuilder allocator, MeshData data,
-                             int vertexCount, int[] layerOffsets, int[] uniqueCounts) implements AutoCloseable {
-        @Override public void close() {
-            try { data.close(); } finally { allocator.close(); }
         }
     }
 

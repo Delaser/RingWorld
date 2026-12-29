@@ -16,6 +16,24 @@ final class RingSurfacePageIndices {
 
     private RingSurfacePageIndices() {}
 
+    /** A builder must end on a page boundary before Minecraft's vertex limit.
+     * Each page is an independent triangle list with local 16-bit indices. */
+    record Batches(int vertices) {
+        static final int PAGES = 32;
+        private static final int VERTICES = PAGES * PAGE_VERTICES;
+
+        Batches {
+            if (vertices <= 0 || vertices % 3 != 0) throw new IllegalArgumentException("invalid triangle count");
+        }
+
+        int batchCount() { return Math.ceilDiv(vertices, VERTICES); }
+        int pageCount() { return Math.ceilDiv(vertices, PAGE_VERTICES); }
+        int batchVertices(int batch) { return Math.min(VERTICES, vertices - batch * VERTICES); }
+        int firstPage(int batch) { return batch * PAGES; }
+        int batch(int page) { return page / PAGES; }
+        int firstVertexInBatch(int page) { return (page % PAGES) * PAGE_VERTICES; }
+    }
+
     /** Zero denotes a regular non-indexed page. The two streams fit inside the original page. */
     static int[] pack(ByteBuffer data, int vertices, int stride) {
         if (vertices < 0 || (stride == STRIDE && (long)vertices * stride > data.remaining())) {
