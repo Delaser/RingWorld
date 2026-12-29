@@ -72,13 +72,7 @@ public final class RingSurfaceTextureRenderer {
     private static StagedUpload stagedUpload;
     private static volatile long textureBuildGeneration;
     private static RingSurfaceStaging staging;
-    // Serial even across clear/reload: abandoned jobs cannot multiply peak native allocations.
-    private static final java.util.concurrent.ExecutorService BUILD_WORKER =
-            java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
-                Thread thread = new Thread(task, "RingWorld surface builder");
-                thread.setDaemon(true);
-                return thread;
-            });
+    private static final RingSurfaceWorker BUILD_WORKER = new RingSurfaceWorker();
 
     private static final RingTeleportCoverage teleportCoverage = new RingTeleportCoverage();
 
@@ -114,7 +108,7 @@ public final class RingSurfaceTextureRenderer {
         // Distant scenery must not remain visible through underwater fog.
         // Use the render camera (also correct for third person), retain buffers
         // for resurfacing, and leave real chunks to Minecraft's normal fog.
-        if (staging != null) staging.expire(System.nanoTime());
+        if (staging != null) staging.expire(System.nanoTime(), BUILD_WORKER);
         if (view.fluid() == FogType.WATER) return;
         long resourceStarted = System.nanoTime();
         ensureResources(world, geometry, atlas);
@@ -539,7 +533,9 @@ public final class RingSurfaceTextureRenderer {
             if (surface != null) surface.close();
             if (wallView != null) wallView.close();
             if (wall != null) wall.close();
-            build.close();
+            // The final upload consumed all source bytes. Only CPU-side storage
+            // crosses this boundary. Every GPU resource above stays on this thread.
+            BUILD_WORKER.release(build::close);
         }
     }
 
@@ -583,15 +579,15 @@ public final class RingSurfaceTextureRenderer {
         DhAtlasSupport.clear();
         teleportCoverage.clear();
         textureBuildGeneration++;
-        if (staging != null) staging.close();
-        staging = null;
         CompletableFuture<TextureBuild> abandonedBuild = pendingTextureBuild;
-        if (abandonedBuild != null) abandonedBuild.thenAccept(TextureBuild::close);
+        if (abandonedBuild != null) BUILD_WORKER.abandon(abandonedBuild, TextureBuild::close);
         pendingTextureBuild = null;
         if (stagedUpload != null) {
             stagedUpload.close();
             stagedUpload = null;
         }
+        if (staging != null) BUILD_WORKER.release(staging::close);
+        staging = null;
         if (vertexBuffer != null) vertexBuffer.close();
         vertexBuffer = null;
         vertexCount = 0;
