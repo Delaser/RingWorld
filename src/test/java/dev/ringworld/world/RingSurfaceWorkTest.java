@@ -7,6 +7,37 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RingSurfaceWorkTest {
     @Test
+    void directHighAtTheSourceLimitRefreshesPixelsAndMeshKeysAcrossTheSeam() {
+        var source = terrain(77);
+        var work = new RingSurfaceWork(source.cellCount() / 2, 0);
+        var first = compare(work, source, RingLodQuality.HIGH);
+        assertTrue(work.retains(first));
+        int[] original = first.pixels().clone();
+        source.putCell(1039, 127, 95, 0x112233, 15, 0x556677, 0, 0x0244);
+        source.putCell(0, 0, 59, 0x003366, 9, 0x123456, 15);
+        var edited = compare(work, source, RingLodQuality.HIGH);
+        assertTrue(edited.updatedTexels() > 0 && edited.updatedTexels() < source.cellCount() / 10);
+        assertNotNull(work.meshInput(edited, 147456, -1, null));
+        assertArrayEquals(original, first.pixels());
+        assertEquals(0, compare(work, source, RingLodQuality.HIGH).updatedTexels());
+    }
+
+    @Test
+    void directHighAllowanceStillRequiresCompleteAlignedDataInsideTheSourceLimit() {
+        var source = terrain(77);
+        int limit = source.cellCount() / 2;
+        int w = source.columns(), h = source.rows();
+        var smaller = new RingSurfaceWork(limit - 1, 0);
+        assertFalse(smaller.retains(smaller.prepare(source.snapshot(), RingLodQuality.HIGH, w, h, null)));
+        var work = new RingSurfaceWork(limit, 0);
+        assertFalse(work.retains(work.prepare(source.snapshot(), RingLodQuality.HIGH, w - 1, h, null)));
+        assertFalse(work.retains(work.prepare(source.snapshot(), RingLodQuality.MEDIUM, w, h, null)));
+        assertTrue(work.retains(work.prepare(source.snapshot(), RingLodQuality.HIGH, w, h, null)));
+        source.invalidateCell(0, 0);
+        assertFalse(work.retains(work.prepare(source.snapshot(), RingLodQuality.HIGH, w, h, null)));
+    }
+
+    @Test
     void streamingScratchOverwritesMissingCellsAndNeverAliasesCompletedFrames() {
         var source = new RingTerrainAtlas(new RingGeometry(128, 1040), 77, 1);
         var preview = new RingTerrainPreview(77, 1, 1, new int[]{0x562814}, new short[]{15});
