@@ -20,7 +20,6 @@ uniform vec4 RingWorldDistortion;
 out vec2 texCoord0;
 out vec4 vertexColor;
 out float intrinsicDistance;
-out float handoffDistance;
 out float intrinsicHeight;
 out float intrinsicWidth;
 flat out vec3 depthMapping;
@@ -84,11 +83,11 @@ void main() {
     }
 
     intrinsicHeight = circumference / TAU + RingWorldVertical.x - point.y;
-    handoffDistance = length(vec2(intrinsicDistance, point.y - RingWorldCamera.y));
     intrinsicWidth = Position.z;
     // Retain the native handoff distance used by the live terrain shaders.
     // The environmental fog and layer fade have their own distance metrics.
-    surfaceFogDistance = max(handoffDistance, length((ModelViewMat * vec4(projected, 1.0)).xyz));
+    float fogRange = length(vec2(intrinsicDistance, point.y - RingWorldCamera.y));
+    surfaceFogDistance = max(fogRange, length((ModelViewMat * vec4(projected, 1.0)).xyz));
     float materialU = UV0.x < 0.0 ? -1.0 - UV0.x : UV0.x;
     if (materialU < 2.0) vertexColor.rgb *= vertexColor.a;
 }
