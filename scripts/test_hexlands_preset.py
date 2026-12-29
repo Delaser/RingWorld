@@ -43,6 +43,12 @@ class HexlandsPresetTest(unittest.TestCase):
             expected = "hexlands:hexlands" if dimension == "minecraft:overworld" else "minecraft:noise"
             self.assertEqual(data["generator"]["type"], expected)
 
+    def test_height_first_alias_keeps_the_overworld_biome_list(self):
+        source = self.dimensions["minecraft:overworld"]["generator"]["biome_source"]
+        self.assertEqual(source["preset"], "ringworld:overworld_height_first")
+        alias = load("data/ringworld/worldgen/multi_noise_biome_source_parameter_list/overworld_height_first.json")
+        self.assertEqual(alias, {"preset": "minecraft:overworld"})
+
     def test_pack_matches_the_game_version(self):
         self.assertEqual(load("pack.mcmeta")["pack"]["pack_format"], 15)
 
@@ -50,7 +56,7 @@ class HexlandsPresetTest(unittest.TestCase):
         cap = self.settings["bottom_border"]
         self.assertEqual(cap["min_height"], cap["max_height"])
         self.assertEqual(cap["min_height"], 64)
-        self.assertEqual(cap["state"], {"Name": "minecraft:stone_bricks"})
+        self.assertEqual(cap["state"], {"Name": "minecraft:cobblestone"})
         self.assertEqual(self.settings["hex_border_threshold"], 0.92)
 
     def test_cell_identity_across_seam_and_at_rounding_ties(self):

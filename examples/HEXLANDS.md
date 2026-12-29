@@ -8,4 +8,6 @@ This optional data pack adds the `ringworld:hexlands` world preset. Install Ring
 
 Each 2,048 blocks spans 17 pairs of hex columns. The preset uses a radius of 2,048 / 51 and biome scale 33. Setting both border heights to 64 avoids separate height rolls for copies of a border on opposite sides of the join. Biomes, features and natural terrain can still differ across adjacent columns.
 
+The preset uses a named copy of the vanilla Overworld biome parameter list so RingWorld can request the first height before caching climate. This lets Hexlands install its noise functions first. Existing worlds using the normal parameter list retain their original sampling order.
+
 The example stays outside the mod JAR. Ordinary RingWorld worlds do not require Hexlands.

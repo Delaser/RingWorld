@@ -7,7 +7,7 @@
         "settings": "minecraft:overworld",
         "biome_source": {
           "type": "minecraft:multi_noise",
-          "preset": "minecraft:overworld"
+          "preset": "ringworld:overworld_height_first"
         },
         "hex_settings": {
           "hex_size": 40.15686274509804,
@@ -17,7 +17,7 @@
             "min_height": 64,
             "max_height": 64,
             "state": {
-              "Name": "minecraft:stone_bricks"
+              "Name": "minecraft:cobblestone"
             }
           }
         }
