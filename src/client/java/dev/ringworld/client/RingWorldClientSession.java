@@ -10,12 +10,14 @@ public final class RingWorldClientSession {
         RingSurfaceTextureRenderer.clear();
         RingClientLodTuning.clearSession();
         RingDistortionTuning.clearSession();
+        RingAtmosphereTuning.select(false);
         AtlasPregenerationClientState.clear();
         ClientRingState.clear();
     }
 
     public static boolean isCleared() {
-        return RingSurfaceTextureRenderer.sessionCleared()
+        return !RingAtmosphereTuning.enabled()
+                && RingSurfaceTextureRenderer.sessionCleared()
                 && AtlasPregenerationClientState.sessionCleared()
                 && ClientRingState.sessionCleared();
     }

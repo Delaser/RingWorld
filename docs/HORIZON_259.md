@@ -138,3 +138,24 @@ effect, fluid or gameplay qualification. Owner visual acceptance is complete
 for 26.3 Fabric. These checks do not qualify multiplayer, packaged release JARs,
 performance, third-party shaders/resource packs, or the shelved pink-End-sky
 report (#258).
+
+## Optional Sky fade
+
+The Display page offers a client-only **Sky fade** switch for the Atmosphere
+backdrop. It starts off each session. The default continues to match the
+live sky at every height. Night, Void, fluid fog, blindness, darkness and
+other dimensions bypass this effect.
+
+With the switch on, the sky and fog colour use a shared smooth transition
+toward the Night palette. Star brightness rises to the same minimum as Night.
+The effect uses the rendered camera, so turning around on a wall restores the
+inward view. Exposure increases within twelve blocks of the inside face, over
+the final five blocks of wall height and as the camera turns outward. Outside
+the wall, it reaches full exposure over 24 blocks. The independent altitude
+fade scales with ring radius and completes before the axis crossing. Both
+curves retrace on descent. Weather, sun, clouds, world light, Atlas data,
+fog distances and saved world settings are unchanged.
+
+For review, compare both rims facing in and out, a ground view and a climb
+and descent with the option off and on. Check the first-person view on
+both sides of the axis, cloudy and wet weather, submersion and rejoining.

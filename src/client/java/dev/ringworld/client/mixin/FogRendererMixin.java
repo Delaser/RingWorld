@@ -1,6 +1,7 @@
 package dev.ringworld.client.mixin;
 
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.RingAtmosphereTuning;
 import dev.ringworld.world.RingSkyProfile;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -38,6 +39,7 @@ abstract class FogRendererMixin {
             int skyColor = camera.attributeProbe().getValue(
                     EnvironmentAttributes.SKY_COLOR,
                     tickCounter.getGameTimeDeltaPartialTick(false));
+            skyColor = RingAtmosphereTuning.tint(skyColor, RingAtmosphereTuning.exposure(world, camera));
             cir.getReturnValue().color.set(ARGB.redFloat(skyColor), ARGB.greenFloat(skyColor),
                     ARGB.blueFloat(skyColor), 1.0F);
         } else if (backdrop == RingSkyProfile.Backdrop.NIGHT) {

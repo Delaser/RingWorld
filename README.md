@@ -145,6 +145,10 @@ detail at the cost of more graphics memory and a longer wait for the distant
 ring on larger worlds. Each player can change detail independently. All
 three settings use the [same server Atlas](docs/OPTIONAL_WORLD_GENERATION.md).
 
+On the **Display** page, turn on **Sky fade** to reveal stars as you climb
+or look out over a rim wall. This optional effect works with the Atmosphere
+sky and resets when you leave the world. [How the fade works](docs/HORIZON_259.md#optional-sky-fade).
+
 Upcoming development builds also offer **Nearby block correction** on the
 Display page or through `/ringworld distortion on|off|show` and
 `/ringworld distortion distance <1–8>`. It reduces squeezed/stretched nearby

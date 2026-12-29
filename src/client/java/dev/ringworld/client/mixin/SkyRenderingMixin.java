@@ -9,6 +9,7 @@ import dev.ringworld.client.render.RingSkyView;
 import net.minecraft.client.Minecraft;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingSkyCycle;
+import dev.ringworld.client.RingAtmosphereTuning;
 import dev.ringworld.world.RingSkyProfile;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -53,7 +54,14 @@ abstract class SkyRenderingMixin {
         state.sunriseAndSunsetColor = 0;
         RingSkyProfile skyProfile = view.profile();
         switch (skyProfile.backdrop()) {
-            case ATMOSPHERE -> { }
+            case ATMOSPHERE -> {
+                float fade = view.fluid() == net.minecraft.world.level.material.FogType.NONE
+                        ? RingAtmosphereTuning.exposure(world, camera) : 0;
+                if (fade > 0) {
+                    state.skyColor = RingAtmosphereTuning.tint(state.skyColor, fade);
+                    state.starBrightness += (Math.max(0.88F, state.starBrightness) - state.starBrightness) * fade;
+                }
+            }
             case NIGHT -> {
                 state.skyColor = 0x050810;
                 state.starBrightness = Math.max(state.starBrightness, 0.88F);

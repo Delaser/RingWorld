@@ -1371,6 +1371,11 @@ version numbers.
 
 ## Current implementation cautions
 
+- Keep the session-local Sky fade option off by default. When enabled on
+  Atmosphere, use the same smooth exposure for fog colour and sky extraction.
+  Preserve camera fluid, darkness and non-Overworld guards. See
+  [Sky fade](docs/HORIZON_259.md#optional-sky-fade).
+
 - RingWorld's Atmosphere backdrop matches fog to the live sky colour at every
   height (#259), not only near wall tops. Skip flat upper/lower sky discs and
   sunrise/sunset fans in both sky adapters; do not restore the lower-disc draw. Preserve fog distances, fluid and special darkness
