@@ -42,6 +42,7 @@
     "c2me.CompiledDensity",
     "SeededRouterMixin",
     "NoiseChunkGeneratorMixin",
+    "TerrainTaskMixin",
     "OceanMonumentStructureMixin",
     "PathfindToRaidGoalMixin",
     "PlayerInteractionDistanceMixin",

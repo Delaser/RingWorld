@@ -23,6 +23,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -53,6 +58,9 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Server-authoritative seam and boundary behaviour. */
 public final class RingWorldServer {
+    private static final ResourceKey<MultiNoiseBiomeSourceParameterList> HEIGHT_FIRST =
+            ResourceKey.create(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST,
+                    ResourceLocation.fromNamespaceAndPath("ringworld", "overworld_height_first"));
     private static final Map<UUID, TestProgress> TEST_PROGRESS = new HashMap<>();
     private static final Map<UUID, Integer> PLAYER_SEAM_CROSSINGS = new HashMap<>();
     private static final Map<UUID, Long> LAST_PLAYER_SEAM_CROSSING_TICK = new HashMap<>();
@@ -200,10 +208,15 @@ public final class RingWorldServer {
             access.ringworld$setWallStyle(wallStyle);
             access.ringworld$setGuaranteeStronghold(guaranteeStronghold);
             access.ringworld$setGenerationSettings(generationSettings, generatorSeed);
-            periodicClimateSampler = access.ringworld$getPeriodicClimateSampler(
-                    generatorState.randomState());
             oceanFloorHeight = (x, z) -> generator.getFirstOccupiedHeight(
                     x, z, Heightmap.Types.OCEAN_FLOOR_WG, world, generatorState.randomState());
+            // Only a new preset explicitly requesting a height-first climate graph
+            // may initialize its generator's lazy noise routing before sampling.
+            if (generator.getBiomeSource() instanceof MultiNoiseBiomeSource source && source.stable(HEIGHT_FIRST)) {
+                oceanFloorHeight.applyAsInt(0, 0);
+            }
+            periodicClimateSampler = access.ringworld$getPeriodicClimateSampler(
+                    generatorState.randomState());
         }
         if (generatorState instanceof RingStructureStateAccess access) {
             access.ringworld$setStructurePolicy(geometry, policy, generationSettings.formatVersion() >= 2, generator.getSeaLevel(),
