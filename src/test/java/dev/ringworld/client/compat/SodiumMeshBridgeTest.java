@@ -1,12 +1,62 @@
 package dev.ringworld.client.compat;
 
 import dev.ringworld.world.RingChartShift;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class SodiumMeshBridgeTest {
+    @Test void retireEachRegionBeforeInstallingItsImageWithoutDrainingTheView() {
+        for (var shift : new RingChartShift[]{new RingChartShift(65_536, 0),
+                new RingChartShift(0, -65_536), new RingChartShift(-65_536, 65_536)}) {
+            var old = new LongArrayList();
+            var next = new LongArrayList();
+            for (int x = -17; x <= 16; ++x) {
+                for (int z = -11; z <= 12; ++z) {
+                    if (x != -17) old.add(ChunkPos.pack(x, z));
+                    if (x != 16) next.add(ChunkPos.pack(x + shift.chunkX(), z + shift.chunkZ()));
+                }
+            }
+            var remaining = new LongOpenHashSet(old);
+            var restored = new LongOpenHashSet();
+            SodiumMeshBridge.transfer(shift, old, next, removed -> {
+                assertTrue(removed.size() <= 64);
+                removed.forEach((long key) -> assertTrue(remaining.remove(key)));
+                assertTrue(remaining.size() + restored.size() >= old.size() - 64 - 24);
+            }, added -> {
+                assertTrue(added.size() <= 64);
+                added.forEach((long key) -> {
+                    int x = ((int) key - shift.chunkX()) & ~7;
+                    int z = ((int) (key >> 32) - shift.chunkZ()) & ~7;
+                    for (int i = 0; i < 64; ++i) {
+                        assertFalse(remaining.contains(ChunkPos.pack(x + (i & 7), z + (i >> 3))));
+                    }
+                    assertTrue(restored.add(key));
+                });
+            });
+            assertTrue(remaining.isEmpty());
+            assertEquals(new LongOpenHashSet(next), restored);
+        }
+    }
+
+    @Test void preserveOriginalDispatchWhenOldAndNewViewsTouch() {
+        var old = new LongArrayList();
+        var next = new LongArrayList();
+        for (int i = 0; i < 128; i++) {
+            old.add(ChunkPos.pack(i, 0));
+            next.add(ChunkPos.pack(i + 128, 0));
+        }
+        var callbacks = new java.util.ArrayList<String>();
+        SodiumMeshBridge.transfer(new RingChartShift(2048, 0), old, next,
+                keys -> { assertSame(old, keys); callbacks.add("remove"); },
+                keys -> { assertSame(next, keys); callbacks.add("add"); });
+        assertEquals(java.util.List.of("remove", "add"), callbacks);
+    }
+
     @Test void requireSameResidentReadyOwnerAndNonemptyReplacement() {
         Object chunk = new Object();
         assertTrue(SodiumMeshBridge.keep(chunk, chunk, true, false));

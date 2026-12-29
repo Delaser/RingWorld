@@ -2,9 +2,11 @@ package dev.ringworld.client.compat;
 
 import dev.ringworld.world.RingChartShift;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongCollection;
 import java.util.ArrayList;
 import java.lang.ref.WeakReference;
+import java.util.function.Consumer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
@@ -69,7 +71,7 @@ public final class SodiumMeshBridge {
 
     public static final class Slot {
         final Object info;
-        final ArrayList<Runnable> release = new ArrayList<>();
+        final ArrayList<Runnable> release = new ArrayList<>(3);
         Slot(Object info) { this.info = info; }
         public void defer(Runnable free) { release.add(free); }
         void discard() { release.forEach(Runnable::run); }
@@ -79,9 +81,9 @@ public final class SodiumMeshBridge {
         final Object token = new Object();
         final WeakReference<ClientLevel> level;
         final WeakReference<Ready> tracker;
-        final Long2ObjectOpenHashMap<Slot> slots = new Long2ObjectOpenHashMap<>();
+        final Long2ObjectOpenHashMap<Slot> slots = new Long2ObjectOpenHashMap<>(256);
         final RingChartShift shift;
-        LongCollection loads;
+        LongCollection loads, ready;
         int installed;
 
         Batch(ClientLevel level, Ready tracker, RingChartShift shift) {
@@ -101,7 +103,7 @@ public final class SodiumMeshBridge {
             long pos = ChunkPos.pack(x, z);
             if (!loads.contains(pos)) return null;
             var chunk = l.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
-            if (chunk == null || !keep(old.ringworld$owner(), chunk, tracker.get().getReadyChunks().contains(pos),
+            if (chunk == null || !keep(old.ringworld$owner(), chunk, ready.contains(pos),
                     chunk.getSections()[l.getSectionIndexFromSectionY(y)].hasOnlyAir())) return null;
             var slot = new Slot(info);
             slots.put(SectionPos.asLong(x, y, z), slot);
@@ -145,19 +147,63 @@ public final class SodiumMeshBridge {
         return armed != null && armed.tracker.refersTo(tracker);
     }
 
-    public static void dispatch(LongCollection loads, Runnable events) {
+    public static void dispatch(LongCollection unloads, LongCollection loads,
+                                Consumer<LongCollection> remove, Consumer<LongCollection> add) {
         Batch batch = armed;
         armed = null;
         batch.loads = loads;
+        batch.ready = batch.tracker.get().getReadyChunks();
         active = batch;
         try {
-            events.run();
+            transfer(batch.shift, unloads, loads, remove, add);
             installed = active == batch && batch.installed > 0 && batch.slots.isEmpty();
         } finally {
             active = null;
             // A skipped or interrupted addition must not leave an orphaned slot.
             batch.slots.values().forEach(Slot::discard);
         }
+    }
+
+    private static final class Region {
+        final LongArrayList before = new LongArrayList(64);
+        final LongArrayList after = new LongArrayList(64);
+    }
+
+    // Keep Sodium's section table populated while the chart moves. Draining the
+    // entire view first repeatedly shrinks and regrows that table. Retire a full
+    // 8x8 region before reusing its slots. No old/new graph edges may touch.
+    static void transfer(RingChartShift shift, LongCollection unloads, LongCollection loads,
+                         Consumer<LongCollection> remove, Consumer<LongCollection> add) {
+        if (unloads.size() >= 128 && loads.size() >= 128 && aligned(shift)) {
+            var groups = new Long2ObjectOpenHashMap<Region>();
+            int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
+            int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+            for (int pass = 0; pass < 2; pass++) {
+                var it = (pass == 0 ? unloads : loads).iterator();
+                while (it.hasNext()) {
+                    long key = it.nextLong();
+                    int x = (int) key - (pass == 0 ? 0 : shift.chunkX());
+                    int z = (int) (key >> 32) - (pass == 0 ? 0 : shift.chunkZ());
+                    minX = Math.min(minX, x);
+                    maxX = Math.max(maxX, x);
+                    minZ = Math.min(minZ, z);
+                    maxZ = Math.max(maxZ, z);
+                    long regionKey = ChunkPos.pack(x >> 3, z >> 3);
+                    Region region = groups.computeIfAbsent(regionKey, k -> new Region());
+                    (pass == 0 ? region.before : region.after).add(key);
+                }
+            }
+            if (Math.abs(shift.chunkX()) > (long) maxX - minX + 1
+                    || Math.abs(shift.chunkZ()) > (long) maxZ - minZ + 1) {
+                for (Region region : groups.values()) {
+                    if (!region.before.isEmpty()) remove.accept(region.before);
+                    if (!region.after.isEmpty()) add.accept(region.after);
+                }
+                return;
+            }
+        }
+        remove.accept(unloads);
+        add.accept(loads);
     }
 
     public static Slot retain(Section section) {
@@ -169,7 +215,7 @@ public final class SodiumMeshBridge {
     }
 
     public static Object take(Section section) {
-        if (active == null) return null;
+        if (active == null || active.slots.isEmpty()) return null;
         var slot = active.slots.remove(SectionPos.asLong(section.getChunkX(), section.getChunkY(), section.getChunkZ()));
         if (slot == null) return null;
         active.installed++;
