@@ -119,7 +119,7 @@ public final class SodiumMeshBridge {
                 !repeated && aligned(shift) ? shift : RingChartShift.NONE) : null;
     }
 
-    static void arm(ClientLevel level, boolean immediate) {
+    public static void arm(ClientLevel level, boolean immediate) {
         armed = !immediate && pending != null && pending.level.refersTo(level)
                 && pending.shift != RingChartShift.NONE ? pending : null;
         pending = null;
