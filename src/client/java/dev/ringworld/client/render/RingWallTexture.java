@@ -85,9 +85,13 @@ final class RingWallTexture {
         int[][] south = rowPairs(columns, rows);
         for (int firstStrip = 0; firstStrip < 4; firstStrip += 2) {
             int depth = firstStrip == 0 ? style.thicknessBlocks() - 1 : 0;
+            // The extra palette entry is resolved on the render thread with the active resource pack.
+            boolean lamps = palette.length == 101;
+            int[] crest = lamps ? new int[columns] : null;
             var materials = new IntUnaryOperator[columns];
             for (int col = 0; col < columns; col++) {
                 materials[col] = RingWallPattern.materialColumn(style, xs[col], depth, circumference, seed);
+                if (lamps) crest[col] = top - RingWallPattern.topCollapseDepth(style, xs[col], depth, circumference, seed);
             }
             boolean relief = firstStrip == 0 && depth > 0 && RingIndustrialElements.enabled(style);
             Motif[] left = relief ? motifs(atlas, style, seed, bottom, xs, 0) : null;
@@ -103,7 +107,11 @@ final class RingWallTexture {
                 } else {
                     for (int col = 0; col < columns; col++) {
                         int roll = materials[col].applyAsInt(y);
-                        int base = 0xFF000000 | palette[roll];
+                        // Alpha is inverse lantern coverage, never transparency. A foreground motif
+                        // replaces an occluded lamp with its own non-emitting, opaque texel below.
+                        boolean lantern = lamps && y < crest[col]
+                                && RingWallPattern.seaLantern(style, xs[col], y, depth, circumference, seed);
+                        int base = lantern ? palette[100] & 0xFFFFFF : 0xFF000000 | palette[roll];
                         north[0][start + col] = relief && left[col] != null
                                 ? left[col].color(y, top, style.thicknessBlocks(), palette, base) : base;
                         if (relief) south[0][start + col] = right[col] != null
@@ -111,7 +119,7 @@ final class RingWallTexture {
                     }
                     previousY = y;
                 }
-                // Opaque strips use the same box filter. Produce each parent
+                // Filter RGB and the independent light mask by area. Produce each parent
                 // as soon as its second child arrives, without reading back the image.
                 for (int level = 0; level < north.length; level++) {
                     int line = row >> level;

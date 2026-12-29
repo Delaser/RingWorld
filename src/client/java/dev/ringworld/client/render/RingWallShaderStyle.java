@@ -23,7 +23,10 @@ final class RingWallShaderStyle {
     }
 
     static int[] paletteColors(RingWallStyle style, Level world) {
-        int[] colors = new int[100];
+        // Rolls occupy 0..99. The generator samples industrial accents independently.
+        boolean lamps = style.palette() == RingWallStyle.Palette.INDUSTRIAL;
+        int[] colors = new int[lamps ? 101 : 100];
+        if (lamps) colors[100] = materialRgb(net.minecraft.world.level.block.Blocks.SEA_LANTERN.defaultBlockState(), world);
         for (int roll = 0; roll < 100; roll++)
             colors[roll] = materialRgb(RingGenerationBoundary.styledRimBlockForRoll(style, roll), world);
         return colors;

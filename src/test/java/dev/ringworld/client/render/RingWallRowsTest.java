@@ -78,6 +78,43 @@ class RingWallRowsTest {
     }
 
     @Test
+    void lanternsMatchGeneratedBlocksAndFadeByAreaOnAllFaces() {
+        var style = RingWallStyle.custom(5, RingWallStyle.Palette.INDUSTRIAL,
+                RingWallStyle.Pattern.MASONRY, 25);
+        int[] palette = new int[101];
+        palette[100] = 0xB6DBCA;
+        long seed = 297L;
+        int columns = 2048;
+        int rows = 128;
+        int[] lamps = new int[4];
+        int[] litMip = new int[4];
+        RingWallTexture.writeRows(terrain(), style, seed, -64, 64, columns, rows, palette,
+                () -> false, (level, y, pixels, start) -> {
+                    int face = y / (rows >> level);
+                    int depth = face < 2 ? 4 : 0;
+                    if (level == 0) {
+                        int blockY = (y % rows) - 64;
+                        for (int x = 0; x < columns; x++) {
+                            boolean lamp = RingWallPattern.rareAccent(style, x, blockY, depth, columns, seed, 1)
+                                    && blockY < 64 - RingWallPattern.topCollapseDepth(style, x, depth, columns, seed);
+                            if (lamp) lamps[face]++;
+                            assertEquals(lamp ? 0x00B6DBCA : 0xFF000000, pixels[start + x]);
+                        }
+                    } else if (level == 1) {
+                        for (int x = 0; x < columns / 2; x++)
+                            litMip[face] += 255 - (pixels[start + x] >>> 24);
+                    }
+                });
+        for (int i = 0; i < 4; i++) {
+            assertTrue(lamps[i] > 100);
+            assertEquals(255.0 * lamps[i] / 4, litMip[i], lamps[i] * 0.5);
+        }
+        assertEquals(lamps[0], lamps[1]);
+        assertEquals(lamps[2], lamps[3]);
+        assertNotEquals(lamps[0], lamps[2]);
+    }
+
+    @Test
     void cancelledBuildStopsBeforeEmittingAnotherBaseRow() {
         int[] written = {0};
         assertThrows(CancellationException.class, () -> RingWallTexture.writeRows(

@@ -136,7 +136,8 @@ void main() {
         float visible = 1.0 - smoothstep(0.06, 0.20, max(width, crest ? span.z : span.y));
         wall.rgb *= 1.0 + 0.38 * visible * ring_block_tone(face * 4.0);
         // Decay is a closed height field; never punch holes in wall faces.
-        sampled = vec4(wall.rgb, 0.0);
+        // Only a wall face owns the generated lamps. The crest shares its UV strip.
+        sampled = vec4(wall.rgb, crest ? 0.0 : 1.0 - wall.a);
     } else {
         // Keep live water's coordinates. The two sides of a crossfade
         // can have different resolutions but share a mip footprint.
@@ -244,7 +245,13 @@ void main() {
     float lightPeak = gammaLightProfile
         ? RingWorldAtlasLight.z
         : (0.42 + 0.24 * nightVisibility);
-    litTerrain += lampColor * artificialLight * lightPeak;
+    if (rimBridge) {
+        // Preserve the filtered area of a cool sea lantern, including subpixel lights.
+        // Never feed this signal to the warm terrain-light threshold or use it for opacity.
+        litTerrain += sampled.rgb * (vec3(1.0) - surfaceLight) * authoredLight * nightVisibility;
+    } else {
+        litTerrain += lampColor * artificialLight * lightPeak;
+    }
     float contrast = TextureMat[1].w * smoothstep(0.35, 0.85, surfaceLight.g) * (1.0 - rain);
     reveal = mix(reveal, 1.0, 0.72 * contrast) * (1.0 - clamp(ColorModulator.w, 0.0, 1.0));
     float materialY = dot(litTerrain, vec3(0.2126, 0.7152, 0.0722));
