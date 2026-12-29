@@ -9,6 +9,7 @@ import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 /** All mesh adapters must agree on storage, ordering and registration. */
 final class SodiumMeshLayout {
@@ -34,15 +35,14 @@ final class SodiumMeshLayout {
                     && api(tracker, "getReadyChunks", "()Lit/unimi/dsi/fastutil/longs/LongCollection;")
                     && dispatchOrder(events, tracker.name)
                     && frame != null && frame.desc.endsWith("/viewport/Viewport;IZZ)V")
-                    && count(frame, renderer.name, "processChunkEvents", "()V") == 1
-                    && count(frame, MANAGER, "runAsyncTasks", "()V") == 1
+                    && transfersBeforeBuild(frame, renderer.name)
                     && count(unique(renderer, "processChunkEvents"), tracker.name, "forEachEvent", null) == 1
                     && api(renderer, "reload", "()V") && unique(renderer, "setWorld") != null
                     && api(section, "getChunkX", "()I") && api(section, "getChunkY", "()I")
                     && api(section, "getChunkZ", "()I") && api(section, "isBuilt", "()Z")
                     && api(section, "setInfo", "(L" + INFO + ";)V")
                     && manager.fields.stream().anyMatch(field -> field.name.equals("world")
-                        && field.desc.equals("Lnet/minecraft/client/multiplayer/ClientLevel;"))
+                        && isClientLevel(field.desc))
                     && update != null && update.desc.equals("(L" + SECTION + ";L" + INFO + ";)V")
                     && add != null && add.desc.equals("(III)V")
                     && count(add, REGION, "addSection", "(L" + SECTION + ";)V") == 1
@@ -57,6 +57,37 @@ final class SodiumMeshLayout {
         } catch (IOException | RuntimeException | LinkageError unavailable) {
             return false;
         }
+    }
+
+    static boolean isClientLevel(String descriptor) {
+        return descriptor.equals("Lnet/minecraft/client/multiplayer/ClientLevel;")
+                || descriptor.equals("Lnet/minecraft/class_638;");
+    }
+
+    // Consume the one-shot handoff before the first load of the immediate
+    // flag. Sodium omits Embeddium's optional task drain between these calls.
+    static boolean transfersBeforeBuild(MethodNode method, String renderer) {
+        if ((method.access & Opcodes.ACC_STATIC) != 0) return false;
+        int stage = 0;
+        for (var i : method.instructions) {
+            if (i instanceof VarInsnNode v && v.var == 5 && v.getOpcode() == Opcodes.ILOAD && stage < 4) {
+                if (stage != 2) return false;
+                stage = 3;
+            }
+            if (!(i instanceof MethodInsnNode call)) continue;
+            if (call.owner.equals(renderer) && call.name.equals("processChunkEvents")) {
+                if (stage != 0) return false;
+                stage = 1;
+            } else if (call.owner.equals(renderer) && call.name.equals("reload")) {
+                if (stage != 1) return false;
+                stage = 2;
+            } else if (call.owner.equals(MANAGER) && call.name.equals("updateChunks")) {
+                if (stage != 3 || !call.desc.equals("(Z)V") || !(prior(i) instanceof VarInsnNode load)
+                        || load.var != 5 || load.getOpcode() != Opcodes.ILOAD) return false;
+                stage = 4;
+            }
+        }
+        return stage == 4;
     }
 
     private static ClassNode read(ClassLoader loader, String name) throws IOException {

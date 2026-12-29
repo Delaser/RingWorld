@@ -37,19 +37,18 @@ abstract class SodiumChartFrameMixin {
     }
 
     @ModifyVariable(method = "setupTerrain", ordinal = 1, argsOnly = true, require = 0, allow = 1,
-            at = @At(value = "INVOKE",
-                    target = "Lme/jellysquid/mods/sodium/client/render/chunk/RenderSectionManager;runAsyncTasks()V"))
+            at = @At(value = "LOAD", ordinal = 0))
     private boolean ringworld$afterTransfer(boolean immediate) {
         if (!SodiumMeshBridge.consumeInstalled()) return immediate;
         ringworld$shifted = false;
         return false;
     }
 
-    // Embeddium drains its tasks before updating chunks. The rebuild lists at
+    // Both 0.5.13 and Embeddium consume the immediate flag here. The rebuild lists at
     // this point still describe the previous chart. Seed the new lists before
     // the immediate build, then let its regular cull see the uploaded meshes.
-    @Inject(method = "setupTerrain", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
-            target = "Lme/jellysquid/mods/sodium/client/render/chunk/RenderSectionManager;runAsyncTasks()V"),
+    @Inject(method = "setupTerrain", at = @At(value = "INVOKE",
+            target = "Lme/jellysquid/mods/sodium/client/render/chunk/RenderSectionManager;updateChunks(Z)V"),
             require = 0, allow = 1)
     private void ringworld$prepareShiftedLists(Camera camera, @Coerce Object viewport, int frame,
                                               boolean spectator, boolean immediate, CallbackInfo ci) {

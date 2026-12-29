@@ -35,8 +35,8 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
         if (mixinClassName.endsWith(".SodiumChartRadiusMixin")) {
             try {
                 var node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
-                if (node == null || node.methods.stream().noneMatch(m -> m.name.equals("runAsyncTasks")
-                        && m.desc.equals("()V"))) return false;
+                if (node == null || node.methods.stream().noneMatch(m -> m.name.equals("updateChunks")
+                        && m.desc.equals("(Z)V"))) return false;
                 for (var method : node.methods) {
                     if (!method.name.equals("createTerrainRenderList") || !method.desc.endsWith(
                             "Lme/jellysquid/mods/sodium/client/render/viewport/Viewport;IZ)V")) continue;

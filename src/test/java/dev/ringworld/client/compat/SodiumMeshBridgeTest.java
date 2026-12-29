@@ -3,6 +3,10 @@ package dev.ringworld.client.compat;
 import dev.ringworld.world.RingChartShift;
 import net.minecraft.core.SectionPos;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -56,5 +60,24 @@ class SodiumMeshBridgeTest {
 
     @Test void absentLayoutLeavesTheSynchronousPathAvailable() {
         assertFalse(SodiumMeshLayout.supports(new ClassLoader(null) { }));
+    }
+
+    @Test void fabricAndForgeHandoffPrecedesImmediateFlagConsumption() {
+        assertTrue(SodiumMeshLayout.isClientLevel("Lnet/minecraft/class_638;"));
+        assertTrue(SodiumMeshLayout.isClientLevel("Lnet/minecraft/client/multiplayer/ClientLevel;"));
+        assertFalse(SodiumMeshLayout.isClientLevel("Lnet/minecraft/world/level/Level;"));
+        String manager = "me/jellysquid/mods/sodium/client/render/chunk/RenderSectionManager";
+        var method = new MethodNode();
+        var body = method.instructions;
+        body.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "renderer", "processChunkEvents", "()V"));
+        body.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "renderer", "reload", "()V"));
+        var flag = new VarInsnNode(Opcodes.ILOAD, 5);
+        body.add(flag);
+        body.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, manager, "updateChunks", "(Z)V"));
+        assertTrue(SodiumMeshLayout.transfersBeforeBuild(method, "renderer"));
+        body.insertBefore(flag, new MethodInsnNode(Opcodes.INVOKEVIRTUAL, manager, "runAsyncTasks", "()V"));
+        assertTrue(SodiumMeshLayout.transfersBeforeBuild(method, "renderer"));
+        body.insert(new VarInsnNode(Opcodes.ILOAD, 5));
+        assertFalse(SodiumMeshLayout.transfersBeforeBuild(method, "renderer"));
     }
 }
