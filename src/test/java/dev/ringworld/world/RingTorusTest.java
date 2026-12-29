@@ -173,4 +173,27 @@ class RingTorusTest {
         assertEquals(63, o.nearestChunkZ(63, 0));
         assertEquals(-64, o.minWidthZ());
     }
+
+    @Test
+    void theTwoNeighboursOfASeamHaveEqualPriority() {
+        var view = new RingChunkFilter(new ChunkPos(0, 1), 8, new RingGeometry(128, 2048));
+        assertTrue(view.crossesSeam());
+        assertEquals(1, view.sendDistance(127, 1));
+        assertEquals(view.sendDistance(1, 1), view.sendDistance(127, 1));
+        assertEquals(81, view.sendDistance(9, 1));
+        assertEquals(36, view.sendDistance(0, -5));
+        assertFalse(new RingChunkFilter(new ChunkPos(64, 1), 8, new RingGeometry(128, 2048)).crossesSeam());
+    }
+
+    @Test
+    void theTorusOrdersBothAxesAndCornersUsingTheSameWindow() {
+        var torus = new RingGeometry(1024, 2048, true);
+        var view = new RingChunkFilter(new ChunkPos(0, 0), 8, torus);
+        assertEquals(2, view.sendDistance(127, 63));
+        assertEquals(2, view.sendDistance(1, 1));
+        var north = new RingChunkFilter(new ChunkPos(63, 63), 8, torus);
+        assertTrue(north.crossesSeam());
+        assertEquals(1, north.sendDistance(63, 0));
+        assertFalse(new RingChunkFilter(new ChunkPos(63, 31), 8, torus).crossesSeam());
+    }
 }
