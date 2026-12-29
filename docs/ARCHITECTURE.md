@@ -807,17 +807,26 @@ When diagnosing a bug, first classify it:
 
 ## Per-client LOD display budget
 
-`RingClientLodTuning` owns one session-local `RingLodQuality`, selected by the
-Fabric/NeoForge client command `/ringworld lod`. The server still supplies the
-world-owned source resolution. Lowest/Low/Medium/High/Very High/Max target
-16/8/4/2/1/1-block display samples and 16/8/4/4/2/1-block mesh spacing.
-Only complete source Atlases are reduced: the texture worker point-samples the
-same integer anchors as source capture and preserves height, colour and light.
-Missing/finer source data is never invented. The texture and mesh consume one
-immutable derived snapshot, and the GPU device limits the texture budget.
-Changing the setting invalidates pending builds and local GPU resources; stale
-results are discarded by the existing generation checks. Disconnect resets the
-choice. No command packet changes server world settings or source Atlas data.
+`RingClientLodTuning` owns one session-local `RingLodQuality`. The RingWorld Map
+and `/ringworld lod` select the same setting on Fabric and NeoForge. New
+sessions, `/ringworld lod reset`, and disconnects all select **Medium**.
+
+| Detail | Target sample spacing | Target mesh spacing | Texture ceiling |
+|---|---:|---:|---:|
+| Low | 8 blocks | 8 blocks | 4,096 × 1,024 |
+| Medium | 2 blocks | 4 blocks | 16,384 × 1,024 |
+| High | 1 block | 1 block | 32,768 × 2,048 |
+
+These are targets. For example, a 512-block-wide ring has at most 128 mesh
+bands across its width, even on High. The GPU's maximum texture dimension
+also limits each axis. A larger texture cannot restore missing source detail.
+The [native comparisons](ATLAS_DEFAULT_349.md) cover the effect on play.
+
+The texture worker reduces only complete Atlases. Each reduced sample keeps
+height, colour and light at its source anchor and averages water coverage
+over the footprint. The texture and mesh share the derived snapshot. A
+change invalidates pending builds and local GPU resources. Generation checks
+discard stale results. Neither the saved Atlas nor server settings change.
 
 
 ## Local LOD experiments — 2026-09-06
