@@ -130,12 +130,15 @@ final class RingSurfaceStaging implements AutoCloseable {
         lastReturn = System.nanoTime();
     }
 
-    void expire(long now) {
+    void expire(long now, RingSurfaceWorker worker) {
         long returned = lastReturn;
         if (returned == 0 || now - returned < KEEP_NANOS) return;
+        NativeImage[] expired;
         synchronized (this) {
-            if (returned == lastReturn && spare != null) dispose(take().levels);
+            if (returned != lastReturn || spare == null) return;
+            expired = take().levels;
         }
+        worker.release(() -> dispose(expired));
     }
 
     @Override public synchronized void close() {
