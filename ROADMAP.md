@@ -65,9 +65,10 @@ files are unchanged.
    mounted round trips on 1.21.1 NeoForge and 1.20.1 Forge. Keep additional
    modpacks and acquisition of distant, untracked conductors under review.
 4. [Launcher verification #179](https://github.com/Delaser/RingWorld/issues/179).
-   Published 26.4 Fabric and NeoForge files match the archived 1.6.0
-   checksums in the public catalogue. Fresh Modrinth App discovery,
-   installation and installed-file checks remain before closing the
+   **Skipped by owner decision.** The owner confirmed that players can find
+   and install RingWorld through the Modrinth App. The public checksums for
+   26.4 Fabric and NeoForge match the archived 1.6.0 files. We skipped fresh
+   local installs and installed-file checks for the
    [qualification epic #168](https://github.com/Delaser/RingWorld/issues/168).
 
 ## 1.7 candidates
