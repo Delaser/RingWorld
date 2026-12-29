@@ -49,8 +49,11 @@ public final class RingWallShaderStyle {
     }
 
     public static int[] paletteColors(RingWallStyle style, ToIntFunction<BlockState> colorLookup) {
-        int[] colors = new int[100];
-        for (int roll = 0; roll < colors.length; roll++) {
+        boolean lamps = style.palette() == RingWallStyle.Palette.INDUSTRIAL;
+        int[] colors = new int[lamps ? 101 : 100];
+        if (lamps) colors[100] = colorLookup.applyAsInt(
+                net.minecraft.world.level.block.Blocks.SEA_LANTERN.defaultBlockState()) & 0xFFFFFF;
+        for (int roll = 0; roll < 100; roll++) {
             colors[roll] = colorLookup.applyAsInt(RingGenerationBoundary.styledRimBlockForRoll(style, roll)) & 0xFFFFFF;
         }
         return colors;

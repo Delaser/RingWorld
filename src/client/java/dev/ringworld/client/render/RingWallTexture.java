@@ -85,9 +85,12 @@ final class RingWallTexture {
         int[][] south = rowPairs(columns, rows);
         for (int firstStrip = 0; firstStrip < 4; firstStrip += 2) {
             int depth = firstStrip == 0 ? style.thicknessBlocks() - 1 : 0;
+            boolean lamps = palette.length == 101;
+            int[] crest = lamps ? new int[columns] : null;
             var materials = new IntUnaryOperator[columns];
             for (int col = 0; col < columns; col++) {
                 int x = xs[col];
+                if (lamps) crest[col] = top - RingWallPattern.topCollapseDepth(style, x, depth, circumference, seed);
                 materials[col] = style.equals(RingWallStyle.LEGACY)
                         ? y -> RingWallPattern.legacyMaterialRoll(x, y, atlas.geometry().minWidthZ() + depth)
                         : RingWallPattern.materialColumn(style, x, depth, circumference, seed);
@@ -107,7 +110,10 @@ final class RingWallTexture {
                 } else {
                     for (int col = 0; col < columns; col++) {
                         int roll = materials[col].applyAsInt(y);
-                        int base = 0xFF000000 | palette[roll];
+                        // Alpha stores inverse light coverage. Motifs replace occluded lamps.
+                        boolean lantern = lamps && y < crest[col]
+                                && RingWallPattern.seaLantern(style, xs[col], y, depth, circumference, seed);
+                        int base = lantern ? palette[100] & 0xFFFFFF : 0xFF000000 | palette[roll];
                         north[0][start + col] = relief && left[col] != null
                                 ? left[col].color(y, top, style.thicknessBlocks(), palette, base) : base;
                         if (legacy) south[0][start + col] = 0xff000000
@@ -117,7 +123,7 @@ final class RingWallTexture {
                     }
                     previousY = y;
                 }
-                // Opaque strips use the same box filter. Produce each parent
+                // Filter both colour and light coverage by area. Produce each parent
                 // as soon as its second child arrives, without reading back the image.
                 for (int level = 0; level < north.length; level++) {
                     int line = row >> level;
