@@ -586,9 +586,13 @@ Sodium tracks block and light availability separately from the Minecraft
 client chunk cache. At a coordinate shift RingWorld moves those flags via
 the renderer's existing removal and addition callbacks. Partial chunks keep
 their original flags. The first draw after that translation requests Sodium's
-immediate terrain path once, preventing a view of empty terrain while work
-is queued. This can add frame time at a shift. Ordinary seam crossings and
-subsequent draws keep their usual scheduling. If the renderer is present
+immediate terrain path once. With an asynchronous visibility pass, the task
+list can still belong to the old camera. For the two known 0.9.4 method
+signatures, finish the previous pass before scheduling the translated view
+and consume the new visibility results before submitting meshes. An unknown
+signature leaves that optional hook inactive. This wait can add frame time at
+a shift. Ordinary seam crossings and subsequent draws keep their usual
+scheduling. If the renderer is present
 but its per-level tracker accessor or status layout is unavailable, the
 client postpones the shift before touching the world. Clients without the
 renderer can still shift.
