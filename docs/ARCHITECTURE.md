@@ -456,6 +456,13 @@ they execute before vanilla queues the handler through its packet-thread
 guard. The queued game-thread replay performs the actual nearest-image
 mapping. Calls redirected later in the handler are already behind that guard.
 
+For an incoming chunk centre, `RingPacketView` uses the active camera in
+the current level. The rest of the inbound stream uses the installed
+storage centre so adjacent chunks stay together when the camera is
+opposite the body. Map blocks by their owner chunk. Player corrections
+still use the body and cannot displace a remote camera's window. See the
+[two-player check](REMOTE_CAMERA_98.md) for packet order and test cases.
+
 Outbound positional block packets are converted back to canonical positions
 by `ClientConnectionMixin`. This includes break/use, signs, pick-block and NBT
 queries, plus command, structure, jigsaw, test-block, and test-instance editor
@@ -807,18 +814,29 @@ When diagnosing a bug, first classify it:
 
 ## Per-client LOD display budget
 
-`RingClientLodTuning` owns one session-local `RingLodQuality`, selected by the
-Fabric/NeoForge client command `/ringworld lod`. The server still supplies the
-world-owned source resolution. Lowest/Low/Medium/High/Very High/Max target
-16/8/4/2/1/1-block display samples and 16/8/4/4/2/1-block mesh spacing.
-Only complete source Atlases are reduced: the texture worker point-samples the
-same integer anchors as source capture and preserves height, colour and light.
-Missing/finer source data is never invented. The texture and mesh consume one
-immutable derived snapshot, and the GPU device limits the texture budget.
-Changing the setting invalidates pending builds and local GPU resources; stale
-results are discarded by the existing generation checks. Disconnect resets the
-choice. No command packet changes server world settings or source Atlas data.
+`RingClientLodTuning` owns one session-local `RingLodQuality`. The RingWorld Map
+and `/ringworld lod` select the same setting on Fabric and NeoForge. New
+sessions, `/ringworld lod reset`, and disconnects all select **Medium**.
 
+| Detail | Target sample spacing | Target mesh spacing | Texture ceiling |
+|---|---:|---:|---:|
+| Low | 8 blocks | 8 blocks | 4,096 × 1,024 |
+| Medium | 2 blocks | 4 blocks | 16,384 × 1,024 |
+| High | 1 block | 1 block | 32,768 × 2,048 |
+
+These are targets. For example, a 512-block-wide ring has at most 128 mesh
+bands across its width, even on High. The GPU's maximum texture dimension
+also limits each axis. A larger texture cannot restore missing source detail.
+The [native comparisons](ATLAS_DEFAULT_349.md) cover the effect on play.
+
+The worker derives a coarser display grid from a complete Atlas. A display
+sample keeps height, colour and light at its source anchor and averages water
+coverage across the footprint. A device can impose a further limit on texture
+size. For High, the [texture filter](ATLAS_CAPS_349.md) then uses the centre
+height and combines material and light across the entire footprint. This
+preserves off-centre lights. The texture and mesh share the derived snapshot.
+Changing detail invalidates pending builds and local GPU resources. Generation
+checks discard stale results. The saved Atlas and server settings stay intact.
 
 ## Local LOD experiments — 2026-09-06
 

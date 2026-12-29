@@ -321,7 +321,7 @@ public final class RingSurfaceTextureRenderer {
                 inputs.wallHeightBlocks() > 0 ? inputs.savedStyle().thicknessBlocks() : 0);
         RingTerrainAtlas atlas = preparedSnapshot.atlas();
         long meshStarted = System.nanoTime();
-        RingSurfaceGpu.PackedMesh packed = null;
+        RingSurfacePackedMesh packed = null;
         RingSurfacePageKey.Layout layout = null;
         NativeImage[] wallImages = null;
         RingWallTexture.ContentKey nextWallTextureKey = null;
@@ -333,9 +333,8 @@ public final class RingSurfaceTextureRenderer {
                 RingSurfaceMesh.Mesh mesh = RingSurfaceMesh.build(atlas.geometry(), atlas, atlas.isComplete(),
                         inputs.referenceY(), inputs.wallTopY(), inputs.wallHeightBlocks(),
                         inputs.savedStyle(), inputs.seed(), profile, quality.usesSplitSurface(), patch);
-                packed = RingSurfaceGpu.packMesh(mesh, inputs.vertexColor());
-                var keys = RingSurfacePageKey.compute(packed.data().vertexBuffer(), packed.vertexCount(), packed.uniqueCounts());
-                layout = RingSurfacePageKey.Layout.resolve(mesh, keys, inputs.displayed());
+                packed = RingSurfacePackedMesh.pack(mesh, inputs.vertexColor());
+                layout = RingSurfacePageKey.Layout.resolve(mesh, packed.keys(), inputs.displayed());
                 int wallColumns = Math.min(16384, profile.textureColumns());
                 nextWallTextureKey = RingWallTexture.contentKey(atlas, inputs.savedStyle(), inputs.seed(),
                         inputs.bottomY(), inputs.wallTopY(), wallColumns, inputs.palette());
@@ -380,7 +379,7 @@ public final class RingSurfaceTextureRenderer {
 
     /** Native texture images plus their immutable source content. */
     private record TextureBuild(RingSurfaceBuildSnapshot snapshot, float fog,
-                                RingSurfaceStaging.Images images, RingSurfaceGpu.PackedMesh mesh, RingSurfacePageKey.Layout layout,
+                                RingSurfaceStaging.Images images, RingSurfacePackedMesh mesh, RingSurfacePageKey.Layout layout,
                                 NativeImage[] wallImages,
                                 RingWallTexture.ContentKey wallTextureKey) implements AutoCloseable {
         @Override
@@ -413,7 +412,7 @@ public final class RingSurfaceTextureRenderer {
                 var packed = build.mesh();
                 if (mesh == null) mesh = new RingSurfaceBuffers(build.layout());
                 long started = System.nanoTime();
-                uploadedPage = mesh.uploadNext(packed.data().vertexBuffer(), vertexBuffer);
+                uploadedPage = mesh.uploadNext(packed, vertexBuffer);
                 if (uploadedPage) {
                     flagRenderStall("mesh GPU page upload", started);
                     if (System.nanoTime() - started >= 1_000_000L) return true;

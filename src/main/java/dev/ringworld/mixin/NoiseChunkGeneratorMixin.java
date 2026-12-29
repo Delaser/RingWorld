@@ -245,7 +245,8 @@ abstract class NoiseChunkGeneratorMixin implements RingWorldGeneratorAccess, dev
             }
             ringworld$cachedRouter = RingNoiseRouter.wrap(
                     vanilla, ringworld$nether != null ? ringworld$nether : ringworld$geometry, ringworld$terrainNoiseMapping,
-                    ringworld$generationSettings, ringworld$generatorSeed, settings.value().seaLevel());
+                    ringworld$generationSettings, ringworld$generatorSeed, settings.value().seaLevel(),
+                    ((NoiseBasedChunkGenerator)(Object)this).getBiomeSource());
             ringworld$cachedClimateNoiseConfig = null;
             ringworld$cachedClimateSampler = null;
         }

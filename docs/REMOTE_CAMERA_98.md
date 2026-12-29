@@ -1,0 +1,114 @@
+# Following a remote camera across the ring
+
+A server can watch a remote location while the player's body stays still.
+On a ring 128 chunks around, the three neighbours 63, 64 and 65 are a
+continuous view. Projecting each separately around a body in chunk zero
+produces 63, 64 and −63. Vanilla's client storage sees the last chunk as
+127 chunks away from the centre and drops it.
+
+## Client rule
+
+1. Place an incoming watch centre near the active camera in the current level.
+2. Place the stream of chunks, lights, biomes, block edits, unloads and entity
+   updates around the installed storage centre. This also covers a delayed
+   camera update. Map a block via its owner chunk, preserving its local offset.
+3. Apply body corrections around the body. A correction can pre-empt the
+   pending centre only if we are watching the body and it changes chunks.
+4. Read the current storage on each operation. A disconnect, dimension change,
+   view-distance change or coordinate rebase can invalidate a retained reference.
+
+The shared helper is [RingPacketView](../src/client/java/dev/ringworld/client/chunk/RingPacketView.java).
+The change leaves server permissions, chunk tickets, player position and save
+coordinates alone. It assumes the camera occupies the primary watch stream.
+A mod that creates an extra client chunk store needs its own ownership check.
+The measurements below apply only to the tested integration.
+
+## Two-player replay
+
+Minecraft 26.4 Fabric Loader 0.20.1, Create 6.0.10-3 and SNR Fly Stable 1.6.
+A dedicated server and two clients used seed 297, an eight-chunk view and
+a 2,048 × 128 ring. The operator acquired the conductor with the real
+`startViewing` method. The harness moved the conductor under server control.
+An observer watched the five marker columns. This exercised possession and
+packet delivery without requiring a manually driven train.
+
+| Check | Original | Corrected |
+| --- | ---: | ---: |
+| Overworld out-of-range warnings on the operator | 344 | 0 |
+| Overworld steady ticks with all five camera chunks present | — | 249 |
+| Nether steady ticks with all five camera chunks present, 250 ms delay | — | 246 |
+| Nether marker updates received by each client | — | 25 of 25 |
+
+The Overworld route went through chunks 63, 64 and 65 and returned. The marked
+Nether used a 2,048 × 1,024 torus and crossed both axes from (63,31) through
+(64,32) to (65,33) and back. Each corrected run kept the camera view through
+153 body-position packets. Both clients saw the edits. All five final lamps
+were present on disk after each shutdown. The operator returned to the body,
+the ordinary negative seam and the nonperiodic End.
+
+The unmodified reference was `630662ed`. The specific corrected replay used
+`eeb8a0ab`, Fabric SHA-256
+`1cb39bf4a6a4d4f2d32ee1629b70e102a5fb52c49fcb8721adf5f228f6bb0fed`.
+The camera implementation is shared across the 26.x targets. This fixture
+does not establish equivalent runtime coverage on each loader or backport.
+
+## Repeat the check
+
+Use two disposable clients and a dedicated server. Set both client volumes
+to zero before launch. Give both clients the same mod versions and keep the
+server and client view distances at eight chunks. Validate chunk contents,
+since a non-null empty fallback can pass a presence test.
+
+1. Leave the operator at (3.5, 178, 16.5) and the observer at
+   (1031.5, 184, 35.5). Place test platforms at Y177. Acquire a stationary
+   conductor nearby at (40.5, 178, 33.5) before moving it remotely.
+   Use iron blocks in the two flanking chunks 61 and 67.
+2. Keep the operator's body still. Move the conductor to X 1016.5, 1032.5,
+   1048.5, 1032.5 and 1016.5 at Y178, Z33.5. At each stop replace all five
+   blocks at X 1000, 1016, 1032, 1048 and 1064, Y177, Z34, alternating
+   sea lanterns and diamond blocks. Start and finish with sea lanterns.
+3. Check all 25 edit packets on each client. The observer sees the same
+   five markers throughout. The operator reads five chunks **centred on
+   the camera**, so at the outer stops one flanking iron block replaces a
+   marker in that sample. Require each expected row to settle for at least
+   five consecutive ticks. Check the camera entity, storage centre and
+   body coordinates. Count rejected chunks and verify return to body view.
+4. For the Nether control, start the operator at Z3.5 and observer at Z525.5.
+   Move the remote camera diagonally by setting Z to X minus 512. Place each
+   marker at Z equal to its X minus 518. Delay the first chunk with light
+   following the centre packet for chunk 63 by 250 ms on the operator only.
+   The delay happens once. It does not simulate sustained network latency.
+5. Check the return to the body, view at (−6.5, −5.5) in the torus and
+   ordinary End coordinates (2112.5, 1360.5). Stop the server cleanly and
+   check the saved block states in the canonical chunks.
+
+## Backport comparison
+
+The older Steam ’n’ Rails builds have an additional chunk store. The
+backport implementations keep the body window and camera window distinct.
+A held camera, a live marker edit and the return to body view are separate
+checks. A successful `hasChunkAt` call by itself can miss an empty fallback.
+
+- On 1.21.1 NeoForge 21.1.268 with Create 6.0.10 and Steam ’n’ Rails
+  1.8.1, the operator initially rejected 169 chunks and saw none of the
+  marker changes. The repaired
+  pair on `e1de75a6` saw all five sets of five markers during a round trip
+  and dropped no chunks as out of range. The body stayed over stone in
+  the primary window. The remote view cleared on dismount.
+- On 1.20.1 Forge 47.4.32 with Create 6.0.8 and Steam ’n’ Rails
+  1.7.4, both clients saw all four sets of five edits on `64980b00`. The driver retained the expected
+  rendered X in 310 mounted samples. One commanded 32-block move produced
+  a speed warning. Movement checks remain enabled.
+
+These trials acquired a nearby conductor before moving it away. Direct
+acquisition of an untracked distant conductor failed in a 1.21.1 control
+without RingWorld too. Allow the initial chunks to arrive before judging
+marker visibility. On NeoForge, chunk packets may be inside a bundle.
+
+On the cold 1.21.1 run the last chunk (66, 2) arrived in a bundle at tick
+335 on the operator and 309 on the observer. Each saw the complete marker
+row one tick later. When the test waited for chunks before editing, the
+first update showed all five markers. The camera matched the requested X
+in all 320 samples on that run. Another run showed the previous X for
+one frame at a scripted move. These checks cover discrete server moves.
+They do not measure smoothness on a moving train.

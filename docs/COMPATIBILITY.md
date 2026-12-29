@@ -1,5 +1,14 @@
 # Compatibility contract
 
+## Development checks on 26.x
+
+- [Conductor camera](REMOTE_CAMERA_98.md) covers a primary remote watch
+  window on Fabric 26.4 with Create 6.0.10-3 and SNR Fly Stable 1.6.
+  A mod with its own secondary cache requires separate checks.
+- [HexLands Updated](../examples/README.md) has an opt-in Overworld preset
+  for new worlds with circumferences divisible by 2,048. Keep existing
+  worlds on the settings and generator they were created with.
+
 ## Compatibility priorities from CurseForge (22 November 2026)
 
 The [RingWorld comments](https://www.curseforge.com/minecraft/mc-mods/ringworld/comments) contain 54 posts, including replies. Several independent players describe incorrect shader-pack output. Others ask how to use Sodium, report invisible nearby walls, or ask whether a second distant-terrain renderer can coexist with the Ring Atlas.

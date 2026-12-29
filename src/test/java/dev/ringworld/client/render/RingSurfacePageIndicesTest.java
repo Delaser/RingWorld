@@ -6,6 +6,30 @@ import java.nio.ByteOrder;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingSurfacePageIndicesTest {
+    @Test void largeHighUsesBoundedBuildersWithoutSplittingOrRenumberingAnyPage() {
+        int page = RingSurfacePageIndices.PAGE_VERTICES;
+        int batch = page * RingSurfacePageIndices.Batches.PAGES;
+        for (int vertices : new int[]{3, page, batch - 3, batch, batch + 3, 0xffffff,
+                0xffffff + 3, 2 * 16_384 * 128 * 6 + 123}) {
+            var plan = new RingSurfacePageIndices.Batches(vertices);
+            int next = 0;
+            for (int i = 0; i < plan.batchCount(); i++) {
+                int count = plan.batchVertices(i);
+                assertTrue(count > 0 && count <= 0xffffff);
+                if (i + 1 < plan.batchCount()) assertEquals(0, count % page);
+                for (int j = 0; j < count; j += page) {
+                    int slot = plan.firstPage(i) + j / page;
+                    assertEquals(i, plan.batch(slot));
+                    assertEquals(j, plan.firstVertexInBatch(slot));
+                    assertEquals(next + j, slot * page);
+                }
+                next += count;
+            }
+            assertEquals(vertices, next);
+            assertEquals(Math.ceilDiv(vertices, page), plan.pageCount());
+        }
+    }
+
     @Test void expandsToTheExactByteStreamAcrossPagesIncludingDifferentUvsAndColours() {
         int page = RingSurfacePageIndices.PAGE_VERTICES;
         int count = page + 36;

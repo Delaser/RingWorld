@@ -1,5 +1,12 @@
 package dev.ringworld.world;
 
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderOwner;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.DensityFunctions;
 import net.minecraft.world.level.levelgen.NoiseRouter;
@@ -63,6 +70,46 @@ class RingCompiledNoiseTest {
         @Override public double maxValue() { return 1.0E9; }
         @Override public net.minecraft.util.KeyDispatchDataCodec<? extends DensityFunction> codec() {
             throw new UnsupportedOperationException();
+        }
+    }
+
+    // Models a 26.1 wrapper. 26.2's default SimpleFunction.mapChildren sees a leaf.
+    private record LegacySimple(DensityFunction child) implements DensityFunction.SimpleFunction {
+        @Override public double compute(FunctionContext pos) { return child.compute(pos); }
+        @Override public DensityFunction mapAll(Visitor visitor) { return new LegacySimple(child.mapAll(visitor)); }
+        @Override public double minValue() { return child.minValue(); }
+        @Override public double maxValue() { return child.maxValue(); }
+        @Override public net.minecraft.util.KeyDispatchDataCodec<? extends DensityFunction> codec() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    private static MultiNoiseBiomeSource preset(String id) {
+        var key = ResourceKey.create(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST, Identifier.parse(id));
+        HolderOwner<MultiNoiseBiomeSourceParameterList> owner = new HolderOwner<>() {};
+        return MultiNoiseBiomeSource.createFromPreset(Holder.Reference.createStandAlone(owner, key));
+    }
+
+    @Test
+    void onlyTheHeightFirstPresetOptsIntoLegacySimpleChildren() {
+        var g = new RingGeometry(128, 2048);
+        var leaf = new CoordinateLeaf();
+        var f = DensityFunctions.add(new LegacySimple(leaf), DensityFunctions.constant(1));
+        var router = new NoiseRouter(f, f, f, f, f, f, f, f, f, f, f, f, f, f, f);
+        var mapping = RingTerrainNoiseMapping.CURRENT;
+        var settings = RingWorldGenerationSettings.DEFAULT;
+        var baseline = RingNoiseRouter.wrap(router, g, mapping, settings, 297, 63).finalDensity();
+        var normal = RingNoiseRouter.wrap(router, g, mapping, settings, 297, 63,
+                preset("minecraft:overworld")).finalDensity();
+        var optedIn = RingNoiseRouter.wrap(router, g, mapping, settings, 297, 63,
+                preset("ringworld:overworld_height_first")).finalDensity();
+        var coordinates = RingNoiseCoordinates.forGeometry(g, mapping);
+        for (int x : new int[]{-1, 0, 7, 126, 2047, 2048, 2055, 6151}) {
+            var p = new DensityFunction.SinglePointContext(x, 51, -32);
+            var expected = new DensityFunction.SinglePointContext(
+                    coordinates.noiseX(x, -32), 51, coordinates.noiseZ(x, -32));
+            assertEquals(leaf.compute(expected) + 1, optedIn.compute(p));
+            assertEquals(baseline.compute(p), normal.compute(p));
         }
     }
 

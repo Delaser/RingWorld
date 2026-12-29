@@ -26,7 +26,7 @@ final class RingSurfaceBuffers implements AutoCloseable {
     }
 
     /** Leave identical pages in the displayed mesh until the entire build can publish. */
-    boolean uploadNext(ByteBuffer source, RingSurfaceBuffers displayed) {
+    boolean uploadNext(RingSurfacePackedMesh packed, RingSurfaceBuffers displayed) {
         while (nextPage < pages.length) {
             var key = keys[nextPage];
             if (layout.patch().skipsPage(nextPage)) {
@@ -43,7 +43,8 @@ final class RingSurfaceBuffers implements AutoCloseable {
                 continue;
             }
             int stride = key.stride();
-            int origin = source.position() + sourcePage * PAGE_VERTICES * stride;
+            ByteBuffer source = packed.page(sourcePage);
+            int origin = source.position();
             int vertices = key.unique() == 0 ? key.count() : key.unique();
             int length = vertices * stride;
             pages[nextPage] = RingSurfaceGpu.uploadPage(source.slice(origin, length),

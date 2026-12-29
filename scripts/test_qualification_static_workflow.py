@@ -24,6 +24,12 @@ class QualificationStaticWorkflowTest(unittest.TestCase):
         self.assertIn("scripts/test_capture_player_safety.py", job)
         self.assertEqual(2, source.count('- "scripts/test_capture_player_safety.py"'))
 
+    def test_hexlands_preset_and_test_changes_run_the_grid_check(self) -> None:
+        source = WORKFLOW.read_text(encoding="utf-8")
+        for path in ("examples/ringworld-hexlands/**", "scripts/test_hexlands_preset.py"):
+            self.assertEqual(2, source.count(f'- "{path}"'))
+        self.assertIn("scripts/test_hexlands_preset.py", source.split("python -m unittest")[-1])
+
     def test_workflow_uses_one_cross_platform_pure_python_command(self) -> None:
         source = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("PYTHONPATH: scripts", source)

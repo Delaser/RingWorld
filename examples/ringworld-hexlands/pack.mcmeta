@@ -1,0 +1,16 @@
+{
+  "pack": {
+    "description": "RingWorld & HexLands Updated | Overworld for 2048-block multiples",
+    "min_format": 101,
+    "max_format": 129
+  },
+  "overlays": {
+    "entries": [
+      {
+        "min_format": 101,
+        "max_format": 107,
+        "directory": "legacy"
+      }
+    ]
+  }
+}

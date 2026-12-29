@@ -14,6 +14,11 @@ import dev.ringworld.world.RingMonumentResolution;
 import dev.ringworld.world.RingNoiseCoordinates;
 import dev.ringworld.world.RingNavigationAccess;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
@@ -48,6 +53,9 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Server-authoritative seam and boundary behaviour. */
 public final class RingWorldServer {
+    private static final ResourceKey<MultiNoiseBiomeSourceParameterList> HEIGHT_FIRST =
+            ResourceKey.create(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST,
+                    Identifier.fromNamespaceAndPath(RingWorldMod.MOD_ID, "overworld_height_first"));
     private static final Map<UUID, TestProgress> TEST_PROGRESS = new HashMap<>();
     private static final Map<UUID, Integer> PLAYER_SEAM_CROSSINGS = new HashMap<>();
     private static final Map<UUID, Long> LAST_PLAYER_SEAM_CROSSING_TICK = new HashMap<>();
@@ -141,10 +149,15 @@ public final class RingWorldServer {
             access.ringworld$setWallStyle(wallStyle);
             access.ringworld$setGuaranteeStronghold(guaranteeStronghold);
             access.ringworld$setGenerationSettings(generationSettings, generatorSeed);
-            periodicClimateSampler = access.ringworld$getPeriodicClimateSampler(
-                    generatorState.randomState());
             oceanFloorHeight = (x, z) -> generator.getFirstOccupiedHeight(
                     x, z, Heightmap.Types.OCEAN_FLOOR_WG, world, generatorState.randomState());
+            // Some generators install their noise graph lazily on the first base-height query.
+            // Only presets opting into this parameter list may prime it before we cache climate.
+            if (generator.getBiomeSource() instanceof MultiNoiseBiomeSource source && source.stable(HEIGHT_FIRST)) {
+                oceanFloorHeight.applyAsInt(0, 0);
+            }
+            periodicClimateSampler = access.ringworld$getPeriodicClimateSampler(
+                    generatorState.randomState());
         }
         if (generatorState instanceof RingStructureStateAccess access) {
             access.ringworld$setStructurePolicy(geometry, policy, generationSettings.formatVersion() >= 2, generator.getSeaLevel(),

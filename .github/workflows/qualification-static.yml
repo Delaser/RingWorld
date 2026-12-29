@@ -8,6 +8,8 @@ on:
       - "scripts/minecraft_support_contract.py"
       - "scripts/test_minecraft_support_contract.py"
       - "scripts/test_minecraft_version_sources.py"
+      - "scripts/test_hexlands_preset.py"
+      - "examples/ringworld-hexlands/**"
       - "gradle/version-sources.gradle"
       - "src/versions/**"
       - "src/client/**"
@@ -53,6 +55,8 @@ on:
       - "scripts/minecraft_support_contract.py"
       - "scripts/test_minecraft_support_contract.py"
       - "scripts/test_minecraft_version_sources.py"
+      - "scripts/test_hexlands_preset.py"
+      - "examples/ringworld-hexlands/**"
       - "gradle/version-sources.gradle"
       - "src/versions/**"
       - "src/client/**"
@@ -145,6 +149,7 @@ jobs:
           scripts/test_validate_minecraft_version_matrix.py
           scripts/test_minecraft_support_contract.py
           scripts/test_minecraft_version_sources.py
+          scripts/test_hexlands_preset.py
           scripts/test_qualification_gradle_isolation.py
           scripts/test_qualification_metadata_ranges.py
           scripts/test_minecraft_qualification_ranges.py

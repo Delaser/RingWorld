@@ -235,6 +235,34 @@ class RingSurfaceWorkTest {
     }
 
     @Test
+    void cappedHighKeepsAnIsolatedLampAndWaterAtEveryPositionInTheLastTexel() {
+        var source = new RingTerrainAtlas(new RingGeometry(128, 1024), 17, 1);
+        for (int z = 0; z < source.rows(); z++)
+            for (int x = 0; x < source.columns(); x++) source.putCell(x, z, 64, 0x404040, 0);
+        for (int[] shape : new int[][]{{512, 128}, {256, 128}, {128, 128}, {341, 128}, {256, 64}}) {
+            int w = shape[0], h = shape[1];
+            int left = (w - 1) * source.columns() / w;
+            int top = (h - 1) * source.rows() / h;
+            var work = new RingSurfaceWork();
+            var plain = work.prepare(source.snapshot(), RingLodQuality.HIGH, w, h, null);
+            for (int z = top; z < source.rows(); z++) for (int x = left; x < source.columns(); x++) {
+                var edited = source.snapshot();
+                edited.putCell(x, z, 64, 0x223377, 15, 0x223377, 15);
+                var lit = work.prepare(edited, RingLodQuality.HIGH, w, h, null);
+                assertTrue(lit.updatedTexels() < w * h);
+                int expected = RingSurfaceLod.detailTexel(edited, w - 1, h - 1, w, h, 0, true);
+                assertTrue((expected >>> 24) > 0);
+                assertNotEquals(0x404040, expected & 0xFFFFFF);
+                assertEquals(expected, lit.pixels()[w * h - 1]);
+                assertEquals(0x404040, lit.pixels()[w * (h - 1)]);
+                assertArrayEquals(RingSurfacePixels.build(edited, edited, w, h, null), lit.pixels());
+                var restored = work.prepare(source.snapshot(), RingLodQuality.HIGH, w, h, null);
+                assertArrayEquals(plain.pixels(), restored.pixels());
+            }
+        }
+    }
+
+    @Test
     void crownEditsAtTheRimRefreshAcrossWrapAndReturnToPlainColor() {
         var a = new RingTerrainAtlas(new RingGeometry(128, 1024), 19, 1);
         for (int z = 0; z < a.rows(); z++)
