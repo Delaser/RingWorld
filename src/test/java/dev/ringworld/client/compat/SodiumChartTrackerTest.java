@@ -25,14 +25,16 @@ class SodiumChartTrackerTest {
     @Test void provisionalVisibilityLeavesTheRealFrameForTheUploadedMeshes() throws Throwable {
         SodiumChartTracker.prepareLists(java.lang.invoke.MethodHandles.lookup(), this, Sections.class,
                 Object.class, Object.class, "camera", "view", 47, true);
-        assertNotEquals(47, renderSectionManager.frame);
+        assertEquals(47, renderSectionManager.frame);
+        assertNotEquals(47, SodiumChartTracker.visibilityFrame(47, true));
+        assertEquals(47, SodiumChartTracker.visibilityFrame(47, false));
         assertNotEquals(0, renderSectionManager.frame);
         assertTrue(renderSectionManager.dirty);
         assertFalse(renderSectionManager.limited);
     }
 
-    @Test void onlyThePreliminaryPassUsesAtMostThreeChunks() {
-        assertEquals(48f, SodiumChartTracker.searchDistance(384f, true));
+    @Test void onlyThePreliminaryPassUsesAtMostEightChunks() {
+        assertEquals(128f, SodiumChartTracker.searchDistance(384f, true));
         assertEquals(32f, SodiumChartTracker.searchDistance(32f, true));
         assertEquals(384f, SodiumChartTracker.searchDistance(384f, false));
     }

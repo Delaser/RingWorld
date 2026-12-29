@@ -37,7 +37,8 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
                 if (node == null || node.methods.stream().noneMatch(m -> m.name.equals("runAsyncTasks")
                         && m.desc.equals("()V"))) return false;
                 for (var method : node.methods) {
-                    if (!method.name.equals("createTerrainRenderList")) continue;
+                    if (!method.name.equals("createTerrainRenderList") || !method.desc.endsWith(
+                            "Lme/jellysquid/mods/sodium/client/render/viewport/Viewport;IZ)V")) continue;
                     for (var instruction : method.instructions) {
                         if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode call
                                 && SodiumChartTracker.VISIBLE_CALL.equals("L" + call.owner + ";" + call.name + call.desc)) {

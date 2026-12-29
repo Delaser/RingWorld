@@ -46,8 +46,14 @@ public final class SodiumChartTracker {
         void ringworld$preparing(boolean preparing);
     }
 
+    // Only the visibility walk may borrow a distinct id. Embeddium rejects
+    // mesh uploads with a build time below the section's last built frame.
+    public static int visibilityFrame(int frame, boolean preparing) {
+        return preparing ? frame ^ Integer.MIN_VALUE : frame;
+    }
+
     public static float searchDistance(float distance, boolean preparing) {
-        return preparing ? Math.min(distance, 48.0f) : distance;
+        return preparing ? Math.min(distance, 128.0f) : distance;
     }
 
     /** Called only when the legacy renderer drains its async tasks on a translated frame. */
@@ -79,7 +85,7 @@ public final class SodiumChartTracker {
         // available for the post-upload traversal in the same display frame.
         limited.ringworld$preparing(true);
         try {
-            update.invoke(sections, camera, viewport, frame ^ Integer.MIN_VALUE, spectator);
+            update.invoke(sections, camera, viewport, frame, spectator);
         } finally {
             limited.ringworld$preparing(false);
             dirty.invoke(sections);
