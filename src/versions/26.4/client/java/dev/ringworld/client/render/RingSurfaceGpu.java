@@ -129,7 +129,7 @@ public final class RingSurfaceGpu {
     }
 
     public static java.util.function.Consumer<RenderPass> prepare(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
-                            GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred) {
+                            GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred, RingVoxelWindow.Draw voxels) {
         java.util.function.Consumer<RenderPass> draw = pass -> {
             pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE, pass.activeSubpass())); RenderSystem.bindDefaultUniforms(pass); pass.setUniform("DynamicTransforms", transforms);
             if (alternateUniforms != null) pass.setUniform(RingShaderContract.UNIFORM, alternateUniforms);
@@ -137,7 +137,19 @@ public final class RingSurfaceGpu {
             pass.setUniform("Sampler1", previous, RenderSystem.getSamplerCache().getSampler(AddressMode.REPEAT, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, true));
             pass.setUniform("Sampler2", client.gameRenderer.levelLightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.setUniform("Sampler3", walls, RenderSystem.getSamplerCache().getSampler(AddressMode.REPEAT, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, true));
-            if (offsets == null || first == end) {
+            if (voxels != null) {
+                int stop = offsets == null ? vertexCount : offsets[0];
+                if (voxels.first() < voxels.end()) {
+                    drawRange(pass, mesh, hidden, 0, voxels.first());
+                    drawRange(pass, mesh, hidden, voxels.end(), stop);
+                } else {
+                    drawRange(pass, mesh, hidden, voxels.end(), voxels.first());
+                    drawRange(pass, mesh, hidden, voxels.groundEnd(), stop);
+                }
+                for (var tile : voxels.tiles()) {
+                    drawRange(pass, tile.mesh(), tile.hidden(), 0, tile.mesh().layout.vertexCount());
+                }
+            } else if (offsets == null || first == end) {
                 drawRange(pass, mesh, hidden, 0, vertexCount);
             } else if (first < end) {
                 drawRange(pass, mesh, hidden, 0, offsets[0]);

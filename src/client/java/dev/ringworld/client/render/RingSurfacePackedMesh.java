@@ -23,12 +23,17 @@ final class RingSurfacePackedMesh implements AutoCloseable {
     private final RingSurfacePageKey[] keys;
 
     static RingSurfacePackedMesh pack(RingSurfaceMesh.Mesh mesh, int vertexArgb) {
-        var packed = new RingSurfacePackedMesh(mesh.packedVertexCount(), mesh.layerOffsets());
+        return pack(mesh.packedVertexCount(), mesh.layerOffsets(), vertexArgb, mesh::emitTriangles);
+    }
+
+    static RingSurfacePackedMesh pack(int count, int[] offsets, int vertexArgb,
+            java.util.function.Consumer<RingSurfaceMesh.VertexConsumer> emit) {
+        var packed = new RingSurfacePackedMesh(count, offsets);
         // The raw triangle list is temporary. Keep only the bytes the GPU
         // consumes, including the local indices, until the owner uploads them.
         try (var scratch = ByteBufferBuilder.exactlySized(Math.multiplyExact(packed.layout.batchVertices(0), STRIDE))) {
             var writer = packed.new Writer(vertexArgb, scratch);
-            mesh.emitTriangles(writer);
+            emit.accept(writer);
             if (writer.emitted != packed.vertexCount()) throw new IllegalStateException("surface vertex count mismatch");
             return packed;
         } catch (RuntimeException | Error failure) {

@@ -10,7 +10,7 @@ import java.util.BitSet;
  * variable-length geometry still matches the displayed snapshot.
  */
 public final class RingSurfacePatch {
-    static final RingSurfacePatch FULL = new RingSurfacePatch(null, null, 0, new BitSet(), null);
+    public static final RingSurfacePatch FULL = new RingSurfacePatch(null, null, 0, new BitSet(), null);
     private static final int GROUP = 16;
 
     /** One identity per 16 one-block source columns. Advancing a worker
@@ -241,6 +241,19 @@ public final class RingSurfacePatch {
                 if (!skipped.get(index++ / page)) out.vertex(x, y, z, u, v);
             }
         };
+    }
+
+    /** Compare samples including both boundary neighbours and the ring seam. */
+    public boolean sameStrip(RingSurfacePatch other, int start, int blocks) {
+        if (this == other && this != FULL) return true;
+        if (columns == null || other.columns == null || !layout.equals(other.layout)) return false;
+        int n = columns.groups.length;
+        if (other.columns.groups.length != n) return false;
+        for (int i = Math.floorDiv(start - 2, GROUP); i <= (start + blocks + 1) / GROUP; i++) {
+            int k = Math.floorMod(i, n);
+            if (columns.groups[k] != other.columns.groups[k]) return false;
+        }
+        return true;
     }
 
     public boolean skipsPage(int page) { return skipped.get(page); }
