@@ -2042,8 +2042,11 @@ Completion means:
 
 - Atlas surface jobs now prepare geometry and native vertex bytes on the serial surface worker using the same captured snapshot as texture pixels. Keep all GPU calls on the render thread and close packed/native data on stale, failed and abandoned results. Capture world/quality/wall inputs before scheduling. Do not reintroduce live client-state reads in worker texture/mesh preparation. GPU upload and owner-thread snapshot copies remain measured stutter sources; preserve >=16ms diagnostics and do not equate worker completion with hitch-free frame pacing.
 
-- Client LOD commands are now `low`, `medium`, `high` (old Low, High, Max budgets).
-  Server sampling is fixed at one block. Keep the three-level command tree
+- Client LOD commands are `low`, `medium`, `high`, `ultra`. Medium remains the default.
+  Ultra subscribes to optional live surface coverage only on supported worlds.
+  Keep extra coverage out of RWAT files. Test a same-height under-canopy edit,
+  the negative-X wrap, late packets and remote joins. See docs/ULTRA_ATLAS.md.
+  Server sampling is fixed at one block. Keep the four-level command tree
   identical on both loaders and avoid rebuilding an already selected level.
 - Lithium's `mixin.ai.poi.tasks` redirects collide with RingWorld's periodic
   POI lookup. Preserve the matching `lithium:options` overrides in Fabric and

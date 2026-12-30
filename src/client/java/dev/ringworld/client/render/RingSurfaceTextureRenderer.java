@@ -112,6 +112,8 @@ public final class RingSurfaceTextureRenderer {
         // for resurfacing, and leave real chunks to Minecraft's normal fog.
         if (staging != null) staging.expire(System.nanoTime(), BUILD_WORKER);
         if (view.fluid() == FogType.WATER) return;
+        if (view.primary() && RingClientLodTuning.quality() == RingLodQuality.ULTRA
+                && atlas == ClientRingState.terrainAtlas()) VOXELS.prime(atlas, camera);
         long resourceStarted = System.nanoTime();
         ensureResources(world, geometry, atlas);
         flagRenderStall("surface resource update (including allocation/release)", resourceStarted);
@@ -520,8 +522,10 @@ public final class RingSurfaceTextureRenderer {
                     RingWorldMod.LOGGER.info("RingWorld mesh reused {}/{} GPU pages", reused, vertexBuffer.pages.length);
                 }
             }
-            if (RingClientLodTuning.quality() == dev.ringworld.world.RingLodQuality.ULTRA) {
-                VOXELS.source(build.snapshot().atlas(), build.columns(), ClientRingState.wallStyle().thicknessBlocks());
+            if (RingClientLodTuning.quality() == RingLodQuality.ULTRA) {
+                if (DhAtlasSupport.displayedSource() == ClientRingState.terrainAtlas()) {
+                    VOXELS.source(build.snapshot().atlas(), build.columns(), ClientRingState.wallStyle().thicknessBlocks());
+                } else VOXELS.clear();
             }
             if (wall != null) {
                 if (wallTextureView != null) wallTextureView.close();

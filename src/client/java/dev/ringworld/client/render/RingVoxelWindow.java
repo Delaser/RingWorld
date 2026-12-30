@@ -40,6 +40,13 @@ final class RingVoxelWindow {
 
     RingVoxelWindow(RingSurfaceWorker worker) { this.worker = worker; }
 
+    /** Overlap cold reads with the existing whole-ring build. */
+    void prime(RingTerrainAtlas atlas, Vec3 eye) {
+        if (source != null || !atlas.isComplete() || atlas.sampleStep() != 1
+                || !RingUltraCoverage.supported(atlas.geometry())) return;
+        RingUltraClient.request(atlas.geometry(), atlas.worldHash(), RingUltraCoverage.center(atlas.geometry(), eye.x));
+    }
+
     void source(RingTerrainAtlas atlas, RingSurfacePatch.Columns patch, int rim) {
         if (!atlas.isComplete() || atlas.sampleStep() != 1
                 || !dev.ringworld.client.RingClientPayloadTransport.canSend(dev.ringworld.net.RingUltraRequest.ID)
@@ -219,8 +226,6 @@ final class RingVoxelWindow {
         int range = RingUltraCoverage.radius(geometry);
         int begin = Math.floorMod(live.center - range, length);
         int end = (live.center + range) % length;
-        Piece[] pieces = new Piece[loaded.size()];
-        int index = 0;
         var clip = new org.joml.Matrix4f(projection).mul(view)
                 .translate(0, (float)geometry.physicalRadiusAt(eye.y), (float)-eye.z)
                 .rotateZ((float)(-geometry.wrapX(eye.x) / geometry.radius()));
@@ -231,6 +236,8 @@ final class RingVoxelWindow {
             baseHidden.or(cachedHidden);
             return cachedDraw;
         }
+        Piece[] pieces = new Piece[loaded.size()];
+        int index = 0;
         var planes = new org.joml.Vector4f[4];
         for (int i = 0; i < 4; i++) planes[i] = clip.frustumPlane(i, new org.joml.Vector4f());
         boolean cull = baseHidden != null && geometry.radius() > 768 && Math.abs(eye.x) < 1048576

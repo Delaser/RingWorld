@@ -21,7 +21,7 @@ public final class RingUltraClient {
     private final long hash;
     private final RingGeometry geometry;
     private final int[][] chunks;
-    private final Object[] stamps;
+    private final Object[] stamps, westEdges;
     private int center = -1, count;
     private long started, heartbeat, bytes;
     private Snapshot snapshot;
@@ -31,6 +31,7 @@ public final class RingUltraClient {
         geometry = g;
         chunks = new int[g.circumferenceChunks() * g.widthChunks()][];
         stamps = new Object[g.circumferenceBlocks() / WIDTH];
+        westEdges = new Object[stamps.length];
     }
 
     static Snapshot request(RingGeometry g, long hash, int center) {
@@ -64,7 +65,7 @@ public final class RingUltraClient {
         }
         int expected = 2 * RingUltraCoverage.radius(geometry) / 16 * geometry.widthChunks();
         if (snapshot == null && count == expected) {
-            snapshot = new Snapshot(geometry, chunks.clone(), stamps.clone());
+            snapshot = new Snapshot(geometry, chunks.clone(), stamps.clone(), westEdges.clone());
             if (PROFILE) RingWorldMod.LOGGER.info("Ultra ready center={} chunks={} bytes={} elapsedMs={}",
                     center, count, bytes, (now - started) / 1e6);
         }
@@ -84,7 +85,9 @@ public final class RingUltraClient {
         if (Arrays.equals(chunks[offset], sample)) return;
         if (chunks[offset] == null) count++;
         chunks[offset] = sample;
-        stamps[x * 16 / WIDTH] = new Object();
+        int strip = x * 16 / WIDTH;
+        stamps[strip] = new Object();
+        if ((x + 1) * 16 % WIDTH == 0) westEdges[strip] = stamps[strip];
         snapshot = null;
     }
 
@@ -96,12 +99,12 @@ public final class RingUltraClient {
         }
     }
 
-    record Snapshot(RingGeometry geometry, int[][] chunks, Object[] stamps) {
+    record Snapshot(RingGeometry geometry, int[][] chunks, Object[] stamps, Object[] westEdges) {
         boolean same(Snapshot other, RingVoxelStrip.Tile tile) {
             int id = tile.x() / WIDTH;
             int west = Math.floorMod(id - 1, stamps.length);
             return other.stamps.length == stamps.length && stamps[id] == other.stamps[id]
-                    && (tile.previousStep() == 0 || stamps[west] == other.stamps[west]);
+                    && (tile.previousStep() == 0 || westEdges[west] == other.westEdges[west]);
         }
 
         int[] strip(RingVoxelStrip.Tile tile) {

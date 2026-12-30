@@ -755,7 +755,9 @@ public final class RingAtlasPregenerationService {
         WorldState state = WORLDS.get(world);
         LevelChunk chunk = saving instanceof ImposterProtoChunk wrapper ? wrapper.getWrapped()
                 : saving instanceof LevelChunk full ? full : null;
-        if (state == null || state.stopping || chunk == null || !state.recaptures.hasOutstanding()) return;
+        if (state == null || state.stopping || chunk == null) return;
+        RingUltraServer.beforeSave(world, chunk);
+        if (!state.recaptures.hasOutstanding()) return;
         var atlas = state.atlas;
         var pos = chunk.getPos();
         if (pos.x() < 0 || pos.x() >= atlas.geometry().circumferenceChunks()
@@ -772,7 +774,7 @@ public final class RingAtlasPregenerationService {
 
     /** A demoted holder can still own the completed LevelChunk in its lighting
      * view. Never request a ticket or sample an unfinished generation chunk. */
-    private static LevelChunk residentEditedChunk(ServerLevel world, int x, int z) {
+    static LevelChunk residentEditedChunk(ServerLevel world, int x, int z) {
         var source = world.getChunkSource();
         LevelChunk full = source.getChunkNow(x, z);
         if (full != null) return full;

@@ -36,7 +36,7 @@ final class RingUltraServer {
         final ServerPlayer player;
         final Set<ChunkPos> outgoing = new LinkedHashSet<>();
         final int session;
-        int center = -1;
+        int center = -1, sentCenter = -1;
         long expires;
         Watch(ServerPlayer player, int session) {
             this.player = player;
@@ -80,15 +80,13 @@ final class RingUltraServer {
             active.watches.put(player.getUUID(), watch);
         }
         if (watch.center != request.center()) {
-            int old = watch.center;
             watch.center = request.center();
-            active.recenter(watch, old);
+            active.changed = true;
         }
         watch.expires = world.getGameTime() + 300;
     }
 
     private void recenter(Watch w, int old) {
-        changed = true;
         w.outgoing.removeIf(p -> !contains(w.center, p));
         visit(w.center, p -> {
             if (cached.containsKey(p) && (old < 0 || !contains(old, p))) w.outgoing.add(p);
@@ -117,6 +115,19 @@ final class RingUltraServer {
         active.dirty.add(p);
     }
 
+    /** The last edit and eviction can happen in the same tick. The save
+     * callback still owns the live section even after holder demotion. */
+    static void beforeSave(ServerLevel world, net.minecraft.world.level.chunk.LevelChunk chunk) {
+        var a = ACTIVE.get(world);
+        if (a == null) return;
+        var pos = chunk.getPos();
+        if (!a.dirty.remove(pos)) return;
+        var pending = a.reads.remove(pos);
+        if (pending != null) pending.cancel(false);
+        a.queued.remove(pos);
+        a.publish(pos, new RingUltraSampler(chunk).capture());
+    }
+
     static void disconnect(ServerPlayer player) {
         for (var active : ACTIVE.values()) active.remove(player);
     }
@@ -141,9 +152,16 @@ final class RingUltraServer {
             a.changed = false;
             a.wanted.clear();
             a.queued.clear();
-            for (Watch w : a.watches.values()) a.visit(w.center, p -> {
-                if (a.wanted.add(p) && !a.cached.containsKey(p) && !a.reads.containsKey(p)) a.queued.add(p);
-            });
+            // Coalesce multiple moves before the tick into a single bounded window.
+            for (Watch w : a.watches.values()) {
+                if (w.center != w.sentCenter) {
+                    a.recenter(w, w.sentCenter);
+                    w.sentCenter = w.center;
+                }
+                a.visit(w.center, p -> {
+                    if (a.wanted.add(p) && !a.cached.containsKey(p) && !a.reads.containsKey(p)) a.queued.add(p);
+                });
+            }
             a.cached.keySet().retainAll(a.wanted);
             a.dirty.retainAll(a.wanted);
         }
@@ -173,7 +191,7 @@ final class RingUltraServer {
             var p = entry.getKey();
             it.remove();
             if (wanted.contains(p) && !dirty.contains(p)) {
-                if (source.getChunkNow(p.x(), p.z()) != null) dirty.add(p);
+                if (RingAtlasPregenerationService.residentEditedChunk(world, p.x(), p.z()) != null) dirty.add(p);
                 else publish(p, future.getNow(MISSING));
             }
         }
@@ -185,7 +203,7 @@ final class RingUltraServer {
             var p = pending.next();
             pending.remove();
             queued.remove(p);
-            var live = source.getChunkNow(p.x(), p.z());
+            var live = RingAtlasPregenerationService.residentEditedChunk(world, p.x(), p.z());
             var prior = reads.remove(p);
             if (prior != null) prior.cancel(false);
             if (live != null) publish(p, new RingUltraSampler(live).capture());

@@ -10,7 +10,7 @@ The server captures one sample per block for every world. World creation shows
 the source size but offers no quality selector. The 16,777,216-cell limit applies
 to this fixed source; reduce Around or Across if the ring exceeds it.
 
-Each player independently selects Low, Medium or High on the RingWorld Map or
+Each player independently selects Low, Medium, High or Ultra on the RingWorld Map or
 with `/ringworld lod`. Medium is the default and reset target. Changing detail
 does not alter generation settings or regenerate the server Atlas.
 
@@ -19,6 +19,7 @@ does not alter generation settings or regenerate the server Atlas.
 | Low | 8 blocks | 4,096×1,024 | 8 blocks |
 | Medium | 2 blocks | 16,384×1,024 | 4 blocks |
 | High | 1 block | 32,768×2,048 | 1 block |
+| [Ultra](ULTRA_ATLAS.md) | 1 block | 32,768×2,048 | High plus local voxel strips |
 
 Hardware texture limits can make several blocks share a texel. On a completed
 one-block Atlas, High keeps the terrain height at the texel centre and averages

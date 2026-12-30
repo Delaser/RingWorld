@@ -49,12 +49,12 @@ public final class RingSurfaceWork {
     /** Lets the staging cache share the same source array and memory limit. */
     public boolean retains(Prepared frame) { return previous != null && frame == previous; }
 
-    /** Page identities exist only for complete, incrementally tracked displays. */
     /** Include colour-only edits even when the ordinary height mesh is retained. */
     public RingSurfacePatch.Columns stripKeys(Prepared frame) {
         return retains(frame) ? columns : null;
     }
 
+    /** Page identities exist only for complete, incrementally tracked displays. */
     public RingSurfacePatch.Input meshInput(Prepared frame, int pageSize, int vertexArgb,
                                             RingSurfacePatch displayed) {
         return columns == null || !retains(frame) ? null

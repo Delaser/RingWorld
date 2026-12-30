@@ -144,11 +144,17 @@ The optional generation panel offers a continuous ring river and increased
 built-in structures, both Off by default. These choices are saved with the
 world. Archipelago is hidden for this release.
 
-Choose Low, Medium or High on the RingWorld Map or with `/ringworld lod`.
+Choose Low, Medium, High or Ultra on the RingWorld Map or with `/ringworld lod`.
 [Medium is the default](docs/ATLAS_DEFAULT_349.md). High adds finer terrain
 detail at the cost of more graphics memory and a longer wait for the distant
 ring on larger worlds. Each player can change detail independently. All
-three settings use the [same server Atlas](docs/OPTIONAL_WORLD_GENERATION.md).
+four settings use the [same server Atlas](docs/OPTIONAL_WORLD_GENERATION.md).
+
+**Ultra** adds stepped terrain, cliff faces and openings under trees around
+your position. It needs a complete, one-block Atlas and a server with Ultra
+support. While detail is arriving, the ring stays visible at High. Ultra uses
+additional GPU memory and downloads a moving window of surface data.
+[How Ultra works and when it falls back](docs/ULTRA_ATLAS.md).
 
 On the **Display** page, turn on **Sky fade** to reveal stars as you climb
 or look out over a rim wall. This optional effect works with the Atmosphere
@@ -329,14 +335,14 @@ Use `/ringworld atlascontrast` to see the current shader pack’s setting.
 such as `/ringworld atlascontrast 50` for half strength. Each client remembers the value
 for each shader pack and applies it immediately while shader support is enabled.
 
-Use `/ringworld lod low|medium|high` to select your local
+Use `/ringworld lod low|medium|high|ultra` to select your local
 LOD display budget. Medium draws the ground beneath tree crowns and short bridge spans
 in the transition to distant terrain. Use `/ringworld lod band 0.5` through
 `/ringworld lod band 2` to adjust its width while playing (default 2×).
 `/ringworld lod show` reports the selected level and the
-server source resolution; `/ringworld lod reset` follows the server default.
+server source resolution; `/ringworld lod reset` returns to Medium.
 The choice resets on disconnect. It changes local display samples, texture
-budget and mesh density, without changing terrain, server settings, or downloads.
+budget and mesh density without changing terrain or server settings.
 A client cannot recover finer terrain detail than the server Atlas contains.
 
 ### Distant Horizons
