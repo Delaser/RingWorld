@@ -25,8 +25,8 @@ class RingLodQualityTest {
         assertTrue(RingLodQuality.HIGH.usesSplitSurface());
     }
 
-    @Test void exposesOnlyTheThreeAgreedBudgets() {
-        assertArrayEquals(new String[]{"low", "medium", "high"},
+    @Test void ultraKeepsHighSourceResolutionAndAddsLiveDetail() {
+        assertArrayEquals(new String[]{"low", "medium", "high", "ultra"},
                 java.util.Arrays.stream(RingLodQuality.values()).map(RingLodQuality::command).toArray(String[]::new));
         assertEquals(RingLodQuality.ULTRA, RingLodQuality.HIGH.next());
         assertEquals(RingLodQuality.LOW, RingLodQuality.ULTRA.next());
