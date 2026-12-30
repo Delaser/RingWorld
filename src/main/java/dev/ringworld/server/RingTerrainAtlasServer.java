@@ -282,6 +282,7 @@ public final class RingTerrainAtlasServer {
         RingAtlasPregenerationService.load(world, allowBackgroundAutostart);
     }
     public static void unload(ServerLevel world) {
+        RingUltraServer.unload(world);
         RingAtlasPregenerationService.unload(world);
         STREAMS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PROGRESS_OBSERVERS.entrySet().removeIf(entry -> entry.getValue().world == world);
@@ -301,6 +302,7 @@ public final class RingTerrainAtlasServer {
             queueDirtyTiles(world, RingAtlasPregenerationService.drainDirtyTiles(world));
         }
         streamTiles(world);
+        RingUltraServer.tick(world, transport);
         publishObservedStatus(world);
     }
 
@@ -549,7 +551,12 @@ public final class RingTerrainAtlasServer {
     }
 
     /** Fabric lifecycle adapter calls this on disconnect so old observer state cannot leak into a new session. */
+    public static void requestUltra(ServerPlayer player, dev.ringworld.net.RingUltraRequest request) {
+        if (transport.canSend(player, dev.ringworld.net.RingUltraPayload.ID)) RingUltraServer.request(player, request);
+    }
+
     public static void clearPlayer(ServerPlayer player) {
+        RingUltraServer.disconnect(player);
         UUID playerId = player.getUUID();
         STREAMS.remove(playerId);
         PROGRESS_OBSERVERS.remove(playerId);

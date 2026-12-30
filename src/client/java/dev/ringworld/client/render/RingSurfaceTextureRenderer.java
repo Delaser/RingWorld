@@ -106,6 +106,7 @@ public final class RingSurfaceTextureRenderer {
     private static volatile long textureBuildGeneration;
     // Serial even across clear/reload: abandoned jobs cannot multiply peak native allocations.
     private static final RingSurfaceWorker BUILD_WORKER = new RingSurfaceWorker();
+    private static final RingVoxelWindow VOXELS = new RingVoxelWindow(BUILD_WORKER);
 
     private RingSurfaceTextureRenderer() { }
 
@@ -132,6 +133,8 @@ public final class RingSurfaceTextureRenderer {
         // world-hash boundary authoritative even if a callback is missed.
         if (atlas == null) return;
         long resourceStarted = System.nanoTime();
+        if (RingClientLodTuning.quality() == dev.ringworld.world.RingLodQuality.ULTRA
+                && atlas == ClientRingState.terrainAtlas()) VOXELS.prime(atlas, camera);
         ensureResources(geometry, atlas);
         flagRenderStall("surface resource update (including allocation/release)", resourceStarted);
         if (!geometry.equals(bufferedGeometry) || atlas.worldHash() != bufferedWorldHash
@@ -231,7 +234,8 @@ public final class RingSurfaceTextureRenderer {
             // until then its fragment shaders keep live chunks fully opaque.
             legacyProxyDrawnThisFrame = true;
             vertexBuffer.draw(modelView, RenderSystem.getProjectionMatrix(), shader,
-                    camera.x, geometry.circumferenceBlocks(), effectiveChunks);
+                    camera.x, geometry.circumferenceBlocks(), effectiveChunks,
+                    VOXELS.prepare(camera, modelView, RenderSystem.getProjectionMatrix(), RingDistortionTuning.enabled()));
         } finally {
             RenderSystem.setShaderColor(
                     previousRed, previousGreen, previousBlue, previousAlpha);
@@ -259,6 +263,10 @@ public final class RingSurfaceTextureRenderer {
         if (buildSnapshot == null) return;
         RingTerrainAtlas builtAtlas = buildSnapshot.atlas();
         boolean detailed = builtAtlas.isComplete();
+        if (RingClientLodTuning.quality() == dev.ringworld.world.RingLodQuality.ULTRA
+                && atlas == ClientRingState.terrainAtlas()) {
+            VOXELS.source(builtAtlas, ClientRingState.wallStyle().thicknessBlocks());
+        } else VOXELS.clear();
         bufferedGeometry = geometry;
         bufferedWorldHash = builtAtlas.worldHash();
         bufferedAtlasRevision = buildSnapshot.renderRevision();
@@ -868,7 +876,7 @@ public final class RingSurfaceTextureRenderer {
      * the coherent complete scene already displayed. Client-thread only. */
     public static boolean captureReady() {
         var atlas = DhAtlasSupport.displayedSource();
-        return atlas != null && atlas.isComplete() && shader != null
+        return VOXELS.ready() && atlas != null && atlas.isComplete() && shader != null
                 && vertexBuffer != null && vertexCount > 0 && surfaceTexture != null && bufferedMeshDetailed
                 && bufferedWorldHash == atlas.worldHash()
                 && bufferedGeometry != null && bufferedGeometry.equals(ClientRingState.geometry())
@@ -882,6 +890,7 @@ public final class RingSurfaceTextureRenderer {
     }
 
     public static void clear() {
+        VOXELS.clear();
         DhAtlasSupport.clear();
         textureBuildGeneration++;
         StagedTextureBuild staged = stagedTextureBuild;

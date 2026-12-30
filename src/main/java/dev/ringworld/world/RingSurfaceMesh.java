@@ -279,6 +279,7 @@ public final class RingSurfaceMesh {
         private final int[] upperSideColor;
         private final BitSet dryQuads = new BitSet();
         private final BitSet waterQuads = new BitSet();
+        private final BitSet alternateDiagonal = new BitSet();
         private final double steepHeightThreshold;
         private final RingGeometry geometry;
         private final boolean bridgeRims;
@@ -555,28 +556,75 @@ public final class RingSurfaceMesh {
         }
 
         private void classifyFootprints(RingTerrainAtlas atlas, boolean mediumDetail) {
+            boolean fit = layers != null && atlas.isComplete();
+            // A whole Large longitude touches hundreds of separate row pages. Finish
+            // neighbouring cells while the same height and material rows are hot.
+            for (int row = 0; row < bands; row += 4) {
+                classifyRows(atlas, mediumDetail, fit, row, Math.min(row + 4, bands));
+            }
+        }
+
+        private void classifyRows(RingTerrainAtlas atlas, boolean mediumDetail, boolean fit,
+                                  int startBand, int endBand) {
             for (int segment = 0; segment < segments; segment++) {
                 if (patch.skipsSegment(segment)) continue;
                 // Inspect the entire footprint including its bilinear texture neighbours, across the X seam.
                 int left = (int)Math.floor((double)segment * atlas.columns() / segments - atlas.sampleCenterInCells());
                 int right = (int)Math.ceil((double)(segment + 1) * atlas.columns() / segments - atlas.sampleCenterInCells());
-                for (int band = 0; band < bands; band++) {
+                for (int band = startBand; band < endBand; band++) {
                     int a = index(segment, band), b = a + 1;
                     int d = index(segment, band + 1), c = d + 1;
                     float min = Math.min(Math.min(heights[a], heights[b]), Math.min(heights[c], heights[d]));
                     float max = Math.max(Math.max(heights[a], heights[b]), Math.max(heights[c], heights[d]));
                     boolean flat = max == min;
-                    if (!flat && !(mediumDetail && max - min >= steepHeightThreshold)) continue;
+                    boolean steep = max - min >= steepHeightThreshold;
+                    boolean candidate = fit && steep && band > 0 && band + 1 < bands
+                            && Math.abs((heights[a] + heights[c]) - (heights[b] + heights[d])) >= 1.0F
+                            && !hasLayer(segment, band);
+                    if (!flat && !(mediumDetail && steep) && !candidate) continue;
                     int first = Math.max(0, (int)Math.floor(textureV[band] * atlas.rows() - atlas.sampleCenterInCells()));
                     int last = Math.min(atlas.rows() - 1, (int)Math.ceil(textureV[band + 1] * atlas.rows() - atlas.sampleCenterInCells()));
                     int quad = band + segment * bands;
                     if (flat) {
                         if (waterFootprint(atlas, left, right, first, last)) waterQuads.set(quad);
-                    } else if (dryFootprint(atlas, left, right, first, last)) {
-                        dryQuads.set(quad);
+                    } else {
+                        if (mediumDetail) {
+                            if (!dryFootprint(atlas, left, right, first, last)) continue;
+                            dryQuads.set(quad);
+                        }
+                        if (candidate && preferOtherDiagonal(atlas, segment, band, left, right, first, last,
+                                heights[a], heights[b], heights[c], heights[d])) alternateDiagonal.set(quad);
                     }
                 }
             }
+        }
+
+        // Fit the two possible triangles to the captured columns in unrolled ring space.
+        // A shared edge is identical for both choices. Only interior samples vote, and
+        // ties keep the old split. No camera dependence or neighbouring page state.
+        private boolean preferOtherDiagonal(RingTerrainAtlas atlas, int segment, int band,
+                                            int left, int right, int first, int last,
+                                            double a, double b, double c, double d) {
+            double x0 = (double)segment * atlas.columns() / segments - atlas.sampleCenterInCells();
+            double z0 = (double)textureV[band] * atlas.rows() - atlas.sampleCenterInCells();
+            double dz = ((double)textureV[band + 1] - textureV[band]) * atlas.rows();
+            if (dz <= 0.0) return false;
+            double twist = (a + c) - (b + d);
+            double gain = 0.0;
+            for (int row = first; row <= last; row++) {
+                double v = (row - z0) / dz;
+                for (int col = left; col <= right; col++) {
+                    int height = atlas.fitHeight(col, row);
+                    if (height == Integer.MIN_VALUE) return false;
+                    double u = (col - x0) * segments / atlas.columns();
+                    if (u <= 0 || u >= 1 || v <= 0 || v >= 1) continue;
+                    double plane = a + u * (b - a) + v * (d - a) - height;
+                    double ac = plane + twist * Math.min(u, v);
+                    double bd = plane + twist * Math.max(0.0, u + v - 1.0);
+                    gain += ac * ac - bd * bd;
+                }
+            }
+            return gain > 1.0e-6;
         }
 
         private static boolean waterFootprint(RingTerrainAtlas atlas, int left, int right, int first, int last) {
@@ -624,6 +672,17 @@ public final class RingSurfaceMesh {
                     int d = index(segment, band + 1), c = d + 1;
                     boolean dry = dryQuads.get(segment * bands + band);
                     float tag = surfaceTag(segment, band);
+                    if (alternateDiagonal.get(segment * bands + band)) {
+                        int first = triangleColorIndex(a, b, d, dry);
+                        int second = triangleColorIndex(b, c, d, dry);
+                        emitVertex(consumer, a, segment, band, first, tag);
+                        emitVertex(consumer, b, segment + 1, band, first, tag);
+                        emitVertex(consumer, d, segment, band + 1, first, tag);
+                        emitVertex(consumer, b, segment + 1, band, second, tag);
+                        emitVertex(consumer, c, segment + 1, band + 1, second, tag);
+                        emitVertex(consumer, d, segment, band + 1, second, tag);
+                        continue;
+                    }
                     // Keep the logical grid coordinates alongside compact array slots.
                     // Both triangles can use them directly, including at a page edge.
                     int first = triangleColorIndex(a, b, c, dry);
@@ -739,8 +798,8 @@ public final class RingSurfaceMesh {
 
         /**
          * Returns one emitted triangle-list vertex for focused continuity
-         * tests. The ordering is north-west, north-east, south-east,
-         * north-west, south-east, south-west.
+         * tests. Clockwise lattice corners A, B, C, D start at north-west.
+         * Triangles are ABC/ACD or ABD/BCD according to the terrain fit.
          */
         public Vertex triangleVertex(int segment, int band, int vertex) {
             if (segment < 0 || segment >= segments || band < 0 || band >= bands) {
@@ -752,9 +811,18 @@ public final class RingSurfaceMesh {
             }
             int a = index(segment, band), b = index(segment + 1, band);
             int c = index(segment + 1, band + 1), d = index(segment, band + 1);
-            int point = switch (vertex) { case 0, 3 -> a; case 1 -> b; case 2, 4 -> c; default -> d; };
+            boolean alternate = alternateDiagonal.get(segment * bands + band);
+            int point = switch (vertex) {
+                case 0 -> a;
+                case 1 -> b;
+                case 2 -> alternate ? d : c;
+                case 3 -> alternate ? b : a;
+                case 4 -> c;
+                default -> d;
+            };
             boolean dry = dryQuads.get(segment * bands + band);
-            int color = vertex < 3 ? triangleColorIndex(a, b, c, dry) : triangleColorIndex(a, c, d, dry);
+            int color = vertex < 3 ? triangleColorIndex(a, b, alternate ? d : c, dry)
+                    : triangleColorIndex(alternate ? b : a, c, d, dry);
             int x = point == b || point == c ? segment + 1 : segment;
             int z = point == c || point == d ? band + 1 : band;
             return new Vertex(positionsX[point], positionsY[point], positionsZ[z],

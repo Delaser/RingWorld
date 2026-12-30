@@ -17,6 +17,8 @@ import dev.ringworld.net.RingTerrainAtlasMetadataPayload;
 import dev.ringworld.net.RingTerrainAtlasRequestPayload;
 import dev.ringworld.net.RingTerrainAtlasRevisionPayload;
 import dev.ringworld.net.RingTerrainAtlasTilePayload;
+import dev.ringworld.net.RingUltraRequest;
+import dev.ringworld.net.RingUltraPayload;
 import dev.ringworld.net.RingTerrainPreviewPayload;
 import dev.ringworld.server.RingWorldMultiplayerTest;
 import dev.ringworld.server.RingTerrainAtlasServer;
@@ -76,6 +78,15 @@ public final class NeoForgeRingWorldNetworking {
         registrar.playToServer(RingAtlasPregenerationControlPayload.ID,
                 RingAtlasPregenerationControlPayload.CODEC,
                 NeoForgeRingWorldNetworking::handleAtlasControl);
+        var optional = registrar.optional();
+        optional.playToClient(RingUltraPayload.ID, RingUltraPayload.CODEC,
+                NeoForgeRingWorldNetworking::handleClientPayload);
+        optional.playToServer(RingUltraRequest.ID, RingUltraRequest.CODEC, (payload, context) ->
+                context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player && requireAcknowledged(player, context)) {
+                        RingTerrainAtlasServer.requestUltra(player, payload);
+                    }
+                }));
     }
 
     public static void configureClientPayloadHandler(
