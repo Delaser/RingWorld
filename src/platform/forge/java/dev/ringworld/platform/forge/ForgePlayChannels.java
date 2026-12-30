@@ -37,8 +37,9 @@ public final class ForgePlayChannels implements RingTerrainAtlasServer.PayloadTr
     private EventNetworkChannel create(RingPayload.Type<?> type) {
         boolean optional = type == RingAtlasBatchPayload.ID || type == RingAtlasBatchReceipt.ID
                 || type == RingUltraPayload.ID || type == RingUltraRequest.ID;
-        java.util.function.Predicate<String> compatible = version ->
-                "1".equals(version) || (optional && NetworkRegistry.ABSENT.equals(version));
+        // Forge passes the missing channel's version string, not its ChannelData record.
+        java.util.function.Predicate<String> compatible = optional
+                ? NetworkRegistry.acceptMissingOr("1") : "1"::equals;
         EventNetworkChannel channel = NetworkRegistry.newEventChannel(type.id(), () -> "1", compatible, compatible);
         channels.put(type, channel);
         return channel;
