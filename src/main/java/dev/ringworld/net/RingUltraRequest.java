@@ -12,7 +12,7 @@ public record RingUltraRequest(long worldHash, int session, int center) implemen
     public static final Type<RingUltraRequest> ID = new Type<>(ResourceLocation.fromNamespaceAndPath(
             RingWorldMod.MOD_ID, "ultra_request_v1"));
     public static final StreamCodec<RegistryFriendlyByteBuf, RingUltraRequest> CODEC = StreamCodec.composite(
-            ByteBufCodecs.LONG, RingUltraRequest::worldHash,
+            RingWireCodecs.LONG, RingUltraRequest::worldHash,
             ByteBufCodecs.VAR_INT, RingUltraRequest::session,
             ByteBufCodecs.VAR_INT, RingUltraRequest::center, RingUltraRequest::new);
 

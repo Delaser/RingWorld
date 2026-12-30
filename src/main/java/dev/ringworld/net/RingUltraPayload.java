@@ -21,7 +21,7 @@ public record RingUltraPayload(long worldHash, int session, byte[] bytes) implem
     public static final Type<RingUltraPayload> ID = new Type<>(ResourceLocation.fromNamespaceAndPath(
             RingWorldMod.MOD_ID, "ultra_cover_v1"));
     public static final StreamCodec<RegistryFriendlyByteBuf, RingUltraPayload> CODEC = StreamCodec.composite(
-            ByteBufCodecs.LONG, RingUltraPayload::worldHash, ByteBufCodecs.VAR_INT, RingUltraPayload::session,
+            RingWireCodecs.LONG, RingUltraPayload::worldHash, ByteBufCodecs.VAR_INT, RingUltraPayload::session,
             ByteBufCodecs.byteArray(MAX + 128), RingUltraPayload::bytes, RingUltraPayload::new);
 
     @Override public Type<? extends CustomPacketPayload> type() { return ID; }

@@ -13,7 +13,7 @@ public record RingAtlasBatchReceipt(long worldHash, int stream, int sequence, bo
     public static final Type<RingAtlasBatchReceipt> ID = new Type<>(ResourceLocation.fromNamespaceAndPath(
             RingWorldMod.MOD_ID, "terrain_atlas_batch_receipt_v1"));
     public static final StreamCodec<RegistryFriendlyByteBuf, RingAtlasBatchReceipt> CODEC = StreamCodec.composite(
-            ByteBufCodecs.LONG, RingAtlasBatchReceipt::worldHash,
+            RingWireCodecs.LONG, RingAtlasBatchReceipt::worldHash,
             ByteBufCodecs.VAR_INT, RingAtlasBatchReceipt::stream,
             ByteBufCodecs.VAR_INT, RingAtlasBatchReceipt::sequence,
             ByteBufCodecs.BOOL, RingAtlasBatchReceipt::accepted,

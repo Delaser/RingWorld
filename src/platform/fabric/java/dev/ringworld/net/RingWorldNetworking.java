@@ -37,11 +37,11 @@ public final class RingWorldNetworking {
         PayloadTypeRegistry.playS2C().register(RingTerrainAtlasMetadataPayload.ID, RingTerrainAtlasMetadataPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RingTerrainAtlasTilePayload.ID, RingTerrainAtlasTilePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RingTerrainAtlasRevisionPayload.ID,
+                RingTerrainAtlasRevisionPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RingAtlasBatchPayload.ID, RingAtlasBatchPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RingAtlasBatchReceipt.ID, RingAtlasBatchReceipt.CODEC);
         PayloadTypeRegistry.playS2C().register(RingUltraPayload.ID, RingUltraPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RingUltraRequest.ID, RingUltraRequest.CODEC);
-                RingTerrainAtlasRevisionPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RingTerrainAtlasRequestPayload.ID, RingTerrainAtlasRequestPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RingAtlasPregenerationStatusRequestPayload.ID,
                 RingAtlasPregenerationStatusRequestPayload.CODEC);
