@@ -127,6 +127,16 @@ public final class RingSurfacePixels {
                 int layer = source.cellLayer(x | 1, z | 1);
                 if (layer == 0 || (layer & 0x8000) != 0 || source.cellWaterCoverage(x, z) > 0) return rgb;
                 amount = shade(x, z, source.cellHeight(x | 1, z | 1));
+            } else if (span == 2) {
+                // A Medium texel covers exactly one pair, with a single
+                // shared odd-column anchor and no partial footprint.
+                int left = x * 2;
+                int layer = source.cellLayer(left + 1, z | 1);
+                if (layer == 0 || (layer & 0x8000) != 0
+                        || source.cellWaterCoverage(left, z) > 0
+                        || source.cellWaterCoverage(left + 1, z) > 0) return rgb;
+                int top = source.cellHeight(left + 1, z | 1);
+                amount = (shade(left, z, top) + shade(left + 1, z, top)) / 2;
             } else if (span > 1) {
                 amount = region(x * span, (x + 1) * span, z, z + 1);
             } else {

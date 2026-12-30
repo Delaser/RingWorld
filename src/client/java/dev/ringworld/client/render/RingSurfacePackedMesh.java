@@ -3,8 +3,8 @@ package dev.ringworld.client.render;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
 import dev.ringworld.world.RingSurfaceMesh;
+import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 
@@ -19,13 +19,15 @@ final class RingSurfacePackedMesh implements AutoCloseable {
 
     private final RingSurfacePageIndices.Batches layout;
     private final int[] layerOffsets;
-    private final Batch[] batches;
+    private final ByteBuffer[] pages;
     private final RingSurfacePageKey[] keys;
 
     static RingSurfacePackedMesh pack(RingSurfaceMesh.Mesh mesh, int vertexArgb) {
         var packed = new RingSurfacePackedMesh(mesh.packedVertexCount(), mesh.layerOffsets());
-        try {
-            var writer = packed.new Writer(vertexArgb);
+        // The raw triangle list is temporary. Keep only the bytes the GPU
+        // consumes, including the local indices, until the owner uploads them.
+        try (var scratch = ByteBufferBuilder.exactlySized(Math.multiplyExact(packed.layout.batchVertices(0), STRIDE))) {
+            var writer = packed.new Writer(vertexArgb, scratch);
             mesh.emitTriangles(writer);
             if (writer.emitted != packed.vertexCount()) throw new IllegalStateException("surface vertex count mismatch");
             return packed;
@@ -39,7 +41,7 @@ final class RingSurfacePackedMesh implements AutoCloseable {
         layout = new RingSurfacePageIndices.Batches(count);
         layerOffsets = offsets;
         keys = new RingSurfacePageKey[layout.pageCount()];
-        batches = new Batch[layout.batchCount()];
+        pages = new ByteBuffer[keys.length];
     }
 
     int vertexCount() { return layout.vertices(); }
@@ -48,21 +50,22 @@ final class RingSurfacePackedMesh implements AutoCloseable {
 
     /** Source slots exclude retained pages. A batch's last page may be short. */
     ByteBuffer page(int sourcePage) {
-        int count = keys[sourcePage].count();
-        var buffer = batches[layout.batch(sourcePage)].data.vertexBuffer();
-        int offset = layout.firstVertexInBatch(sourcePage) * STRIDE;
-        return buffer.slice(buffer.position() + offset, count * STRIDE);
+        return pages[sourcePage].slice();
     }
 
     private final class Writer implements RingSurfaceMesh.VertexConsumer {
         private final int baseColor;
+        private final ByteBufferBuilder scratch;
         private int color;
         private int emitted;
         private int remaining;
         private int batchIndex;
         private BufferBuilder builder;
 
-        Writer(int argb) { color = baseColor = argb; }
+        Writer(int argb, ByteBufferBuilder scratch) {
+            color = baseColor = argb;
+            this.scratch = scratch;
+        }
 
         @Override public void sideColor(int rgb) { color = rgb < 0 ? baseColor : 0xFF000000 | rgb; }
 
@@ -70,41 +73,37 @@ final class RingSurfacePackedMesh implements AutoCloseable {
             if (remaining == 0) {
                 if (emitted == vertexCount()) throw new IllegalStateException("too many surface vertices");
                 remaining = layout.batchVertices(batchIndex);
-                var batch = new Batch(remaining);
-                batches[batchIndex] = batch;
-                builder = RingSurfaceGpu.triangleBuilder(batch.allocator, DefaultVertexFormat.POSITION_TEX_COLOR);
+                builder = RingSurfaceGpu.triangleBuilder(scratch, DefaultVertexFormat.POSITION_TEX_COLOR);
             }
             builder.addVertex(x, y, z).setUv(u, v).setColor(color);
             emitted++;
             if (--remaining == 0) {
-                var batch = batches[batchIndex];
-                batch.data = builder.buildOrThrow();
-                var bytes = batch.data.vertexBuffer();
-                int[] unique = RingSurfacePageIndices.pack(bytes, batch.vertices, STRIDE);
-                var local = RingSurfacePageKey.compute(bytes, batch.vertices, unique);
-                System.arraycopy(local, 0, keys, layout.firstPage(batchIndex), local.length);
+                try (var batch = builder.buildOrThrow()) {
+                    var bytes = batch.vertexBuffer();
+                    int count = layout.batchVertices(batchIndex);
+                    int[] unique = RingSurfacePageIndices.pack(bytes, count, STRIDE);
+                    var local = RingSurfacePageKey.compute(bytes, count, unique);
+                    for (int i = 0; i < local.length; i++) {
+                        int page = layout.firstPage(batchIndex) + i;
+                        keys[page] = local[i];
+                        int size = local[i].uploadBytes();
+                        // Transfer ownership before the copy so pack() also
+                        // releases a partially written page on failure.
+                        pages[page] = MemoryUtil.memAlloc(size);
+                        int offset = layout.firstVertexInBatch(page) * STRIDE;
+                        pages[page].put(0, bytes, bytes.position() + offset, size);
+                    }
+                }
                 batchIndex++;
                 builder = null;
             }
         }
     }
 
-    private static final class Batch implements AutoCloseable {
-        final int vertices;
-        final ByteBufferBuilder allocator;
-        MeshData data;
-
-        Batch(int vertices) {
-            this.vertices = vertices;
-            allocator = ByteBufferBuilder.exactlySized(Math.multiplyExact(vertices, STRIDE));
-        }
-
-        @Override public void close() {
-            try { if (data != null) data.close(); } finally { allocator.close(); }
-        }
-    }
-
     @Override public void close() {
-        for (var batch : batches) if (batch != null) batch.close();
+        for (int i = 0; i < pages.length; i++) {
+            if (pages[i] != null) MemoryUtil.memFree(pages[i]);
+            pages[i] = null;
+        }
     }
 }

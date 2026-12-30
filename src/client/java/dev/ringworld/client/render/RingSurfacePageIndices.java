@@ -19,7 +19,8 @@ final class RingSurfacePageIndices {
     /** A builder must end on a page boundary before Minecraft's vertex limit.
      * Each page is an independent triangle list with local 16-bit indices. */
     record Batches(int vertices) {
-        static final int PAGES = 32;
+        // Reuse a single 27 MiB raw triangle buffer for the whole mesh.
+        static final int PAGES = 8;
         private static final int VERTICES = PAGES * PAGE_VERTICES;
 
         Batches {
