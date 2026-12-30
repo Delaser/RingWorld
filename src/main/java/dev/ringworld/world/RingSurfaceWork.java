@@ -49,6 +49,11 @@ public final class RingSurfaceWork {
     /** Lets the staging cache share the same source array and memory limit. */
     public boolean retains(Prepared frame) { return previous != null && frame == previous; }
 
+    /** Include colour-only edits even when the ordinary height mesh is retained. */
+    public RingSurfacePatch.Columns stripKeys(Prepared frame) {
+        return retains(frame) ? columns : null;
+    }
+
     /** Page identities exist only for complete, incrementally tracked displays. */
     public RingSurfacePatch.Input meshInput(Prepared frame, int pageSize, int vertexArgb,
                                             RingSurfacePatch displayed) {
@@ -91,7 +96,7 @@ public final class RingSurfaceWork {
         // A complete one-to-one High image shares its display grid with the
         // source. Its extra pixels cost less than the Medium grid they replace.
         // Keep the same source bound, including on smaller heaps.
-        boolean directHigh = complete && quality == RingLodQuality.HIGH && direct;
+        boolean directHigh = complete && (quality == RingLodQuality.HIGH || quality == RingLodQuality.ULTRA) && direct;
         boolean eligible = quality != null && source.cellCount() <= 2 * incrementalLimit
                 && (cells <= incrementalLimit || directHigh);
         // Kept frames and their GPU mip staging require immutable pixels.

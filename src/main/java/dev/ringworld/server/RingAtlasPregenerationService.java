@@ -312,6 +312,7 @@ public final class RingAtlasPregenerationService {
                     && position.z >= geometry.minChunkZ()
                     && position.z < geometry.minChunkZ() + geometry.widthChunks()) {
                 state.loadedChunks.enqueue(position.x, position.z);
+                RingUltraServer.invalidate(world, position.x, position.z);
             }
         }
     }
@@ -368,6 +369,9 @@ public final class RingAtlasPregenerationService {
                 atlas.geometry(), atlas.sampleStep(), position.getX(), position.getZ()).orElse(null);
         if (cell == null || !atlas.hasCell(cell.column(), cell.row())) return;
         int storedHeight = atlas.cellHeight(cell.column(), cell.row());
+        if (atlas.sampleStep() == 1 && position.getY() >= storedHeight - 96) {
+            RingUltraServer.invalidate(world, cell.column() >> 4, (cell.row() + atlas.geometry().minWidthZ()) >> 4);
+        }
         boolean reachesStoredSurface = RingAtlasSurfaceInvalidation.mayAffectSurface(position.getY(), storedHeight);
         // A new platform below foliage can create the first eligible span in a formerly
         // empty column. Check the bounded anchor even if there was no prior descriptor.
@@ -735,6 +739,7 @@ public final class RingAtlasPregenerationService {
         LevelChunk chunk = saving instanceof ImposterProtoChunk wrapper ? wrapper.getWrapped()
                 : saving instanceof LevelChunk full ? full : null;
         if (state == null || chunk == null) return;
+        RingUltraServer.beforeSave(world, chunk);
         var atlas = state.atlas;
         var pos = chunk.getPos();
         if (pos.x < 0 || pos.x >= atlas.geometry().circumferenceChunks()) return;
@@ -753,7 +758,7 @@ public final class RingAtlasPregenerationService {
 
     /** A demoted holder can still own the completed LevelChunk in its lighting
      * view. Never request a ticket or sample an unfinished generation chunk. */
-    private static LevelChunk residentEditedChunk(ServerLevel world, int x, int z) {
+    static LevelChunk residentEditedChunk(ServerLevel world, int x, int z) {
         var source = world.getChunkSource();
         LevelChunk full = source.getChunkNow(x, z);
         if (full != null) return full;

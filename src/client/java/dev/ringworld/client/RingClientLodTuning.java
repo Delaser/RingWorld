@@ -21,8 +21,8 @@ public final class RingClientLodTuning {
     }
     public static String band(Float width) {
         if (width != null) RingLayerBand.setBandWidth(width);
-        return "Two-layer Atlas band: " + RingLayerBand.bandWidth() + "x"
-                + (quality.usesSplitSurface() ? "" : " (select Medium or High LOD to see it)");
+        return "Two-layer Atlas band " + RingLayerBand.bandWidth() + "x"
+                + (quality.usesSplitSurface() ? "" : " (select Medium, High or Ultra to see it)");
     }
     public static RingRenderProfile profile(RingGeometry geometry, double distance) {
         int limit = com.mojang.blaze3d.systems.RenderSystem.maxSupportedTextureSize();
@@ -34,10 +34,16 @@ public final class RingClientLodTuning {
     }
     public static String summary() {
         var atlas = ClientRingState.terrainAtlas();
-        return "Ring LOD: " + quality.command()
-                + " (display sample " + quality.sampleStep() + ", mesh " + quality.meshStep() + " blocks)"
-                + (atlas == null ? "" : "; server source " + atlas.sampleStep() + " blocks")
-                + (atlas != null && atlas.sampleStep() > quality.sampleStep()
-                    ? "; finer source detail unavailable" : "");
+        String target = quality.label() + " Atlas detail targets " + quality.sampleStep()
+                + "-block samples and a " + quality.meshStep() + "-block mesh.";
+        if (atlas == null) return target;
+        if (quality == RingLodQuality.ULTRA) {
+            target += atlas.isComplete() && atlas.sampleStep() == 1 && RingUltraCoverage.supported(atlas.geometry())
+                    && RingClientPayloadTransport.canSend(dev.ringworld.net.RingUltraRequest.ID)
+                    ? " Live voxel detail loads around you." : " Using High until live detail is available.";
+        }
+        String spacing = atlas.sampleStep() == 1 ? "one block" : atlas.sampleStep() + " blocks";
+        return target + " Server sample spacing is " + spacing + "."
+                + (atlas.sampleStep() > quality.sampleStep() ? " Finer source detail is unavailable." : "");
     }
 }
