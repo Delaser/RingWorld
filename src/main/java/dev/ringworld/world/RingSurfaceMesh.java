@@ -675,12 +675,12 @@ public final class RingSurfaceMesh {
                     if (alternateDiagonal.get(segment * bands + band)) {
                         int first = triangleColorIndex(a, b, d, dry);
                         int second = triangleColorIndex(b, c, d, dry);
-                        emitVertex(consumer, a, segment, band, first, tag);
-                        emitVertex(consumer, b, segment + 1, band, first, tag);
-                        emitVertex(consumer, d, segment, band + 1, first, tag);
-                        emitVertex(consumer, b, segment + 1, band, second, tag);
-                        emitVertex(consumer, c, segment + 1, band + 1, second, tag);
-                        emitVertex(consumer, d, segment, band + 1, second, tag);
+                        emitVertex(consumer, a, segment, band, first, tag, true);
+                        emitVertex(consumer, b, segment + 1, band, first, tag, false);
+                        emitVertex(consumer, d, segment, band + 1, first, tag, false);
+                        emitVertex(consumer, b, segment + 1, band, second, tag, true);
+                        emitVertex(consumer, c, segment + 1, band + 1, second, tag, false);
+                        emitVertex(consumer, d, segment, band + 1, second, tag, false);
                         continue;
                     }
                     // Keep the logical grid coordinates alongside compact array slots.
