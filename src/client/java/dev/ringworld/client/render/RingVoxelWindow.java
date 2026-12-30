@@ -2,6 +2,7 @@ package dev.ringworld.client.render;
 
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.RingClientLodTuning;
+import dev.ringworld.client.ClientRingState;
 import dev.ringworld.world.*;
 import dev.ringworld.world.RingVoxelStrip.Tile;
 import java.util.*;
@@ -18,6 +19,8 @@ final class RingVoxelWindow {
     private static final boolean PROFILE = Boolean.getBoolean("ringworld.profileSurfaceBuilds");
     private final RingSurfaceWorker worker;
     private Source source;
+    private RingTerrainAtlas detail;
+    private long checkedAt;
     private Target wanted, live, building;
     private CompletableFuture<Batch> future;
     private final Map<Tile, RingSurfaceBuffers> loaded = new LinkedHashMap<>();
@@ -32,8 +35,8 @@ final class RingVoxelWindow {
 
     record Piece(RingSurfaceBuffers mesh, BitSet hidden) {}
     record Draw(int first, int end, int groundEnd, Piece[] tiles, RingSurfaceGpu.VoxelIndices indices) {}
-    private record Source(RingTerrainAtlas atlas, RingSurfacePatch.Columns patch, int rim, int bands, int stride) {}
-    private record Target(Source source, int center, RingUltraClient.Snapshot coverage) {}
+    private record Source(RingTerrainAtlas atlas, int rim, int bands, int stride) {}
+    private record Target(Source source, int center, RingUltraClient.Snapshot coverage, RingTerrainAtlas detail) {}
     private record Batch(Map<Tile, RingSurfacePackedMesh> pieces) implements AutoCloseable {
         public void close() { pieces.values().forEach(RingSurfacePackedMesh::close); }
     }
@@ -47,7 +50,7 @@ final class RingVoxelWindow {
         RingUltraClient.request(atlas.geometry(), atlas.worldHash(), RingUltraCoverage.center(atlas.geometry(), eye.x));
     }
 
-    void source(RingTerrainAtlas atlas, RingSurfacePatch.Columns patch, int rim) {
+    void source(RingTerrainAtlas atlas, int rim) {
         if (!atlas.isComplete() || atlas.sampleStep() != 1
                 || !dev.ringworld.client.RingClientPayloadTransport.canSend(dev.ringworld.net.RingUltraRequest.ID)
                 || !RingUltraCoverage.supported(atlas.geometry())) {
@@ -60,7 +63,7 @@ final class RingVoxelWindow {
             clear();
             return;
         }
-        source = new Source(atlas, patch, rim, p.widthBands(),
+        source = new Source(atlas, rim, p.widthBands(),
                 6 * p.widthBands() * (segments / (atlas.columns() / WIDTH)));
     }
 
@@ -87,7 +90,7 @@ final class RingVoxelWindow {
             for (Tile tile : dirty) {
                 int[] cover = target.coverage.strip(tile);
                 if (cover != null) enriched++;
-                var strip = new RingVoxelStrip(tile, src.atlas, src.rim, src.bands, cover);
+                var strip = new RingVoxelStrip(tile, target.detail, src.rim, src.bands, cover, src.atlas);
                 batch.pieces.put(tile, RingSurfacePackedMesh.voxels(strip));
             }
             if (PROFILE) RingWorldMod.LOGGER.info("Hybrid build tiles={} workerMs={} enriched={}",
@@ -107,8 +110,9 @@ final class RingVoxelWindow {
         Source src = building.source;
         for (Tile tile : plan(building)) {
             if (loaded.containsKey(tile) && building.coverage.same(live.coverage, tile)
-                    && (src == live.source || src.patch != null && src.rim == live.source.rim && src.bands == live.source.bands
-                        && src.patch.sameStrip(live.source.patch, tile.x(), WIDTH))) continue;
+                    && src.rim == live.source.rim && src.bands == live.source.bands
+                    && building.detail.sameVoxelStrip(live.detail, tile.x())
+                    && (src == live.source || (tile.previousStep() != 0 && !tile.last()))) continue;
             dirty.add(tile);
         }
         if (dirty.isEmpty()) {
@@ -206,6 +210,26 @@ final class RingVoxelWindow {
         return hidden;
     }
 
+    // A complete Atlas normally batches its texture for 3–10 seconds. Feeding a
+    // fresh canopy to those older heights silently discards new layers. Keep one
+    // bounded copy-on-write snapshot of the owner-thread Atlas for local faces.
+    private void refreshDetail() {
+        var base = source.atlas;
+        long now = System.nanoTime();
+        if (detail == null || detail.worldHash() != base.worldHash() || !detail.geometry().equals(base.geometry())) {
+            detail = base;
+            checkedAt = 0;
+        }
+        if (checkedAt != 0 && now - checkedAt < 200_000_000L) return;
+        checkedAt = now;
+        var current = ClientRingState.terrainAtlas();
+        if (current == null || !current.isComplete() || current.sampleStep() != 1
+                || current.worldHash() != base.worldHash() || !current.geometry().equals(base.geometry())) return;
+        if (detail.contentFingerprint() != current.contentFingerprint()) {
+            detail = current.contentFingerprint() == base.contentFingerprint() ? base : current.snapshot();
+        }
+    }
+
     Draw prepare(Vec3 eye, Matrix4fc view, Matrix4fc projection, boolean correction,
                  RingSurfaceBuffers base, BitSet baseHidden) {
         if (source == null) return null;
@@ -213,11 +237,15 @@ final class RingVoxelWindow {
         int length = source.atlas.columns();
         int center = RingUltraCoverage.center(geometry, eye.x);
         var coverage = RingUltraClient.request(geometry, source.atlas.worldHash(), center);
-        if (coverage == null) wanted = null;
-        else if (wanted == null || wanted.source != source || center != wanted.center || coverage != wanted.coverage) {
-            wanted = new Target(source, center, coverage);
-        }
         if (future != null) advance();
+        if (coverage == null) wanted = null;
+        else if (future == null) {
+            refreshDetail();
+            if (wanted == null || wanted.source != source || center != wanted.center
+                    || coverage != wanted.coverage || detail != wanted.detail) {
+                wanted = new Target(source, center, coverage, detail);
+            }
+        }
         if (future == null && wanted != null && !wanted.equals(live)) begin();
         if (live == null || live.source.atlas.worldHash() != source.atlas.worldHash()) return null;
         int distance = Math.abs(live.center - center);
@@ -276,5 +304,7 @@ final class RingVoxelWindow {
         future = null;
         upload = null;
         source = null;
+        detail = null;
+        checkedAt = 0;
     }
 }

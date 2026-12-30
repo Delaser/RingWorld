@@ -13,7 +13,7 @@ public final class RingVoxelStrip {
     public record Tile(int x, int step, int previousStep, boolean last) {}
 
     private final Tile tile;
-    private final RingTerrainAtlas atlas;
+    private final RingTerrainAtlas boundary;
     private final RingGeometry geometry;
     private final int width, rim, circumference, bands;
     private final double[] sin = new double[WIDTH + 1], cos = new double[WIDTH + 1];
@@ -29,8 +29,15 @@ public final class RingVoxelStrip {
 
     /** Optional immutable upper-layer sample, including the west halo. */
     public RingVoxelStrip(Tile tile, RingTerrainAtlas atlas, int rim, int bands, int[] cover) {
+        this(tile, atlas, rim, bands, cover, atlas);
+    }
+
+    /** The outer seam must meet the currently displayed full-ring mesh, even
+     * when nearby terrain has already advanced to a more recent snapshot. */
+    public RingVoxelStrip(Tile tile, RingTerrainAtlas atlas, int rim, int bands, int[] cover,
+                          RingTerrainAtlas boundary) {
         this.tile = tile;
-        this.atlas = atlas;
+        this.boundary = boundary;
         this.rim = rim;
         this.bands = bands;
         geometry = atlas.geometry();
@@ -228,7 +235,7 @@ public final class RingVoxelStrip {
     }
 
     private float height(int x, float row) {
-        return (float)atlas.sample(tile.x + x, geometry.minWidthZ()
+        return (float)boundary.sample(tile.x + x, geometry.minWidthZ()
                 + Math.clamp(row, rim + 1, width - rim - 1)).height();
     }
 

@@ -29,6 +29,42 @@ class RingVoxelStripTest {
         return points;
     }
 
+    @Test void compareCurrentColumnsAndWrappedWestHaloWithoutInvalidatingOtherStrips() {
+        var atlas = flat();
+        var before = atlas.snapshot();
+        assertTrue(atlas.sameVoxelStrip(before, 0));
+        atlas.putCell(2047, 17, 74, 0x7d9940);
+        assertFalse(atlas.sameVoxelStrip(before, 0));
+        assertFalse(atlas.sameVoxelStrip(before, 1984));
+        assertTrue(atlas.sameVoxelStrip(before, 1920));
+        atlas.putCell(2047, 17, 63, 0x7d9940);
+        assertTrue(atlas.sameVoxelStrip(before, 0));
+        atlas.putCell(63, 1, 63, 0x7d9940, 0, 0x7d9940, 15);
+        assertFalse(atlas.sameVoxelStrip(before, 0));
+        assertFalse(atlas.sameVoxelStrip(before, 64));
+        assertTrue(atlas.sameVoxelStrip(before, 128));
+    }
+
+    @Test void canopyFacesUseNewHeightBeforeTheFarTextureCommits() {
+        var atlas = flat();
+        var old = atlas.snapshot();
+        var tile = new RingVoxelStrip.Tile(0, 1, 0, true);
+        int[] cover = new int[(RingVoxelStrip.WIDTH + 1) * 128];
+        for (int z = 30; z < 40; z++) {
+            atlas.putCell(18, z, 91, 0x719150);
+            cover[19 * 128 + z] = RingUltraCoverage.scan(90, -64,
+                    y -> y >= 89 ? RingUltraCoverage.LEAVES : y >= 63 ? RingUltraCoverage.AIR : RingUltraCoverage.SOLID);
+        }
+        var stale = emit(new RingVoxelStrip(tile, old, 4, 32, cover));
+        var first = emit(new RingVoxelStrip(tile, atlas, 4, 32, cover, old));
+        assertNotEquals(stale, first);
+        assertEquals(emit(new RingVoxelStrip(tile, atlas, 4, 32, cover)), first);
+        assertEquals(63, old.cellHeight(18, 30));
+        for (int z = 30; z < 40; z++) cover[19 * 128 + z] = RingUltraCoverage.scan(90, -64,
+                y -> y >= 89 ? RingUltraCoverage.LEAVES : y >= 81 ? RingUltraCoverage.AIR : RingUltraCoverage.SOLID);
+        assertNotEquals(first, emit(new RingVoxelStrip(tile, atlas, 4, 32, cover, old)));
+    }
+
     @Test void flatOceanMergesAlongWidthAndKeepsWaterCoordinates() {
         var atlas = flat();
         for (int z = 0; z < 128; z++) atlas.putCell(3,z,63,0x334499,0,0x334499,15);

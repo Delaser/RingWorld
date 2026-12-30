@@ -39,7 +39,10 @@ no second persistent Atlas. Client and server keep the existing RWAT format.
 A block change can affect the opening without altering the highest block.
 The server resamples affected columns in chunk batches, checks for actual
 changes and sends only the changed coverage. The client rebuilds affected
-strips, including their edge neighbours, on the Atlas worker. The render
+strips, including their edge neighbours, on the Atlas worker. The local
+mesh checks current heights at most five times a second and uses a shared
+page snapshot. Its outer join follows the displayed mesh. The ordinary
+texture and light map retain their 3–10 second batching for complete grids. The render
 thread uploads in slices. It replaces the existing draw only after all
 replacement buffers are ready. A large teleport can briefly show High.
 

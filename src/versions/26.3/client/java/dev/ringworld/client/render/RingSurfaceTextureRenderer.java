@@ -524,7 +524,7 @@ public final class RingSurfaceTextureRenderer {
             }
             if (RingClientLodTuning.quality() == RingLodQuality.ULTRA) {
                 if (DhAtlasSupport.displayedSource() == ClientRingState.terrainAtlas()) {
-                    VOXELS.source(build.snapshot().atlas(), build.columns(), ClientRingState.wallStyle().thicknessBlocks());
+                    VOXELS.source(build.snapshot().atlas(), ClientRingState.wallStyle().thicknessBlocks());
                 } else VOXELS.clear();
             }
             if (wall != null) {

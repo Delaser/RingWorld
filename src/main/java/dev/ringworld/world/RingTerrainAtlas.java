@@ -329,6 +329,43 @@ public final class RingTerrainAtlas {
         return changed;
     }
 
+    /** Compare just the column range sampled by one detail strip, including its
+     * western neighbour. Shared rows are cheap even when a different strip was
+     * edited. Use the actual samples rather than the delayed texture revision. */
+    public boolean sameVoxelStrip(RingTerrainAtlas before, int start) {
+        if (before == null || worldHash != before.worldHash || sampleStep != 1 || before.sampleStep != 1
+                || !isComplete() || !before.isComplete() || !geometry.equals(before.geometry)
+                || start < 0 || start > columns - RingVoxelStrip.WIDTH) return false;
+        if (this == before) return true;
+        for (int z = 0; z < rows; z++) {
+            int from = z * columns + start;
+            if (start == 0) {
+                if (!sameRange(before, from + columns - 1, 1)) return false;
+            } else from--;
+            if (!sameRange(before, from, RingVoxelStrip.WIDTH + (start == 0 ? 0 : 1))) return false;
+        }
+        return true;
+    }
+
+    private boolean sameRange(RingTerrainAtlas before, int index, int count) {
+        while (count > 0) {
+            Page p = pages[index >>> PAGE_SHIFT], q = before.pages[index >>> PAGE_SHIFT];
+            int a = index & PAGE_MASK;
+            int n = Math.min(count, PAGE_SIZE - a);
+            if (p != q) {
+                int b = a + n;
+                if (!Arrays.equals(p.heights, a, b, q.heights, a, b)
+                        || !Arrays.equals(p.colors, a, b, q.colors, a, b)
+                        || !Arrays.equals(p.sideColors, a, b, q.sideColors, a, b)) return false;
+                // Light is sampled from the regular texture. Only wetness changes these faces.
+                for (int j = a; j < b; j++) if ((p.blockLights[j] ^ q.blockLights[j]) < 0) return false;
+            }
+            index += n;
+            count -= n;
+        }
+        return true;
+    }
+
     /** Owner-thread checkpoint slice; destination is exclusively owned until copying finishes. */
     public void copyCheckpointCells(RingTerrainAtlas destination, int first, int count) {
         if (!geometry.equals(destination.geometry) || worldHash != destination.worldHash
