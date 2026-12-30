@@ -71,6 +71,13 @@ public enum RingLodQuality {
     private int waterCoverage(RingTerrainAtlas source, int column, int row) {
         int scale = sampleStep / source.sampleStep();
         int sum = 0, count = 0;
+        if (scale == 2 && 2 * column + 1 < source.columns() && 2 * row + 1 < source.rows()) {
+            int x = 2 * column, z = 2 * row;
+            sum = source.cellWaterCoverage(x, z) + source.cellWaterCoverage(x + 1, z)
+                    + source.cellWaterCoverage(x, z + 1) + source.cellWaterCoverage(x + 1, z + 1);
+            if (sum == 0 || sum == 60) return sum / 4;
+            return clampInt((sum + 2) / 4, 1, 14);
+        }
         for (int z = row * scale; z < Math.min(source.rows(), (row + 1) * scale); z++) {
             for (int x = column * scale; x < Math.min(source.columns(), (column + 1) * scale); x++) {
                 sum += source.cellWaterCoverage(x, z);
