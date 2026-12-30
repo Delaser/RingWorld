@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.client.ClientRingState;
 import dev.ringworld.client.compat.DhAtlasSupport;
+import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.client.RingClientLodTuning;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingWaterColor;
