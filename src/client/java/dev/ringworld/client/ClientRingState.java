@@ -59,6 +59,7 @@ public final class ClientRingState {
     private static volatile long seamCorrectionPackets;
     @Nullable private static volatile RingTerrainAtlas terrainAtlas;
     @Nullable private static volatile Object pendingAtlasInstall;
+    private static int batchStream, batchSequence;
     @Nullable private static volatile RingTerrainPreview terrainPreview;
     private static volatile int terrainPreviewStage = -1;
     private static volatile long serverAtlasWorldHash;
@@ -154,6 +155,7 @@ public final class ClientRingState {
         cameraSeamCrossings = 0;
         seamCorrectionPackets = 0;
         terrainAtlas = null;
+        batchStream = batchSequence = 0;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
@@ -272,6 +274,7 @@ public final class ClientRingState {
         // A repeated metadata packet is a new installation, even for an identical world.
         Object install = new Object();
         pendingAtlasInstall = install;
+        batchStream = batchSequence = 0;
         serverAtlasWorldHash = metadata.worldHash();
         hasServerAtlasWorldHash = true;
         terrainAtlasCachePath = cache;
@@ -321,25 +324,55 @@ public final class ClientRingState {
         if (atlas == null || atlas.worldHash() != worldHash) return;
         try {
             boolean wasComplete = atlas.isComplete();
-            if (!atlas.applyTile(tileX, tileZ, data)) return;
-            boolean becameComplete = !wasComplete && atlas.isComplete();
-            terrainAtlasDirty = true;
-            long now = System.currentTimeMillis();
-            if (!terrainAtlasPendingRender) terrainAtlasPendingSinceMillis = now;
-            terrainAtlasPendingRender = true;
-            lastTerrainAtlasChangeMillis = now;
-            // Force the first complete surface immediately. Later updates to
-            // an already-complete atlas use the normal coalescing windows so
-            // a dirty-tile burst cannot rebuild the full texture and mesh for
-            // every packet.
-            publishTerrainAtlasIfDue(becameComplete);
-            saveTerrainAtlasIfDue(becameComplete);
-            if (becameComplete) {
-                RingWorldMod.LOGGER.info("RingWorld terrain atlas download complete: {} cells",
-                        atlas.presentCount());
-            }
+            if (atlas.applyTile(tileX, tileZ, data)) atlasChanged(atlas, wasComplete);
         } catch (IOException | IndexOutOfBoundsException exception) {
             RingWorldMod.LOGGER.warn("Rejected invalid RingWorld terrain atlas tile {},{}", tileX, tileZ, exception);
+        }
+    }
+
+    /** Client owner only. Acknowledge after application, never merely on socket receipt. */
+    public static void applyAtlasBatch(dev.ringworld.net.RingAtlasBatchPayload payload) {
+        RingTerrainAtlas atlas = terrainAtlas;
+        if (atlas == null || atlas.worldHash() != payload.worldHash()
+                || !RingClientPayloadTransport.canSend(dev.ringworld.net.RingAtlasBatchReceipt.ID)) return;
+        boolean accepted = false;
+        if (payload.sequence() == 0 && (batchSequence == 0 || batchStream != payload.stream())) {
+            batchStream = payload.stream();
+            batchSequence = 0;
+        }
+        try {
+            if (payload.stream() != batchStream || batchSequence < 0 || payload.sequence() != batchSequence) {
+                throw new IOException("Unexpected Atlas batch sequence");
+            }
+            boolean wasComplete = atlas.isComplete();
+            boolean changed = dev.ringworld.world.RingAtlasBatch.apply(atlas, payload.data());
+            if (changed) atlasChanged(atlas, wasComplete);
+            batchSequence++;
+            accepted = true;
+        } catch (IOException | IndexOutOfBoundsException invalid) {
+            batchSequence = -1;
+            RingWorldMod.LOGGER.warn("Rejected invalid RingWorld Atlas batch", invalid);
+        }
+        RingClientPayloadTransport.send(new dev.ringworld.net.RingAtlasBatchReceipt(
+                payload.worldHash(), payload.stream(), payload.sequence(), accepted));
+    }
+
+    private static void atlasChanged(RingTerrainAtlas atlas, boolean wasComplete) {
+        boolean becameComplete = !wasComplete && atlas.isComplete();
+        terrainAtlasDirty = true;
+        long now = System.currentTimeMillis();
+        if (!terrainAtlasPendingRender) terrainAtlasPendingSinceMillis = now;
+        terrainAtlasPendingRender = true;
+        lastTerrainAtlasChangeMillis = now;
+        // Force the first complete surface immediately. Later updates to
+        // an already-complete atlas use the normal coalescing windows so
+        // a dirty-tile burst cannot rebuild the full texture and mesh for
+        // every packet.
+        publishTerrainAtlasIfDue(becameComplete);
+        saveTerrainAtlasIfDue(becameComplete);
+        if (becameComplete) {
+            RingWorldMod.LOGGER.info("RingWorld terrain atlas download complete: {} cells",
+                    atlas.presentCount());
         }
     }
 
@@ -511,6 +544,7 @@ public final class ClientRingState {
         cameraSeamCrossings = 0;
         seamCorrectionPackets = 0;
         terrainAtlas = null;
+        batchStream = batchSequence = 0;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;

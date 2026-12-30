@@ -185,7 +185,7 @@ final class RingSurfaceGpu {
         }
 
         void draw(Matrix4f modelView, Matrix4f projection, ShaderInstance shader,
-                  double cameraX, int circumference, int viewChunks) {
+                  double cameraX, int circumference, int viewChunks, RingVoxelWindow.Draw voxels) {
             BufferUploader.invalidate();
             try {
                 for (int unit = 0; unit < 4; unit++) shader.setSampler("Sampler" + unit, RenderSystem.getShaderTexture(unit));
@@ -197,6 +197,18 @@ final class RingSurfaceGpu {
                 // The base and rims remain continuous. Only skip extra faces that
                 // have fully faded, including a guard for centred end footprints.
                 int[] edges = plan.offsets;
+                if (voxels != null) {
+                    int stop = edges == null ? plan.count : edges[0];
+                    if (voxels.first() < voxels.end()) {
+                        range(0, voxels.first());
+                        range(voxels.end(), stop);
+                    } else {
+                        range(voxels.end(), voxels.first());
+                        range(voxels.groundEnd(), stop);
+                    }
+                    for (var tile : voxels.tiles()) tile.mesh().draw(voxels.indices(), tile.hidden());
+                    return;
+                }
                 if (edges == null || !Double.isFinite(cameraX)) {
                     range(0, plan.count);
                     return;
@@ -315,4 +327,127 @@ final class RingSurfaceGpu {
             bytes = null;
         }
     }
+
+    // The legacy shader consumes intrinsic coordinates. Keep the projected points
+    // only for conservative side-plane culling of complete quad runs.
+    static final int VOXEL_PAGE = 92160;
+    static final int GROUP = VOXEL_PAGE / 24;
+    static final class VoxelIndices implements AutoCloseable {
+        final int id = GlStateManager._glGenBuffers();
+        VoxelIndices() {
+            ByteBuffer data = MemoryUtil.memAlloc(VOXEL_PAGE * 2);
+            try {
+                for (int i = 0; i < VOXEL_PAGE / 6 * 4; i += 4) {
+                    data.putShort((short)i).putShort((short)(i + 1)).putShort((short)(i + 2))
+                            .putShort((short)i).putShort((short)(i + 2)).putShort((short)(i + 3));
+                }
+                BufferUploader.invalidate();
+                GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, id);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, data.flip(), GL15.GL_STATIC_DRAW);
+            } catch (RuntimeException | Error failure) {
+                close();
+                throw failure;
+            } finally {
+                GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+                MemoryUtil.memFree(data);
+            }
+        }
+        @Override public void close() { GlStateManager._glDeleteBuffers(id); }
+    }
+
+    static final class Bounds {
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, minZ = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
+        double near = Double.MAX_VALUE, far;
+        void add(float x, float y, float z) {
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+            minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+            double radius = Math.sqrt((double)x*x + (double)y*y);
+            near = Math.min(near, radius); far = Math.max(far, radius);
+        }
+    }
+
+    static final class Quads implements AutoCloseable, RingSurfaceMesh.VertexConsumer {
+        final int count;
+        final Bounds[] bounds;
+        private ByteBuffer bytes;
+        private int emitted, color = -1;
+        private float blockX, blockY, blockZ;
+        Quads(dev.ringworld.world.RingVoxelStrip strip) {
+            count = strip.vertexCount();
+            bounds = new Bounds[(count + GROUP - 1) / GROUP];
+            bytes = MemoryUtil.memAlloc(Math.multiplyExact(count / 6, 96));
+            try {
+                strip.emit(this);
+                if (emitted != count || bytes.hasRemaining()) throw new IllegalStateException("Incomplete voxel strip");
+                bytes.flip();
+            } catch (RuntimeException | Error failure) {
+                close();
+                throw failure;
+            }
+        }
+        @Override public void sideColor(int rgb) { color = rgb < 0 ? -1 : rgb; }
+        @Override public void intrinsic(float x, float y, float z) { blockX = x; blockY = y; blockZ = z; }
+        @Override public void vertex(float x, float y, float z, float u, float v) {
+            int group = emitted / GROUP;
+            int corner = emitted++ % 6;
+            if (corner == 3 || corner == 4) return;
+            if (bounds[group] == null) bounds[group] = new Bounds();
+            bounds[group].add(x, y, z);
+            bytes.putFloat(blockX).putFloat(blockY).putFloat(blockZ).putFloat(u).putFloat(v)
+                    .put((byte)(color >>> 16)).put((byte)(color >>> 8)).put((byte)color).put((byte)255);
+        }
+        @Override public void close() {
+            if (bytes != null) MemoryUtil.memFree(bytes);
+            bytes = null;
+        }
+    }
+
+    static final class VoxelMesh implements AutoCloseable {
+        final int count;
+        final Bounds[] bounds;
+        private final Page[] pages;
+        private int cursor;
+        VoxelMesh(Quads packed) {
+            count = packed.count;
+            bounds = packed.bounds;
+            pages = new Page[(count + VOXEL_PAGE - 1) / VOXEL_PAGE];
+        }
+        boolean uploadNext(Quads packed) {
+            if (cursor == pages.length) return false;
+            BufferUploader.invalidate();
+            try {
+                int first = cursor * VOXEL_PAGE;
+                pages[cursor] = new Page(packed.bytes.slice(first * 16, Math.min(VOXEL_PAGE, count - first) * 16));
+                cursor++;
+                return true;
+            } finally {
+                GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+                GlStateManager._glBindVertexArray(0);
+            }
+        }
+        void draw(VoxelIndices indices, BitSet hidden) {
+            for (int p = 0; p < pages.length; p++) {
+                int base = p * VOXEL_PAGE;
+                int end = Math.min(count, base + VOXEL_PAGE);
+                int start = hidden == null ? base : hidden.nextClearBit(base / GROUP) * GROUP;
+                if (start >= end) continue;
+                GlStateManager._glBindVertexArray(pages[p].vao);
+                GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indices.id);
+                while (start < end) {
+                    int skip = hidden == null ? -1 : hidden.nextSetBit(start / GROUP);
+                    int stop = skip < 0 ? end : Math.min(end, skip * GROUP);
+                    GL11.glDrawElements(GL11.GL_TRIANGLES, stop - start, GL11.GL_UNSIGNED_SHORT, (start - base) * 2L);
+                    if (stop == end) break;
+                    start = hidden.nextClearBit(skip) * GROUP;
+                }
+            }
+        }
+        @Override public void close() {
+            for (int i = 0; i < cursor; i++) pages[i].release();
+            cursor = 0;
+        }
+    }
+
 }
