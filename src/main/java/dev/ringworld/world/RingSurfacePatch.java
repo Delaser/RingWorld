@@ -16,7 +16,18 @@ public final class RingSurfacePatch {
     /** One identity per 16 one-block source columns. Advancing a worker
      * does not imply publication. Compare against the actual displayed
      * identities, even after skipped revisions or an abandoned upload. */
-    static final class Columns {
+    public static final class Columns {
+        /** Include the two transition neighbours, even across X=0. */
+        public boolean sameStrip(Columns other, int start, int blocks) {
+            if (other == this) return true;
+            if (other == null || groups.length != other.groups.length) return false;
+            for (int i = Math.floorDiv(start - 2, GROUP); i <= (start + blocks + 1) / GROUP; i++) {
+                int k = Math.floorMod(i, groups.length);
+                if (groups[k] != other.groups[k]) return false;
+            }
+            return true;
+        }
+
         private final Object[] groups;
         private final Object layerStamp;
 
@@ -241,19 +252,6 @@ public final class RingSurfacePatch {
                 if (!skipped.get(index++ / page)) out.vertex(x, y, z, u, v);
             }
         };
-    }
-
-    /** Compare samples including both boundary neighbours and the ring seam. */
-    public boolean sameStrip(RingSurfacePatch other, int start, int blocks) {
-        if (this == other && this != FULL) return true;
-        if (columns == null || other.columns == null || !layout.equals(other.layout)) return false;
-        int n = columns.groups.length;
-        if (other.columns.groups.length != n) return false;
-        for (int i = Math.floorDiv(start - 2, GROUP); i <= (start + blocks + 1) / GROUP; i++) {
-            int k = Math.floorMod(i, n);
-            if (columns.groups[k] != other.columns.groups[k]) return false;
-        }
-        return true;
     }
 
     public boolean skipsPage(int page) { return skipped.get(page); }

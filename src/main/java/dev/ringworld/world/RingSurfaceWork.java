@@ -50,6 +50,11 @@ public final class RingSurfaceWork {
     public boolean retains(Prepared frame) { return previous != null && frame == previous; }
 
     /** Page identities exist only for complete, incrementally tracked displays. */
+    /** Include colour-only edits even when the ordinary height mesh is retained. */
+    public RingSurfacePatch.Columns stripKeys(Prepared frame) {
+        return retains(frame) ? columns : null;
+    }
+
     public RingSurfacePatch.Input meshInput(Prepared frame, int pageSize, int vertexArgb,
                                             RingSurfacePatch displayed) {
         return columns == null || !retains(frame) ? null

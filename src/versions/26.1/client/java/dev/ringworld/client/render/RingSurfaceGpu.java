@@ -136,6 +136,7 @@ public final class RingSurfaceGpu {
                         drawRange(pass, mesh, hidden, voxels.end(), voxels.first());
                         drawRange(pass, mesh, hidden, voxels.groundEnd(), stop);
                     }
+                    pass.setIndexBuffer(voxels.indices().buffer, VertexFormat.IndexType.SHORT);
                     for (var tile : voxels.tiles()) {
                         drawVoxels(pass, tile.mesh(), tile.hidden());
                     }
@@ -154,6 +155,24 @@ public final class RingSurfaceGpu {
         }
     }
 
+    /** One immutable quad index pattern for the whole window, owned by its render thread. */
+    static final class VoxelIndices implements AutoCloseable {
+        private final GpuBuffer buffer;
+        VoxelIndices() {
+            int count = RingSurfacePackedMesh.VOXEL_PAGE;
+            var bytes = org.lwjgl.system.MemoryUtil.memAlloc(count * 2).order(java.nio.ByteOrder.nativeOrder());
+            try {
+                for (int i = 0; i < count / 6 * 4; i += 4) {
+                    bytes.putShort((short)i).putShort((short)(i + 1)).putShort((short)(i + 2))
+                            .putShort((short)i).putShort((short)(i + 2)).putShort((short)(i + 3));
+                }
+                buffer = RenderSystem.getDevice().createBuffer(() -> "RingWorld shared quad indices",
+                        GpuBuffer.USAGE_INDEX, bytes.flip());
+            } finally { org.lwjgl.system.MemoryUtil.memFree(bytes); }
+        }
+        @Override public void close() { buffer.close(); }
+    }
+
     private static void drawVoxels(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden) {
         int group = RingSurfacePackedMesh.VOXEL_GROUP;
         int size = RingSurfacePackedMesh.VOXEL_PAGE;
@@ -169,7 +188,6 @@ public final class RingSurfaceGpu {
             if (next >= 0) stop = Math.min(stop, next * group);
             var page = mesh.pages[at / size];
             pass.setVertexBuffer(0, page.buffer());
-            pass.setIndexBuffer(page.indices(), VertexFormat.IndexType.SHORT);
             pass.drawIndexed(0, local, stop - at, 1);
             at = stop;
         }

@@ -18,6 +18,7 @@ import dev.ringworld.world.RingLodQuality;
 import dev.ringworld.world.RingRenderProfile;
 import dev.ringworld.world.RingSurfaceBuildSnapshot;
 import dev.ringworld.world.RingSurfaceMesh;
+import dev.ringworld.world.RingSurfacePatch;
 import dev.ringworld.world.RingSurfaceMeshRefreshPolicy;
 import dev.ringworld.world.RingSurfaceGenerationFog;
 import dev.ringworld.world.RingSurfaceMorph;
@@ -349,7 +350,7 @@ public final class RingSurfaceTextureRenderer {
                         (System.nanoTime() - meshStarted) / 1_000_000.0, packed == null ? 0 : packed.vertexCount());
             }
             if (generation != textureBuildGeneration) throw new java.util.concurrent.CancellationException("obsolete surface job");
-            return new TextureBuild(preparedSnapshot,
+            return new TextureBuild(preparedSnapshot, workspace.work.stripKeys(frame),
                     RingSurfaceGenerationFog.amount(source.completion(), preview != null),
                     workspace.build(frame, targetColumns, targetRows, generation,
                             () -> generation != textureBuildGeneration), packed, layout,
@@ -376,7 +377,7 @@ public final class RingSurfaceTextureRenderer {
     }
 
     /** Native texture images plus their immutable source content. */
-    private record TextureBuild(RingSurfaceBuildSnapshot snapshot, float fog,
+    private record TextureBuild(RingSurfaceBuildSnapshot snapshot, RingSurfacePatch.Columns columns, float fog,
                                 RingSurfaceStaging.Images images, RingSurfacePackedMesh mesh, RingSurfacePageKey.Layout layout,
                                 NativeImage[] wallImages,
                                 RingWallTexture.ContentKey wallTextureKey) implements AutoCloseable {
@@ -509,8 +510,6 @@ public final class RingSurfaceTextureRenderer {
                 int reused = mesh.finish(vertexBuffer);
                 RingSurfaceBuffers retired = vertexBuffer;
                 vertexBuffer = mesh;
-                VOXELS.source(build.snapshot().atlas(), mesh.layout.patch(),
-                        RingClientLodTuning.quality(), ClientRingState.wallStyle().thicknessBlocks());
                 mesh = null;
                 vertexCount = build.layout().vertexCount();
                 layerOffsets = build.mesh().layerOffsets();
@@ -520,6 +519,9 @@ public final class RingSurfaceTextureRenderer {
                 if (Boolean.getBoolean("ringworld.profileSurfaceBuilds")) {
                     RingWorldMod.LOGGER.info("RingWorld mesh reused {}/{} GPU pages", reused, vertexBuffer.pages.length);
                 }
+            }
+            if (RingClientLodTuning.quality() == dev.ringworld.world.RingLodQuality.ULTRA) {
+                VOXELS.source(build.snapshot().atlas(), build.columns(), ClientRingState.wallStyle().thicknessBlocks());
             }
             if (wall != null) {
                 if (wallTextureView != null) wallTextureView.close();

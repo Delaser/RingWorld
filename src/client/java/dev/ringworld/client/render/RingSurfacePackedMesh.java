@@ -75,7 +75,7 @@ final class RingSurfacePackedMesh implements AutoCloseable {
             if (data == null) {
                 count = Math.min(vertexCount() - emitted, VOXEL_PAGE);
                 local = 0;
-                data = MemoryUtil.memAlloc(count / 6 * (4 * STRIDE + 12)).order(java.nio.ByteOrder.nativeOrder());
+                data = MemoryUtil.memAlloc(count / 6 * (4 * STRIDE)).order(java.nio.ByteOrder.nativeOrder());
                 pages[emitted / VOXEL_PAGE] = data;
             }
             int corner = local % 6;
@@ -86,10 +86,6 @@ final class RingSurfacePackedMesh implements AutoCloseable {
 
         private void finish() {
             int unique = count / 6 * 4;
-            for (int i = 0; i < unique; i += 4) {
-                data.putShort((short)i).putShort((short)(i + 1)).putShort((short)(i + 2))
-                        .putShort((short)i).putShort((short)(i + 2)).putShort((short)(i + 3));
-            }
             data.flip();
             var bounds = new java.util.ArrayList<RingSurfacePageBounds>();
             for (int i = 0; i < unique; i += VOXEL_GROUP / 6 * 4) {
@@ -97,7 +93,7 @@ final class RingSurfacePackedMesh implements AutoCloseable {
                 bounds.add(RingSurfacePageBounds.read(data.slice(i * STRIDE, n * STRIDE), n, STRIDE));
             }
             var hash = com.google.common.hash.Hashing.murmur3_128().hashBytes(data.slice());
-            keys[(emitted - 1) / VOXEL_PAGE] = new RingSurfacePageKey(count, unique, STRIDE, hash, java.util.List.copyOf(bounds));
+            keys[(emitted - 1) / VOXEL_PAGE] = new RingSurfacePageKey(unique, 0, STRIDE, hash, java.util.List.copyOf(bounds));
             data = null;
         }
     }

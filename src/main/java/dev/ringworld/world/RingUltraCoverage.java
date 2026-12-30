@@ -6,16 +6,17 @@ import java.util.function.IntUnaryOperator;
 public final class RingUltraCoverage {
     private RingUltraCoverage() {}
     public static final int AIR = 1, LEAVES = 2, SNOW = 3, WATER = 4, SNOW_BLOCK = 5, SOLID = 6, THIN = 0;
-    public static final int RANGE = 6 * RingVoxelStrip.WIDTH;
+    public static final int SNAP = 128;
+    public static final int RANGE = 6 * SNAP;
     public static final int CELLS = 256;
 
     public static boolean supported(RingGeometry g) {
-        return !g.toroidal() && g.circumferenceBlocks() % RingVoxelStrip.WIDTH == 0
+        return !g.toroidal() && g.circumferenceBlocks() % SNAP == 0
                 && g.widthBlocks() <= 1024 && g.circumferenceBlocks() <= 65536;
     }
 
     public static int center(RingGeometry g, double x) {
-        int step = RingVoxelStrip.WIDTH;
+        int step = SNAP;
         return (int)(g.wrapX(x + step * 0.5) / step) * step;
     }
 

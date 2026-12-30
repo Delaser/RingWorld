@@ -3,13 +3,13 @@ package dev.ringworld.world;
 import net.minecraft.world.level.material.MapColor;
 
 /**
- * Experimental surface extracted from an immutable, complete one-block atlas.
+ * Voxel surface extracted from an immutable, complete one-block atlas.
  * A longitude tile owns its west edge, including the 1:2 transition. Its
  * eastern edge belongs to the next tile, except at the far-mesh boundary.
  * Only recorded intervals are cut out. There is no guess at underground air.
  */
 public final class RingVoxelStrip {
-    public static final int WIDTH = 128;
+    public static final int WIDTH = 64;
     public record Tile(int x, int step, int previousStep, boolean last) {}
 
     private final Tile tile;

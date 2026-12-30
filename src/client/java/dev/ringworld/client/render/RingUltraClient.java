@@ -112,7 +112,10 @@ public final class RingUltraClient {
                 int offset = (u + 1) * height;
                 for (int j = 0; j < geometry.widthChunks(); j++) {
                     int[] sample = chunks[(x >> 4) * geometry.widthChunks() + j];
-                    for (int z = 0; z < 16; z++) result[offset++] = sample[z * 16 + (x & 15)];
+                    int row = (geometry.minChunkZ() + j) * 16 - geometry.minWidthZ();
+                    for (int z = Math.max(0, -row); z < Math.min(16, height - row); z++) {
+                        result[offset++] = sample[z * 16 + (x & 15)];
+                    }
                 }
             }
             return result;

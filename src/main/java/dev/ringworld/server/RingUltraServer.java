@@ -4,7 +4,6 @@ import dev.ringworld.net.RingUltraPayload;
 import dev.ringworld.net.RingUltraRequest;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingUltraCoverage;
-import dev.ringworld.world.RingVoxelStrip;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -68,7 +67,7 @@ final class RingUltraServer {
             if (request.worldHash() != atlas.worldHash() || atlas.sampleStep() != 1
                     || !RingUltraCoverage.supported(g) || !atlas.isComplete()
                     || request.center() < 0 || request.center() >= g.circumferenceBlocks()
-                    || request.center() % RingVoxelStrip.WIDTH != 0
+                    || request.center() % RingUltraCoverage.SNAP != 0
                     || Math.abs(g.shortestCircumferenceDelta(player.getX(), request.center())) > 256) return;
             if (active == null || active.hash != atlas.worldHash()) {
                 active = new RingUltraServer(world, g, atlas.worldHash());
