@@ -10,13 +10,24 @@ import java.util.BitSet;
  * variable-length geometry still matches the displayed snapshot.
  */
 public final class RingSurfacePatch {
-    static final RingSurfacePatch FULL = new RingSurfacePatch(null, null, 0, new BitSet(), null);
+    public static final RingSurfacePatch FULL = new RingSurfacePatch(null, null, 0, new BitSet(), null);
     private static final int GROUP = 16;
 
     /** One identity per 16 one-block source columns. Advancing a worker
      * does not imply publication. Compare against the actual displayed
      * identities, even after skipped revisions or an abandoned upload. */
-    static final class Columns {
+    public static final class Columns {
+        /** Include the two transition neighbours, even across X=0. */
+        public boolean sameStrip(Columns other, int start, int blocks) {
+            if (other == this) return true;
+            if (other == null || groups.length != other.groups.length) return false;
+            for (int i = Math.floorDiv(start - 2, GROUP); i <= (start + blocks + 1) / GROUP; i++) {
+                int k = Math.floorMod(i, groups.length);
+                if (groups[k] != other.groups[k]) return false;
+            }
+            return true;
+        }
+
         private final Object[] groups;
         private final Object layerStamp;
 

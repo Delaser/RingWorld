@@ -24,7 +24,7 @@ class RingLodCommandSuggestionsTest {
         assertEquals(0, dispatcher.execute("ringworld atlascontrast 75", new Object()));
         var choices = dispatcher.getCompletionSuggestions(
                 dispatcher.parse("ringworld lod ", new Object())).get();
-        assertEquals(java.util.Set.of("low", "medium", "high", "show", "reset", "band"),
+        assertEquals(java.util.Set.of("low", "medium", "high", "ultra", "show", "reset", "band"),
                 choices.getList().stream().map(s -> s.getText()).collect(java.util.stream.Collectors.toSet()));
         var suggestions = dispatcher.getCompletionSuggestions(
                 dispatcher.parse("ringworld ", new Object())).get();

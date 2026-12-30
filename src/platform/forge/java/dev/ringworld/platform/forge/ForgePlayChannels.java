@@ -27,7 +27,7 @@ public final class ForgePlayChannels implements RingTerrainAtlasServer.PayloadTr
 
     public void register() {
         for (var type : List.of(RingSettingsPayload.ID, RingSkyProfilePayload.ID, RingBuildingSettingsPayload.ID,
-                RingTerrainPreviewPayload.ID, RingTerrainAtlasMetadataPayload.ID, RingTerrainAtlasTilePayload.ID,
+                RingUltraPayload.ID, RingTerrainPreviewPayload.ID, RingTerrainAtlasMetadataPayload.ID, RingTerrainAtlasTilePayload.ID,
                 RingTerrainAtlasRevisionPayload.ID, RingAtlasPregenerationStatusPayload.ID)) {
             create(type).addListener((NetworkEvent.ClientCustomPayloadEvent event) -> rejectDirection(event));
         }
@@ -35,7 +35,10 @@ public final class ForgePlayChannels implements RingTerrainAtlasServer.PayloadTr
     }
 
     private EventNetworkChannel create(RingPayload.Type<?> type) {
-        EventNetworkChannel channel = NetworkRegistry.newEventChannel(type.id(), () -> "1", "1"::equals, "1"::equals);
+        boolean optional = type == RingUltraPayload.ID || type == RingUltraRequest.ID;
+        java.util.function.Predicate<String> compatible = version ->
+                "1".equals(version) || (optional && NetworkRegistry.ABSENT.equals(version));
+        EventNetworkChannel channel = NetworkRegistry.newEventChannel(type.id(), () -> "1", compatible, compatible);
         channels.put(type, channel);
         return channel;
     }

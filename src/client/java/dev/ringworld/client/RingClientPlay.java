@@ -103,6 +103,8 @@ public final class RingClientPlay {
                                 ClientRingState.terrainAtlas().contentFingerprint()));
                     });
                 });
+        receivers.register(dev.ringworld.net.RingUltraPayload.ID, (payload, client) ->
+                dev.ringworld.client.render.RingUltraClient.receive(payload));
         receivers.register(RingTerrainAtlasTilePayload.ID, (payload, client) ->
                 ClientRingState.applyTerrainAtlasTile(
                         payload.worldHash(), payload.tileX(), payload.tileZ(), payload.data()));
