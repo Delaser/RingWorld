@@ -23,7 +23,7 @@ class RingVoxelStripTest {
         mesh.emit((x, y, z, u, v) -> points.add(new RingSurfaceMesh.Vertex(x, y, z, u, v)));
         assertEquals(mesh.vertexCount(), points.size());
         for (var p : points) {
-            assertTrue(Float.isFinite(p.x) && Float.isFinite(p.y()));
+            assertTrue(Float.isFinite(p.x()) && Float.isFinite(p.y()));
             assertTrue(p.v() >= 0 && p.v() <= 1);
         }
         return points;
@@ -82,7 +82,7 @@ class RingVoxelStripTest {
         assertEquals(6, coarse.stream().filter(v -> v.u() >= 2).count());
 
         assertEquals(3 * 6, fine.stream().filter(v -> v.u() >= 2).count());
-        assertTrue(coarse.stream().filter(p -> p.u() >= 2).allMatch(p -> p.x == 0 && (p.z == -45 || p.z == -44)));
+        assertTrue(coarse.stream().filter(p -> p.u() >= 2).allMatch(p -> p.x() == 0 && (p.z() == -45 || p.z() == -44)));
     }
 
     @Test void capAndElevatedDeckLeaveTheSameRealOpening() {
@@ -96,8 +96,8 @@ class RingVoxelStripTest {
             int walls = 0;
             for (int i = 0; i < vertices.size(); i += 6) {
                 var face = vertices.subList(i, i + 6);
-                double low = face.stream().mapToDouble(p -> Math.hypot(p.x, p.y())).min().orElseThrow();
-                double high = face.stream().mapToDouble(p -> Math.hypot(p.x, p.y())).max().orElseThrow();
+                double low = face.stream().mapToDouble(p -> Math.hypot(p.x(), p.y())).min().orElseThrow();
+                double high = face.stream().mapToDouble(p -> Math.hypot(p.x(), p.y())).max().orElseThrow();
                 if (high - low < 0.01) continue;
                 assertEquals(atlas.geometry().physicalRadiusAt(72), low, 0.001);
                 assertEquals(atlas.geometry().physicalRadiusAt(69), high, 0.001);
@@ -112,5 +112,33 @@ class RingVoxelStripTest {
                 new RingTerrainAtlas(new RingGeometry(128, 2048), 1, 1), 0, 1, 0, true));
         assertThrows(IllegalArgumentException.class, () -> strip(
                 new RingTerrainAtlas(new RingGeometry(128, 2048), 1, 2), 0, 1, 0, true));
+    }
+
+    @Test void legacyIndicesReuseExactlyTheSameIntrinsicCornersAcrossWrap() {
+        var atlas = flat();
+        atlas.putCell(2047, 64, 98, 0x7d9940);
+        for (int step : new int[]{1, 2}) {
+            var mesh = strip(atlas, 1984, step, 1, true);
+            var positions = new ArrayList<RingSurfaceMesh.Vertex>();
+            mesh.emit(new RingSurfaceMesh.VertexConsumer() {
+                float blockX, blockY, blockZ;
+                @Override public void intrinsic(float x, float y, float z) {
+                    blockX = x;
+                    blockY = y;
+                    blockZ = z;
+                }
+                @Override public void vertex(float x, float y, float z, float u, float v) {
+                    assertEquals(blockZ, z);
+                    assertEquals(atlas.geometry().physicalRadiusAt(blockY), Math.hypot(x, y), 0.001);
+                    positions.add(new RingSurfaceMesh.Vertex(blockX, blockY, blockZ, u, v));
+                }
+            });
+            assertEquals(mesh.vertexCount(), positions.size());
+            assertTrue(positions.stream().anyMatch(point -> point.x() == 2048));
+            for (int start = 0; start < positions.size(); start += 6) {
+                assertEquals(positions.get(start), positions.get(start + 3));
+                assertEquals(positions.get(start + 2), positions.get(start + 4));
+            }
+        }
     }
 }
