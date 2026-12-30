@@ -6,7 +6,8 @@ import java.util.BitSet;
 public enum RingLodQuality {
     LOW("low", 8, 4096, 1024, 8),
     MEDIUM("medium", 2, 16384, 1024, 4),
-    HIGH("high", 1, 32768, 2048, 1);
+    HIGH("high", 1, 32768, 2048, 1),
+    ULTRA("ultra", 1, 32768, 2048, 1);
 
     private final String command;
     private final int sampleStep, columns, rows, meshStep;
@@ -19,7 +20,7 @@ public enum RingLodQuality {
     public RingLodQuality next() { return values()[(ordinal() + 1) % values().length]; }
     public int sampleStep() { return sampleStep; }
     public int meshStep() { return meshStep; }
-    public boolean usesSplitSurface() { return this == MEDIUM || this == HIGH; }
+    public boolean usesSplitSurface() { return this == MEDIUM || this == HIGH || this == ULTRA; }
     public RingRenderProfile profile(RingGeometry geometry, double distance) {
         return profile(geometry, distance, Integer.MAX_VALUE);
     }

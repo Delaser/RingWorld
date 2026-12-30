@@ -91,7 +91,7 @@ public final class RingSurfaceWork {
         // A complete one-to-one High image shares its display grid with the
         // source. Its extra pixels cost less than the Medium grid they replace.
         // Keep the same source bound, including on smaller heaps.
-        boolean directHigh = complete && quality == RingLodQuality.HIGH && direct;
+        boolean directHigh = complete && (quality == RingLodQuality.HIGH || quality == RingLodQuality.ULTRA) && direct;
         boolean eligible = quality != null && source.cellCount() <= 2 * incrementalLimit
                 && (cells <= incrementalLimit || directHigh);
         // Kept frames and their GPU mip staging require immutable pixels.

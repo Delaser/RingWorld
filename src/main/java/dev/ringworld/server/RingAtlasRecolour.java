@@ -115,7 +115,7 @@ final class RingAtlasRecolour {
     }
 
     /** Detached sections only. No chunk tickets, level registration, POI, block entities or lighting. */
-    private ProtoChunk decode(ChunkPos pos, CompoundTag nbt) {
+    ProtoChunk decode(ChunkPos pos, CompoundTag nbt) {
         if (nbt.getIntOr("DataVersion", -1) != SharedConstants.getCurrentVersion().dataVersion().version()
                 || nbt.getIntOr("xPos", Integer.MIN_VALUE) != pos.x()
                 || nbt.getIntOr("zPos", Integer.MIN_VALUE) != pos.z()

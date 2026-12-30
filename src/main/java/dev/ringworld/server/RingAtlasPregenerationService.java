@@ -295,6 +295,7 @@ public final class RingAtlasPregenerationService {
                     && position.z() >= geometry.minChunkZ()
                     && position.z() < geometry.minChunkZ() + geometry.widthChunks()) {
                 state.loadedChunks.enqueue(position.x(), position.z());
+                RingUltraServer.invalidate(world, position.x(), position.z());
             }
         }
     }
@@ -352,6 +353,9 @@ public final class RingAtlasPregenerationService {
                 atlas.geometry(), atlas.sampleStep(), position.getX(), position.getZ()).orElse(null);
         if (cell == null || !atlas.hasCell(cell.column(), cell.row())) return;
         int storedHeight = atlas.cellHeight(cell.column(), cell.row());
+        if (atlas.sampleStep() == 1 && position.getY() >= storedHeight - 96) {
+            RingUltraServer.invalidate(world, cell.column() >> 4, (cell.row() + atlas.geometry().minWidthZ()) >> 4);
+        }
         boolean reachesStoredSurface = RingAtlasSurfaceInvalidation.mayAffectSurface(position.getY(), storedHeight);
         // A new platform below foliage can create the first eligible span in a formerly
         // empty column. Check the bounded anchor even if there was no prior descriptor.

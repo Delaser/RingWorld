@@ -220,6 +220,8 @@ public final class RingWorldClient implements ClientModInitializer {
                     }
                     RingClientPayloadTransport.send(request);
                 })));
+        ClientPlayNetworking.registerGlobalReceiver(dev.ringworld.net.RingUltraPayload.ID, (payload, context) ->
+                context.client().execute(() -> dev.ringworld.client.render.RingUltraClient.receive(payload)));
         ClientPlayNetworking.registerGlobalReceiver(RingTerrainAtlasTilePayload.ID, (payload, context) ->
                 context.client().execute(() -> ClientRingState.applyTerrainAtlasTile(
                         payload.worldHash(), payload.tileX(), payload.tileZ(), payload.data())));

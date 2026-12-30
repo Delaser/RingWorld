@@ -97,7 +97,7 @@ public final class RingWorldMapScreen extends RingGuiScreen {
             addRenderableWidget(building);
         } else if (page == Page.DISPLAY) {
             RingLodQuality[] levels = RingLodQuality.values();
-            int gap = 4, each = (panel - gap * 2) / 3;
+            int gap = 4, each = (panel - gap * (levels.length - 1)) / levels.length;
             for (int i = 0; i < levels.length; i++) {
                 RingLodQuality level = levels[i];
                 addRenderableWidget(Button.builder(Component.literal(level.label()

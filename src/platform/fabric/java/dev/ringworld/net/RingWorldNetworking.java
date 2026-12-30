@@ -38,6 +38,8 @@ public final class RingWorldNetworking {
         PayloadTypeRegistry.serverboundPlay().register(RingSettingsAckPayload.ID, RingSettingsAckPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RingMultiplayerTestPayload.ID, RingMultiplayerTestPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RingTerrainAtlasMetadataPayload.ID, RingTerrainAtlasMetadataPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(RingUltraPayload.ID, RingUltraPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(RingUltraRequest.ID, RingUltraRequest.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RingTerrainAtlasTilePayload.ID, RingTerrainAtlasTilePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RingTerrainAtlasRevisionPayload.ID,
                 RingTerrainAtlasRevisionPayload.CODEC);
@@ -75,6 +77,10 @@ public final class RingWorldNetworking {
                         context.player().getName().getString());
             });
         });
+        ServerPlayNetworking.registerGlobalReceiver(RingUltraRequest.ID, (payload, context) ->
+                context.server().execute(() -> {
+                    if (requireAcknowledged(context.player())) RingTerrainAtlasServer.requestUltra(context.player(), payload);
+                }));
         ServerPlayNetworking.registerGlobalReceiver(RingTerrainAtlasRequestPayload.ID, (payload, context) ->
                 context.server().execute(() -> {
                     if (!requireAcknowledged(context.player())) return;

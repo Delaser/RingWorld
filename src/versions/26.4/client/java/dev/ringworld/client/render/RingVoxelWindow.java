@@ -11,10 +11,10 @@ import org.joml.Matrix4fc;
 
 import static dev.ringworld.world.RingVoxelStrip.WIDTH;
 
-/** Opt-in Large High experiment. Never cut the original draw until all
+/** Opt-in live Ultra detail. Never cut the original draw until all
  * replacement pages exist. Only the render owner touches GPU objects. */
 final class RingVoxelWindow {
-    private static final int NEAR = 3, OUTER = 6;
+    private static final int NEAR = 3;
     private static final boolean PROFILE = Boolean.getBoolean("ringworld.profileSurfaceBuilds");
     private final RingSurfaceWorker worker;
     private Source source;
@@ -27,7 +27,7 @@ final class RingVoxelWindow {
     record Piece(RingSurfaceBuffers mesh, BitSet hidden) {}
     record Draw(int first, int end, int groundEnd, Piece[] tiles) {}
     private record Source(RingTerrainAtlas atlas, RingSurfacePatch patch, int rim, int bands, int stride) {}
-    private record Target(Source source, int center) {}
+    private record Target(Source source, int center, RingUltraClient.Snapshot coverage) {}
     private record Batch(Map<Tile, RingSurfacePackedMesh> pieces) implements AutoCloseable {
         public void close() { pieces.values().forEach(RingSurfacePackedMesh::close); }
     }
@@ -35,8 +35,9 @@ final class RingVoxelWindow {
     RingVoxelWindow(RingSurfaceWorker worker) { this.worker = worker; }
 
     void source(RingTerrainAtlas atlas, RingSurfacePatch patch, RingLodQuality quality, int rim) {
-        if (quality != RingLodQuality.HIGH || !atlas.isComplete() || atlas.sampleStep() != 1
-                || atlas.columns() != 32768 || atlas.rows() != 512) {
+        if (quality != RingLodQuality.ULTRA || !atlas.isComplete() || atlas.sampleStep() != 1
+                || !dev.ringworld.client.RingClientPayloadTransport.canSend(dev.ringworld.net.RingUltraRequest.ID)
+                || !RingUltraCoverage.supported(atlas.geometry())) {
             clear();
             return;
         }
@@ -52,52 +53,29 @@ final class RingVoxelWindow {
 
     private static List<Tile> plan(Target target) {
         var tiles = new ArrayList<Tile>();
-        int previous = 0;
-        for (int i = -OUTER; i < OUTER; i++) {
+        int outer = RingUltraCoverage.radius(target.source.atlas.geometry()) / WIDTH;
+        boolean whole = outer * WIDTH * 2 == target.source.atlas.columns();
+        int previous = !whole ? 0 : outer > NEAR ? 2 : 1;
+        for (int i = -outer; i < outer; i++) {
             int x = Math.floorMod(target.center + i * WIDTH, target.source.atlas.columns());
             int step = i < -NEAR || i >= NEAR ? 2 : 1;
-            tiles.add(new Tile(x, step, previous, i == OUTER - 1));
+            tiles.add(new Tile(x, step, previous, !whole && i == outer - 1));
             previous = step;
         }
         return tiles;
     }
 
-    // QA-only data exported from a frozen world. No file path comes from a server.
-    private static int[] cover(Source src, Tile tile) {
-        String directory = System.getProperty("ringworld.voxelCover");
-        if (directory == null) return null;
-        int height = src.atlas.rows();
-        int[] data = new int[(WIDTH + 1) * height];
-        for (int pass = 0; pass < (tile.previousStep() == 0 ? 1 : 2); pass++) {
-            int id = Math.floorMod(tile.x() / WIDTH - pass, src.atlas.columns() / WIDTH);
-            var path = java.nio.file.Path.of(directory, id + ".bin.gz");
-            if (!java.nio.file.Files.isRegularFile(path)) return null;
-            try (var in = new java.io.DataInputStream(new java.io.BufferedInputStream(
-                    new java.util.zip.GZIPInputStream(java.nio.file.Files.newInputStream(path))))) {
-                if (in.readInt() != 0x52574831 || in.readLong() != src.atlas.worldHash() || in.readInt() != id) {
-                    throw new java.io.IOException("coverage input does not match Atlas tile " + id);
-                }
-                if (pass == 1) in.skipNBytes((long)(WIDTH - 1) * height * 4);
-                for (int i = pass == 1 ? 0 : height, n = pass == 1 ? height : data.length; i < n; i++) data[i] = in.readInt();
-                if (in.read() != -1) throw new java.io.IOException("unexpected trailing data");
-            } catch (java.io.IOException bad) {
-                RingWorldMod.LOGGER.warn("Discarding optional foliage data", bad);
-                return null;
-            }
-        }
-        return data;
-    }
-
-    private static Batch pack(Source src, List<Tile> dirty) {
+    private static Batch pack(Target target, List<Tile> dirty) {
+        Source src = target.source;
         long start = System.nanoTime();
         var batch = new Batch(new LinkedHashMap<>());
         try {
             int enriched = 0;
             for (Tile tile : dirty) {
-                int[] cover = cover(src, tile);
+                int[] cover = target.coverage.strip(tile);
                 if (cover != null) enriched++;
                 var strip = new RingVoxelStrip(tile, src.atlas, src.rim, src.bands, cover);
-                batch.pieces.put(tile, RingSurfacePackedMesh.pack(strip.vertexCount(), null, -1, strip::emit));
+                batch.pieces.put(tile, RingSurfacePackedMesh.voxels(strip));
             }
             if (PROFILE) RingWorldMod.LOGGER.info("Hybrid build tiles={} workerMs={} enriched={}",
                     dirty.size(), (System.nanoTime() - start) / 1e6, enriched);
@@ -115,10 +93,12 @@ final class RingVoxelWindow {
         var dirty = new ArrayList<Tile>();
         Source src = building.source;
         for (Tile tile : plan(building)) {
-            if (loaded.containsKey(tile) && (src == live.source || src.patch.sameStrip(live.source.patch, tile.x(), WIDTH))) continue;
+            if (loaded.containsKey(tile) && building.coverage.same(live.coverage, tile)
+                    && (src == live.source || src.patch.sameStrip(live.source.patch, tile.x(), WIDTH))) continue;
             dirty.add(tile);
         }
-        future = CompletableFuture.supplyAsync(() -> pack(src, dirty), worker);
+        Target next = building;
+        future = CompletableFuture.supplyAsync(() -> pack(next, dirty), worker);
     }
 
     private void advance() {
@@ -174,14 +154,22 @@ final class RingVoxelWindow {
 
     /** Cull against the four real side planes only. The shader remaps far depth.
      * Each plane is normalized in ring space, so inflation is in blocks. */
-    private static BitSet mask(RingSurfaceBuffers mesh, org.joml.Vector4f[] planes, double radius, boolean correction) {
+    private static BitSet mask(RingSurfaceBuffers mesh, org.joml.Vector4f[] planes, RingGeometry geometry, boolean correction) {
         int i = 0;
+        double radius = geometry.radius();
         var hidden = new BitSet();
         for (var page : mesh.layout.keys()) {
             if (page.bounds().isEmpty()) return null;
             for (var b : page.bounds()) {
-                double margin = 8;
-                if (correction) margin += 320 * Math.max(Math.abs(1 - b.inner()/radius), Math.abs(1 - b.outer()/radius));
+                double margin = 12;
+                double near = b.inner(), far = b.outer();
+                if (b.lowFloor() <= b.highFloor()) {
+                    near = Math.min(near, geometry.physicalRadiusAt(b.highFloor()));
+                    far = Math.max(far, geometry.physicalRadiusAt(b.lowFloor()));
+                    margin += Math.max(b.outer() - near, far - b.inner());
+                }
+                if (near < 256) { i++; continue; }
+                if (correction) margin += 320 * Math.max(Math.abs(1 - near/radius), Math.abs(1 - far/radius));
                 for (var p : planes) {
                     double upper = (p.x > 0 ? b.maxX() : b.minX()) * p.x
                             + (p.y > 0 ? b.maxY() : b.minY()) * p.y
@@ -197,20 +185,26 @@ final class RingVoxelWindow {
         return hidden;
     }
 
-    Draw prepare(Vec3 eye, Matrix4fc view, Matrix4fc projection, boolean correction) {
+    Draw prepare(Vec3 eye, Matrix4fc view, Matrix4fc projection, boolean correction,
+                 RingSurfaceBuffers base, BitSet baseHidden) {
         if (source == null) return null;
         var geometry = source.atlas.geometry();
         int length = source.atlas.columns();
-        int center = (int)(geometry.wrapX(eye.x + WIDTH * 0.5) / WIDTH) * WIDTH;
-        if (wanted == null || wanted.source != source || center != wanted.center) wanted = new Target(source, center);
+        int center = RingUltraCoverage.center(geometry, eye.x);
+        var coverage = RingUltraClient.request(geometry, source.atlas.worldHash(), center);
+        if (coverage == null) wanted = null;
+        else if (wanted == null || wanted.source != source || center != wanted.center || coverage != wanted.coverage) {
+            wanted = new Target(source, center, coverage);
+        }
         if (future != null) advance();
-        if (future == null && !wanted.equals(live)) begin();
+        if (future == null && wanted != null && !wanted.equals(live)) begin();
         if (live == null || live.source.atlas.worldHash() != source.atlas.worldHash()) return null;
         int distance = Math.abs(live.center - center);
         if (Math.min(distance, length - distance) > WIDTH) return null;
         int stride = live.source.stride;
-        int begin = Math.floorMod(live.center - OUTER * WIDTH, length);
-        int end = (live.center + OUTER * WIDTH) % length;
+        int range = RingUltraCoverage.radius(geometry);
+        int begin = Math.floorMod(live.center - range, length);
+        int end = (live.center + range) % length;
         Piece[] pieces = new Piece[loaded.size()];
         int index = 0;
         var clip = new org.joml.Matrix4f(projection).mul(view)
@@ -218,9 +212,15 @@ final class RingVoxelWindow {
                 .rotateZ((float)(-geometry.wrapX(eye.x) / geometry.radius()));
         var planes = new org.joml.Vector4f[4];
         for (int i = 0; i < 4; i++) planes[i] = clip.frustumPlane(i, new org.joml.Vector4f());
-        boolean cull = !Boolean.getBoolean("ringworld.voxelNoCull");
+        boolean cull = baseHidden != null && geometry.radius() > 768 && Math.abs(eye.x) < 1048576
+                && Math.abs(eye.y) < 65536 && Math.abs(eye.z) < 1048576
+                && !Boolean.getBoolean("ringworld.voxelNoCull");
+        if (cull) {
+            var extra = mask(base, planes, geometry, correction);
+            if (extra != null) baseHidden.or(extra);
+        }
         for (var mesh : loaded.values()) {
-            pieces[index++] = new Piece(mesh, cull ? mask(mesh, planes, geometry.radius(), correction) : null);
+            pieces[index++] = new Piece(mesh, cull ? mask(mesh, planes, geometry, correction) : null);
         }
         return new Draw(begin / WIDTH * stride, end / WIDTH * stride, length / WIDTH * stride, pieces);
     }
@@ -228,6 +228,7 @@ final class RingVoxelWindow {
     boolean ready() { return source == null || (wanted != null && wanted.source == source && wanted.equals(live)); }
 
     void clear() {
+        RingUltraClient.clear();
         if (future != null) worker.abandon(future, Batch::close);
         if (upload != null) upload.close();
         loaded.values().forEach(RingSurfaceBuffers::close);

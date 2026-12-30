@@ -73,8 +73,7 @@ public final class RingSurfaceTextureRenderer {
     private static volatile long textureBuildGeneration;
     private static RingSurfaceStaging staging;
     private static final RingSurfaceWorker BUILD_WORKER = new RingSurfaceWorker();
-    private static final RingVoxelWindow VOXELS = Boolean.getBoolean("ringworld.hybridVoxels")
-            ? new RingVoxelWindow(BUILD_WORKER) : null;
+    private static final RingVoxelWindow VOXELS = new RingVoxelWindow(BUILD_WORKER);
 
     private static final RingTeleportCoverage teleportCoverage = new RingTeleportCoverage();
 
@@ -152,9 +151,9 @@ public final class RingSurfaceTextureRenderer {
                 && RenderSystem.getProjectionType() == com.mojang.blaze3d.ProjectionType.PERSPECTIVE
                 ? vertexBuffer.behindEye(modelView, geometry, camera, world.getMinY() + world.getHeight(),
                         dev.ringworld.client.RingDistortionTuning.enabled()) : null;
-        RingVoxelWindow.Draw voxels = VOXELS == null || !view.primary() || deferred ? null
+        RingVoxelWindow.Draw voxels = !view.primary() || deferred ? null
                 : VOXELS.prepare(camera, modelView, client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix,
-                        dev.ringworld.client.RingDistortionTuning.enabled());
+                        dev.ringworld.client.RingDistortionTuning.enabled(), vertexBuffer, hidden);
         // Model vertices use global ring coordinates. Rotate the entire static
         // object into the camera's tangent frame, then move its centre to the
         // same local point used by curved real chunk vertices.
@@ -511,7 +510,7 @@ public final class RingSurfaceTextureRenderer {
                 int reused = mesh.finish(vertexBuffer);
                 RingSurfaceBuffers retired = vertexBuffer;
                 vertexBuffer = mesh;
-                if (VOXELS != null) VOXELS.source(build.snapshot().atlas(), mesh.layout.patch(),
+                VOXELS.source(build.snapshot().atlas(), mesh.layout.patch(),
                         RingClientLodTuning.quality(), ClientRingState.wallStyle().thicknessBlocks());
                 mesh = null;
                 vertexCount = build.layout().vertexCount();
@@ -570,7 +569,7 @@ public final class RingSurfaceTextureRenderer {
      * the coherent complete scene already displayed. Client-thread only. */
     public static boolean captureReady() {
         var atlas = DhAtlasSupport.displayedSource();
-        return (VOXELS == null || VOXELS.ready()) && atlas != null && atlas.isComplete()
+        return VOXELS.ready() && atlas != null && atlas.isComplete()
                 && vertexBuffer != null && vertexCount > 0 && surfaceTexture != null && bufferedMeshDetailed
                 && bufferedWorldHash == atlas.worldHash()
                 && bufferedGeometry != null && bufferedGeometry.equals(ClientRingState.geometry())
@@ -584,7 +583,7 @@ public final class RingSurfaceTextureRenderer {
     }
 
     public static void clear() {
-        if (VOXELS != null) VOXELS.clear();
+        VOXELS.clear();
         DhAtlasSupport.clear();
         teleportCoverage.clear();
         textureBuildGeneration++;

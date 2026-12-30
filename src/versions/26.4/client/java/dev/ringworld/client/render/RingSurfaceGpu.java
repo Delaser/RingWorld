@@ -147,7 +147,7 @@ public final class RingSurfaceGpu {
                     drawRange(pass, mesh, hidden, voxels.groundEnd(), stop);
                 }
                 for (var tile : voxels.tiles()) {
-                    drawRange(pass, tile.mesh(), tile.hidden(), 0, tile.mesh().layout.vertexCount());
+                    drawVoxels(pass, tile.mesh(), tile.hidden());
                 }
             } else if (offsets == null || first == end) {
                 drawRange(pass, mesh, hidden, 0, vertexCount);
@@ -171,6 +171,27 @@ public final class RingSurfaceGpu {
             encoder.submit();
         });
     }
+    private static void drawVoxels(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden) {
+        int group = RingSurfacePackedMesh.VOXEL_GROUP;
+        int size = RingSurfacePackedMesh.VOXEL_PAGE;
+        int end = mesh.layout.vertexCount();
+        for (int at = 0; at < end;) {
+            if (hidden != null && hidden.get(at / group)) {
+                at = group * hidden.nextClearBit(at / group);
+                continue;
+            }
+            int local = at % size;
+            int stop = Math.min(end, at + size - local);
+            int next = hidden == null ? -1 : hidden.nextSetBit(at / group);
+            if (next >= 0) stop = Math.min(stop, next * group);
+            var page = mesh.pages[at / size];
+            pass.setVertexBuffer(0, page.buffer().slice());
+            pass.setIndexBuffer(page.indices(), IndexType.SHORT);
+            pass.drawIndexed(stop - at, 1, local, 0, 0);
+            at = stop;
+        }
+    }
+
     private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden, int first, int end) {
         while (first < end) {
             first = RingSurfacePageBounds.nextVisible(hidden, first);
