@@ -36,9 +36,13 @@ final class RingUltraSampler implements IntUnaryOperator {
     private static Integer type(BlockState state) {
         if (state.isAir()) return AIR;
         var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        String name = id.getPath();
+        return type(id.getNamespace(), id.getPath());
+    }
+
+    static int type(String namespace, String name) {
+        if (name.equals("air") || name.equals("void_air") || name.equals("cave_air")) return AIR;
         if (name.endsWith("_leaves")) return LEAVES;
-        if (!id.getNamespace().equals("minecraft")) return SOLID;
+        if (!namespace.equals("minecraft")) return SOLID;
         return switch (name) {
             case "bamboo", "bamboo_sapling", "vine", "glow_lichen", "grass", "short_grass",
                     "tall_grass", "fern", "large_fern", "pink_petals", "wildflowers", "dead_bush",

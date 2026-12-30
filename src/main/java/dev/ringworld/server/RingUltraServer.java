@@ -24,7 +24,7 @@ final class RingUltraServer {
     private static final int[] MISSING = new int[256];
     private final RingGeometry geometry;
     private final long hash;
-    private final RingAtlasRecolour decoder;
+    private final RingUltraStorage decoder;
     private final Map<UUID, Watch> watches = new HashMap<>();
     private final Set<ChunkPos> wanted = new HashSet<>();
     private final Map<ChunkPos, int[]> cached = new HashMap<>();
@@ -48,7 +48,7 @@ final class RingUltraServer {
     private RingUltraServer(ServerLevel world, RingGeometry geometry, long hash) {
         this.geometry = geometry;
         this.hash = hash;
-        decoder = new RingAtlasRecolour(world, geometry);
+        decoder = new RingUltraStorage(world.getMinY(), world.getHeight());
     }
 
     static void request(ServerPlayer player, RingUltraRequest request) {
@@ -194,7 +194,7 @@ final class RingUltraServer {
             else {
                 var reader = decoder;
                 reads.put(p, source.chunkMap.read(p).thenApplyAsync(tag ->
-                        tag.map(nbt -> reader.decode(p, nbt)).map(chunk -> new RingUltraSampler(chunk).capture())
+                        tag.map(nbt -> reader.read(p, nbt))
                                 .orElse(MISSING), READERS).exceptionally(failure -> MISSING));
             }
         }

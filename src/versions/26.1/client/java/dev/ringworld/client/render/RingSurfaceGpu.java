@@ -101,18 +101,18 @@ public final class RingSurfaceGpu {
     }
 
     public static void draw(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
-                            GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred) {
+                            GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred, RingVoxelWindow.Draw voxels) {
         if (deferred) {
             dev.ringworld.client.compat.IrisAtlasTarget.schedule(() ->
                     drawNow(client, target, mesh, hidden, vertexCount, offsets, first, end,
-                            current, previous, walls, transforms, alternateUniforms));
+                            current, previous, walls, transforms, alternateUniforms, voxels));
             return;
         }
-        drawNow(client, target, mesh, hidden, vertexCount, offsets, first, end, current, previous, walls, transforms, alternateUniforms);
+        drawNow(client, target, mesh, hidden, vertexCount, offsets, first, end, current, previous, walls, transforms, alternateUniforms, voxels);
     }
 
     private static void drawNow(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
-                            GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms) {
+                            GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, RingVoxelWindow.Draw voxels) {
         GpuTextureView color = target.getColorTextureView();
         GpuTextureView depth = target.getDepthTextureView();
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
@@ -127,7 +127,19 @@ public final class RingSurfaceGpu {
                     && target.getColorTexture() instanceof GlTexture gl
                     ? dev.ringworld.client.RingShaderSupport.bindAtlas(gl.glId()) : 0;
             try {
-                if (offsets == null || first == end) {
+                if (voxels != null) {
+                    int stop = offsets == null ? vertexCount : offsets[0];
+                    if (voxels.first() < voxels.end()) {
+                        drawRange(pass, mesh, hidden, 0, voxels.first());
+                        drawRange(pass, mesh, hidden, voxels.end(), stop);
+                    } else {
+                        drawRange(pass, mesh, hidden, voxels.end(), voxels.first());
+                        drawRange(pass, mesh, hidden, voxels.groundEnd(), stop);
+                    }
+                    for (var tile : voxels.tiles()) {
+                        drawVoxels(pass, tile.mesh(), tile.hidden());
+                    }
+                } else if (offsets == null || first == end) {
                     drawRange(pass, mesh, hidden, 0, vertexCount);
                 } else if (first < end) {
                     drawRange(pass, mesh, hidden, 0, offsets[0]);
@@ -140,6 +152,31 @@ public final class RingSurfaceGpu {
                 dev.ringworld.client.RingShaderSupport.restoreAtlas(original);
             }
         }
+    }
+
+    private static void drawVoxels(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden) {
+        int group = RingSurfacePackedMesh.VOXEL_GROUP;
+        int size = RingSurfacePackedMesh.VOXEL_PAGE;
+        int end = mesh.layout.vertexCount();
+        for (int at = 0; at < end;) {
+            if (hidden != null && hidden.get(at / group)) {
+                at = group * hidden.nextClearBit(at / group);
+                continue;
+            }
+            int local = at % size;
+            int stop = Math.min(end, at + size - local);
+            int next = hidden == null ? -1 : hidden.nextSetBit(at / group);
+            if (next >= 0) stop = Math.min(stop, next * group);
+            var page = mesh.pages[at / size];
+            pass.setVertexBuffer(0, page.buffer());
+            pass.setIndexBuffer(page.indices(), VertexFormat.IndexType.SHORT);
+            pass.drawIndexed(0, local, stop - at, 1);
+            at = stop;
+        }
+    }
+
+    static org.joml.Matrix4fc projection(Minecraft client) {
+        return client.gameRenderer.getGameRenderState().levelRenderState.cameraRenderState.projectionMatrix;
     }
 
     private static void drawRange(RenderPass pass, RingSurfaceBuffers mesh, java.util.BitSet hidden, int first, int end) {
