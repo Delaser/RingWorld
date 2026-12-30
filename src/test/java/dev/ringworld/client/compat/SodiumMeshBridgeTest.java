@@ -5,11 +5,19 @@ import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class SodiumMeshBridgeTest {
+    @BeforeAll
+    static void bootstrapChunkStatus() {
+        // ChunkPos initializes the chunk status registry on 26.1.x.
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+    }
+
     @Test void retireEachRegionBeforeInstallingItsImageWithoutDrainingTheView() {
         for (var shift : new RingChartShift[]{new RingChartShift(65_536, 0),
                 new RingChartShift(0, -65_536), new RingChartShift(-65_536, 65_536)}) {
