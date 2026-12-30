@@ -325,12 +325,21 @@ public final class RingSurfaceMesh {
 
         private void classifyFootprints(RingTerrainAtlas atlas, boolean mediumDetail) {
             boolean fit = layers != null && atlas.isComplete();
+            // A whole Large longitude touches hundreds of separate row pages. Finish
+            // neighbouring cells while the same height and material rows are hot.
+            for (int row = 0; row < bands; row += 4) {
+                classifyRows(atlas, mediumDetail, fit, row, Math.min(row + 4, bands));
+            }
+        }
+
+        private void classifyRows(RingTerrainAtlas atlas, boolean mediumDetail, boolean fit,
+                                  int startBand, int endBand) {
             for (int segment = 0; segment < segments; segment++) {
                 if (patch.skipsSegment(segment)) continue;
                 // Inspect the entire footprint including its bilinear texture neighbours, across the X seam.
                 int left = (int)Math.floor((double)segment * atlas.columns() / segments - atlas.sampleCenterInCells());
                 int right = (int)Math.ceil((double)(segment + 1) * atlas.columns() / segments - atlas.sampleCenterInCells());
-                for (int band = 0; band < bands; band++) {
+                for (int band = startBand; band < endBand; band++) {
                     int a = index(segment, band), b = a + 1;
                     int d = index(segment, band + 1), c = d + 1;
                     float min = Math.min(Math.min(heights[a], heights[b]), Math.min(heights[c], heights[d]));
@@ -373,10 +382,11 @@ public final class RingSurfaceMesh {
             for (int row = first; row <= last; row++) {
                 double v = (row - z0) / dz;
                 for (int col = left; col <= right; col++) {
-                    if (atlas.cellLayer(col, row) != 0 || atlas.cellWaterCoverage(col, row) == 15) return false;
+                    int height = atlas.fitHeight(col, row);
+                    if (height == Integer.MIN_VALUE) return false;
                     double u = (col - x0) * segments / atlas.columns();
                     if (u <= 0 || u >= 1 || v <= 0 || v >= 1) continue;
-                    double plane = a + u * (b - a) + v * (d - a) - atlas.cellHeight(col, row);
+                    double plane = a + u * (b - a) + v * (d - a) - height;
                     double ac = plane + twist * Math.min(u, v);
                     double bd = plane + twist * Math.max(0.0, u + v - 1.0);
                     gain += ac * ac - bd * bd;

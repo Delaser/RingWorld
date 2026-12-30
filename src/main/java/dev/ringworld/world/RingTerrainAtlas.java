@@ -514,6 +514,17 @@ public final class RingTerrainAtlas {
         return page.present[i & PAGE_MASK] ? layer(page.colors[i & PAGE_MASK], page.sideColors[i & PAGE_MASK]) : 0;
     }
 
+    /** One lookup for a complete mesh footprint. Layered or fully wet cells
+     * veto the fit. The sentinel is outside the stored short height range. */
+    int fitHeight(int column, int row) {
+        int i = index(wrapColumn(column), row);
+        Page page = pages[i >>> PAGE_SHIFT];
+        int offset = i & PAGE_MASK;
+        if ((page.blockLights[offset] & 0xf0) == 0xf0
+                || layer(page.colors[offset], page.sideColors[offset]) != 0) return Integer.MIN_VALUE;
+        return page.heights[offset];
+    }
+
     /** Raw canonical height access for the low-detail cylindrical mesh. */
     public int cellHeight(int column, int row) {
         if (row < 0 || row >= rows) return (int)RingGeometry.SURFACE_Y;
