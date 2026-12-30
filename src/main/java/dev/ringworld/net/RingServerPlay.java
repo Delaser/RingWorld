@@ -40,6 +40,9 @@ public final class RingServerPlay {
             RingWorldMod.LOGGER.info("[multiplayer:{}] client phase={} passed={} value={} player={}",
                     payload.role(), payload.phase(), payload.passed(), payload.value(), player.getName().getString());
         });
+        receivers.register(RingAtlasBatchReceipt.ID, (payload, player) -> {
+            if (requireAcknowledged(player)) RingTerrainAtlasServer.acknowledgeBatch(player, payload);
+        });
         receivers.register(RingUltraRequest.ID, (payload, player) -> {
             if (requireAcknowledged(player)) RingTerrainAtlasServer.requestUltra(player, payload);
         });
