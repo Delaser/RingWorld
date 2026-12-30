@@ -153,7 +153,7 @@ public final class RingSurfaceTextureRenderer {
                 ? vertexBuffer.behindEye(modelView, geometry, camera, world.getMinY() + world.getHeight(),
                         dev.ringworld.client.RingDistortionTuning.enabled()) : null;
         RingVoxelWindow.Draw voxels = VOXELS == null || !view.primary() || deferred ? null
-                : VOXELS.prepare(camera, modelView, world.getMinY() + world.getHeight(),
+                : VOXELS.prepare(camera, modelView, client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix,
                         dev.ringworld.client.RingDistortionTuning.enabled());
         // Model vertices use global ring coordinates. Rotate the entire static
         // object into the camera's tangent frame, then move its centre to the

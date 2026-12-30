@@ -24,6 +24,11 @@ public final class RingVoxelStrip {
     private RingSurfaceMesh.VertexConsumer out;
 
     public RingVoxelStrip(Tile tile, RingTerrainAtlas atlas, int rim, int bands) {
+        this(tile, atlas, rim, bands, null);
+    }
+
+    /** Optional immutable upper-layer sample, including the west halo. */
+    public RingVoxelStrip(Tile tile, RingTerrainAtlas atlas, int rim, int bands, int[] cover) {
         this.tile = tile;
         this.atlas = atlas;
         this.rim = rim;
@@ -65,6 +70,33 @@ public final class RingVoxelStrip {
                 floor[i] = base[i] = top[i] = (short)y;
                 side[i] = atlas.cellSideColor(col, row);
                 wet[i] = atlas.cellWaterCoverage(col, row) >= 8;
+                int extra = cover == null ? 0 : cover[(x < 0 ? 0 : x + scale) * width + row];
+                if (extra != 0 && (extra >>> 23) == y + 64 && (layer & 0x8000) == 0) {
+                    int kind = extra & 7;
+                    int cut = (extra >>> 17) & 63;
+                    int depth = (extra >>> 11) & 63;
+                    int air = (extra >>> 4) & 127;
+                    int peak = y - cut;
+                    top[i] = (short)peak;
+                    base[i] = (short)(peak - depth);
+                    floor[i] = (short)(peak - depth - air);
+                    boolean water = (extra & 8) != 0;
+                    wet[i] = water;
+                    int dirt = water ? 0x254484 : 0x49391f;
+                    if (depth > 0) {
+                        ground[i] = water ? dirt : 0x314321;
+                        side[i] = dirt;
+                        roof[i] = kind == 4 ? 0x334a36 : rgb;
+                    } else if (kind == 3) {
+                        side[i] = 0xd8e3f0;
+                    } else if (cut > 2 || water) {
+                        side[i] = dirt;
+                        ground[i] = water ? dirt : 0x466029;
+                    } else if (side[i] == 0x7e7e7e) {
+                        side[i] = 0x79583c;
+                    }
+                    continue;
+                }
                 if (layer == 0) continue;
                 int thickness = 1 + ((layer >>> 5) & 15);
                 int gap = layer & 31;
@@ -99,27 +131,38 @@ public final class RingVoxelStrip {
         out = sink;
         faces = 0;
         int s = tile.step;
+        // Spatial order keeps the GPU visibility runs local in both axes.
+        for (int block = 0; block < width; block += 32) {
+            int min = Math.max(block, rim), max = Math.min(block + 32, width - rim);
+            if (min < max) strip(s, min, max);
+        }
+        out = null;
+    }
+
+    private void strip(int s, int min, int max) {
         for (int x = 0; x < WIDTH; x += s) {
             int start = (x / s + 1) * width;
             // Flat tops can be merged along Z without changing curvature.
             // Keep continuous texture coordinates and the original light map.
-            for (int z = rim; z < width - rim;) {
+            for (int z = min; z < max;) {
                 int i = start + z;
                 int end = z + 1;
-                while (end < width - rim && floor[start + end] == floor[i]
+                while (end < max && floor[start + end] == floor[i]
                         && ground[start + end] == ground[i] && wet[start + end] == wet[i]) end++;
                 flat(x, row(z), row(end), floor[i], ground[i], wet[i]);
                 z = end;
             }
             int prev = x == 0 ? tile.previousStep : s;
-            if (prev == 0) stitch(0, start);
-            if (x + s == WIDTH && tile.last) stitch(WIDTH, start);
-            for (int z = rim; z < width - rim; z++) {
+            if (min == rim && prev == 0) stitch(0, start);
+            if (min == rim && x + s == WIDTH && tile.last) stitch(WIDTH, start);
+            for (int z = min; z < max; z++) {
                 int i = start + z;
                 if (z == rim || z % s == 0) {
                     int end = Math.min(width - rim, z + s - z % s);
                     if (base[i] < top[i]) {
-                        flat(x, row(z), row(end), top[i], roof[i], false);
+                        // Retain the filtered and lit canopy colours on the upper surface.
+                        int color = ground[i] < 0 ? roof[i] : -1;
+                        flat(x, row(z), row(end), top[i], color, false);
                         flat(x, row(z), row(end), base[i], shade(roof[i], 0.54), false);
                     }
                     if (z != rim) boundary(i - 1, i, x, x + s, z, z);
@@ -131,7 +174,6 @@ public final class RingVoxelStrip {
                 }
             }
         }
-        out = null;
     }
 
     private void boundary(int a, int b, int x0, int x1, float z0, float z1) {
@@ -169,7 +211,13 @@ public final class RingVoxelStrip {
                 float h2 = right == end ? hb : ha + (hb - ha) * ((right - a) / (end - a));
                 int i = start + z;
                 float y = floor[i];
-                if (h != y || h2 != y) wall(x, x, left, right, y, y, h, h2, side[i]);
+                if ((h - y) * (h2 - y) < 0) {
+                    float cross = left + (right - left) * ((y - h) / (h2 - h));
+                    wall(x, x, left, cross, y, y, h, y, side[i]);
+                    wall(x, x, cross, right, y, y, y, h2, side[i]);
+                } else if (h != y || h2 != y) {
+                    wall(x, x, left, right, y, y, h, h2, side[i]);
+                }
                 if (right == row(z + 1)) z++;
                 left = right;
                 h = h2;
@@ -191,7 +239,7 @@ public final class RingVoxelStrip {
     private void wall(int x, int u, float z, float v, float y, float y1, float t, float t1, int color) {
         faces++;
         if (out == null) return;
-        out.sideColor(shade(color, x == u ? 0.73 : 0.93));
+        out.sideColor(shade(color, x == u ? 0.93 : 1.04));
         point(x, z, y, 2);
         point(u, v, y1, 2);
         point(u, v, t1, 2);
