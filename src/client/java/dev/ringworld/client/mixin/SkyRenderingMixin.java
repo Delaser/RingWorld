@@ -40,6 +40,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -111,6 +112,15 @@ abstract class SkyRenderingMixin {
         // The continuous cleared backdrop and physical star field replace flat discs.
         // It intentionally omits vanilla sunrise, sun, moon, and black lower disc.
         ci.cancel();
+    }
+
+    // Offset only the cloud draw. Its mesh and the inverse shader transform
+    // then see the same fractional cell, including on an automatic return.
+    @ModifyArg(method = "renderLevel", index = 4, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;renderClouds("
+                    + "Lcom/mojang/blaze3d/vertex/PoseStack;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;FDDD)V"))
+    private double ringworld$continuousCloudX(double x) {
+        return dev.ringworld.client.chart.ChartClouds.cameraX(x);
     }
 
     @Inject(method = "renderClouds", at = @At("HEAD"))

@@ -31,12 +31,12 @@ final class RingAtlasSurfaceSampler {
         });
     }
 
-    /** One sample per 2x2 Medium footprint, using only this already loaded chunk. */
+    /** Record every detached deck, using only this already loaded chunk. */
     static int layer(ChunkAccess chunk, BlockPos selected) {
-        if ((selected.getX() & 1) == 0 || (selected.getZ() & 1) == 0) return 0;
         int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, selected.getX() & 15, selected.getZ() & 15);
         int rise = top - selected.getY();
-        if (top < chunk.getMinBuildHeight() || rise > RingAtlasDeck.MAX_RISE) return 0;
+        if (!RingAtlasDeck.samplesLayer(selected.getX(), selected.getZ(), rise)
+                || top < chunk.getMinBuildHeight() || rise > RingAtlasDeck.MAX_RISE) return 0;
         var pos = selected.mutable();
         pos.setY(top);
         var roof = chunk.getBlockState(pos);
@@ -82,6 +82,8 @@ final class RingAtlasSurfaceSampler {
     // two-by-two footprint lies within one chunk, including X zero.
     private static boolean trackOnDeck(ChunkAccess chunk, BlockPos selected, int top, BlockState roof) {
         if (roof.is(TRACKS)) return true;
+        // Only the odd/odd representative may look back across its 2x2 footprint.
+        if (!RingAtlasDeck.footprintCenter(selected.getX(), selected.getZ())) return false;
         var pos = selected.mutable();
         for (int dx = 0; dx <= 1; dx++) for (int dz = 0; dz <= 1; dz++) {
             if ((dx | dz) == 0) continue;

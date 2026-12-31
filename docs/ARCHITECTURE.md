@@ -324,6 +324,22 @@ This operation changes neither canonical world data nor the wire format.
 Ordinary seam handling still resolves movement against the nearest image.
 Renderers replacing vanilla section storage need separate verification.
 
+The cloud camera keeps a separate, level-owned X origin. Subtract the sum of
+actual chart translations from cloud sampling only. Real travel and wind still
+advance the texture, even when its repeat period differs from the ring size.
+The cloud draw and shader inverse use the same adjusted X. Sodium 0.8 reads
+the camera directly, so its independent sampler uses the same adjustment.
+
+On 1.21.1 the optional Sodium 0.8 bridge reuses GPU slots while the
+renderer replaces sections on an aligned shift. Check the renderer bytecode
+for the exact removal, registration and frame order as a unit. The active
+batch pairs 8×8 regions only for large disjoint views. Each mesh must belong
+to the same ready chunk with a nonempty destination section. New sections
+still request the renderer's native initial build and translucent sorting.
+Missing owners, unclaimed slots, repeated shifts, reloads and changed APIs
+keep the immediate rebuild. A caller requesting immediate rendering still
+gets its normal synchronous pass.
+
 ## Seam movement
 
 Natural movement deliberately avoids a teleport.

@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
-/** Bounded, ordered cold stream. Only detached tile bytes go to the workers.
+/** Bounded, ordered cold stream. Only immutable row snapshots go to the workers.
  * A position leaves the initial bitset at capture, so any later edit is
  * queued behind that capture, even if a later deflate finishes first. */
 final class RingAtlasTransfer {
@@ -18,6 +18,9 @@ final class RingAtlasTransfer {
     static final int WINDOW = 12;
     static final int BURST = 4;
     static final int STALL_TICKS = 200;
+    // Once a client has acknowledged a batch, give a short network pause a
+    // chance to clear. The same byte and window bounds apply while waiting.
+    static final int ACTIVE_STALL_TICKS = 400;
     static final int FLIGHT_BYTES = 192 * 1024;
     private static final int BURST_BYTES = 128 * 1024;
     private static final AtomicInteger SERIAL = new AtomicInteger();
@@ -61,7 +64,8 @@ final class RingAtlasTransfer {
 
     Status tick(RingTerrainAtlas atlas, RingTerrainAtlasServer.ClientStream stream,
                 Consumer<RingAtlasBatchPayload> send, int burst, Executor worker) {
-        if (failed || hash != atlas.worldHash() || !atlas.isComplete() || ++idle > STALL_TICKS) {
+        int timeout = received > 0 && !outstanding.isEmpty() ? ACTIVE_STALL_TICKS : STALL_TICKS;
+        if (failed || hash != atlas.worldHash() || !atlas.isComplete() || ++idle > timeout) {
             return Status.FALLBACK;
         }
         int bytes = 0;

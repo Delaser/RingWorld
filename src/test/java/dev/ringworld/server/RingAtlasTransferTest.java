@@ -33,6 +33,62 @@ class RingAtlasTransferTest {
         return new RingAtlasBatchReceipt(p.worldHash(), p.stream(), p.sequence(), true);
     }
 
+    @Test void capturePinsEachRowUntilEncodedAndShortBatchCannotRetainOldData() throws IOException {
+        var source = atlas();
+        var copy = new RingTerrainAtlas(source.geometry(), source.worldHash(), 1);
+        var before = source.encodeTile(63, 0);
+        var first = new RingAtlasBatch.Writer();
+        first.add(source, 63, 0);
+        source.putCell(1023, 15, 127, 0x876543);
+        first.add(source, 64, 0);
+        first.add(source, 62, 0);
+        byte[] adjacent = source.encodeTile(62, 0);
+        source.putCell(1007, 15, 99, 0xabcdef);
+        var next = new RingAtlasBatch.Writer();
+        next.add(source, 63, 0);
+        var current = source.encodeTile(63, 0);
+        source.putCell(1023, 15, 123, 0x123456);
+        source.putCell(1024, 0, 123, 0x123456);
+        byte[] oldPayload = first.compress();
+        byte[] shortPayload = next.compress();
+        assertArrayEquals(oldPayload, first.compress());
+        RingAtlasBatch.apply(copy, oldPayload);
+        assertArrayEquals(before, copy.encodeTile(63, 0));
+        assertEquals(-64, copy.cellHeight(1024, 0));
+        assertArrayEquals(adjacent, copy.encodeTile(62, 0));
+        RingAtlasBatch.apply(copy, shortPayload);
+        assertArrayEquals(current, copy.encodeTile(63, 0));
+        assertEquals(768, copy.presentCount());
+    }
+
+    @Test void activeTransferResumesAfterAReceiptPauseButDoesNotWaitForever() {
+        var grid = atlas();
+        for (boolean recover : new boolean[]{true, false}) {
+            var stream = new ClientStream(null, grid, -1);
+            var tx = new RingAtlasTransfer(grid.worldHash());
+            var sent = new ArrayList<RingAtlasBatchPayload>();
+            tx.tick(grid, stream, sent::add, 4, Runnable::run);
+            tx.tick(grid, stream, sent::add, 4, Runnable::run);
+            tx.receipt(receipt(sent.removeFirst()));
+            int pause = recover ? 240 : RingAtlasTransfer.ACTIVE_STALL_TICKS;
+            for (int i = 0; i < pause; i++) {
+                assertEquals(BUSY, tx.tick(grid, stream, sent::add, 4, Runnable::run));
+                assertTrue(sent.size() <= RingAtlasTransfer.WINDOW);
+            }
+            if (!recover) {
+                assertEquals(FALLBACK, tx.tick(grid, stream, sent::add, 4, Runnable::run));
+                continue;
+            }
+            var state = BUSY;
+            for (int t = 0; t < 50 && state == BUSY; t++) {
+                sent.forEach(p -> tx.receipt(receipt(p)));
+                sent.clear();
+                state = tx.tick(grid, stream, sent::add, 4, Runnable::run);
+            }
+            assertEquals(FINISHED, state);
+        }
+    }
+
     @Test void transpositionPreservesEveryByteAcrossTheSeamAndHandlesShortBatches() throws IOException {
         var source = atlas();
         var copy = new RingTerrainAtlas(source.geometry(), source.worldHash(), 1);
@@ -163,5 +219,72 @@ class RingAtlasTransferTest {
         var tx = new RingAtlasTransfer(42);
         assertEquals(FALLBACK, tx.tick(grid, new ClientStream(null, grid, -1), p -> fail(), 1,
                 r -> { throw new RejectedExecutionException(); }));
+    }
+
+    @Test void ownerCanResumeOnlyItsPinnedRevisionWithEveryInterveningChange() {
+        var grid = atlas();
+        var copy = grid.snapshot();
+        var pending = new RingTerrainAtlasServer.LocalHandoff(null, null, grid, 15);
+        long revision = copy.revision(), content = copy.contentFingerprint();
+        assertFalse(pending.matches(null, grid, revision, content, 16, false));
+        for (int col : new int[]{1, 15, 2047}) {
+            grid.putCell(col, 1, 87, 0xabcdef);
+            grid.advanceRevision();
+            pending.stream.queueChange(new TileCoordinate(col / 16, 0));
+        }
+        assertFalse(pending.matches(null, grid, revision + 1, content, 16, false));
+        assertFalse(pending.matches(null, grid, revision, content ^ 1, 16, false));
+        assertFalse(pending.matches(null, grid.snapshot(), revision, content, 16, false));
+        assertFalse(pending.matches(null, grid, revision, content, 115, false));
+        assertTrue(pending.matches(null, grid, revision, content, 114, false));
+        assertFalse(pending.stream.hasInitial());
+        assertEquals(new TileCoordinate(0, 0), pending.stream.nextTile());
+        assertEquals(new TileCoordinate(127, 0), pending.stream.nextTile());
+        assertFalse(pending.stream.hasTiles());
+        assertNotEquals(content, grid.contentFingerprint());
+        assertEquals(content, copy.contentFingerprint());
+    }
+
+    @Test void pendingOwnerIsSingleUseAndClearedOnTimeoutMetadataResetDisconnectOrUnload() {
+        var pending = new RingTerrainAtlasServer.LocalHandoffs();
+        var id = new java.util.UUID(1, 2);
+        var grid = atlas();
+        var first = new RingTerrainAtlasServer.LocalHandoff(null, null, grid, 10);
+        var second = new RingTerrainAtlasServer.LocalHandoff(null, null, grid, 15);
+        pending.put(id, first);
+        pending.put(id, second);
+        var edit = new TileCoordinate(7, 0);
+        pending.publish(null, 110, java.util.Set.of(edit));
+        assertFalse(first.stream.hasTiles());
+        assertEquals(edit, second.stream.nextTile());
+        assertSame(second, pending.remove(id));
+        assertNull(pending.remove(id));
+        pending.put(id, first);
+        pending.publish(null, 110, java.util.Set.of());
+        assertNull(pending.remove(id));
+        pending.put(id, second);
+        pending.unload(null);
+        assertNull(pending.remove(id));
+    }
+
+    @Test void ownerRejectsUntrackedContentAndAbandonsOverflowForFullRepair() {
+        var grid = atlas();
+        var held = new RingTerrainAtlasServer.LocalHandoff(null, null, grid, 0);
+        long revision = grid.revision(), fingerprint = grid.contentFingerprint();
+        grid.advanceRevision();
+        assertTrue(held.matches(null, grid, revision, fingerprint, 1, false));
+        grid.putCell(1, 1, 85, 0xabcdef);
+        grid.advanceRevision();
+        assertFalse(held.matches(null, grid, revision, fingerprint, 2, false));
+        assertTrue(held.matches(null, grid, revision, fingerprint, 2, true));
+        var pending = new RingTerrainAtlasServer.LocalHandoffs();
+        var id = new java.util.UUID(2, 1);
+        pending.put(id, held);
+        for (int x = 0; x < RingTerrainAtlasServer.LocalHandoffs.MAX_TILES; x++)
+            pending.publish(null, 3, java.util.Set.of(new TileCoordinate(x, 0)));
+        assertSame(held, pending.remove(id));
+        pending.put(id, held);
+        pending.publish(null, 4, java.util.Set.of(new TileCoordinate(0, 1)));
+        assertNull(pending.remove(id));
     }
 }

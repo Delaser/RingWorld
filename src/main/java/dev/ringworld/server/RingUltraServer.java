@@ -2,8 +2,11 @@ package dev.ringworld.server;
 
 import dev.ringworld.net.RingUltraPayload;
 import dev.ringworld.net.RingUltraRequest;
+import dev.ringworld.world.RingCameraSpace;
+import dev.ringworld.world.RingChunkFilter;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingUltraCoverage;
+import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -20,6 +23,7 @@ final class RingUltraServer {
     private static final Map<ServerLevel, RingUltraServer> ACTIVE = new IdentityHashMap<>();
     private static final ExecutorService READERS = Executors.newFixedThreadPool(2,
             Thread.ofPlatform().daemon().name("RingWorld Ultra read-", 0).factory());
+    private static final int MAX_CENTER_DISTANCE = 256;
     private static final int[] MISSING = new int[256];
     private final RingGeometry geometry;
     private final long hash;
@@ -37,6 +41,7 @@ final class RingUltraServer {
         final Set<ChunkPos> outgoing = new LinkedHashSet<>();
         final int session;
         int center = -1, sentCenter = -1;
+        boolean remote;
         long expires;
         Watch(ServerPlayer player, int session) {
             this.player = player;
@@ -50,6 +55,21 @@ final class RingUltraServer {
         decoder = new RingUltraStorage(world.getMinBuildHeight(), world.getHeight());
     }
 
+    // A second view is valid only for the active eye inside its own server-granted window.
+    private static boolean remoteView(ServerPlayer player, RingGeometry geometry, int center) {
+        var eye = player.getCamera();
+        return eye instanceof RingCameraSpace.Secondary secondary && eye != player
+                && eye.level() == player.level() && eye.isAlive()
+                && tracksCamera(geometry, center, secondary.getCameraChunks(), eye.getX(), eye.chunkPosition());
+    }
+
+    static boolean tracksCamera(RingGeometry geometry, int center, ChunkTrackingView view, double eyeX, ChunkPos eye) {
+        return view instanceof RingChunkFilter granted && !granted.toroidal()
+                && granted.circumferenceChunks() == geometry.circumferenceChunks()
+                && granted.contains(eye)
+                && Math.abs(geometry.shortestCircumferenceDelta(eyeX, center)) <= MAX_CENTER_DISTANCE;
+    }
+
     static void request(ServerPlayer player, RingUltraRequest request) {
         ServerLevel world = player.level().getServer().getLevel(Level.OVERWORLD);
         if (world == null || world != player.level()) return;
@@ -61,14 +81,16 @@ final class RingUltraServer {
             }
             return;
         }
+        boolean remote;
         try {
             var atlas = RingAtlasPregenerationService.atlas(world);
             var g = atlas.geometry();
             if (request.worldHash() != atlas.worldHash() || atlas.sampleStep() != 1
                     || !RingUltraCoverage.supported(g) || !atlas.isComplete()
                     || request.center() < 0 || request.center() >= g.circumferenceBlocks()
-                    || request.center() % RingUltraCoverage.SNAP != 0
-                    || Math.abs(g.shortestCircumferenceDelta(player.getX(), request.center())) > 256) return;
+                    || request.center() % RingUltraCoverage.SNAP != 0) return;
+            remote = Math.abs(g.shortestCircumferenceDelta(player.getX(), request.center())) > MAX_CENTER_DISTANCE;
+            if (remote && !remoteView(player, g, request.center())) return;
             if (active == null || active.hash != atlas.worldHash()) {
                 active = new RingUltraServer(world, g, atlas.worldHash());
                 ACTIVE.put(world, active);
@@ -83,6 +105,7 @@ final class RingUltraServer {
             watch.center = request.center();
             active.changed = true;
         }
+        watch.remote = remote;
         watch.expires = world.getGameTime() + 300;
     }
 
@@ -146,7 +169,8 @@ final class RingUltraServer {
         var a = ACTIVE.get(world);
         if (a == null) return;
         a.changed |= a.watches.values().removeIf(w -> w.player.level() != world
-                || w.player.isRemoved() || world.getGameTime() > w.expires);
+                || w.player.isRemoved() || world.getGameTime() > w.expires
+                || (w.remote && !remoteView(w.player, a.geometry, w.center)));
         if (a.watches.isEmpty()) { unload(world); return; }
         if (a.changed) {
             a.changed = false;

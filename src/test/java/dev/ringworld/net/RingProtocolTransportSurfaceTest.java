@@ -62,6 +62,10 @@ class RingProtocolTransportSurfaceTest {
             assertDirectFabricHandler(client, "setBuildingSettings");
             assertDirectFabricHandler(client, "installTerrainPreview");
         } else {
+            MethodSignals available = read("dev/ringworld/platform/neoforge/NeoForgeTerrainAtlasPlatform$1")
+                    .method("canSend");
+            assertTrue(available.calls("net/neoforged/neoforge/network/registration/NetworkRegistry", "hasChannel"),
+                    "Atlas must check the negotiated peer before sending optional packets");
             MethodSignals router = client.method("handleClientPayload");
             assertNotNull(router);
             assertTrue(router.typeChecks.containsAll(REQUIRED));
