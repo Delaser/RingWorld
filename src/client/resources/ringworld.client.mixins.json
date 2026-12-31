@@ -51,6 +51,8 @@
     "compat.SodiumChartFrameMixin",
     "compat.SodiumBridgeFrameMixin",
     "compat.SodiumBridgeTrackerMixin",
+    "compat.SodiumAirManagerMixin",
+    "compat.SodiumAirSectionMixin",
     "compat.SodiumBridgeManagerMixin",
     "compat.SodiumBridgeSectionMixin",
     "compat.SodiumBridgeRegionMixin",

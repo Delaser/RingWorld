@@ -29,6 +29,10 @@ abstract class SodiumBridgeSectionMixin implements SodiumMeshBridge.Section {
         ringworld$info = info;
     }
 
+    @Override public Object ringworld$airInfo() {
+        return isBuilt() && getFlags() == 0 ? ringworld$info : null;
+    }
+
     @Override public Object ringworld$meshInfo() {
         return isBuilt() && getFlags() != 0 ? ringworld$info : null;
     }

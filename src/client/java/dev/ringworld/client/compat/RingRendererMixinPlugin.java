@@ -12,9 +12,15 @@ import org.spongepowered.asm.service.MixinService;
 /** Select client integrations by the bytecode they use, without initializing optional classes. */
 public final class RingRendererMixinPlugin implements IMixinConfigPlugin {
     private Boolean supportsBridge;
+    private Boolean supportsAir;
 
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
+        if (mixin.contains(".SodiumAir")) {
+            if (supportsBridge == null) supportsBridge = SodiumMeshLayout.supports(getClass().getClassLoader());
+            if (supportsAir == null) supportsAir = supportsBridge && SodiumMeshLayout.airGraph(getClass().getClassLoader());
+            return supportsAir;
+        }
         if (mixin.contains(".SodiumBridge")) {
             if (supportsBridge == null) supportsBridge = SodiumMeshLayout.supports(getClass().getClassLoader());
             return supportsBridge;
