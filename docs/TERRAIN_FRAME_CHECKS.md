@@ -2,7 +2,7 @@
 
 Run these checks against the PNGs from a single muted client in a copied test world. Keep the ordinary server, collision, save, camera and tracking checks. Loaded chunks alone cannot prove that the player saw their contents.
 
-Use Python 3.11 or newer with Pillow. Run `python scripts/test_check_terrain_frames.py` and `python scripts/test_check_camera_frames.py` for the offline tests. Use a distinct receipt for every client and attempt.
+Use Python 3.11 or newer with Pillow. Run `python scripts/test_check_terrain_frames.py` and `python scripts/test_check_camera_frames.py` for the offline tests. From the repository root, `python -m unittest scripts.test_check_camera_frames scripts.test_check_terrain_frames` runs both suites together. Use a distinct receipt for every client and attempt.
 
 ## Nether arrival
 

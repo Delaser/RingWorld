@@ -8,7 +8,11 @@ from pathlib import Path
 import re
 
 from PIL import Image, ImageChops, __version__ as pillow_version
-from check_terrain_frames import digest
+
+if __package__:
+    from .check_terrain_frames import digest
+else:
+    from check_terrain_frames import digest
 
 FRAMES = tuple((phase, n) for phase in ("cold", "return") for n in (1, 2, 5, 12, 24, 48))
 PACK = "ComplementaryReimagined_r5.10.zip"
