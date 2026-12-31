@@ -5,6 +5,7 @@
 - [Nether portal arrival on 26.3](NETHER_VISIBILITY_374.md)
 - [Orbital menu and music controls](ORBITAL_MENU.md)
 - [Remote camera chunk delivery and two-player checks](REMOTE_CAMERA_98.md)
+- [Checking the rendered portal, rebase and conductor views](TERRAIN_FRAME_CHECKS.md)
 - [Optional HexLands Updated preset for new worlds](../examples/README.md)
 - [RingWorld title artwork and 4K exports](design/citadel-title/README.md)
 - [Atlas rendering and generation review, 14 December 2026](ATLAS_REVIEW_2026-12-14.md)
