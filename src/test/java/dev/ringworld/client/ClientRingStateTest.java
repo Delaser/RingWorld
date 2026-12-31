@@ -273,11 +273,11 @@ class ClientRingStateTest {
         setSession(grid.geometry());
         install(announced(grid));
         var waiting = ClientRingState.class.getDeclaredField("waitingForResumeCommit");
-        var verifying = ClientRingState.class.getDeclaredField("verifyResume");
+        var verifying = ClientRingState.class.getDeclaredField("resumeRevision");
         waiting.setAccessible(true);
         verifying.setAccessible(true);
         waiting.setBoolean(null, true);
-        verifying.setBoolean(null, true);
+        verifying.setLong(null, 0L);
         var visible = ClientRingState.terrainAtlas();
         grid.copySnapshotTo(visible);
         visible.invalidateCell(0, 0);

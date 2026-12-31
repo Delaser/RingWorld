@@ -65,17 +65,26 @@ public final class RingAtlasCacheWriter {
         return cache.resolveSibling(cache.getFileName() + ".part");
     }
 
-    private volatile CompletableFuture<Void> lastPartial = CompletableFuture.completedFuture(null);
+    private final java.util.Map<Path, CompletableFuture<Void>> partials = new java.util.HashMap<>();
 
-    public CompletableFuture<Void> interrupted(Path cache, RingTerrainAtlas atlas) {
+    public synchronized CompletableFuture<Void> interrupted(Path cache, RingTerrainAtlas atlas) {
         if (atlas.isComplete()) throw new IllegalArgumentException("Expected a partial download");
-        lastPartial = submit(partialPath(cache), atlas);
-        return lastPartial;
+        Path target = partialPath(cache.toAbsolutePath().normalize());
+        var saved = submit(target, atlas);
+        partials.put(target, saved);
+        saved.whenComplete((done, error) -> {
+            synchronized (this) { partials.remove(target, saved); }
+        });
+        return saved;
     }
 
-    /** Only the cache reader waits for a preceding orderly disconnect. */
-    public void awaitPartial() {
-        lastPartial.handle((ignored, failure) -> null).join();
+    /** Only the cache reader waits, and only for this world's pending checkpoint. */
+    public void awaitPartial(Path cache) {
+        CompletableFuture<Void> pendingWrite;
+        synchronized (this) {
+            pendingWrite = partials.get(partialPath(cache.toAbsolutePath().normalize()));
+        }
+        if (pendingWrite != null) pendingWrite.handle((ignored, failure) -> null).join();
     }
 
     public CompletableFuture<Void> submit(Path path, RingTerrainAtlas atlas) {
