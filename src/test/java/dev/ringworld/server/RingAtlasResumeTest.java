@@ -90,7 +90,7 @@ class RingAtlasResumeTest {
         var before = client.contentFingerprint();
         writer.interrupted(path, client);
         client.putCell(0, 0, 120, 22);
-        writer.awaitPartial();
+        writer.awaitPartial(path);
         assertEquals(a.contentFingerprint(), RingTerrainAtlas.load(path, a.geometry(), 42L).contentFingerprint());
         var reopened = RingTerrainAtlas.loadPartial(side, a.geometry(), 42L, 1).orElseThrow();
         assertEquals(before, reopened.contentFingerprint());
@@ -125,6 +125,36 @@ class RingAtlasResumeTest {
         old.copyCheckpointCells(copy, 0, old.cellCount());
         copy.finishCheckpointCopy(old);
         assertArrayEquals(RingAtlasResume.select(old, offer), RingAtlasResume.select(copy, offer));
+    }
+
+    @Test void skipEmptyAndTinyDownloadsAndKeepPartialSnapshotsIndependent() throws Exception {
+        var a = full();
+        var copy = blank();
+        assertFalse(RingAtlasResume.canSave(copy));
+        assertFalse(RingAtlasResume.canSave(a));
+        for (int x = 0; x < 32; x++) {
+            assertFalse(RingAtlasResume.canSave(copy));
+            copy.applyTile(x, 0, a.encodeTile(x, 0));
+        }
+        assertTrue(RingAtlasResume.canSave(copy));
+        var oneGroup = copy.snapshot();
+        copy.invalidateCell(-2048, 0);
+        assertFalse(RingAtlasResume.canSave(copy));
+        assertTrue(RingAtlasResume.canSave(oneGroup));
+        assertEquals(1, RingAtlasResume.select(a, RingAtlasResume.prepare(oneGroup))[0]);
+    }
+
+    @Test void onlyTheCurrentCompleteGridCanCloseAResumedDownload() throws IOException {
+        var source = full();
+        var copy = partial(source);
+        long fp = source.contentFingerprint();
+        assertFalse(RingAtlasResume.verified(copy, 1, 2, copy.contentFingerprint()));
+        assertFalse(RingAtlasResume.verified(source, 2, 1, fp));
+        assertFalse(RingAtlasResume.verified(source, -1, 2, fp));
+        assertTrue(RingAtlasResume.verified(source, 2, 2, fp));
+        source.putCell(3, 4, 178, 15);
+        assertFalse(RingAtlasResume.verified(source, 2, 3, fp));
+        assertTrue(RingAtlasResume.verified(source, 2, 3, source.contentFingerprint()));
     }
 
     @Test void invalidAndExcessiveOffersCannotSuppressTiles() throws Exception {

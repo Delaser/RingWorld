@@ -34,6 +34,26 @@ class RingAtlasCacheWriterTest {
         assertEquals(20, saved.cellHeight(0, 0));
     }
 
+    @Test void switchingWorldsDoesNotWaitForAnotherServersCache(@TempDir Path directory) throws Exception {
+        var tasks = new ArrayDeque<Runnable>();
+        var writer = new RingAtlasCacheWriter(tasks::add);
+        var atlas = new RingTerrainAtlas(GEOMETRY, 123, 1);
+        Path path = directory.resolve("atlas.gz");
+        atlas.putCell(0, 0, 10, 42);
+        var first = writer.interrupted(path, atlas);
+        atlas.putCell(0, 0, 20, 43);
+        var next = writer.interrupted(path, atlas);
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(2),
+                () -> writer.awaitPartial(directory.resolve("other.gz")));
+        assertFalse(first.isDone());
+        tasks.remove().run();
+        writer.awaitPartial(path);
+        assertTrue(first.isDone());
+        assertTrue(next.isDone());
+        var loaded = RingTerrainAtlas.loadPartial(RingAtlasCacheWriter.partialPath(path), GEOMETRY, 123, 1);
+        assertEquals(20, loaded.orElseThrow().cellHeight(0, 0));
+    }
+
     @Test void finalSavesRetainPathsAcrossWorldSwitchAndReentry(@TempDir Path directory)
             throws Exception {
         var tasks = new ArrayDeque<Runnable>();
