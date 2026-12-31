@@ -83,6 +83,12 @@ Tests/probes are opt-in
 and source-development evidence. Apply equivalent behaviour on all supported
 26.x lines and both loaders. See [design/evidence](docs/ATLAS_CONCURRENCY_253.md).
 
+## Ultra detail staging
+
+Keep at most two groups of four CPU strips outstanding on the serial surface
+worker. Queue release before replacement. The render owner must finish the
+whole window before moving any live GPU pages. See [Ultra](docs/ULTRA_ATLAS.md).
+
 ## Initial Atlas transfer
 
 Preserve ordered application, bounded in-flight work, copy-on-write page

@@ -19,6 +19,15 @@ height against the Atlas before using it. Existing deck data takes priority.
 This represents one opening per column. Caves, structures with several
 overlapping floors, individual leaves and exact block models remain simplified.
 
+## Staging the detail window
+
+The worker packs at most two groups of four strips at a time. The owner
+uploads one while the next packs. It queues the old group's release before
+submitting another group to the same worker. This limits temporary native
+mesh memory, including during a cold join. The visible window and GPU page
+ownership only change once the entire replacement is ready. A disconnect
+releases both pending groups without submitting any more work.
+
 ## Loading and updates
 
 A single-player join asks the integrated server for an immutable snapshot.

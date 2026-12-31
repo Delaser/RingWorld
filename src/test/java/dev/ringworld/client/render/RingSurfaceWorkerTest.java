@@ -63,4 +63,53 @@ class RingSurfaceWorkerTest {
         assertTrue(failed.isCompletedExceptionally());
         assertEquals(List.of("new build"), events);
     }
+
+    @Test void onlyTwoPackedGroupsCanBeResidentAndUploadsKeepTheirOrder() {
+        var ids = List.of(1, 2, 3, 4, 5, 6, 7, 8, 9);
+        var series = worker.new Groups<>(ids, 4, part -> {
+            events.add("pack " + part.getFirst());
+            return part;
+        }, part -> events.add("free " + part.getFirst()));
+        assertNull(series.ready());
+        assertThrows(IllegalStateException.class, series::consumed);
+        drain();
+        assertEquals(List.of("pack 1", "pack 5"), events);
+        assertEquals(ids.subList(0, 4), series.ready());
+        assertSame(series.ready(), series.ready());
+        assertFalse(series.consumed());
+        assertEquals(ids.subList(4, 8), series.ready());
+        assertFalse(series.consumed());
+        assertNull(series.ready());
+        drain();
+        assertEquals(List.of(9), series.ready());
+        assertTrue(series.consumed());
+        drain();
+        assertEquals(List.of("pack 1", "pack 5", "free 1", "pack 9", "free 5", "free 9"), events);
+    }
+
+    @Test void disconnectFreesReadyAndInProgressGroupsBeforeTheNextWindow() {
+        var series = worker.new Groups<>(List.of("A", "B", "C"), 1, part -> {
+            events.add("pack " + part.getFirst());
+            return part.getFirst();
+        }, part -> events.add("free " + part));
+        tasks.remove().run();
+        assertEquals("A", series.ready());
+        series.cancel();
+        series.cancel();
+        worker.execute(() -> events.add("next window"));
+        drain();
+        assertEquals(List.of("pack A", "pack B", "free A", "free B", "next window"), events);
+    }
+
+    @Test void failedGroupDoesNotPreventTheFollowingGroupFromBeingReleased() {
+        var series = worker.new Groups<>(List.of(1, 2, 3), 1, part -> {
+            if (part.getFirst() == 1) throw new IllegalStateException("pack failed");
+            return part.getFirst();
+        }, part -> events.add("free " + part));
+        drain();
+        assertThrows(java.util.concurrent.CompletionException.class, series::ready);
+        series.cancel();
+        drain();
+        assertEquals(List.of("free 2"), events);
+    }
 }
