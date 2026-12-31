@@ -21,7 +21,10 @@ import net.minecraft.world.level.chunk.ChunkStatus;
  */
 public final class EmbeddiumAirGraph {
     public interface Node {
+        void ringworld$admit(Anchor region);
+        Anchor ringworld$unusedRegion();
         int getAdjacentMask();
+        int getLastSubmittedFrame();
         void ringworld$translateAir(int x, int z);
     }
 
@@ -65,10 +68,12 @@ public final class EmbeddiumAirGraph {
         return true;
     }
 
+    // A previously submitted section can retain translucent sort state even
+    // after a later build returned EMPTY. Leave it on the native path.
     static boolean idle(Object empty, Object info, Object owner, Object current,
-                        Object pending, Object token, boolean air) {
+                        int lastSubmitted, Object unusedRegion, boolean air) {
         return empty != null && empty == info && current != null && current == owner
-                && pending == null && token == null && air;
+                && lastSubmitted == -1 && unusedRegion != null && air;
     }
 
     // Only an earlier region could already have replaced a missing adjacent
@@ -100,16 +105,15 @@ public final class EmbeddiumAirGraph {
         // Leave the bottom section on the native path even in a void column.
         // Its addition also advances the region manager's key offset.
         for (int i = 1; i < height; ++i) {
-            if (!column[i].hasOnlyAir()) continue;
             long old = SectionPos.asLong(x, minY + i, z);
             Object value = sections.get(old);
             if (!(value instanceof SodiumMeshBridge.Section section) || !(value instanceof Node node)) continue;
+            Anchor region = node.ringworld$unusedRegion();
+            if (!idle(hooks.empty, section.ringworld$meshInfo(), section.ringworld$owner(), owner,
+                    node.getLastSubmittedFrame(), region, column[i].hasOnlyAir())) continue;
             long target = SectionPos.asLong(tx, minY + i, tz);
             if (sections.containsKey(target)) continue;
             try {
-                if (!idle(hooks.empty, section.ringworld$meshInfo(), section.ringworld$owner(), owner,
-                        hooks.pending.invokeExact(value), hooks.token.invokeExact(value), true)) continue;
-                if (!(hooks.region.invokeExact(value) instanceof Anchor region)) continue;
                 // The region and local index are invariant under aligned translation.
                 // Retirement of a neighbour still disconnects its direct back-link.
                 sections.remove(old);
@@ -145,24 +149,17 @@ public final class EmbeddiumAirGraph {
         }
     }
 
-    private record Hooks(Object empty, MethodHandle pending, MethodHandle token, MethodHandle region,
-                         MethodHandle connect, MethodHandle post) {
+    private record Hooks(Object empty, MethodHandle connect, MethodHandle post) {
         static Hooks link(MethodHandles.Lookup lookup) throws ReflectiveOperationException {
             var loader = lookup.lookupClass().getClassLoader();
             String root = "me.jellysquid.mods.sodium.client.render.chunk.";
             var info = Class.forName(root + "data.BuiltSectionInfo", false, loader);
             var section = Class.forName(root + "RenderSection", false, loader);
             var event = Class.forName("org.embeddedt.embeddium.api.ChunkMeshEvent", false, loader);
-            return new Hooks(info.getField("EMPTY").get(null), getter(lookup, section, "getPendingUpdate"),
-                    getter(lookup, section, "getBuildCancellationToken"), getter(lookup, section, "getRegion"),
+            return new Hooks(info.getField("EMPTY").get(null),
                     lookup.findVirtual(lookup.lookupClass(), "connectNeighborNodes", MethodType.methodType(void.class, section))
                             .asType(MethodType.methodType(void.class, Object.class, Object.class)),
                     lookup.findStatic(event, "post", MethodType.methodType(List.class, Level.class, SectionPos.class)));
-        }
-
-        private static MethodHandle getter(MethodHandles.Lookup lookup, Class<?> section, String name)
-                throws ReflectiveOperationException {
-            return lookup.unreflect(section.getMethod(name)).asType(MethodType.methodType(Object.class, Object.class));
         }
     }
 }

@@ -336,7 +336,8 @@ mesh replacement.
 Embeddium 0.3.31 can re-key idle air nodes in a complete disjoint transfer.
 The incoming and ready sets must match the translated old columns. Each
 reused node must belong to the same chunk, have the native EMPTY sentinel,
-lack pending work and a build token, and still contain only air. The bottom
+never have been submitted, lack pending work and a build token, and still
+contain only air. The bottom
 section always follows normal registration to advance region indexing.
 Recheck missing links across region edges and preserve the Forge mesh
 appender query at the translated position. Geometry, busy sections, partial

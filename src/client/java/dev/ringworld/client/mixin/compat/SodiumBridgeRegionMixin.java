@@ -24,6 +24,7 @@ abstract class SodiumBridgeRegionMixin implements EmbeddiumAirGraph.Anchor {
     @Inject(method = "addSection", at = @At("HEAD"))
     private void ringworld$anchor(@Coerce Object value, CallbackInfo ci) {
         var section = (SodiumMeshBridge.Section) value;
+        if (value instanceof EmbeddiumAirGraph.Node node) node.ringworld$admit(this);
         ringworld$anchorAt(section.getChunkX(), section.getChunkZ());
     }
 

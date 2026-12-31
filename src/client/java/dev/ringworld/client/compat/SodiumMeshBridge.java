@@ -15,8 +15,8 @@ import net.minecraft.world.level.chunk.ChunkStatus;
 
 /**
  * Preserve resident GPU slots through one paired tracker event batch.
- * All work runs on the render thread. Old renderer sections, jobs and sort
- * state still retire normally. New sections still queue their own rebuild.
+ * Only untouched air nodes may move in place. Meshes, jobs and sort state
+ * still retire normally, and new sections queue their own rebuild.
  */
 public final class SodiumMeshBridge {
     private SodiumMeshBridge() {}

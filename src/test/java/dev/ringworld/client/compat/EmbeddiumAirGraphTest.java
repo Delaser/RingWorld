@@ -40,16 +40,18 @@ class EmbeddiumAirGraphTest {
         assertFalse(graph.paired(24, sections, -4));
     }
 
-    @Test void neverMoveWorkingOrReplacedSections() {
-        Object empty = new Object(), owner = new Object(), other = new Object();
-        assertTrue(EmbeddiumAirGraph.idle(empty, empty, owner, owner, null, null, true));
-        assertFalse(EmbeddiumAirGraph.idle(empty, other, owner, owner, null, null, true));
-        assertFalse(EmbeddiumAirGraph.idle(empty, empty, other, owner, null, null, true));
-        assertFalse(EmbeddiumAirGraph.idle(empty, empty, owner, owner, other, null, true));
-        assertFalse(EmbeddiumAirGraph.idle(empty, empty, owner, owner, null, other, true));
-        assertFalse(EmbeddiumAirGraph.idle(empty, empty, owner, owner, null, null, false));
-        assertFalse(EmbeddiumAirGraph.idle(empty, empty, null, null, null, null, true));
-        assertFalse(EmbeddiumAirGraph.idle(null, null, owner, owner, null, null, true));
+    @Test void requireUntouchedAirWithTheExactResidentOwner() {
+        Object empty = new Object(), owner = new Object(), region = new Object();
+        assertTrue(EmbeddiumAirGraph.idle(empty, empty, owner, owner, -1, region, true));
+        assertFalse(EmbeddiumAirGraph.idle(empty, owner, owner, owner, -1, region, true));
+        assertFalse(EmbeddiumAirGraph.idle(empty, empty, region, owner, -1, region, true));
+        assertFalse(EmbeddiumAirGraph.idle(empty, empty, owner, owner, -1, null, true));
+        assertFalse(EmbeddiumAirGraph.idle(empty, empty, owner, owner, -1, region, false));
+        assertFalse(EmbeddiumAirGraph.idle(empty, empty, null, null, -1, region, true));
+        assertFalse(EmbeddiumAirGraph.idle(null, null, owner, owner, -1, region, true));
+        assertFalse(EmbeddiumAirGraph.idle(empty, empty, owner, owner, 0, region, true));
+        assertFalse(EmbeddiumAirGraph.idle(empty, empty, owner, owner, 100, region, true));
+        assertFalse(EmbeddiumAirGraph.idle(empty, empty, owner, owner, Integer.MIN_VALUE, region, true));
     }
 
     @Test void reconnectMissingLinksOnlyAtEarlierRegionBoundaries() {
