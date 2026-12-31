@@ -33,6 +33,38 @@ class RingAtlasTransferTest {
         return new RingAtlasBatchReceipt(p.worldHash(), p.stream(), p.sequence(), true);
     }
 
+    @Test void ownerCanSubscribeAcrossPendingAndAlreadyPublishedChanges() throws IOException {
+        var source = atlas();
+        long revision = source.revision();
+        long fingerprint = source.contentFingerprint();
+        var held = new RingTerrainAtlasServer.LocalHandoff(null, null, source, 80);
+        assertFalse(held.stream.hasInitial());
+        assertFalse(held.matches(null, source, revision, fingerprint, 81, true));
+        source.putCell(16, 0, 100, 0x543210);
+        source.advanceRevision();
+        assertFalse(held.matches(null, source, revision, fingerprint, 81, false));
+        assertTrue(held.matches(null, source, revision, fingerprint, 81, true));
+        assertFalse(held.matches(null, source, revision, fingerprint ^ 1, 81, true));
+        assertFalse(held.matches(null, source, revision + 1, fingerprint, 81, true));
+        assertFalse(held.matches(null, atlas(), revision, fingerprint, 81, true));
+        var tile = new RingAtlasPregenerationService.TileCoordinate(1, 0);
+        assertTrue(held.collect(100, java.util.Set.of(tile)));
+        assertTrue(held.collect(120, java.util.Set.of(tile)));
+        assertTrue(held.matches(null, source, revision, fingerprint, 179, false));
+        assertFalse(held.matches(null, source, revision, fingerprint, 180, false));
+        assertEquals(tile, held.stream.nextTile());
+        assertFalse(held.stream.hasTiles());
+        assertFalse(held.collect(180, java.util.Set.of()));
+    }
+
+    @Test void abandonedOwnerCopyCannotAccumulateUnboundedTileHistory() {
+        var held = new RingTerrainAtlasServer.LocalHandoff(null, null, atlas(), 0);
+        for (int x = 0; x < RingTerrainAtlas.MAX_REPAIR_TILES; x++) {
+            assertTrue(held.collect(20, java.util.Set.of(new RingAtlasPregenerationService.TileCoordinate(x, 0))));
+        }
+        assertFalse(held.collect(40, java.util.Set.of(new RingAtlasPregenerationService.TileCoordinate(0, 1))));
+    }
+
     @Test void capturePinsEachRowUntilEncodedAndShortBatchCannotRetainOldData() throws IOException {
         var source = atlas();
         var copy = new RingTerrainAtlas(source.geometry(), source.worldHash(), 1);

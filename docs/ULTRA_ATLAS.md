@@ -28,6 +28,13 @@ The server rechecks the subscription against its revision and fingerprint. An
 equal revision with a different fingerprint still misses. Disk caches and
 remote peers continue to use the ordinary verification and repair paths.
 
+After the copy, the integrated server watches dirty tiles for up to 100 ticks
+while the owner subscribes. It sends nothing during this wait. The same player,
+Atlas instance, snapshot revision and fingerprint must match. A newer complete
+Atlas can then continue with the intervening edits. Pending changes still
+block the revision commit. Expired or oversized histories use ordinary repair
+or a fresh download. Disconnect and world unload discard the temporary state.
+
 The ordinary Atlas remains authoritative. Ultra needs a complete one-block
 Overworld Atlas, optional channel support on both ends and a compatible mesh.
 Partial worlds and older servers keep the usual High path. The current window
