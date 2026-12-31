@@ -167,7 +167,9 @@ Do not reuse their full-suite PASS to qualify replacements.
 For complete one-block grids the server freezes the page directory and coverage
 counters at request time. Later writes must detach shared pages and remain dirty.
 Do not recycle this snapshot as a private buffer. Incomplete and coarser grids
-still use bounded owner ticks to copy and repair slices. The world-owned
+still use bounded owner ticks to copy and repair slices. Update the copy's
+fingerprint from the samples actually copied. Check both the count and
+fingerprint at finalization and during verified reopen. The world-owned
 `RingAtlasCheckpointWriter` serializes, GZIP-compresses, replaces and optionally
 verifies the file on one worker. Never read the mutable live Atlas from a worker. Reuse the buffer only after its worker completes; at most one snapshot is outstanding; retain newer mutations as a dirty
 generation, not queued snapshots. A completed write acknowledges only its captured

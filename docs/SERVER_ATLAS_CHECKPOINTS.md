@@ -81,7 +81,10 @@ copying rather than retaining one 192 MiB main-thread allocation/copy.
 During a sliced copy, every changed cell in the authoritative capture and recapture paths marks an
 already copied slice for repair. Uncopied slices observe changes on their first
 pass. Once the initial pass and all repairs finish on the owner thread, copy the
-current revision and validate present-cell accounting. The resulting buffer is
+current revision only when both the cell count and the fingerprint computed
+from copied samples agree with the source. A missed repair can leave the same
+count while changing the light, surface or height. Optional verification also
+checks the fingerprint of the reopened file. The resulting buffer is
 coherent at that point. Only then hand it back to the worker for serialization,
 compression, replacement and optional complete-file verification. Workers never
 read the live Atlas or mutate service/job state.
