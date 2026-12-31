@@ -1,0 +1,148 @@
+package dev.ringworld.server;
+
+import dev.ringworld.net.RingAtlasBatchReceipt;
+import dev.ringworld.server.RingAtlasPregenerationService.TileCoordinate;
+import dev.ringworld.world.RingAtlasBatch;
+import dev.ringworld.world.RingAtlasCacheWriter;
+import dev.ringworld.world.RingAtlasResume;
+import dev.ringworld.world.RingGeometry;
+import dev.ringworld.world.RingTerrainAtlas;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RingAtlasResumeTest {
+    private static RingTerrainAtlas blank() {
+        return new RingTerrainAtlas(new RingGeometry(128, 2048), 42L, 1);
+    }
+
+    private static RingTerrainAtlas full() {
+        var source = blank();
+        for (int z = 0; z < source.rows(); z++) for (int x = 0; x < source.columns(); x++) {
+            source.putCell(x, z, z + 64, x, 12, z, 3, 0x1357);
+        }
+        return source;
+    }
+
+    private static RingTerrainAtlas partial(RingTerrainAtlas source) throws IOException {
+        var client = blank();
+        for (int z = 0; z < source.tileRows(); z++) for (int x = 0; x < source.tileColumns(); x++) {
+            if (x >= 32 && x < 96) continue;
+            client.applyTile(x, z, source.encodeTile(x, z));
+        }
+        return client;
+    }
+
+    @Test void reconnectAfterMoveRepairsOldEditsAndStreamsNewEdits() throws IOException {
+        var a = full();
+        var copy = partial(a);
+        copy.applyTile(50, 0, a.encodeTile(50, 0));
+        var offer = RingAtlasResume.prepare(copy);
+        assertFalse(copy.hasCell(50 * 16, 0));
+        // Revisions alone cannot detect an edit in a different copy of the world.
+        a.putCell(0, 0, 64, 0, 13, 0, 3, 0x1357);
+        var selected = RingAtlasResume.select(a, offer);
+        assertTrue(RingAtlasResume.retain(copy, offer, selected));
+        assertFalse(copy.hasCell(0, 0));
+        assertTrue(copy.hasCell(2047, 0));
+        var order = RingAtlasTileOrder.around(a, -0.5, 0.1);
+        var stream = new RingTerrainAtlasServer.ClientStream(null, a, -1, order);
+        assertEquals(480, stream.resume(selected));
+        // An edit to the very first skipped tile must still be sent.
+        a.putCell(2047, 64, 181, 3);
+        stream.queueChange(new TileCoordinate(127, 4));
+        var tx = new RingAtlasTransfer(a.worldHash());
+        var sent = new ArrayList<dev.ringworld.net.RingAtlasBatchPayload>();
+        for (int tick = 0; tick < 100; tick++) {
+            var status = tx.tick(a, stream, sent::add, 4, Runnable::run);
+            if (status == RingAtlasTransfer.Status.FINISHED) break;
+            assertEquals(RingAtlasTransfer.Status.BUSY, status);
+            for (var p : sent) {
+                RingAtlasBatch.apply(copy, p.data());
+                tx.receipt(new RingAtlasBatchReceipt(p.worldHash(), p.stream(), p.sequence(), true));
+            }
+            sent.clear();
+        }
+        assertFalse(stream.hasTiles());
+        assertTrue(copy.isComplete());
+        assertEquals(a.contentFingerprint(), copy.contentFingerprint());
+        assertEquals(9, tx.sent());
+        for (int z = 0; z < a.tileRows(); z++) for (int x = 0; x < a.tileColumns(); x++) {
+            assertArrayEquals(a.encodeTile(x, z), copy.encodeTile(x, z));
+        }
+    }
+
+    @Test void partialSaveNeverReplacesCommittedCache(@TempDir Path directory) throws Exception {
+        Path path = directory.resolve("world.rwat.gz");
+        Path side = RingAtlasCacheWriter.partialPath(path);
+        var writer = new RingAtlasCacheWriter();
+        var a = full();
+        writer.submit(path, a).join();
+        var client = partial(a);
+        var before = client.contentFingerprint();
+        writer.interrupted(path, client);
+        client.putCell(0, 0, 120, 22);
+        writer.awaitPartial();
+        assertEquals(a.contentFingerprint(), RingTerrainAtlas.load(path, a.geometry(), 42L).contentFingerprint());
+        var reopened = RingTerrainAtlas.loadPartial(side, a.geometry(), 42L, 1).orElseThrow();
+        assertEquals(before, reopened.contentFingerprint());
+        assertTrue(RingTerrainAtlas.loadPartial(side, a.geometry(), 42L, 2).isEmpty());
+        assertThrows(IOException.class, () -> RingTerrainAtlas.loadPartial(side, a.geometry(), 41L, 1));
+        assertThrows(IllegalArgumentException.class, () -> writer.interrupted(path, a));
+        assertTrue(RingTerrainAtlas.loadPartial(path, a.geometry(), 42L, 1).isEmpty());
+        assertEquals(32, RingAtlasResume.select(a, RingAtlasResume.prepare(reopened)).length);
+        Files.write(side, new byte[3]);
+        assertThrows(IOException.class, () -> RingTerrainAtlas.loadPartial(side, a.geometry(), 42L, 1));
+        writer.submit(path, a).join();
+        assertFalse(Files.exists(side));
+    }
+
+    @Test void changedLightWaterAndDeckAllRequireFreshData() throws Exception {
+        var a = full();
+        var old = a.snapshot();
+        var offer = RingAtlasResume.prepare(partial(a));
+        a.putCell(0, 0, 64, 0, 11, 0, 3, 0x1357);
+        a.putCell(0, 16, 80, 0, 12, 16, 4, 0x1357);
+        a.putCell(0, 32, 96, 0, 12, 32, 3, 0x1358);
+        var selected = RingAtlasResume.select(a, offer);
+        for (int k : new int[]{0, 4, 8}) {
+            assertEquals(0, selected[k]);
+            assertEquals(1, RingAtlasResume.select(old, offer)[k]);
+        }
+        var copy = blank();
+        a.copyCheckpointCells(copy, 0, a.cellCount());
+        copy.finishCheckpointCopy(a);
+        assertArrayEquals(selected, RingAtlasResume.select(copy, offer));
+        copy.clear();
+        old.copyCheckpointCells(copy, 0, old.cellCount());
+        copy.finishCheckpointCopy(old);
+        assertArrayEquals(RingAtlasResume.select(old, offer), RingAtlasResume.select(copy, offer));
+    }
+
+    @Test void invalidAndExcessiveOffersCannotSuppressTiles() throws Exception {
+        var a = full();
+        var client = partial(a);
+        byte[] offer = RingAtlasResume.prepare(client);
+        assertEquals(0, RingAtlasResume.select(a, Arrays.copyOf(offer, offer.length - 1)).length);
+        assertEquals(0, RingAtlasResume.select(a, new byte[RingAtlasResume.MAX_OFFER + 1]).length);
+        assertEquals(0, RingAtlasResume.select(client, offer).length);
+        var bogus = RingAtlasResume.select(a, offer);
+        bogus[1] = 1;
+        assertFalse(RingAtlasResume.retain(client, offer, bogus));
+        byte[] invalid = offer.clone();
+        invalid[0] = 2;
+        assertEquals(0, RingAtlasResume.select(a, invalid).length);
+        for (int i = 0; i < 8; i++) a.putCell(0, 16 * i, 50, 20);
+        assertNotEquals(0, RingAtlasResume.select(a, offer).length);
+        a.putCell(2047, 0, 44, 44);
+        assertEquals(0, RingAtlasResume.select(a, offer).length);
+    }
+}
