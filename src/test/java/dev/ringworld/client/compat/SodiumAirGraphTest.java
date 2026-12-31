@@ -40,6 +40,14 @@ class SodiumAirGraphTest {
         assertFalse(graph.paired(24, sections, -4));
     }
 
+    @Test void excludeAllPreviouslySubmittedFramesEvenAfterEmptyUpload() {
+        assertTrue(SodiumAirGraph.untouched(-1, true));
+        assertFalse(SodiumAirGraph.untouched(-1, false));
+        assertFalse(SodiumAirGraph.untouched(0, true));
+        assertFalse(SodiumAirGraph.untouched(100, true));
+        assertFalse(SodiumAirGraph.untouched(Integer.MIN_VALUE, true));
+    }
+
     @Test void neverMoveWorkingOrReplacedSections() {
         Object empty = new Object(), owner = new Object(), other = new Object();
         assertTrue(SodiumAirGraph.idle(empty, empty, owner, owner, 0, null, true));

@@ -37,6 +37,7 @@ final class SodiumMeshLayout {
                     && count(unique(manager, "disconnectNeighborNodes"), SECTION, "getAdjacent", null) == 1
                     && count(unique(manager, "connectNeighborNodes"), MANAGER, "getRenderSection", null) == 1
                     && api(section, "getAdjacentMask", "()I")
+                    && api(section, "getLastSubmittedFrame", "()I")
                     && section.fields.stream().filter(f -> (f.name.equals("chunkX") || f.name.equals("chunkZ"))
                         && f.desc.equals("I") && (f.access & (Opcodes.ACC_FINAL | Opcodes.ACC_STATIC)) == Opcodes.ACC_FINAL)
                         .count() == 2

@@ -19,6 +19,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 public final class SodiumAirGraph {
     public interface Node {
         int getAdjacentMask();
+        int getLastSubmittedFrame();
         void ringworld$translateAir(int x, int z);
     }
 
@@ -56,6 +57,12 @@ public final class SodiumAirGraph {
         return true;
     }
 
+    // A previously submitted section can retain translucent sort state even
+    // after a later build returned EMPTY. Leave it on the native path.
+    static boolean untouched(int lastSubmittedFrame, boolean air) {
+        return lastSubmittedFrame == -1 && air;
+    }
+
     static boolean idle(Object empty, Object info, Object owner, Object current,
                         int pending, Object token, boolean air) {
         return empty != null && empty == info && current != null && current == owner
@@ -89,10 +96,10 @@ public final class SodiumAirGraph {
         // Leave the bottom section on the native path even in a void column.
         // Its addition also advances the region manager's key offset.
         for (int i = 1; i < height; ++i) {
-            if (!column[i].hasOnlyAir()) continue;
             long old = SectionPos.asLong(x, minY + i, z);
             Object value = sections.get(old);
             if (!(value instanceof SodiumMeshBridge.Section section) || !(value instanceof Node node)) continue;
+            if (!untouched(node.getLastSubmittedFrame(), column[i].hasOnlyAir())) continue;
             long target = SectionPos.asLong(tx, minY + i, tz);
             if (sections.containsKey(target)) continue;
             try {
