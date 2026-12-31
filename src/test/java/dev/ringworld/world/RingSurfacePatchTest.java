@@ -77,9 +77,11 @@ class RingSurfacePatchTest {
         for (int p = firstPure; p <= last; p++) assertTrue(retained.patch().skipsPage(p));
         if (start % page != 0) assertFalse(retained.patch().skipsPage(start / page));
         var all = mesh(next, profile, quality, null);
-        int[] displayed = reconstruct(retained, page, old);
+        // This becomes the displayed buffer. Later edits must all start from this same state.
+        int[] displayed = old.length == retained.vertexCount() * 10 ? old : Arrays.copyOf(old, retained.vertexCount() * 10);
+        emit(retained, page, displayed, false);
         assertArrayEquals(all.layerOffsets(), retained.layerOffsets());
-        assertEquals(-1, Arrays.mismatch(reconstruct(all, page, new int[0]), displayed));
+        compareFull(all, page, displayed);
 
         // A tint-only crown edit preserves counts throughout, but its
         // middle page must be rebuilt. A retained prefix cannot stop
@@ -94,8 +96,7 @@ class RingSurfacePatchTest {
         assertTrue(middle.patch().skipsPage(firstPure));
         assertTrue(middle.patch().skipsPage(last));
         assertFalse(middle.patch().skipsPage(offsets[(offsets.length - 1) / 2] / page));
-        assertEquals(-1, Arrays.mismatch(reconstruct(mesh(tint, profile, quality, null), page, new int[0]),
-                reconstruct(middle, page, displayed)));
+        compareFull(mesh(tint, profile, quality, null), page, reconstruct(middle, page, displayed));
         atlas.putCell(col, 63, originalY, 0x325626, 0, 0x325626, 0, 0x0267);
 
         // A change across X zero can affect the colour, occupancy, or
@@ -115,8 +116,7 @@ class RingSurfacePatchTest {
             assertFalse(dirty.patch().skipsPage((dirty.vertexCount() - 1) / page));
             if (change == 0 && start % page != 0) assertTrue(dirty.patch().skipsPage(firstPure));
             var rebuilt = mesh(revised, profile, quality, null);
-            assertEquals(-1, Arrays.mismatch(reconstruct(rebuilt, page, new int[0]),
-                    reconstruct(dirty, page, displayed)));
+            compareFull(rebuilt, page, reconstruct(dirty, page, displayed));
             assertArrayEquals(rebuilt.layerOffsets(), dirty.layerOffsets());
         }
     }
@@ -153,8 +153,7 @@ class RingSurfacePatchTest {
         assertTrue(java.util.stream.IntStream.range(wallStart, fixedPages).anyMatch(sparse.patch()::skipsPage));
         assertEquals(sparse.vertexCount(), sparse.packedVertexCount() + pageSize * sparse.patch().skippedPages());
         var full = mesh(next, profile, quality, null);
-        assertEquals(-1, Arrays.mismatch(reconstruct(full, pageSize, new int[0]),
-                reconstruct(sparse, pageSize, old)));
+        compareFull(full, pageSize, reconstruct(sparse, pageSize, old));
         assertArrayEquals(full.layerOffsets(), sparse.layerOffsets());
 
         // Wall vertices also depend on saved height, seed and the entire style.
@@ -189,11 +188,28 @@ class RingSurfacePatchTest {
 
     private static int[] reconstruct(RingSurfaceMesh.Mesh mesh, int page, int[] old) {
         int[] output = Arrays.copyOf(old, mesh.vertexCount() * 10);
+        emit(mesh, page, output, false);
+        return output;
+    }
+
+    // Stream the independent rebuild against the displayed words. This still checks every
+    // raw attribute, including the short tail, without allocating a second full High mesh.
+    private static void compareFull(RingSurfaceMesh.Mesh mesh, int page, int[] displayed) {
+        assertEquals(mesh.vertexCount() * 10, displayed.length);
+        assertEquals(mesh.vertexCount(), mesh.packedVertexCount());
+        emit(mesh, page, displayed, true);
+    }
+
+    private static void emit(RingSurfaceMesh.Mesh mesh, int page, int[] output, boolean compare) {
         int[] seen = {0, 0};
         mesh.emitTriangles(new RingSurfaceMesh.VertexConsumer() {
             int color = -1, drop;
             float ax, ay, az;
             boolean ready;
+            private void word(int index, int bits) {
+                if (!compare) output[index] = bits;
+                else if (bits != output[index]) assertEquals(bits, output[index], "mesh word " + index);
+            }
             @Override public void underlayDrop(int blocks) { drop = blocks; }
             @Override public void intrinsic(float x, float y, float z) {
                 if (ready) throw new AssertionError("extra intrinsic point");
@@ -211,18 +227,18 @@ class RingSurfacePatchTest {
                 }
                 if (!ready) throw new AssertionError("missing intrinsic point");
                 int i = vertex * 10;
-                output[i + 6] = Float.floatToRawIntBits(ax);
-                output[i + 7] = Float.floatToRawIntBits(ay);
-                output[i + 8] = Float.floatToRawIntBits(az);
-                output[i + 9] = drop;
+                word(i + 6, Float.floatToRawIntBits(ax));
+                word(i + 7, Float.floatToRawIntBits(ay));
+                word(i + 8, Float.floatToRawIntBits(az));
+                word(i + 9, drop);
                 drop = 0;
                 ready = false;
-                output[i] = Float.floatToRawIntBits(x);
-                output[i + 1] = Float.floatToRawIntBits(y);
-                output[i + 2] = Float.floatToRawIntBits(z);
-                output[i + 3] = Float.floatToRawIntBits(u);
-                output[i + 4] = Float.floatToRawIntBits(v);
-                output[i + 5] = color;
+                word(i, Float.floatToRawIntBits(x));
+                word(i + 1, Float.floatToRawIntBits(y));
+                word(i + 2, Float.floatToRawIntBits(z));
+                word(i + 3, Float.floatToRawIntBits(u));
+                word(i + 4, Float.floatToRawIntBits(v));
+                word(i + 5, color);
                 seen[1]++;
             }
         });
@@ -232,7 +248,6 @@ class RingSurfacePatchTest {
         }
         assertEquals(mesh.vertexCount(), seen[0]);
         assertEquals(mesh.packedVertexCount(), seen[1]);
-        return output;
     }
 
     private static int ceilDiv(long n, int d) { return Math.toIntExact(-Math.floorDiv(-n, d)); }
@@ -262,8 +277,7 @@ class RingSurfacePatchTest {
         var next = work.prepare(atlas.snapshot(), quality, 2048, 128, null);
         var sparse = mesh(next, profile, quality, work.meshInput(next, page, ARGB, original.patch()));
         assertTrue(sparse.patch().skippedPages() > 0);
-        assertEquals(-1, Arrays.mismatch(reconstruct(mesh(next, profile, quality, null), page, new int[0]),
-                reconstruct(sparse, page, old)));
+        compareFull(mesh(next, profile, quality, null), page, reconstruct(sparse, page, old));
     }
 
     @Test void narrowElevatedStripOverUnevenBanksUsesTheHigherBank() {
