@@ -1862,9 +1862,10 @@ version numbers.
   16,384-block default retains the atlas's eight-block height spacing; do not
   reduce it to the old visibly faceted 512-segment production mesh without a
   replacement visual/resource review.
-- `RingSurfaceMesh` owns the shared atlas mesh lattice. The GPU uses an
-  unindexed triangle list, but every repeated interior boundary vertex must
-  originate from that one lattice rather than a second atlas sample. Keep the
+- `RingSurfaceMesh` owns the shared atlas mesh lattice. The builder emits a
+  triangle list. GPU pages use compact 16-bit indices when they fit and
+  save space, with raw triangles as the fallback. Every repeated interior
+  boundary vertex must originate from that same lattice sample. Keep the
   physical X=0/C position exact while retaining distinct U=0/1 texture
   coordinates at that periodic seam, and preserve the focused
   production/safe-small continuity tests when changing mesh layout, height

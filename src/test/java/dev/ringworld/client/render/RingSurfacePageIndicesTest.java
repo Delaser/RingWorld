@@ -75,6 +75,37 @@ class RingSurfacePageIndicesTest {
         assertEquals(-1L, data.getLong(0));
     }
 
+    @Test void writesNativeIndicesAtAnUnalignedPositionWithoutChangingCallerOrderOrPadding() {
+        var nativeOrder = ByteOrder.nativeOrder();
+        var callerOrder = nativeOrder == ByteOrder.LITTLE_ENDIAN ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN;
+        int stride = RingSurfacePageIndices.STRIDE;
+        int[] sequence = {0, 1, 2, 0, 2, 3};
+        int end = 3 + sequence.length * stride;
+        var storage = ByteBuffer.allocateDirect(end + 1).order(nativeOrder);
+        storage.put(2, (byte) 65).put(end, (byte) 66);
+        // Each corner differs in just one word from the all-zero corner.
+        for (int i = 0; i < sequence.length; i++) {
+            for (int word = 0; word < 3; word++) {
+                storage.putLong(3 + i * stride + word * 8, sequence[i] == word + 1 ? 0xfedcba9876543210L : 0L);
+            }
+        }
+        var view = storage.duplicate().position(3).limit(end).order(callerOrder);
+        assertArrayEquals(new int[]{4}, RingSurfacePageIndices.pack(view, sequence.length, stride));
+        assertEquals(3, view.position());
+        assertEquals(end, view.limit());
+        assertEquals(callerOrder, view.order());
+        assertEquals(65, storage.get(2));
+        assertEquals(66, storage.get(end));
+        for (int i = 0; i < sequence.length; i++) {
+            int index = Short.toUnsignedInt(storage.getShort(3 + 4 * stride + i * 2));
+            assertEquals(sequence[i], index);
+            for (int word = 0; word < 3; word++) {
+                long expected = sequence[i] == word + 1 ? 0xfedcba9876543210L : 0L;
+                assertEquals(expected, storage.getLong(3 + index * stride + word * 8));
+            }
+        }
+    }
+
     @Test void restoresPartlyCompactedRawPagesAtAnUnalignedOffset() {
         // The small page saves too few vertices. The long page reaches the
         // unsigned index limit after moving many vertices over duplicates.
