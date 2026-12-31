@@ -49,6 +49,14 @@ public record RingChunkFilter(ChunkPos center, int logicalCenterX,
         center = new ChunkPos(Math.floorMod(center.x, circumferenceChunks), center.z);
     }
 
+    /** Bound expedited delivery to the inner seven columns of a granted camera window. */
+    public boolean nearCamera(ChunkPos pos) {
+        int dx = Math.floorMod(pos.x - center.x, circumferenceChunks);
+        return Math.min(dx, circumferenceChunks - dx) <= 3
+                && Math.abs(localZ(pos.z) - center.z) <= 3
+                && contains(pos.x, pos.z, true);
+    }
+
     public boolean contains(int x, int z, boolean includeEdge) {
         z = localZ(z);
         return isWithinRingDistance(circumferenceChunks, center.x, center.z,

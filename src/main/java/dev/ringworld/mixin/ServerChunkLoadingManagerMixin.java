@@ -23,6 +23,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import net.minecraft.util.thread.BlockableEventLoop;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
@@ -75,6 +78,29 @@ abstract class ServerChunkLoadingManagerMixin implements RingCameraSpace.Grants 
         return net.minecraft.core.SectionPos.of(
                 RingChunkCoordinates.wrapChunkX(actual.x(), geometry),
                 actual.y(), geometry.wrapChunkZ(actual.z()));
+    }
+
+    @Shadow @Final private BlockableEventLoop<Runnable> mainThreadExecutor;
+
+    // The ticking future has already done all generation and lighting work.
+    // Avoid queuing its send callback behind more generation for an active
+    // remote eye. Still enqueue (never inline) and let vanilla pick watchers
+    // at execution time, including revocations between enqueue and delivery.
+    @Redirect(method = "prepareTickingChunk", at = @At(value = "INVOKE",
+            target = "Ljava/util/concurrent/CompletableFuture;thenAcceptAsync(Ljava/util/function/Consumer;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"))
+    private CompletableFuture<Void> ringworld$deliverReadyCameraChunk(CompletableFuture<Object> ready,
+            Consumer<Object> send, Executor sorted, ChunkHolder holder) {
+        return ready.thenAcceptAsync(send, task -> {
+            if (level.getServer().isSameThread() && !ringworld$cameras.isEmpty()) {
+                for (RingChunkFilter filter : ringworld$cameras.values()) {
+                    if (filter.nearCamera(holder.getPos())) {
+                        mainThreadExecutor.tell(task);
+                        return;
+                    }
+                }
+            }
+            sorted.execute(task);
+        });
     }
 
     @Shadow private int viewDistance;
