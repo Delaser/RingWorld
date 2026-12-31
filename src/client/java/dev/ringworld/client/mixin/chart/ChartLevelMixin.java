@@ -1,5 +1,6 @@
 package dev.ringworld.client.mixin.chart;
 
+import dev.ringworld.client.chart.ChartClouds;
 import dev.ringworld.client.chart.ChartLighting;
 import dev.ringworld.client.chart.ChartParticipant;
 import dev.ringworld.client.chart.ChartPrediction;
@@ -12,9 +13,16 @@ import net.minecraft.world.level.entity.TransientEntitySectionManager;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(ClientLevel.class)
-abstract class ChartLevelMixin implements ChartParticipant, ChartLighting, ChartPrediction {
+abstract class ChartLevelMixin implements ChartParticipant, ChartLighting, ChartPrediction, ChartClouds {
+    // Per-level lifetime. Preserve unwrapped travel for custom cloud textures
+    // whose repeat distance need not divide the circumference.
+    @Unique private long ringworld$cloudOriginX;
+
+    @Override public long ringworld$cloudOriginX() { return ringworld$cloudOriginX; }
+
     @Shadow @Final private BlockStatePredictionHandler blockStatePredictionHandler;
 
     @Override
@@ -46,6 +54,7 @@ abstract class ChartLevelMixin implements ChartParticipant, ChartLighting, Chart
             ChartParticipant.shift(light.getLayerListener(layer), s);
         }
         ChartParticipant.shift(entityStorage, s);
+        ringworld$cloudOriginX += s.dx();
         level.clearTintCaches();
     }
 }
