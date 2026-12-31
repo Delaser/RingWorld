@@ -250,4 +250,49 @@ class ClientRingStateTest {
                 RingSkyProfile.DEFAULT, 0x5EEDL, RingWorldSettings.FORMAT_VERSION,
                 0xABCDL);
     }
+
+    private static RingTerrainAtlas ownerGrid() {
+        var grid = new RingTerrainAtlas(new RingGeometry(128, 2048), 7L, 4);
+        for (int z = 0; z < grid.rows(); z++) for (int x = 0; x < grid.columns(); x++)
+            grid.putCell(x, z, 80, 0x112233);
+        return grid;
+    }
+
+    private static RingTerrainAtlasMetadataPayload announced(RingTerrainAtlas grid) {
+        return new RingTerrainAtlasMetadataPayload(grid.worldHash(), grid.sampleStep(), grid.columns(),
+                grid.rows(), RingTerrainAtlas.TILE_SIZE, grid.presentCount(), grid.isComplete(),
+                grid.revision(), grid.contentFingerprint());
+    }
+
+    @Test void ownerMayAdvanceWhileJoiningAndStillHandsOffAnIsolatedSnapshot() {
+        var live = ownerGrid();
+        var metadata = announced(live);
+        assertNotNull(ClientRingState.integratedAtlasInstall(live.geometry(), metadata, live));
+        live.putCell(1, 1, 84, 0x123456);
+        assertNull(ClientRingState.integratedAtlasInstall(live.geometry(), metadata, live));
+        live.advanceRevision();
+        var copy = ClientRingState.integratedAtlasInstall(live.geometry(), metadata, live);
+        assertNotNull(copy);
+        assertEquals(live.revision(), copy.revision());
+        assertEquals(live.contentFingerprint(), copy.contentFingerprint());
+        live.putCell(1, 1, 91, 0x112233);
+        assertEquals(84, copy.cellHeight(1, 1));
+    }
+
+    @Test void ownerCannotReplaceAnOlderIncompleteOrUnrelatedAnnouncement() {
+        var live = ownerGrid();
+        var g = live.geometry();
+        var before = announced(live);
+        live.advanceRevision();
+        assertNull(ClientRingState.integratedAtlasInstall(g, announced(live), ownerGrid()));
+        assertNull(ClientRingState.integratedAtlasInstall(new RingGeometry(128, 4096), before, live));
+        var unrelated = new RingTerrainAtlasMetadataPayload(8, before.sampleStep(), before.columns(),
+                before.rows(), before.tileSize(), before.presentCells(), true, before.revision(),
+                before.contentFingerprint());
+        assertNull(ClientRingState.integratedAtlasInstall(g, unrelated, live));
+        var partial = new RingTerrainAtlas(g, 7L, 4);
+        partial.advanceRevision();
+        assertNull(ClientRingState.integratedAtlasInstall(g, before, partial));
+        assertNull(ClientRingState.integratedAtlasInstall(g, announced(partial), live));
+    }
 }
