@@ -25,6 +25,7 @@ public final class SodiumChartTracker {
             if (!(tracker instanceof ChartParticipant participant)) return null;
             return shift -> {
                 participant.ringworld$shiftChart(shift);
+                SodiumMeshBridge.request(level, participant, shift);
                 refresh = new WeakReference<>(level);
             };
         } catch (NoSuchMethodException absent) {

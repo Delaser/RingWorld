@@ -1,6 +1,7 @@
 package dev.ringworld.client.mixin.compat;
 
 import dev.ringworld.client.compat.SodiumChartTracker;
+import dev.ringworld.client.compat.SodiumMeshBridge;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -18,6 +19,8 @@ abstract class SodiumChartFrameMixin {
             at = @At("HEAD"), ordinal = 1, argsOnly = true, require = 1, allow = 1)
     private boolean ringworld$drawShiftedTerrain(boolean immediate) {
         // Consume even when the caller already requested immediate rendering.
-        return SodiumChartTracker.takeRefresh(level) || immediate;
+        boolean shifted = SodiumChartTracker.takeRefresh(level);
+        SodiumMeshBridge.arm(shifted ? level : null, immediate);
+        return shifted || immediate;
     }
 }
