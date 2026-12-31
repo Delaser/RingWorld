@@ -67,8 +67,8 @@ public final class ClientRingState {
     private static int batchStream, batchSequence;
     private record Partial(RingTerrainAtlas grid, byte[] offer) {}
     @Nullable private static Partial pendingResume;
-    private static boolean resumeEnabled;
     private static boolean verifyResume;
+    private static boolean waitingForResumeCommit;
     @Nullable private static volatile RingTerrainPreview terrainPreview;
     private static volatile int terrainPreviewStage = -1;
     private static volatile long serverAtlasWorldHash;
@@ -166,7 +166,7 @@ public final class ClientRingState {
         terrainAtlas = null;
         batchStream = batchSequence = 0;
         pendingResume = null;
-        resumeEnabled = verifyResume = false;
+        verifyResume = waitingForResumeCommit = false;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
@@ -287,7 +287,7 @@ public final class ClientRingState {
         pendingAtlasInstall = install;
         batchStream = batchSequence = 0;
         pendingResume = null;
-        resumeEnabled = verifyResume = false;
+        verifyResume = waitingForResumeCommit = false;
         serverAtlasWorldHash = metadata.worldHash();
         hasServerAtlasWorldHash = true;
         terrainAtlasCachePath = cache;
@@ -349,7 +349,7 @@ public final class ClientRingState {
             client.execute(() -> {
                 if (pendingAtlasInstall != install) return;
                 pendingAtlasInstall = null;
-                resumeEnabled = remoteResume;
+                waitingForResumeCommit = remoteResume && !result.isComplete();
                 terrainAtlas = result;
                 terrainAtlasRevision++;
                 RingWorldMod.LOGGER.info("RingWorld terrain atlas ready: {}/{} cached cells ({}%)",
@@ -446,6 +446,7 @@ public final class ClientRingState {
         batchStream = batchSequence = 0;
         terrainAtlas = new RingTerrainAtlas(atlas.geometry(), atlas.worldHash(), atlas.sampleStep());
         terrainAtlasDirty = terrainAtlasPendingRender = false;
+        waitingForResumeCommit = true;
         terrainAtlasRevision++;
         RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(atlas.worldHash(), 0L, false, 0L));
     }
@@ -518,13 +519,16 @@ public final class ClientRingState {
             return;
         }
         try {
-            if (!atlas.commitRevision(revision)) return;
+            boolean firstCommit = waitingForResumeCommit;
+            if (firstCommit && (!atlas.isComplete() || revision < atlas.revision())) return;
+            if (!atlas.commitRevision(revision) && !firstCommit) return;
+            waitingForResumeCommit = false;
             terrainAtlasDirty = true;
             // Changed tiles already request a visual publication. A revision
             // commit is a durable transaction marker, not a texture change;
             // forcing another render generation here rebuilt an identical
             // complete-ring texture after every tile batch.
-            saveTerrainAtlasCacheIfDue(false);
+            saveTerrainAtlasCacheIfDue(firstCommit);
             RingWorldMod.LOGGER.info("RingWorld terrain atlas revision {} committed", revision);
         } catch (IOException exception) {
             RingWorldMod.LOGGER.warn("Rejected invalid RingWorld terrain atlas revision {}", revision, exception);
@@ -583,7 +587,7 @@ public final class ClientRingState {
                 && cameraSeamCrossings == 0L
                 && seamCorrectionPackets == 0L
                 && terrainAtlas == null && pendingAtlasInstall == null
-                && pendingResume == null && !verifyResume && !resumeEnabled
+                && pendingResume == null && !verifyResume && !waitingForResumeCommit
                 && terrainPreview == null
                 && terrainPreviewStage == -1
                 && serverAtlasWorldHash == 0L
@@ -609,7 +613,7 @@ public final class ClientRingState {
         Path cache = terrainAtlasCachePath;
         if (!terrainAtlasDirty || atlas == null || cache == null) return;
         // Interrupted transfers have a private sibling. Never replace the durable file before verification.
-        if (verifyResume || (resumeEnabled && !atlas.isComplete())) return;
+        if (waitingForResumeCommit || verifyResume) return;
         long now = System.currentTimeMillis();
         if (!force && now - lastTerrainAtlasSaveMillis < 10_000L) return;
         // A complete Atlas is already available from the server. Wait until
@@ -664,7 +668,7 @@ public final class ClientRingState {
     }
 
     public static void clear() {
-        if (resumeEnabled && batchSequence > 0
+        if (waitingForResumeCommit && batchSequence > 0
                 && terrainAtlas != null && !terrainAtlas.isComplete() && terrainAtlasCachePath != null) {
             int cells = terrainAtlas.presentCount();
             CACHE_WRITER.interrupted(terrainAtlasCachePath, terrainAtlas).whenComplete((ignored, error) -> {
@@ -694,7 +698,7 @@ public final class ClientRingState {
         terrainAtlas = null;
         batchStream = batchSequence = 0;
         pendingResume = null;
-        resumeEnabled = verifyResume = false;
+        verifyResume = waitingForResumeCommit = false;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
