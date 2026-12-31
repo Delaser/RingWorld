@@ -324,6 +324,21 @@ This operation changes neither canonical world data nor the wire format.
 Ordinary seam handling still resolves movement against the nearest image.
 Renderers replacing vanilla section storage need separate verification.
 
+On 1.20.1 the optional Sodium and Embeddium bridge pairs removals with
+additions inside the same render-thread dispatch. For large disjoint
+charts with at least 128 incoming and outgoing columns, retire each old
+8×8 region immediately before installing its image. This keeps the section
+table populated during a shift. Small, adjacent and overlapping views keep
+the full removal pass. Reuse GPU slots only for the same ready chunk owner
+with a nonempty section. The renderer still builds new sections and owns
+visibility, sorting and mesh replacement.
+
+The cloud camera keeps a separate, level-owned X origin. Subtract the sum of
+actual chart translations from cloud sampling only. Real travel and wind still
+advance the texture, even when its repeat period differs from the ring size.
+The cloud draw and shader inverse use the same adjusted X. Embeddium
+and Sodium 0.5 use the cloud draw's camera argument.
+
 ## Seam movement
 
 Natural movement deliberately avoids a teleport.
