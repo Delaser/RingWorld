@@ -43,6 +43,14 @@ public final class RingAtlasResume {
         }
     }
 
+    /** Skip the potentially large disk write when a brief connection produced no reusable group. */
+    public static boolean canSave(RingTerrainAtlas partial) {
+        if (partial.isComplete() || partial.revision() != 0L || !RingAtlasBatch.supported(partial)
+                || count(partial) > MAX_GROUPS) return false;
+        for (int g = 0; g < count(partial); g++) if (full(partial, g)) return true;
+        return false;
+    }
+
     /** Cache-reader thread only, before publishing anything. Discard partial groups. */
     public static byte[] prepare(RingTerrainAtlas partial) {
         if (!RingAtlasBatch.supported(partial) || partial.isComplete() || count(partial) > MAX_GROUPS) {
@@ -82,6 +90,12 @@ public final class RingAtlasResume {
             }
         }
         return kept == 0 || kept == size ? new byte[0] : accepted;
+    }
+
+    /** A later edit can advance the revision. An older commit cannot close this download. */
+    public static boolean verified(RingTerrainAtlas grid, long acceptedRevision, long finalRevision, long fingerprint) {
+        return acceptedRevision >= 0L && finalRevision >= acceptedRevision
+                && grid.isComplete() && grid.contentFingerprint() == fingerprint;
     }
 
     /** Remove accepted coordinates from the initial set. Later edits must queue normally. */

@@ -67,7 +67,7 @@ public final class ClientRingState {
     private static int batchStream, batchSequence;
     private record Partial(RingTerrainAtlas grid, byte[] offer) {}
     @Nullable private static Partial pendingResume;
-    private static boolean verifyResume;
+    private static long resumeRevision = -1L;
     private static boolean waitingForResumeCommit;
     @Nullable private static volatile RingTerrainPreview terrainPreview;
     private static volatile int terrainPreviewStage = -1;
@@ -166,7 +166,8 @@ public final class ClientRingState {
         terrainAtlas = null;
         batchStream = batchSequence = 0;
         pendingResume = null;
-        verifyResume = waitingForResumeCommit = false;
+        resumeRevision = -1L;
+        waitingForResumeCommit = false;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
@@ -287,7 +288,8 @@ public final class ClientRingState {
         pendingAtlasInstall = install;
         batchStream = batchSequence = 0;
         pendingResume = null;
-        verifyResume = waitingForResumeCommit = false;
+        resumeRevision = -1L;
+        waitingForResumeCommit = false;
         serverAtlasWorldHash = metadata.worldHash();
         hasServerAtlasWorldHash = true;
         terrainAtlasCachePath = cache;
@@ -394,7 +396,7 @@ public final class ClientRingState {
 
     @Nullable
     private static Partial readPartial(Path cache, RingGeometry geometry, RingTerrainAtlasMetadataPayload metadata) {
-        CACHE_WRITER.awaitPartial();
+        CACHE_WRITER.awaitPartial(cache);
         Path path = RingAtlasCacheWriter.partialPath(cache);
         if (!Files.isRegularFile(path)) return null;
         try {
@@ -419,22 +421,21 @@ public final class ClientRingState {
             Partial partial = pendingResume;
             if (partial == null) return;
             pendingResume = null;
-            if (!RingAtlasResume.retain(partial.grid(), partial.offer(), result.groups())) {
+            if (result.revision() < 0 || !RingAtlasResume.retain(partial.grid(), partial.offer(), result.groups())) {
                 retryCold(atlas);
                 return;
             }
             terrainAtlas = partial.grid();
-            verifyResume = true;
+            resumeRevision = result.revision();
             terrainAtlasRevision++;
             RingWorldMod.LOGGER.info("Resumed RingWorld terrain atlas with {} verified cells",
                     partial.grid().presentCount());
-        } else if (verifyResume) {
-            if (!atlas.isComplete() || result.revision() < 0
-                    || result.contentFingerprint() != atlas.contentFingerprint()) {
+        } else if (resumeRevision >= 0L) {
+            if (!RingAtlasResume.verified(atlas, resumeRevision, result.revision(), result.contentFingerprint())) {
                 retryCold(atlas);
                 return;
             }
-            verifyResume = false;
+            resumeRevision = -1L;
             commitTerrainAtlasRevision(atlas.worldHash(), result.revision());
         }
     }
@@ -442,7 +443,7 @@ public final class ClientRingState {
     private static void retryCold(RingTerrainAtlas atlas) {
         RingWorldMod.LOGGER.warn("Atlas resume verification failed, requesting full replay");
         pendingResume = null;
-        verifyResume = false;
+        resumeRevision = -1L;
         batchStream = batchSequence = 0;
         terrainAtlas = new RingTerrainAtlas(atlas.geometry(), atlas.worldHash(), atlas.sampleStep());
         terrainAtlasDirty = terrainAtlasPendingRender = false;
@@ -514,7 +515,7 @@ public final class ClientRingState {
     public static void commitTerrainAtlasRevision(long worldHash, long revision) {
         RingTerrainAtlas atlas = terrainAtlas;
         if (atlas == null || atlas.worldHash() != worldHash) return;
-        if (verifyResume) {
+        if (resumeRevision >= 0L) {
             retryCold(atlas);
             return;
         }
@@ -587,7 +588,7 @@ public final class ClientRingState {
                 && cameraSeamCrossings == 0L
                 && seamCorrectionPackets == 0L
                 && terrainAtlas == null && pendingAtlasInstall == null
-                && pendingResume == null && !verifyResume && !waitingForResumeCommit
+                && pendingResume == null && resumeRevision < 0L && !waitingForResumeCommit
                 && terrainPreview == null
                 && terrainPreviewStage == -1
                 && serverAtlasWorldHash == 0L
@@ -613,7 +614,7 @@ public final class ClientRingState {
         Path cache = terrainAtlasCachePath;
         if (!terrainAtlasDirty || atlas == null || cache == null) return;
         // Interrupted transfers have a private sibling. Never replace the durable file before verification.
-        if (waitingForResumeCommit || verifyResume) return;
+        if (waitingForResumeCommit || resumeRevision >= 0L) return;
         long now = System.currentTimeMillis();
         if (!force && now - lastTerrainAtlasSaveMillis < 10_000L) return;
         // A complete Atlas is already available from the server. Wait until
@@ -669,7 +670,7 @@ public final class ClientRingState {
 
     public static void clear() {
         if (waitingForResumeCommit && batchSequence > 0
-                && terrainAtlas != null && !terrainAtlas.isComplete() && terrainAtlasCachePath != null) {
+                && terrainAtlas != null && terrainAtlasCachePath != null && RingAtlasResume.canSave(terrainAtlas)) {
             int cells = terrainAtlas.presentCount();
             CACHE_WRITER.interrupted(terrainAtlasCachePath, terrainAtlas).whenComplete((ignored, error) -> {
                 if (error == null) RingWorldMod.LOGGER.info("Saved interrupted Atlas with {} cells", cells);
@@ -698,7 +699,8 @@ public final class ClientRingState {
         terrainAtlas = null;
         batchStream = batchSequence = 0;
         pendingResume = null;
-        verifyResume = waitingForResumeCommit = false;
+        resumeRevision = -1L;
+        waitingForResumeCommit = false;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
