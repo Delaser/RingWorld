@@ -91,6 +91,10 @@ public final class RingSurfaceTextureRenderer {
         return teleportCoverage.opacity(client, geometry, camera.position());
     }
 
+    public static void observeArrivalAtFrameEnd(Minecraft client) {
+        teleportCoverage.frameEnded(client);
+    }
+
     private RingSurfaceTextureRenderer() { }
 
     /** Loader adapters register this pipeline during their client setup event. */
