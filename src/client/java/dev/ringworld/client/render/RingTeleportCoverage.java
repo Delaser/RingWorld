@@ -21,7 +21,7 @@ final class RingTeleportCoverage {
         beginFrame(camera, now);
         if (!waiting) return 0;
         trackDistance(client.options.getEffectiveRenderDistance(), now);
-        if (now >= nextCheck) {
+        if (checkDue(now)) {
             boolean drained = consumeIdle(now) || client.levelRenderer.hasRenderedAllSections();
             check(now, drained && chunksArrived(client, geometry, camera));
         }
@@ -35,11 +35,16 @@ final class RingTeleportCoverage {
             nextCheck = now;
         } else if (waiting && (chunk(previous.x) != chunk(camera.x) || chunk(previous.z) != chunk(camera.z))) {
             idleAt = 0;
+            // Do not finish fading on proof from the old footprint. A ready
+            // neighbour keeps its progress, a missing fringe restores cover.
+            if (readySince != 0) nextCheck = now;
         }
         previous = camera;
     }
 
     private static int chunk(double x) { return (int)Math.floor(x) >> 4; }
+
+    boolean checkDue(long now) { return now >= nextCheck; }
 
     void trackDistance(int distance, long now) {
         if (viewDistance != distance) {

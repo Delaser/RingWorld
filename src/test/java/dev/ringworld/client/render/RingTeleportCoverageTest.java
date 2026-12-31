@@ -71,6 +71,21 @@ class RingTeleportCoverageTest {
         assertEquals(1f, c.fade(10 * MS));
     }
 
+    @Test void crossingTheLastMillisecondOfTheFadeChecksTheNewFringeImmediately() {
+        for (boolean complete : new boolean[]{false, true}) {
+            var c = arrival();
+            for (int i = 1; i <= 4; i++) c.check((i * 100L + 1) * MS, true);
+            c.fade(401 * MS);
+            c.recordIdle(true, 402 * MS);
+            assertFalse(c.checkDue(450 * MS));
+            c.beginFrame(new Vec3(192, EYE.y, EYE.z), 450 * MS);
+            assertTrue(c.checkDue(450 * MS));
+            assertFalse(c.consumeIdle(450 * MS));
+            c.check(450 * MS, complete);
+            assertEquals(complete ? 0f : 1f, c.fade(451 * MS));
+        }
+    }
+
     @Test void oldEndOfFrameSignalsExpireAndOnlyTheFirstObservationCounts() {
         var c = arrival();
         c.recordIdle(true, 2 * MS);
