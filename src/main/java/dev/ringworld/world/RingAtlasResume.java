@@ -13,7 +13,10 @@ public final class RingAtlasResume {
     public static final int MAX_GROUPS = 2048;
     public static final int MAX_OFFER = MAX_GROUPS * RECORD;
     // Keep invalidation on the client owner bounded. Larger disagreements go cold.
-    private static final int MAX_REPAIRS = 8;
+    private static int repairLimit(RingTerrainAtlas atlas) {
+        // At most 2 MiB of presence flags, or 65,536 individual cells.
+        return atlas.resumeTilesMatchChunks() ? 256 : 8;
+    }
 
     private RingAtlasResume() {}
 
@@ -85,7 +88,7 @@ public final class RingAtlasResume {
             if (live.resumeFingerprint(g) == fingerprint) {
                 accepted[g] = 1;
                 kept++;
-            } else if (++repairs > MAX_REPAIRS) {
+            } else if (++repairs > repairLimit(live)) {
                 return new byte[0];
             }
         }
@@ -112,11 +115,14 @@ public final class RingAtlasResume {
         int repairs = 0;
         for (int g = 0; g < n; g++) {
             byte proposed = offer[g * RECORD];
+            if (proposed != 0 && (proposed != 1 || !full(partial, g))) return false;
             if (accepted[g] == proposed) continue;
-            if (accepted[g] != 0 || proposed != 1 || ++repairs > MAX_REPAIRS) return false;
+            if (accepted[g] != 0 || proposed != 1 || ++repairs > repairLimit(partial)) return false;
         }
         for (int g = 0; g < n; g++) {
-            if (accepted[g] == 0 && offer[g * RECORD] != 0) forget(partial, g);
+            if (accepted[g] != 0 || offer[g * RECORD] == 0) continue;
+            if (partial.resumeTilesMatchChunks()) partial.discardResumeGroup(g);
+            else forget(partial, g);
         }
         return partial.presentCount() > 0;
     }

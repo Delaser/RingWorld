@@ -165,6 +165,41 @@ public final class RingTerrainAtlas {
     int tileSamples(int tile) { return samplesByTile[tile]; }
     long resumeFingerprint(int group) { return resumeFingerprints[group]; }
 
+    boolean resumeTilesMatchChunks() {
+        return sampleStep == 1 && geometry.minWidthZ() % TILE_SIZE == 0;
+    }
+
+    /** Complete tiles in a private resume candidate. When each tile is one chunk
+     * the presence counters can move once per tile and the fingerprint once per
+     * group. Keep page ownership intact even for a group split across rows. */
+    void discardResumeGroup(int group) {
+        if (!resumeTilesMatchChunks()) throw new IllegalStateException("Split Atlas tiles");
+        int first = group * RingAtlasResume.TILES;
+        int limit = Math.min(samplesByTile.length, first + RingAtlasResume.TILES);
+        int across = tileColumns();
+        for (int tile = first; tile < limit;) {
+            int x = tile % across;
+            int y = tile / across * TILE_SIZE;
+            int span = Math.min(limit - tile, across - x);
+            for (int t = x; t < x + span; t++) {
+                changePresence(t * TILE_SIZE, y, -TILE_SIZE * TILE_SIZE);
+            }
+            for (int row = y; row < y + TILE_SIZE; row++) {
+                int start = index(x * TILE_SIZE, row);
+                int end = start + span * TILE_SIZE;
+                while (start < end) {
+                    int offset = start & PAGE_MASK;
+                    int count = Math.min(PAGE_SIZE - offset, end - start);
+                    Arrays.fill(writablePage(start).present, offset, offset + count, false);
+                    start += count;
+                }
+            }
+            tile += span;
+        }
+        contentFingerprint ^= resumeFingerprints[group];
+        resumeFingerprints[group] = 0L;
+    }
+
     private void updateFingerprint(int column, int row, long delta) {
         contentFingerprint ^= delta;
         int tile = (row / TILE_SIZE) * tileColumns() + column / TILE_SIZE;
