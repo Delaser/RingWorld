@@ -31,4 +31,18 @@ class RingCameraWindowsTest {
         }
         assertEquals(bodyOnly, live);
     }
+
+    @Test
+    void expeditedReadyChunksStayWithinTheGrantAndUseBothPeriodicAxes() {
+        var eye = new RingChunkFilter(new ChunkPos(63, 2), 8, new RingGeometry(128, 2048));
+        assertTrue(eye.nearCamera(new ChunkPos(66, 2)));
+        assertFalse(eye.nearCamera(new ChunkPos(67, 2)));
+        assertFalse(eye.nearCamera(new ChunkPos(63, 6)));
+        var narrow = new RingChunkFilter(new ChunkPos(0, 0), 1, new RingGeometry(128, 2048));
+        assertFalse(narrow.nearCamera(new ChunkPos(3, 3)));
+        var torus = new RingChunkFilter(new ChunkPos(0, -32), 0, 8, 128, -32, 31, true);
+        assertTrue(torus.nearCamera(new ChunkPos(125, 31)));
+        assertFalse(torus.nearCamera(new ChunkPos(124, 31)));
+        assertFalse(torus.nearCamera(new ChunkPos(127, 28)));
+    }
 }
