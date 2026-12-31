@@ -12,7 +12,9 @@ import java.util.UUID;
  * acknowledgement. Network adapters own disconnects and payload delivery.
  */
 public final class RingHandshakeTracker {
-    public static final long ACK_TIMEOUT_TICKS = 300L;
+    // A cold shader pipeline can occupy the client thread through the first
+    // 15 seconds of play. Keep the settings gate closed until it actually replies.
+    public static final long ACK_TIMEOUT_TICKS = 600L;
 
     private final Map<UUID, Long> pendingDeadlines = new HashMap<>();
     private final Set<UUID> acknowledged = new HashSet<>();
