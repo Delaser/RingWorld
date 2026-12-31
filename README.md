@@ -156,6 +156,10 @@ support. While detail is arriving, the ring stays visible at High. Ultra uses
 additional GPU memory and downloads a moving window of surface data.
 [How Ultra works and when it falls back](docs/ULTRA_ATLAS.md).
 
+First-time multiplayer joins use compressed Atlas batches on compatible
+servers at all detail settings. A brief network pause can resume from the
+last acknowledged batch. Older peers keep the ordinary tile transfer.
+
 On the **Display** page, turn on **Sky fade** to reveal stars as you climb
 or look out over a rim wall. This optional effect works with the Atmosphere
 sky and resets when you leave the world. [How the fade works](docs/HORIZON_259.md#optional-sky-fade).

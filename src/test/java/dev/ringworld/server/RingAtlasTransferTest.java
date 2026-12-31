@@ -33,6 +33,62 @@ class RingAtlasTransferTest {
         return new RingAtlasBatchReceipt(p.worldHash(), p.stream(), p.sequence(), true);
     }
 
+    @Test void capturePinsEachRowUntilEncodedAndShortBatchCannotRetainOldData() throws IOException {
+        var source = atlas();
+        var copy = new RingTerrainAtlas(source.geometry(), source.worldHash(), 1);
+        var before = source.encodeTile(63, 0);
+        var first = new RingAtlasBatch.Writer();
+        first.add(source, 63, 0);
+        source.putCell(1023, 15, 127, 0x876543);
+        first.add(source, 64, 0);
+        first.add(source, 62, 0);
+        byte[] adjacent = source.encodeTile(62, 0);
+        source.putCell(1007, 15, 99, 0xabcdef);
+        var next = new RingAtlasBatch.Writer();
+        next.add(source, 63, 0);
+        var current = source.encodeTile(63, 0);
+        source.putCell(1023, 15, 123, 0x123456);
+        source.putCell(1024, 0, 123, 0x123456);
+        byte[] oldPayload = first.compress();
+        byte[] shortPayload = next.compress();
+        assertArrayEquals(oldPayload, first.compress());
+        RingAtlasBatch.apply(copy, oldPayload);
+        assertArrayEquals(before, copy.encodeTile(63, 0));
+        assertEquals(-64, copy.cellHeight(1024, 0));
+        assertArrayEquals(adjacent, copy.encodeTile(62, 0));
+        RingAtlasBatch.apply(copy, shortPayload);
+        assertArrayEquals(current, copy.encodeTile(63, 0));
+        assertEquals(768, copy.presentCount());
+    }
+
+    @Test void activeTransferResumesAfterAReceiptPauseButDoesNotWaitForever() {
+        var grid = atlas();
+        for (boolean recover : new boolean[]{true, false}) {
+            var stream = new ClientStream(null, grid, -1);
+            var tx = new RingAtlasTransfer(grid.worldHash());
+            var sent = new ArrayList<RingAtlasBatchPayload>();
+            tx.tick(grid, stream, sent::add, 4, Runnable::run);
+            tx.tick(grid, stream, sent::add, 4, Runnable::run);
+            tx.receipt(receipt(sent.removeFirst()));
+            int pause = recover ? 240 : RingAtlasTransfer.ACTIVE_STALL_TICKS;
+            for (int i = 0; i < pause; i++) {
+                assertEquals(BUSY, tx.tick(grid, stream, sent::add, 4, Runnable::run));
+                assertTrue(sent.size() <= RingAtlasTransfer.WINDOW);
+            }
+            if (!recover) {
+                assertEquals(FALLBACK, tx.tick(grid, stream, sent::add, 4, Runnable::run));
+                continue;
+            }
+            var state = BUSY;
+            for (int t = 0; t < 50 && state == BUSY; t++) {
+                sent.forEach(p -> tx.receipt(receipt(p)));
+                sent.clear();
+                state = tx.tick(grid, stream, sent::add, 4, Runnable::run);
+            }
+            assertEquals(FINISHED, state);
+        }
+    }
+
     @Test void transpositionPreservesEveryByteAcrossTheSeamAndHandlesShortBatches() throws IOException {
         var source = atlas();
         var copy = new RingTerrainAtlas(source.geometry(), source.worldHash(), 1);

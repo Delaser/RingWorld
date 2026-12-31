@@ -83,6 +83,13 @@ Tests/probes are opt-in
 and source-development evidence. Apply equivalent behaviour on all supported
 26.x lines and both loaders. See [design/evidence](docs/ATLAS_CONCURRENCY_253.md).
 
+## Initial Atlas transfer
+
+Preserve ordered application, bounded in-flight work, copy-on-write page
+ownership and the ordinary-tile fallback for older peers. Never hand a live
+Atlas to a compressor. Test acknowledgements during edits and slow joins,
+including a stalled peer beside a healthy peer. See [transfer details](docs/ULTRA_ATLAS.md#loading-and-updates).
+
 ## Server Atlas checkpoint persistence
 
 Precise Large-server traces identify vanilla's five-minute non-flushing autosave

@@ -26,8 +26,23 @@ Overworld Atlas, optional channel support on both ends and a compatible mesh.
 Partial worlds and older servers keep the usual High path. The current window
 supports circumferences divisible by 128 up to 65,536 blocks and widths up to
 1,024 blocks. Alternate views and deferred shader passes keep their normal
-renderer. The first cold multiplayer download of the ordinary Atlas can take
-considerable time on a Large world. Ultra does not accelerate that transfer.
+renderer. The initial multiplayer transfer of the ordinary Atlas is shared by all
+detail levels. Ultra does not change the save format or force a second download.
+
+When both peers support batch transfers, a complete dense Atlas can stream
+as losslessly compressed groups of up to 64 tiles. The owner pins the selected
+16-cell rows on copy-on-write pages. Compressor workers read only those pinned
+rows. Each thread reuses private scratch buffers and copies exactly the used
+compressed prefix to each outgoing packet. The receiver checks the full batch
+before applying any cell and acknowledges only after application.
+
+The server keeps at most 12 outstanding or prepared batches per player. The
+in-flight budget is 192 KiB, with one oversized batch allowed on an empty
+window. An idle transfer falls back to ordinary tiles after 200 server ticks.
+If a batch was already acknowledged and another receipt is outstanding, the
+server waits up to 400 ticks from the last acknowledgement. A rejection
+still triggers ordinary replay immediately. Only a drained transfer and
+subsequent pending edits can advance the committed revision.
 
 Only Ultra clients request the additional data. The server validates the world
 and proximity, shares samples across overlapping windows and retires unused
