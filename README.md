@@ -15,9 +15,10 @@ work across the join.
 [Report a problem](https://github.com/Delaser/RingWorld/issues) ·
 [Join us on Discord](https://discord.com/invite/wBMY5Ab7su)
 
-Atlas checkpoint saves run on a background worker, keeping compression and file
-writes off the server tick thread. Snapshot preparation still uses the server
-thread; see [checkpoint behaviour](docs/SERVER_ATLAS_CHECKPOINTS.md).
+[Atlas checkpoints](docs/SERVER_ATLAS_CHECKPOINTS.md) use a background worker
+for compression and disk writes. For complete one-block grids the server shares
+unchanged pages with the saved snapshot. Editing a shared page makes a private
+copy before the change.
 Server lighting snapshots share unchanged lookup partitions to reduce copying
 during heavy chunk loading and unloading.
 Completed-world progress reports also avoid repeatedly scanning the Atlas for
