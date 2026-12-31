@@ -188,6 +188,13 @@ repeated the 1 to 0.8 change at midnight. The wall lamps remained visible
 in matched day and night views. The [barrel checks](FLOATING_ATLAS_257.md#detached-storage-above-the-terrain)
 used separate Atlas height and inventory readings.
 
+A second 26.4.1 Fabric copy with the same seed had 256-block walls
+ending at Y192. The fade started at Y128. The Y160 reading was 0.484078
+at the same angle and distance from the wall as Y88 in the shorter
+world. At eye Y194.62 the exposure was 1 facing out and 0.8 looking
+along the crest or inland. By Y221.62 the independent altitude fade
+had increased the inward reading to 0.810935.
+
 ### Earlier comparison before the height-scaled rim fade
 
 On 26.4.1 Fabric and NeoForge, the same sixteen views on separate upgraded
