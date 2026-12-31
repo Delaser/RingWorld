@@ -154,7 +154,9 @@ public final class RingSurfaceTextureRenderer {
                 && RenderSystem.getProjectionType() == com.mojang.blaze3d.ProjectionType.PERSPECTIVE
                 ? vertexBuffer.behindEye(modelView, geometry, camera, world.getMinY() + world.getHeight(),
                         dev.ringworld.client.RingDistortionTuning.enabled()) : null;
-        RingVoxelWindow.Draw voxels = !view.primary() || deferred ? null
+        // Iris defers submission, but the primary view still owns the Ultra
+        // window. Advance it here and carry its draw into the lit pass.
+        RingVoxelWindow.Draw voxels = !view.primary() ? null
                 : VOXELS.prepare(camera, modelView, client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix,
                         dev.ringworld.client.RingDistortionTuning.enabled(), vertexBuffer, hidden);
         // Model vertices use global ring coordinates. Rotate the entire static
