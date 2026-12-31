@@ -49,6 +49,7 @@
     "ConfirmScreenAccessor",
     "compat.SodiumChartMixin",
     "compat.SodiumChartFrameMixin",
+    "compat.SodiumCloudMixin",
     "compat.SodiumViewportMixin",
     "compat.SodiumFrameSectionsMixin",
     "compat.SodiumSectionReadinessMixin",

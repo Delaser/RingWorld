@@ -324,6 +324,12 @@ This operation changes neither canonical world data nor the wire format.
 Ordinary seam handling still resolves movement against the nearest image.
 Renderers replacing vanilla section storage need separate verification.
 
+The cloud camera keeps a separate, level-owned X origin. Subtract the sum of
+actual chart translations from cloud sampling only. Real travel and wind still
+advance the texture, even when its repeat period differs from the ring size.
+The cloud draw and shader inverse use the same adjusted X. Sodium 0.8 reads
+the camera directly, so its independent sampler uses the same adjustment.
+
 ## Seam movement
 
 Natural movement deliberately avoids a teleport.
