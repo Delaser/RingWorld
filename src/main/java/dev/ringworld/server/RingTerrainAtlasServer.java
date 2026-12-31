@@ -58,6 +58,7 @@ public final class RingTerrainAtlasServer {
     static final int STREAM_TILES_PER_TICK = 8;
     private static final int PROGRESS_INTERVAL_TICKS = 20;
     private static final Map<UUID, ClientStream> STREAMS = new HashMap<>();
+    private static final Map<UUID, LocalHandoff> HANDOFFS = new HashMap<>();
     private static final Map<ServerLevel, RingAtlasTileHistory> TILE_HISTORY = new WeakHashMap<>();
     private static final Map<UUID, ProgressObserver> PROGRESS_OBSERVERS = new HashMap<>();
     private static final Map<ServerLevel, PreviewJob> PREVIEW_JOBS = new WeakHashMap<>();
@@ -241,6 +242,7 @@ public final class RingTerrainAtlasServer {
         RingUltraServer.unload(world);
         RingAtlasPregenerationService.unload(world);
         TILE_HISTORY.remove(world);
+        HANDOFFS.values().removeIf(held -> held.stream.world == world);
         STREAMS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PROGRESS_OBSERVERS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PreviewJob previewJob = PREVIEW_JOBS.remove(world);
@@ -262,6 +264,7 @@ public final class RingTerrainAtlasServer {
 
     /** Sent after geometry acknowledgement, before the client asks for missing tiles. */
     public static void sendMetadata(ServerPlayer player) {
+        HANDOFFS.remove(player.getUUID());
         ServerLevel overworld = player.level().getServer().getLevel(Level.OVERWORLD);
         if (overworld == null) return;
         if (!transport.canSend(player, RingTerrainAtlasMetadataPayload.ID)
@@ -384,6 +387,50 @@ public final class RingTerrainAtlasServer {
                 Math.max(1, encoded.length / 1_024));
     }
 
+    // Server thread only. The client received a complete, immutable local
+    // snapshot but has not subscribed yet. Retain the same tile changes an
+    // existing subscriber would see, without sending anything speculatively.
+    public static void holdLocalChanges(ServerLevel world, RingTerrainAtlas atlas) {
+        var server = world.getServer();
+        if (!server.isSingleplayer() || !atlas.isComplete()) return;
+        for (var player : world.players()) {
+            if (server.isSingleplayerOwner(new NameAndId(player.getGameProfile()))) {
+                HANDOFFS.put(player.getUUID(), new LocalHandoff(player, world, atlas, world.getGameTime()));
+                return;
+            }
+        }
+    }
+
+    static final class LocalHandoff {
+        private final ServerPlayer owner;
+        private final RingTerrainAtlas source;
+        private final long fingerprint;
+        private final long deadline;
+        final ClientStream stream;
+
+        LocalHandoff(ServerPlayer owner, ServerLevel world, RingTerrainAtlas atlas, long now) {
+            this.owner = owner;
+            source = atlas;
+            fingerprint = atlas.contentFingerprint();
+            deadline = now + 100;
+            stream = new ClientStream(world, atlas, atlas.revision());
+        }
+
+        boolean collect(long now, Set<RingAtlasPregenerationService.TileCoordinate> dirty) {
+            if (now >= deadline || dirty.size() > RingTerrainAtlas.MAX_REPAIR_TILES) return false;
+            for (var tile : dirty) stream.queueChange(tile);
+            return stream.changes.size() <= RingTerrainAtlas.MAX_REPAIR_TILES;
+        }
+
+        boolean matches(ServerPlayer player, RingTerrainAtlas atlas, long revision, long content,
+                        long now, boolean pending) {
+            return owner == player && source == atlas && now < deadline && atlas.isComplete()
+                    && atlas.revision() > revision && stream.committedRevision == revision
+                    && fingerprint == content
+                    && (stream.hasTiles() || pending || content == atlas.contentFingerprint());
+        }
+    }
+
     public static void requestTiles(ServerPlayer player, long worldHash, long clientRevision,
                                     boolean cacheComplete, long cacheFingerprint) {
         ServerLevel overworld = player.level().getServer().getLevel(Level.OVERWORLD);
@@ -394,6 +441,17 @@ public final class RingTerrainAtlasServer {
         if (atlas.worldHash() != worldHash || clientRevision < 0L) return;
         boolean exactCompleteCache = cacheComplete && atlas.isComplete() && clientRevision == atlas.revision()
                 && cacheFingerprint == atlas.contentFingerprint();
+        var held = HANDOFFS.remove(player.getUUID());
+        if (!exactCompleteCache && cacheComplete && held != null && held.stream.world == overworld
+                && held.matches(player, atlas, clientRevision, cacheFingerprint, overworld.getGameTime(),
+                        RingAtlasPregenerationService.hasPendingDirtyTiles(overworld))) {
+            // Unpublished changes will join this stream on the normal tick.
+            // No revision can commit while that dirty queue is still pending.
+            STREAMS.put(player.getUUID(), held.stream);
+            RingWorldMod.LOGGER.info("Continuing local Atlas revision {} at {} with {} queued tiles",
+                    clientRevision, atlas.revision(), held.stream.changes.size());
+            return;
+        }
         var history = TILE_HISTORY.get(overworld);
         Set<RingAtlasPregenerationService.TileCoordinate> repair = !exactCompleteCache && cacheComplete
                 && history != null && !RingAtlasPregenerationService.hasPendingDirtyTiles(overworld)
@@ -513,6 +571,7 @@ public final class RingTerrainAtlasServer {
     public static void clearPlayer(ServerPlayer player) {
         RingUltraServer.disconnect(player);
         STREAMS.remove(player.getUUID());
+        HANDOFFS.remove(player.getUUID());
         PROGRESS_OBSERVERS.remove(player.getUUID());
     }
 
@@ -634,6 +693,10 @@ public final class RingTerrainAtlasServer {
     private static void queueDirtyTiles(ServerLevel world, Set<RingAtlasPregenerationService.TileCoordinate> dirty) {
         TILE_HISTORY.computeIfAbsent(world, ignored -> new RingAtlasTileHistory())
                 .published(RingAtlasPregenerationService.atlas(world), dirty);
+        if (!HANDOFFS.isEmpty()) {
+            HANDOFFS.values().removeIf(held -> held.stream.world == world
+                    && !held.collect(world.getGameTime(), dirty));
+        }
         if (dirty.isEmpty()) return;
         for (ClientStream stream : STREAMS.values()) {
             if (stream.world != world) continue;

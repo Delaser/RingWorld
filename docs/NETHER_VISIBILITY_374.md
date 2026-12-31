@@ -1,56 +1,114 @@
-# Checking Nether visibility on 26.3
+# Nether terrain visibility on Fabric 26.3
 
-[Issue #374](https://github.com/Delaser/RingWorld/issues/374) reports a
-clear Nether on Fabric with RingWorld 1.6.0. We could reproduce a short
-fog-only view during arrival. We could not reproduce a Nether that
-remained empty. Leave the issue open for a report with a seed, ring
-dimensions, mod list, screenshot and client log.
+[Issue #374](https://github.com/Delaser/RingWorld/issues/374) describes a
+Nether that looks empty. **RingWorld 1.6.0 with Sodium 0.9.4 reproduced
+persistent missing terrain.** The player could see entities and return through
+the portal. The same saved blocks rendered with the stock renderer. The
+reporter's mod list is unknown, so this combination establishes one cause of
+the symptom. The change is in development source and the public 1.6.0 JAR
+remains unchanged.
 
-## Reproduction on a clean profile
+## Reproduce the affected view
 
-1. Create a 2,048 × 128 ring with seed 297. Check that the Nether is a
-   2,048 × 1,024 torus. Keep both worlds on the same seed.
-2. Enter a lit portal near (384, 115, 0). Watch the first frames after
-   the loading screen, the view after terrain arrives and the reverse
-   angle. Record the actual exit and the chunk count.
-3. At the exit, compare block states client-side and server-side over
-   the same 17 × 17 columns at heights 0 through 127. Check again once
-   the view has settled. Use periodic coordinates to compare positions.
-4. Go back through the portal, stop, and compare the saved regions.
-   Reopen a copy, walk clear of the portal, then enter again. Keep the
-   original for a separate upgrade control.
+1. Use Minecraft 26.3, Fabric Loader 0.20.1, Fabric API 0.170.0+26.3 and
+   RingWorld 1.6.0. Add Sodium 0.9.4+mc26.3 with no shader pack. The Windows
+   check used Java 25, OpenGL on a GTX 1080 Ti with driver 560.94,
+   1280 × 720, render distance 16 and simulation distance 5. Mute each
+   disposable profile before launch and verify master volume stays at zero.
+2. Create a Creative world with seed `-83511895`, circumference 2,048,
+   width 128, wall height 160 and Atlas pregeneration enabled. Enable the
+   Nether torus and confirm the server attaches a 2,048 × 1,024 Nether.
+3. Build a portal facing along Z. Its two lower interior blocks are
+   `(32, 115, -32)` and `(33, 115, -32)`. Enter from `(32.5, 115, -31.5)`.
+   The reference exit is `(1027.5, 96, 4.5)`. The client can display the
+   same location at X = −1020.5. Let the view settle, turn around and return.
+   Repeat the trip, save and exit. Make a separate copy for each comparison.
+4. On each copy step clear of the portal, then enter again. Measure client
+   ticks from arrival in the Nether. At tick 65 face yaw 130°, pitch 18°.
+   Capture the stationary view at ticks 105 and 165. After the second
+   capture turn to yaw −55°, pitch −17° and capture again at tick 215.
+   Hide the HUD. Return to the Overworld, save and exit.
 
-## Observations
+## Check the result
 
-In the marked world the exit was at (1032, 89, 37). The client also
-represented that longitude as −1016. The 36,992 sampled positions
-contained 17,561 air blocks, 1,150 lava blocks and six portal blocks.
-The other 18,275 positions included 14,332 netherrack and 1,727
-bedrock blocks. The two live block-state checks agreed between client and server.
-Counts by category agreed with the stopped save.
+Compare all 17 × 17 columns around the exit, Y = 0 through 127. Compare
+client and server block states in the same order, wrapping X and Z on the
+marked torus. Read the corresponding stopped region files independently.
+There were 36,992 positions, including 32,390 netherrack, 1,707 bedrock,
+1,050 lava, 533 air and six portal blocks. In the failing replay the client
+agreed with the server and had 1,057 chunks loaded at tick 210. Terrain
+was still missing after the turn.
 
-One 1.6.0 replay exited during arrival without a Minecraft crash report.
-Repeating it from the original copy completed the trip and save. The
-isolated exit remains unexplained. It supplied no successful client
-or disk comparison and is excluded from the counts above.
+Run the [portal frame check](TERRAIN_FRAME_CHECKS.md#nether-arrival) on
+`late105.png`, `late165.png` and `reverse.png` with the installed JARs.
+Use a fresh receipt per run. Review the images as well as the measured
+detail. A surviving portal edge, a positive chunk query or a completed trip
+alone cannot establish visibility.
 
-Fabric checks included published 1.6.0, the main branch before these
-changes and the development build. A fresh NeoForge 26.3.0.7-beta
-world and its reopened copy on 26.3.0.119 matched the same counts.
-The first used the pinned test range. The second used the ordinary
-release range. Only the loader metadata differed between those JARs.
+| RingWorld on the same saved world | Renderer | Settled views with terrain |
+| --- | --- | --- |
+| Published 1.6.0 | Stock | 3/3 |
+| Published 1.6.0 | Sodium 0.9.4 | 0/3 |
+| 1.6.0 with only the pipeline scheduling change | Sodium 0.9.4 | 0/3 |
+| Same diagnostic build plus the Overworld-only vertex guard | Sodium 0.9.4 | 3/3 |
+| Merged source at `7bf36719` | Sodium 0.9.4 | 3/3 |
+| Merged source at `7bf36719` | Stock | 3/3 |
 
-A fresh Fabric 26.3 run showed only fog and portal effects briefly after
-the loading screen. At tick 20 the client had 25 loaded chunks. By tick
-65 it had 114 and the forward view included terrain and lava. A separate
-control without RingWorld generated a new Nether exit at (1028, 99, 27).
-It had 25 chunks at tick 20 and 119 at tick 65. The exit and view
-differed, so these numbers describe arrival timing only. A second
-control without RingWorld used a copy of the saved terrain and the same
-exit as the ring. It loaded 90 chunks by tick 20.
+At the same 1,057 loaded chunks, the three images from the public Sodium
+replay showed detail in 10, 13 and 31 of 144 tiles. The merged build
+showed detail in 82, 84 and 117 with Sodium and 92, 89 and 122 with
+stock rendering. All six images showed the obsidian frame and surrounding
+netherrack. Both profiles returned to the Overworld and saved. They used
+the same development JAR built from `7bf36719`, with SHA-256
+`f6c360bb791b2765add5a8e2d57d569ff2c1b0406aaf0e85295a663900583e29`.
+Repeat both profiles against the eventual release candidate.
 
-A block-presence query alone is insufficient during arrival. An empty
-fallback chunk can still produce a positive result. Check the actual
-blocks, the rendered image, the loaded chunk count and the saved region
-together. These tests do not rule out a problem on a different save or
-with a different renderer.
+## Repeat on the integrated Ultra source
+
+Independent copies on Fabric 26.3 reproduced the failed 1.6.0 Sodium
+control. Both renderers showed the obsidian frame and surrounding
+netherrack on `a962efc6`. The table lists tiles with distributed detail
+out of 144. The three numbers follow the two stationary views and the turn.
+
+| Build | Renderer | Chunks at tick 210 | Detailed tiles | Visible views |
+| --- | --- | ---: | --- | ---: |
+| Published 1.6.0 | Sodium 0.9.4 | 1,057 | 14, 18, 26 | 0/3 |
+| `a962efc6` | Sodium 0.9.4 | 1,057 | 83, 86, 118 | 3/3 |
+| `a962efc6` | Stock | 1,054 | 89, 82, 114 | 3/3 |
+
+Each client matched its server at all 36,992 positions. The three
+clients returned through the portal, saved and exited. The same saved
+categories were present in each copy. Both positive checks used JAR
+SHA-256 `3fe0bc8cead6d5ffd0faf01c5bba7190f1a753d867f672862317c65b1729a4f9`.
+
+## What changed
+
+The two diagnostic packages differ only in `SodiumTerrainShaders.class`.
+Restricting the first layout check from `!= 0` to `== 1` restored terrain.
+In 1.6.0 the vertex shader sent the marked Nether through the Overworld
+projection and Atlas transition. The Nether has no Atlas to replace the
+live terrain. [The full fix](https://github.com/Delaser/RingWorld/commit/3182ee4f790f078fe835dbe26eb250643603fc7c)
+uses `ring_torus_local` on layout 2 and leaves the distance values negative.
+Sodium keeps its native fog and coverage. Only layout 1 computes the
+Overworld projection and handoff distances.
+
+A separate Windows trace on 26.3 ended with `0xc0000005` while the old
+pipeline worker compiled the `minecraft:post/box_blur` fragment shader.
+Changing only `PipelineCacheMixin` let the same shader complete on the
+render thread. The missing terrain persisted in that control. The 26.4
+client does not register that mixin. A separate 26.4 Fabric Vulkan startup exit
+remains unattributed. Replaying the same product and probe with the same
+54 save files reached gameplay and saved normally.
+
+## Earlier stock control
+
+Seed 297 and the portal near `(384, 115, 0)` produced brief fog at arrival
+on stock Fabric. One run had 25 loaded chunks at tick 20 and showed terrain
+and lava by tick 65 with 114 chunks. The exit near `(1032, 89, 37)` and
+the saved counts belong to that separate fixture. A fresh NeoForge 26.3
+world and its reopened copy also matched its counts. Exclude native exits
+from visibility comparisons.
+
+For another affected profile, record the game, loader, renderer, mod and
+shader versions, seed, dimensions, portal coordinates, screenshots after
+settling and turning, and client log. Keep the original save untouched.

@@ -163,6 +163,38 @@ For review, compare both rims facing in and out, a ground view and a climb
 and descent with the option off and on. Check the first-person view on
 both sides of the axis, cloudy and wet weather, submersion and rejoining.
 
+### Height-scaled rim checks for #299
+
+The December 2026 development checks used copied 2,048 × 128 rings on
+26.4.1 Fabric, 1.21.1 NeoForge and 1.20.1 Forge. All three used High,
+stock rendering, a clear sky and five-block-thick industrial walls. The
+160-block walls end at Y96. The following values are the sky fade
+reported by the client, where 1 is full exposure to the Night palette.
+
+| Eye position and direction | Exposure on all three |
+| --- | ---: |
+| Y80, Z58, looking out and up | 0 |
+| Y88, same position along the wall and same direction | 0.484078 |
+| Y125.62, Z61 or −61, facing out | 1 |
+| Same height, turning inland from either rim | 0.8 |
+| South rim, facing out again | 1 |
+| Y256.62, Z0, on both ascent and descent | 0.509687 |
+| Y343.62, Z0, with Sky fade off and then on | 0 → 1 |
+
+The first two positions are one block short of the inner face, so the
+horizontal fade also contributes. The wall fills the view there. Above it,
+turning inland left stars visible over sunlit terrain. The south rim
+repeated the 1 to 0.8 change at midnight. The wall lamps remained visible
+in matched day and night views. The [barrel checks](FLOATING_ATLAS_257.md#detached-storage-above-the-terrain)
+used separate Atlas height and inventory readings.
+
+A second 26.4.1 Fabric copy with the same seed had 256-block walls
+ending at Y192. The fade started at Y128. The Y160 reading was 0.484078
+at the same angle and distance from the wall as Y88 in the shorter
+world. At eye Y194.62 the exposure was 1 facing out and 0.8 looking
+along the crest or inland. By Y221.62 the independent altitude fade
+had increased the inward reading to 0.810935.
+
 ### Earlier comparison before the height-scaled rim fade
 
 On 26.4.1 Fabric and NeoForge, the same sixteen views on separate upgraded

@@ -73,7 +73,7 @@ sequenceDiagram
                 end
                 S->>C: terrain_atlas_revision_v1 after queued changes
             end
-        else No acknowledgement within 300 ticks
+        else No acknowledgement within 600 ticks
             S-->>C: Disconnect: handshake timed out
         end
     end
@@ -111,10 +111,13 @@ revisioned-atlas suite, or map status payload before starting the handshake.
 The client likewise requires acknowledgement, atlas request, map-status
 request, and map-control channels before installing session state. This
 prevents an older build with the same geometry format from joining without
-current atlas semantics. A loader-neutral tracker gives every join a 300-tick
+current atlas semantics. A loader-neutral tracker gives every join a 600-tick
 deadline, treats duplicate acknowledgement as idempotent, rejects unexpected
 or mismatched acknowledgement, gates all RingWorld requests until success,
-and clears state on disconnect.
+and clears state on disconnect. This gives a cold renderer 30 seconds at
+20 ticks per second to finish its initial shader setup. An observed Iris startup
+took about 17 seconds. The Atlas transfer deadline starts separately after
+the required settings exchange.
 
 Fabric's lifecycle JOIN listener owns the headless-prewarm disconnect and its
 message, but Fabric's array-backed event dispatch continues through later JOIN

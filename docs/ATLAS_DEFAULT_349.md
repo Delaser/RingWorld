@@ -1,7 +1,7 @@
 # Choosing the default Atlas detail
 
 Keep **Medium** when a client starts, resets or leaves a session. Keep Low,
-Medium and High available on the Map and through `/ringworld lod`.
+Medium, High and Ultra available on the Map and through `/ringworld lod`.
 
 - High showed finer detail on the Small ring's grassy cliff at eight chunks.
   Both settings showed the village lights and the bridge. At 24 chunks, the

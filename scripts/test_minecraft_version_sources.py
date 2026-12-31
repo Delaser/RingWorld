@@ -136,6 +136,24 @@ class MinecraftVersionSourcesTest(unittest.TestCase):
         self.assertIn("RingSkyView.current()", schedule.split("void clear(", 1)[0])
         self.assertIn("!view.primary()", schedule)
 
+    def test_deferred_primary_atlas_advances_the_same_ultra_window(self):
+        for root in (ROOT / "src", VERSION_ROOT / "26.3", VERSION_ROOT / "26.4"):
+            source = (root / "client/java/dev/ringworld/client/render/RingSurfaceTextureRenderer.java").read_text()
+            with self.subTest(root=root):
+                # Iris schedules the draw later. It still needs the primary camera's
+                # window, but cannot reuse the ordinary projection for culling.
+                self.assertIn("var hidden = view.primary() && !deferred", source)
+                self.assertRegex(source, r"RingVoxelWindow.Draw voxels = !view\.primary\(\) \? null\s+"
+                                         r": VOXELS\.prepare\(camera, modelView,")
+                self.assertIn("deferred, voxels)", source)
+        for version in ("26.1", "26.2", "26.3", "26.4"):
+            gpu = (VERSION_ROOT / version / "client/java/dev/ringworld/client/render/RingSurfaceGpu.java").read_text()
+            with self.subTest(version=version):
+                self.assertIn("IrisAtlasTarget.schedule(", gpu)
+                self.assertIn("for (var tile : voxels.tiles())", gpu)
+                forwarded = "draw.accept(scene)" if version == "26.4" else "alternateUniforms, voxels))"
+                self.assertIn(forwarded, gpu.split("IrisAtlasTarget.schedule(", 1)[1])
+
     def test_26_4_lit_atlas_layout_matches_the_current_pack_attachments(self):
         gpu = (VERSION_ROOT / "26.4/client/java/dev/ringworld/client/render/RingSurfaceGpu.java").read_text()
         self.assertIn("color.texture().getFormat()", gpu)

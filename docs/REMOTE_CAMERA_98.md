@@ -176,3 +176,58 @@ tick two and the camera view at tick three. The control without
 RingWorld timed out after 100 ticks on the second request. That
 run also disabled the scanline effect. These observations describe
 loopback traffic without added network latency.
+
+## Checking the completed view
+
+A camera position logged at the end of a game tick can still belong to the
+previous draw. On 26.4 Fabric, record the camera again at the return from
+`GameRenderer.render()V` and capture the completed main target. The early
+level pass can contain only sky while Iris is still composing the image.
+Keep both images. Use the [moving conductor check](TERRAIN_FRAME_CHECKS.md#moving-conductor)
+on frames 1, 2, 5, 12, 24 and 48 at takeover and on return.
+
+For the delayed train replay, place the operator at (1027.5, 99, 16.5).
+Load that chunk, place stone at Y98 and check both air blocks above
+it **before** teleporting. Remove the setup ticket before departure.
+Seat the conductor on a two-carriage train crossing X zero east, west and
+east again. Use separate loopback relays with 50–105 ms one-way delay for
+the operator and 20–65 ms for the observer. Confirm five pulses of five
+marker edits per client, the three station arrivals and the five saved
+lights at shutdown. These server-driven edits do not test remote reach.
+
+At `a962efc6` the stock renderer at Medium still reported the player's
+X −1020.5 at the end of tick 405. The first draw on that tick used the
+conductor's X −19.3525. At tick 1158 the first return draw used the body
+again. Stock, Sodium 0.9.4 at Ultra and Iris 1.12.3 with Complementary
+Reimagined r5.10 at Medium each passed twelve completed views. All twelve
+early Iris images lacked detail. The ordinary and Sodium profiles disabled
+the SNR spy filter because of its independent shader error.
+
+Two separate failures required checking more than distributed image detail.
+
+- With Iris at Ultra, the operator received a 768-chunk window but never
+  uploaded it during the 210-second readiness wait. Preparing the window
+  before deferring the draw restored the lit voxel pass at `ca0233b2`.
+- With the train far from the player, both the original Sodium run and the
+  corrected Iris renderer could show the base Atlas for the whole remote
+  session. The server still measured proximity to the stationary player.
+  Check the [Ultra subscription](ULTRA_ATLAS.md#loading-and-updates) and
+  GPU window on the train as well as at the player's body.
+
+The combined Fabric 26.4 build `671af076` passed the same train replay
+with Iris at Ultra and a Sodium observer. The operator's GPU window moved
+from X1024 to X0 during possession and back to X1024 after release.
+The live server subscription ended on dismount. Controlled calls to the
+same server check rejected an untracked conductor, the revoked view, a
+distant request and a live Nether entity at the conductor's coordinates.
+Only the tracked conductor qualified for the distant view.
+
+All twelve completed images showed detail. The first train image still
+showed the base Atlas, and a wall was visible on return as the forest
+loaded. The first sampled ready images were frame 24 on the train and
+frame 48 back at the body. The operator predicted a 0.3-block Z shift
+over three ticks on return, then settled. Across the five successful
+replays predicted feet reached Y96.89 and brief Z shifts reached 0.4
+blocks. The server kept the player at Y99. No movement checks changed.
+This is one Vulkan setup with Flywheel off. It does not establish smooth
+frame pacing or support for every pack.

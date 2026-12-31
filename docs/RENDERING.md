@@ -1082,7 +1082,10 @@ Setting a width from 0.5 to 2 moves the outer edge without rebuilding
 the mesh.
 
 The server checks one column per two-by-two footprint for leaves,
-logs, or a manufactured roof above 2–31 blocks of air. It stores one roof up to
+logs and other roofs that keep their top surface. Where the Atlas selects
+the terrain under a detached build, the server checks each actual column.
+This keeps one-block Ultra decks continuous without extending the roof into
+empty columns. The layer still requires 2–31 blocks of air and stores one roof up to
 16 blocks thick, the gap, the complementary map colour and which surface the
 ordinary Atlas selected. Deeper gaps, multiple stacked decks and natural cave
 ceilings retain the ordinary surface. The two spare bytes in the existing RGB

@@ -176,3 +176,24 @@ This affects initial capture, chunk-load refresh and queued edits. Existing
 Atlas files keep their format and refresh as their actual chunks are sampled.
 An old distant sample can remain until then. No neighbour loads, global
 regeneration or changes to water, terrain coverage or sky shaders are needed.
+
+### Barrel control on three branches
+
+The December 2026 development check put four barrels at X4 through X7,
+Y288, Z4 on copies of 2,048 × 128 rings. The first held seven diamonds.
+The Atlas kept the original heights under all four barrels. Adding a
+stone column from Y120 through Y287 below the first barrel raised only
+its cell to 289. Removing the stone restored the original heights while
+the seven diamonds were still in place.
+
+| Native client | Original heights | With the stone column |
+| --- | --- | --- |
+| 26.4.1 Fabric | 63, 63, 63, 63 | 289, 63, 63, 63 |
+| 1.21.1 NeoForge | 103, 102, 102, 102 | 289, 102, 102, 102 |
+| 1.20.1 Forge | 103, 102, 102, 102 | 289, 102, 102, 102 |
+
+After removing the test blocks and saving, each Atlas still held all
+262,144 cells with the original heights at those coordinates. In the
+26.4.1 water scene, none of the 12 arrival frames with barrels or 12
+without showed the old vertical stripe. The sky comparison applies
+only to that camera and scene. The two ports used higher ground.

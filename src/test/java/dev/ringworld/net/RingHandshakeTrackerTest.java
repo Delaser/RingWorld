@@ -23,9 +23,22 @@ class RingHandshakeTrackerTest {
     }
 
     @Test
+    void coldRendererCanFinishBeforeAcknowledgingWithoutUnlockingRequestsEarly() {
+        RingHandshakeTracker tracker = new RingHandshakeTracker();
+        tracker.begin(PLAYER, 90L);
+        assertTrue(tracker.expire(90L + 17 * 20).isEmpty());
+        assertFalse(tracker.isAcknowledged(PLAYER));
+        assertEquals(RingHandshakeTracker.AcknowledgementResult.ACCEPTED,
+                tracker.acknowledge(PLAYER));
+        assertTrue(tracker.expire(90L + 600).isEmpty());
+        assertTrue(tracker.isAcknowledged(PLAYER));
+    }
+
+    @Test
     void missingAcknowledgementExpiresAtTheExplicitDeadline() {
         RingHandshakeTracker tracker = new RingHandshakeTracker();
         tracker.begin(PLAYER, 20L);
+        assertEquals(600L, RingHandshakeTracker.ACK_TIMEOUT_TICKS);
 
         assertTrue(tracker.expire(20L + RingHandshakeTracker.ACK_TIMEOUT_TICKS - 1L).isEmpty());
         assertEquals(java.util.Set.of(PLAYER),
