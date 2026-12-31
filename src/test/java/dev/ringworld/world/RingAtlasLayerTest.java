@@ -9,6 +9,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class RingAtlasLayerTest {
     private final RingGeometry geometry = new RingGeometry(128, 2048);
 
+    @Test void suspendedPlanksCoverEveryColumnButOrdinarySupportsStaySparse() {
+        int ordinary = 0;
+        for (int x = -7; x <= 8; x++) for (int z = -102; z <= -92; z++) {
+            for (int top : new int[]{173, 174}) {
+                int selected = RingAtlasColumnSurface.select(top, -64, y -> y >= 173
+                        ? RingAtlasColumnSurface.Material.BUILT : y > 151
+                        ? RingAtlasColumnSurface.Material.AIR : RingAtlasColumnSurface.Material.TERRAIN);
+                assertEquals(151, selected);
+                assertTrue(RingAtlasDeck.samplesLayer(x, z, top - selected));
+            }
+            if (RingAtlasDeck.samplesLayer(x, z, 0)) {
+                ordinary++;
+                assertTrue((x & 1) != 0 && (z & 1) != 0);
+            }
+            assertFalse(RingAtlasDeck.samplesLayer(x, z, -1));
+        }
+        assertEquals(8 * 5, ordinary);
+    }
+
     @Test void detachedDecksPreserveBothFacesAndRejectUnrepresentableGaps() {
         for (int gap = 2; gap <= 95; gap++) for (int h = 1; h <= (gap <= 31 ? 16 : 8); h++) {
             for (int palette : new int[]{8, 11, 13, 21}) {
