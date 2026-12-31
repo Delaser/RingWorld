@@ -12,6 +12,15 @@ public final class RingAtlasDeck {
 
     private RingAtlasDeck() { }
 
+    /** A selected lower surface needs its own deck. Ordinary columns keep the Medium footprint. */
+    public static boolean samplesLayer(int x, int z, int rise) {
+        return rise > 0 || (rise == 0 && footprintCenter(x, z));
+    }
+
+    public static boolean footprintCenter(int x, int z) {
+        return (x & z & 1) != 0;
+    }
+
     public static int encode(int gap, int thickness, int palette, boolean track) {
         if (gap < 2 || gap > MAX_GAP || thickness < 1 || thickness > 16) return 0;
         if (track) palette = GRAY;
