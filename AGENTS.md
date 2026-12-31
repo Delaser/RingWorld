@@ -164,6 +164,13 @@ The six `6ee5bd56` 1.4 JARs predate this fix and are on publication hold.
 Do not reuse their full-suite PASS to qualify replacements.
 
 
+During a multiplayer transfer keep the interrupted download separate from
+the committed cache. Only server-verified canonical groups can skip the
+initial stream. Preserve subsequent edits, the ordered revision and final
+fingerprint check, the cold fallback and optional-channel compatibility.
+Preserve per-group fingerprints through snapshot, invalidation and sliced
+checkpoint repair. See [Atlas downloads](docs/ULTRA_ATLAS.md#resuming-a-remote-atlas).
+
 For complete one-block grids the server freezes the page directory and coverage
 counters at request time. Later writes must detach shared pages and remain dirty.
 Do not recycle this snapshot as a private buffer. Incomplete and coarser grids
