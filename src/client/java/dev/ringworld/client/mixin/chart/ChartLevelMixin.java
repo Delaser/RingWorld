@@ -4,19 +4,31 @@ import dev.ringworld.client.chart.ChartClouds;
 import dev.ringworld.client.chart.ChartLighting;
 import dev.ringworld.client.chart.ChartParticipant;
 import dev.ringworld.client.chart.ChartPrediction;
+import dev.ringworld.client.compat.SodiumChartTracker;
 import dev.ringworld.world.RingChartShift;
-import net.minecraft.client.multiplayer.prediction.BlockStatePredictionHandler;
 import java.util.Deque;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.prediction.BlockStatePredictionHandler;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.entity.TransientEntitySectionManager;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientLevel.class)
 abstract class ChartLevelMixin implements ChartParticipant, ChartLighting, ChartPrediction, ChartClouds {
+    // A secondary cache can finish loading a real chunk without running the
+    // vanilla ClientChunkCache.replaceWithPacketData invocation Sodium observes.
+    @Inject(method = "onChunkLoaded", at = @At("TAIL"))
+    private void ringworld$cameraBlockData(ChunkPos pos, CallbackInfo ci) {
+        SodiumChartTracker.secondaryLoaded((ClientLevel) (Object) this, pos);
+    }
+
     // Per-level lifetime. Preserve unwrapped travel for custom cloud textures
     // whose repeat distance need not divide the circumference.
     @Unique private long ringworld$cloudOriginX;
