@@ -23,6 +23,16 @@ class RingHandshakeTrackerTest {
     }
 
     @Test
+    void aColdRendererCanReplyAfterTwentySecondsWithoutEarlyAdmission() {
+        var tracker = new RingHandshakeTracker();
+        tracker.begin(PLAYER, 20L);
+        assertTrue(tracker.expire(420L).isEmpty());
+        assertFalse(tracker.isAcknowledged(PLAYER));
+        assertEquals(RingHandshakeTracker.AcknowledgementResult.ACCEPTED, tracker.acknowledge(PLAYER));
+        assertTrue(tracker.isAcknowledged(PLAYER));
+    }
+
+    @Test
     void missingAcknowledgementExpiresAtTheExplicitDeadline() {
         RingHandshakeTracker tracker = new RingHandshakeTracker();
         tracker.begin(PLAYER, 20L);
