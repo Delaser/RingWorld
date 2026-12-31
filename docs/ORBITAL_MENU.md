@@ -14,6 +14,20 @@ For a completely unmodified title, start the game with the JVM argument `-Dringw
 
 The preview uses a compact snapshot of RingWorld's 32,768 × 512 terrain, a reconstructed rim and an opening frame from the same renderer. The block lettering, cube planet, shading and procedural sky were created for the RingWorld menu. The logo is the approved [Citadel title](design/citadel-title/). The source build has no bundled soundtrack. When a local asset pack supplies the streamed sound event ringworld:music.orbital, the orbital title selects it through Minecraft's music manager. Without that event it uses the usual menu music. Switching to the original menu or leaving the title stops the orbital track. Both the music and master volume settings still apply.
 
+## Where the mute setting applies
+
+The mute button applies to the orbital title. Minecraft can schedule
+its usual menu music while the original title or Options is open.
+Returning to a muted orbital title stops that choice and keeps the
+saved preference. To mute music across menus, use Minecraft's music slider.
+
+A December 2026 check used the public assets on 26.4.1 Fabric, 1.21.1
+NeoForge and 1.20.1 Forge. A sound event listener observed one vanilla
+menu request on each of 24 permitted scheduler checks and none on 27
+muted checks. All three clients retained mute after a restart. The
+tests used a silent output device and master volume zero. They verify
+music selection and persistence without assessing listening quality.
+
 ## What to expect on first load
 
 The first image matches the opening pose of the moving preview. Opening
