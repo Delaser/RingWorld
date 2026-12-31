@@ -54,7 +54,7 @@ final class RingAtlasCheckpointWriter implements AutoCloseable {
         if (copying != null && index < copiedCells) repairs.set(index / SLICE_CELLS);
     }
 
-    /** Null means busy or no work. Allocation runs off-thread; copying advances on owner ticks. */
+    /** Null means busy or no work. Freeze dense one-block grids here, slice the rest on owner ticks. */
     CompletableFuture<Result> request(RingTerrainAtlas atlas, boolean verify) {
         if (busy() || (!dirty() && !verify)) return null;
         this.verify = verify;
@@ -63,6 +63,21 @@ final class RingAtlasCheckpointWriter implements AutoCloseable {
         repairs.clear();
         copyNanos = 0;
         maxCopyStepNanos = 0;
+        // The one-block cell cap bounds the directory and coverage counters.
+        // Freeze at the current generation. Subsequent owner edits detach pages
+        // and must stay dirty even when this write finishes successfully.
+        if (atlas.isComplete() && atlas.sampleStep() == 1) {
+            reusable = null;
+            long start = System.nanoTime();
+            try {
+                RingTerrainAtlas snapshot = atlas.snapshot();
+                recordCopyStep(start);
+                submit(snapshot, false);
+            } catch (RuntimeException exception) {
+                active.completeExceptionally(exception);
+            }
+            return active;
+        }
         var geometry = atlas.geometry();
         long hash = atlas.worldHash();
         int step = atlas.sampleStep();
@@ -99,10 +114,8 @@ final class RingAtlasCheckpointWriter implements AutoCloseable {
                     RingTerrainAtlas snapshot = copying;
                     copying = null;
                     allocation = null;
-                    long generation = mutation;
                     recordCopyStep(start);
-                    CompletableFuture<Result> completion = active;
-                    executor.execute(() -> write(snapshot, generation, completion));
+                    submit(snapshot, true);
                     return;
                 }
             } while (System.nanoTime() - start < budget);
@@ -120,7 +133,14 @@ final class RingAtlasCheckpointWriter implements AutoCloseable {
         maxCopyStepNanos = Math.max(maxCopyStepNanos, elapsed);
     }
 
-    private void write(RingTerrainAtlas snapshot, long generation, CompletableFuture<Result> completion) {
+    private void submit(RingTerrainAtlas snapshot, boolean recycle) {
+        long generation = mutation;
+        CompletableFuture<Result> completion = active;
+        executor.execute(() -> write(snapshot, generation, completion, recycle));
+    }
+
+    private void write(RingTerrainAtlas snapshot, long generation, CompletableFuture<Result> completion,
+                       boolean recycle) {
         long writeStart = System.nanoTime();
         try {
             snapshot.save(path);
@@ -134,11 +154,11 @@ final class RingAtlasCheckpointWriter implements AutoCloseable {
                     throw new IOException("reopened Atlas does not match completed checkpoint");
                 }
             }
-            reusable = snapshot;
+            if (recycle) reusable = snapshot;
             completion.complete(new Result(generation, snapshot.revision(), snapshot.presentCount(),
                     copyNanos, writeNanos, verify ? System.nanoTime() - verifyStart : 0, maxCopyStepNanos));
         } catch (Throwable exception) {
-            reusable = snapshot;
+            if (recycle) reusable = snapshot;
             completion.completeExceptionally(exception);
         }
     }
