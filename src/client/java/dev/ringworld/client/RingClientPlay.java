@@ -103,6 +103,8 @@ public final class RingClientPlay {
                                 ClientRingState.terrainAtlas().contentFingerprint()));
                     });
                 });
+        receivers.register(dev.ringworld.net.RingAtlasResumeResult.ID, (payload, client) ->
+                ClientRingState.applyAtlasResume(payload));
         receivers.register(dev.ringworld.net.RingAtlasBatchPayload.ID, (payload, client) ->
                 ClientRingState.applyAtlasBatch(payload));
         receivers.register(dev.ringworld.net.RingUltraPayload.ID, (payload, client) ->

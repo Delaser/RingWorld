@@ -61,7 +61,8 @@ class RingProtocolTransportSurfaceTest {
             assertTrue(transport.method("register").calls(sharedServer, "register"));
             var create = transport.method("create");
             assertEquals(Set.of("dev/ringworld/net/RingAtlasBatchPayload",
-                    "dev/ringworld/net/RingAtlasBatchReceipt", "dev/ringworld/net/RingUltraPayload",
+                    "dev/ringworld/net/RingAtlasBatchReceipt", "dev/ringworld/net/RingAtlasResumeResult",
+                    "dev/ringworld/net/RingAtlasResumePayload", "dev/ringworld/net/RingUltraPayload",
                     "dev/ringworld/net/RingUltraRequest"), transport.method("optional").idOwners);
             assertTrue(create.calls(forgeServer, "optional"));
             var negotiated = transport.method("negotiated");
