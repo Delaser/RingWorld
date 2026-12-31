@@ -29,6 +29,11 @@ supports circumferences divisible by 128 up to 65,536 blocks and widths up to
 renderer. The initial multiplayer transfer of the ordinary Atlas is shared by all
 detail levels. Ultra does not change the save format or force a second download.
 
+On NeoForge, query the negotiated play channel for this connection before
+sending anything optional. Joining successfully establishes only baseline
+support. A newer server must still send ordinary tiles to a guest without the
+batch channel. A guest without Ultra support can use the normal Atlas.
+
 When both peers support batch transfers, a complete dense Atlas can stream
 as losslessly compressed groups of up to 64 tiles. The owner pins the selected
 16-cell rows on copy-on-write pages. Compressor workers read only those pinned
@@ -66,6 +71,10 @@ leaves the displayed scene intact. A large teleport can briefly show High.
 
 ## Verification
 
+* Connect the last pre-batch client to a new host and reverse the roles.
+  Confirm the grid and live edits arrive over ordinary tiles in both cases,
+  with no unsupported payload or server shutdown. Then join two matching
+  peers and verify the compressed path.
 * Run Fabric and NeoForge tests and builds on the supported renderer families.
 * Use a disposable save and a second client. Keep both master volumes at zero.
   Cross X=0 between the observer and the edit. Confirm the top and gap in
