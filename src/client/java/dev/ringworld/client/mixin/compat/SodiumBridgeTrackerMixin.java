@@ -34,10 +34,8 @@ abstract class SodiumBridgeTrackerMixin implements SodiumMeshBridge.Ready {
             var unload = ringworld$unloadHandler;
             ringworld$unloads = null;
             ringworld$unloadHandler = null;
-            SodiumMeshBridge.dispatch(keys, () -> {
-                submit.call(removed, unload);
-                submit.call(keys, handler);
-            });
+            SodiumMeshBridge.dispatch(removed, keys, part -> submit.call(part, unload),
+                    part -> submit.call(part, handler));
         }
     }
 }

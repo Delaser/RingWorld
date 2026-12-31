@@ -15,6 +15,7 @@ import net.minecraftforge.network.NetworkDirection;
 import dev.ringworld.platform.forge.mixin.ForgeConnectionAccessor;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.network.event.EventNetworkChannel;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -34,11 +35,14 @@ public final class ForgePlayChannels implements RingTerrainAtlasServer.PayloadTr
         RingServerPlay.register(this::registerServer);
     }
 
-    private EventNetworkChannel create(RingPayload.Type<?> type) {
-        boolean optional = type == RingAtlasBatchPayload.ID || type == RingAtlasBatchReceipt.ID
+    private static boolean optional(RingPayload.Type<?> type) {
+        return type == RingAtlasBatchPayload.ID || type == RingAtlasBatchReceipt.ID
                 || type == RingUltraPayload.ID || type == RingUltraRequest.ID;
+    }
+
+    private EventNetworkChannel create(RingPayload.Type<?> type) {
         // Forge passes the missing channel's version string, not its ChannelData record.
-        java.util.function.Predicate<String> compatible = optional
+        java.util.function.Predicate<String> compatible = optional(type)
                 ? NetworkRegistry.acceptMissingOr("1") : "1"::equals;
         EventNetworkChannel channel = NetworkRegistry.newEventChannel(type.id(), () -> "1", compatible, compatible);
         channels.put(type, channel);
@@ -81,7 +85,16 @@ public final class ForgePlayChannels implements RingTerrainAtlasServer.PayloadTr
 
     public boolean canSend(Connection connection, RingPayload.Type<?> type) {
         var channel = channels.get(type);
-        return channel != null && channel.isRemotePresent(connection);
+        if (channel == null) return false;
+        if (!optional(type) || connection.isMemoryConnection()) return channel.isRemotePresent(connection);
+        return negotiated(connection, type);
+    }
+
+    private static boolean negotiated(Connection connection, RingPayload.Type<?> type) {
+        // Forge also accepts names from vanilla REGISTER. Only the FML handshake
+        // establishes an optional peer codec and its version on a remote link.
+        var peer = NetworkHooks.getConnectionData(connection);
+        return peer != null && "1".equals(peer.getChannels().get(type.id()));
     }
 
     @Override

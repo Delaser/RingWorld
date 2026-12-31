@@ -1,11 +1,40 @@
 package dev.ringworld.client.render;
 
+import dev.ringworld.client.chart.ChartClouds;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RingCloudShaderStateTest {
+    @Test void originMovesKeepCloudCellAndWindContinuousWithoutFoldingTravel() {
+        long offset = 0;
+        for (int step : new int[]{69_632, -65_536, -69_632, 69_632, 65_536, -69_632}) {
+            offset += step;
+            long origin = offset;
+            ChartClouds level = () -> origin;
+            for (float time : new float[]{0F, 469.875F, 470.5F, 1_234_567.5F}) {
+                for (double travel : new double[]{0.5, 2048.5, -12.25, 24_576.75}) {
+                    double sampled = level.ringworld$cloudX(travel + origin);
+                    assertEquals(travel, sampled);
+                    RingCloudShaderState.updateOffsets(time, travel, 132, 0, 128F);
+                    float cell = RingCloudShaderState.cellX();
+                    RingCloudShaderState.updateOffsets(time, sampled, 132, 0, 128F);
+                    assertEquals(cell, RingCloudShaderState.cellX());
+                }
+            }
+        }
+        assertEquals(0, offset);
+    }
+
+    @Test void newLevelHasIndependentCloudOriginEvenAfterManyLaps() {
+        long origin = 65_536L * 40_000;
+        ChartClouds oldLevel = () -> origin;
+        ChartClouds newLevel = () -> 0;
+        assertEquals(0.5 - origin, oldLevel.ringworld$cloudX(0.5));
+        assertEquals(0.5, newLevel.ringworld$cloudX(0.5));
+    }
+
     @Test void nearerCloudKeepsDepthPriorityOnBothSidesOfTheAtlasJoin() throws java.io.IOException {
         var root = java.nio.file.Path.of("").toAbsolutePath();
         while (root != null && !java.nio.file.Files.isDirectory(root.resolve("src/client/resources/assets"))) {
