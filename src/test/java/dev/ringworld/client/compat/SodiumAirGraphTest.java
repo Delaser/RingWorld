@@ -40,24 +40,18 @@ class SodiumAirGraphTest {
         assertFalse(graph.paired(24, sections, -4));
     }
 
-    @Test void excludeAllPreviouslySubmittedFramesEvenAfterEmptyUpload() {
-        assertTrue(SodiumAirGraph.untouched(-1, true));
-        assertFalse(SodiumAirGraph.untouched(-1, false));
-        assertFalse(SodiumAirGraph.untouched(0, true));
-        assertFalse(SodiumAirGraph.untouched(100, true));
-        assertFalse(SodiumAirGraph.untouched(Integer.MIN_VALUE, true));
-    }
-
-    @Test void neverMoveWorkingOrReplacedSections() {
-        Object empty = new Object(), owner = new Object(), other = new Object();
-        assertTrue(SodiumAirGraph.idle(empty, empty, owner, owner, 0, null, true));
-        assertFalse(SodiumAirGraph.idle(empty, other, owner, owner, 0, null, true));
-        assertFalse(SodiumAirGraph.idle(empty, empty, other, owner, 0, null, true));
-        assertFalse(SodiumAirGraph.idle(empty, empty, owner, owner, 8, null, true));
-        assertFalse(SodiumAirGraph.idle(empty, empty, owner, owner, 0, other, true));
-        assertFalse(SodiumAirGraph.idle(empty, empty, owner, owner, 0, null, false));
-        assertFalse(SodiumAirGraph.idle(empty, empty, null, null, 0, null, true));
-        assertFalse(SodiumAirGraph.idle(null, null, owner, owner, 0, null, true));
+    @Test void requireUntouchedAirWithTheExactResidentOwner() {
+        Object empty = new Object(), owner = new Object(), region = new Object();
+        assertTrue(SodiumAirGraph.idle(empty, empty, owner, owner, -1, region, true));
+        assertFalse(SodiumAirGraph.idle(empty, owner, owner, owner, -1, region, true));
+        assertFalse(SodiumAirGraph.idle(empty, empty, region, owner, -1, region, true));
+        assertFalse(SodiumAirGraph.idle(empty, empty, owner, owner, -1, null, true));
+        assertFalse(SodiumAirGraph.idle(empty, empty, owner, owner, -1, region, false));
+        assertFalse(SodiumAirGraph.idle(empty, empty, null, null, -1, region, true));
+        assertFalse(SodiumAirGraph.idle(null, null, owner, owner, -1, region, true));
+        assertFalse(SodiumAirGraph.idle(empty, empty, owner, owner, 0, region, true));
+        assertFalse(SodiumAirGraph.idle(empty, empty, owner, owner, 100, region, true));
+        assertFalse(SodiumAirGraph.idle(empty, empty, owner, owner, Integer.MIN_VALUE, region, true));
     }
 
     @Test void reconnectMissingLinksOnlyAtEarlierRegionBoundaries() {

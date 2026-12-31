@@ -18,6 +18,8 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
  */
 public final class SodiumAirGraph {
     public interface Node {
+        void ringworld$admit(Anchor region);
+        Anchor ringworld$unusedRegion();
         int getAdjacentMask();
         int getLastSubmittedFrame();
         void ringworld$translateAir(int x, int z);
@@ -59,14 +61,10 @@ public final class SodiumAirGraph {
 
     // A previously submitted section can retain translucent sort state even
     // after a later build returned EMPTY. Leave it on the native path.
-    static boolean untouched(int lastSubmittedFrame, boolean air) {
-        return lastSubmittedFrame == -1 && air;
-    }
-
     static boolean idle(Object empty, Object info, Object owner, Object current,
-                        int pending, Object token, boolean air) {
+                        int lastSubmitted, Object unusedRegion, boolean air) {
         return empty != null && empty == info && current != null && current == owner
-                && pending == 0 && token == null && air;
+                && lastSubmitted == -1 && unusedRegion != null && air;
     }
 
     // Only an earlier region could already have replaced a missing adjacent
@@ -99,13 +97,12 @@ public final class SodiumAirGraph {
             long old = SectionPos.asLong(x, minY + i, z);
             Object value = sections.get(old);
             if (!(value instanceof SodiumMeshBridge.Section section) || !(value instanceof Node node)) continue;
-            if (!untouched(node.getLastSubmittedFrame(), column[i].hasOnlyAir())) continue;
+            Anchor region = node.ringworld$unusedRegion();
+            if (!idle(hooks.empty, section.ringworld$airInfo(), section.ringworld$owner(), owner,
+                    node.getLastSubmittedFrame(), region, column[i].hasOnlyAir())) continue;
             long target = SectionPos.asLong(tx, minY + i, tz);
             if (sections.containsKey(target)) continue;
             try {
-                if (!idle(hooks.empty, section.ringworld$airInfo(), section.ringworld$owner(), owner,
-                        (int) hooks.pending.invokeExact(value), hooks.token.invokeExact(value), true)) continue;
-                if (!(hooks.region.invokeExact(value) instanceof Anchor region)) continue;
                 // The region and local index are invariant under aligned translation.
                 // Retirement of a neighbour still disconnects its direct back-link.
                 sections.remove(old);
@@ -119,23 +116,15 @@ public final class SodiumAirGraph {
         }
     }
 
-    private record Hooks(Object empty, MethodHandle pending, MethodHandle token, MethodHandle region,
-                         MethodHandle connect) {
+    private record Hooks(Object empty, MethodHandle connect) {
         static Hooks link(MethodHandles.Lookup lookup) throws ReflectiveOperationException {
             var loader = lookup.lookupClass().getClassLoader();
             String root = "net.caffeinemc.mods.sodium.client.render.chunk.";
             var info = Class.forName(root + "data.BuiltSectionInfo", false, loader);
             var section = Class.forName(root + "RenderSection", false, loader);
-            return new Hooks(info.getField("EMPTY").get(null), lookup.unreflect(section.getMethod("getPendingUpdate"))
-                    .asType(MethodType.methodType(int.class, Object.class)),
-                    getter(lookup, section, "getRunningJob"), getter(lookup, section, "getRegion"),
+            return new Hooks(info.getField("EMPTY").get(null),
                     lookup.findVirtual(lookup.lookupClass(), "connectNeighborNodes", MethodType.methodType(void.class, section))
                             .asType(MethodType.methodType(void.class, Object.class, Object.class)));
-        }
-
-        private static MethodHandle getter(MethodHandles.Lookup lookup, Class<?> section, String name)
-                throws ReflectiveOperationException {
-            return lookup.unreflect(section.getMethod(name)).asType(MethodType.methodType(Object.class, Object.class));
         }
     }
 }

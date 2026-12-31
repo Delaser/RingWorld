@@ -38,6 +38,7 @@ final class SodiumMeshLayout {
                     && count(unique(manager, "connectNeighborNodes"), MANAGER, "getRenderSection", null) == 1
                     && api(section, "getAdjacentMask", "()I")
                     && api(section, "getLastSubmittedFrame", "()I")
+                    && api(section, "setRunningJob", "(Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/executor/ChunkJob;)V")
                     && section.fields.stream().filter(f -> (f.name.equals("chunkX") || f.name.equals("chunkZ"))
                         && f.desc.equals("I") && (f.access & (Opcodes.ACC_FINAL | Opcodes.ACC_STATIC)) == Opcodes.ACC_FINAL)
                         .count() == 2
