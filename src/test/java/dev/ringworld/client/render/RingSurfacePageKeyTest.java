@@ -32,6 +32,33 @@ class RingSurfacePageKeyTest {
     }
 
     @Test
+    void identicalVoxelPagesStayLiveUntilAllUploadsFinish() {
+        var key = new RingSurfacePageKey(4, 0, 24,
+                com.google.common.hash.HashCode.fromInt(71), java.util.List.of());
+        var layout = new RingSurfacePageKey.Layout(dev.ringworld.world.RingSurfacePatch.FULL,
+                new RingSurfacePageKey[]{key, key}, 12);
+        var displayed = new RingSurfaceBuffers(layout);
+        // No driver allocation. Equal keys must never dereference a packed
+        // source page or attempt an upload.
+        var left = new RingSurfaceGpu.MeshPage(null, null);
+        var right = new RingSurfaceGpu.MeshPage(null, null);
+        displayed.pages[0] = left;
+        displayed.pages[1] = right;
+        var cancelled = new RingSurfaceBuffers(layout);
+        assertFalse(cancelled.uploadNext(null, displayed));
+        cancelled.close();
+        var replacement = new RingSurfaceBuffers(layout);
+        assertFalse(replacement.uploadNext(null, displayed));
+        assertNull(replacement.pages[0]);
+        assertSame(left, displayed.pages[0]);
+        assertSame(right, displayed.pages[1]);
+        assertEquals(2, replacement.finish(displayed));
+        displayed.close();
+        assertSame(left, replacement.pages[0]);
+        assertSame(right, replacement.pages[1]);
+    }
+
+    @Test
     void onlyPublicationTransfersOwnershipAndMissingPagesLeaveOldSceneIntact() {
         var old = new Object[]{new Object(), new Object(), new Object()};
         var expected = old.clone();

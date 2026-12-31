@@ -59,7 +59,10 @@ mesh checks current heights at most five times a second and uses a shared
 page snapshot. Its outer join follows the displayed mesh. The ordinary
 texture and light map retain their 3–10 second batching for complete grids. The render
 thread uploads in slices. It replaces the existing draw only after all
-replacement buffers are ready. A large teleport can briefly show High.
+replacement buffers are ready. On 26.x an edit can rebuild a strip without
+re-uploading every GPU page. The current view keeps ownership of matching
+pages until the whole replacement window is ready. Cancelling an upload
+leaves the displayed scene intact. A large teleport can briefly show High.
 
 ## Verification
 
