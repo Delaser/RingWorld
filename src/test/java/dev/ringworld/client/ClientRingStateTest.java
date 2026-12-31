@@ -264,6 +264,39 @@ class ClientRingStateTest {
                 grid.revision(), grid.contentFingerprint());
     }
 
+    @Test void verifiedGridWaitsForFinalProofEvenAtRevisionZero(@TempDir Path directory) throws Exception {
+        var grid = new RingTerrainAtlas(new RingGeometry(128, 2048), 42L, 1);
+        for (int z = 0; z < grid.rows(); z++) for (int x = 0; x < grid.columns(); x++) {
+            grid.putCell(x, z, 81, 0x123456);
+        }
+        ClientRingState.configureCacheDirectory(directory);
+        setSession(grid.geometry());
+        install(announced(grid));
+        var waiting = ClientRingState.class.getDeclaredField("waitingForResumeCommit");
+        var verifying = ClientRingState.class.getDeclaredField("verifyResume");
+        waiting.setAccessible(true);
+        verifying.setAccessible(true);
+        waiting.setBoolean(null, true);
+        verifying.setBoolean(null, true);
+        var visible = ClientRingState.terrainAtlas();
+        grid.copySnapshotTo(visible);
+        visible.invalidateCell(0, 0);
+        ClientRingState.applyTerrainAtlasTile(42L, 0, 0, grid.encodeTile(0, 0));
+        ClientRingState.saveTerrainAtlasIfDue(true);
+        var path = ClientRingState.terrainAtlasCachePath();
+        assertFalse(java.nio.file.Files.exists(path));
+        ClientRingState.applyAtlasResume(new dev.ringworld.net.RingAtlasResumeResult(
+                41L, 0L, grid.contentFingerprint(), new byte[0]));
+        assertTrue(waiting.getBoolean(null));
+        ClientRingState.applyAtlasResume(new dev.ringworld.net.RingAtlasResumeResult(
+                42L, 0L, grid.contentFingerprint(), new byte[0]));
+        assertFalse(waiting.getBoolean(null));
+        var save = ClientRingState.class.getDeclaredField("terrainAtlasSave");
+        save.setAccessible(true);
+        ((java.util.concurrent.CompletableFuture<?>) save.get(null)).get(10, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(grid.contentFingerprint(), RingTerrainAtlas.load(path, grid.geometry(), 42L).contentFingerprint());
+    }
+
     @Test void ownerMayAdvanceWhileJoiningAndStillHandsOffAnIsolatedSnapshot() {
         var live = ownerGrid();
         var metadata = announced(live);
