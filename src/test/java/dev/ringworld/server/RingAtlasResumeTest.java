@@ -25,7 +25,10 @@ class RingAtlasResumeTest {
     }
 
     private static RingTerrainAtlas full() {
-        var source = blank();
+        return fill(blank());
+    }
+
+    private static RingTerrainAtlas fill(RingTerrainAtlas source) {
         for (int z = 0; z < source.rows(); z++) for (int x = 0; x < source.columns(); x++) {
             source.putCell(x, z, z + 64, x, 12, z, 3, 0x1357);
         }
@@ -33,7 +36,7 @@ class RingAtlasResumeTest {
     }
 
     private static RingTerrainAtlas partial(RingTerrainAtlas source) throws IOException {
-        var client = blank();
+        var client = new RingTerrainAtlas(source.geometry(), source.worldHash(), source.sampleStep());
         for (int z = 0; z < source.tileRows(); z++) for (int x = 0; x < source.tileColumns(); x++) {
             if (x >= 32 && x < 96) continue;
             client.applyTile(x, z, source.encodeTile(x, z));
@@ -162,8 +165,40 @@ class RingAtlasResumeTest {
         assertTrue(RingAtlasResume.verified(source, 2, 3, source.contentFingerprint()));
     }
 
+    @Test void manyChangedGroupsUseWholeChunkCountersWithoutTouchingSharedPages() throws IOException {
+        for (int circumference : new int[]{2048, 2096}) {
+            var a = fill(new RingTerrainAtlas(new RingGeometry(128, circumference), 42L, 1));
+            var copy = a.snapshot();
+            // The first unresolved group stays entirely absent. Reject every other
+            // complete group except the second one, including a short trailing group.
+            copy.invalidateCell(0, 0);
+            var offer = RingAtlasResume.prepare(copy);
+            var original = copy.snapshot();
+            long before = original.contentFingerprint();
+            int tiles = a.tileColumns() * a.tileRows();
+            for (int tile = 64; tile < tiles; tile += 32) {
+                a.putCell(tile % a.tileColumns() * 16, tile / a.tileColumns() * 16, 215, 8);
+            }
+            var accepted = RingAtlasResume.select(a, offer);
+            assertTrue(RingAtlasResume.retain(copy, offer, accepted));
+            assertEquals(32, copy.presentChunkCount());
+            assertEquals(32 * 256, copy.presentCount());
+            assertEquals(before, original.contentFingerprint());
+            assertTrue(original.hasCell(circumference - 1, 127));
+            assertFalse(copy.hasCell(circumference - 1, 127));
+            for (int tile = 0; tile < tiles; tile++) {
+                int x = tile % a.tileColumns(), z = tile / a.tileColumns();
+                assertEquals(tile / 32 == 1, copy.hasCell(x * 16, z * 16));
+                if (tile / 32 != 1) copy.applyTile(x, z, a.encodeTile(x, z));
+            }
+            assertEquals(a.presentChunkCount(), copy.presentChunkCount());
+            assertEquals(a.contentFingerprint(), copy.contentFingerprint());
+            assertTrue(copy.isComplete());
+        }
+    }
+
     @Test void invalidAndExcessiveOffersCannotSuppressTiles() throws Exception {
-        var a = full();
+        var a = fill(new RingTerrainAtlas(new RingGeometry(256, 4096), 42L, 2));
         var client = partial(a);
         byte[] offer = RingAtlasResume.prepare(client);
         assertEquals(0, RingAtlasResume.select(a, Arrays.copyOf(offer, offer.length - 1)).length);
