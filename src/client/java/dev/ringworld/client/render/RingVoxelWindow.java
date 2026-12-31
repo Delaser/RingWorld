@@ -130,9 +130,9 @@ final class RingVoxelWindow {
         groups = worker.new Groups<>(dirty, STRIPS_PER_GROUP, part -> pack(next, part), Batch::close);
     }
 
-    private void advance() {
+    private boolean stageNext() {
         var batch = groups.ready();
-        if (batch == null) return;
+        if (batch == null) return false;
         long start = System.nanoTime();
         for (var entry : batch.pieces.entrySet()) {
             var key = entry.getKey();
@@ -143,15 +143,37 @@ final class RingVoxelWindow {
             while (upload.uploadNext(packed, loaded.get(key))) {
                 if (System.nanoTime() - start >= 900_000L) {
                     account(start);
-                    return;
+                    return false;
                 }
             }
             staged.put(key, upload);
             upload = null;
         }
         account(start);
-        if (!groups.consumed()) return;
+        if (!groups.consumed()) return false;
         groups = null;
+        return true;
+    }
+
+    private void discardStaging() {
+        if (groups != null) groups.cancel();
+        groups = null;
+        building = null;
+        if (upload != null) upload.close();
+        upload = null;
+        staged.values().forEach(RingSurfaceBuffers::close);
+        staged.clear();
+    }
+
+    private void advance() {
+        try {
+            if (!stageNext()) return;
+        } catch (RuntimeException | Error failure) {
+            // No displayed page has moved yet. Abandon both pending CPU groups
+            // and only the new GPU buffers, even if this session stays active.
+            discardStaging();
+            throw failure;
+        }
         // The current window can still draw between upload slices. Only move
         // identical pages when every replacement strip is ready to publish.
         int rebuilt = staged.size(), reused = 0;
@@ -301,20 +323,15 @@ final class RingVoxelWindow {
 
     void clear() {
         RingUltraClient.clear();
-        if (groups != null) groups.cancel();
-        if (upload != null) upload.close();
+        discardStaging();
         if (indices != null) indices.close();
         indices = null;
         cachedDraw = null;
         cachedBase = null;
         cachedHidden = null;
         loaded.values().forEach(RingSurfaceBuffers::close);
-        staged.values().forEach(RingSurfaceBuffers::close);
         loaded.clear();
-        staged.clear();
-        wanted = live = building = null;
-        groups = null;
-        upload = null;
+        wanted = live = null;
         source = null;
         detail = null;
         checkedAt = 0;
