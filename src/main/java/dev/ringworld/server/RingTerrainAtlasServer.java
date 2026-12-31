@@ -498,8 +498,9 @@ public final class RingTerrainAtlasServer {
             RingWorldMod.LOGGER.info("Repairing RingWorld terrain atlas for {} from revision {} with {} tiles",
                     player.getName().getString(), clientRevision, repair.size());
         } else if (cold) {
-            if (order != null && stream.awaitingOverview() && RingAtlasBatch.supported(atlas)
-                    && transport.canSend(player, RingAtlasBatchPayload.ID)) {
+            // The Nether and End have no Overworld camera origin. A null order
+            // already walks canonical tiles, including any gaps left by resume.
+            if (stream.canBatch(atlas) && transport.canSend(player, RingAtlasBatchPayload.ID)) {
                 stream.transfer = new RingAtlasTransfer(worldHash);
             }
             if (stream.awaitingOverview() && !Boolean.getBoolean("ringworld.disableSeedPreview")
@@ -736,7 +737,10 @@ public final class RingTerrainAtlasServer {
     /** Optional channel. A receipt can release only this player's next outstanding batch. */
     public static void acknowledgeBatch(ServerPlayer player, RingAtlasBatchReceipt receipt) {
         ClientStream stream = STREAMS.get(player.getUUID());
-        if (stream != null && stream.world == player.level() && stream.transfer != null) {
+        // The player can enter another dimension between a send and its
+        // receipt. Only the server's Overworld owns the Atlas subscription.
+        if (stream != null && stream.transfer != null
+                && stream.world == player.level().getServer().getLevel(Level.OVERWORLD)) {
             stream.transfer.receipt(receipt);
         }
     }
@@ -753,7 +757,11 @@ public final class RingTerrainAtlasServer {
         }
         TileBatch batch = null;
         int receivers = 0;
-        for (ClientStream s : STREAMS.values()) if (s.world == world && s.transfer != null) receivers++;
+        // A paused subscription in another dimension consumes no send budget.
+        for (ServerPlayer player : world.players()) {
+            ClientStream stream = STREAMS.get(player.getUUID());
+            if (stream != null && stream.world == world && stream.transfer != null) receivers++;
+        }
         int burst = Math.min(RingAtlasTransfer.BURST, Math.max(1, 16 / Math.max(1, receivers)));
         for (ServerPlayer player : world.players()) {
             ClientStream stream = STREAMS.get(player.getUUID());
@@ -888,6 +896,10 @@ public final class RingTerrainAtlasServer {
         }
 
         boolean awaitingOverview() { return awaitingOverview; }
+
+        boolean canBatch(RingTerrainAtlas atlas) {
+            return awaitingOverview && RingAtlasBatch.supported(atlas);
+        }
 
         void queueChange(RingAtlasPregenerationService.TileCoordinate tile) {
             // Pending initial tiles will be read live. Newly populated or already-sent tiles need delivery.

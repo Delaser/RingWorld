@@ -106,6 +106,11 @@ eight groups of individual cell updates. These limits bound render-thread
 work. Exceeding the applicable limit, an invalid offer or no verified groups
 triggers an ordinary full download. Any edits that arrive after the comparison still join the ordinary update queue.
 
+A change of dimension pauses delivery while the player is away. Receipts for
+already sent batches still count against that player's Overworld stream.
+Joining in the Nether or End uses canonical tile order and the same resume
+checks. Delivery continues when the player returns to the Overworld.
+
 While the grid is incomplete, the surface worker yields between groups of
 whole rows (about 131,072 texels on Large). This gives the JVM opportunities
 to service pending safepoints during a long preview rebuild. It does not
