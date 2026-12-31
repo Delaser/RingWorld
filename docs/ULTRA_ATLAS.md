@@ -21,6 +21,13 @@ overlapping floors, individual leaves and exact block models remain simplified.
 
 ## Loading and updates
 
+A single-player join asks the integrated server for an immutable snapshot.
+If spawn updates advance the revision before the server answers, the client can
+use the owner's newer complete snapshot of that same world, geometry and grid.
+The server rechecks the subscription against its revision and fingerprint. An
+equal revision with a different fingerprint still misses. Disk caches and
+remote peers continue to use the ordinary verification and repair paths.
+
 The ordinary Atlas remains authoritative. Ultra needs a complete one-block
 Overworld Atlas, optional channel support on both ends and a compatible mesh.
 Partial worlds and older servers keep the usual High path. The current window

@@ -29,6 +29,41 @@ class RingAtlasRepairTest {
                 atlas.isComplete(), atlas.revision(), atlas.contentFingerprint());
     }
 
+    @Test void integratedJoinCanUseTheOwnersNewerCompleteRevision() {
+        var live = terrain();
+        var announced = target(live);
+        live.putCell(1, 1, 84, 0x112233);
+        assertNull(ClientRingState.integratedAtlasInstall(GEOMETRY, announced, live),
+                "A changed fingerprint within the same revision is not a cache hit");
+        live.advanceRevision();
+        var join = ClientRingState.integratedAtlasInstall(GEOMETRY, announced, live);
+        assertNotNull(join);
+        assertFalse(join.repair());
+        assertSame(join.visible(), join.subscription());
+        assertNotSame(live, join.visible());
+        assertEquals(live.revision(), join.subscription().revision());
+        assertEquals(live.contentFingerprint(), join.subscription().contentFingerprint());
+        assertTrue(ClientRingState.prepareAtlasInstall(GEOMETRY, announced, live.snapshot()).repair());
+        live.putCell(1, 1, 91, 0x112233);
+        assertEquals(84, join.visible().cellHeight(1, 1));
+    }
+
+    @Test void integratedJoinRejectsAnOlderIncompleteOrUnrelatedSource() {
+        var live = terrain();
+        var before = target(live);
+        live.advanceRevision();
+        assertNull(ClientRingState.integratedAtlasInstall(GEOMETRY, target(live), terrain()));
+        assertNull(ClientRingState.integratedAtlasInstall(new RingGeometry(128, 2048), before, live));
+        var unrelated = new RingTerrainAtlasMetadataPayload(8, before.sampleStep(), before.columns(),
+                before.rows(), before.tileSize(), before.presentCells(), true, before.revision(),
+                before.contentFingerprint());
+        assertNull(ClientRingState.integratedAtlasInstall(GEOMETRY, unrelated, live));
+        var partial = new RingTerrainAtlas(GEOMETRY, 7L, 4);
+        partial.advanceRevision();
+        assertNull(ClientRingState.integratedAtlasInstall(GEOMETRY, before, partial));
+        assertNull(ClientRingState.integratedAtlasInstall(GEOMETRY, target(partial), live));
+    }
+
     @Test void cacheHitUsesOneGridAndMissSubscribesWithItsOwnEmptyGrid() {
         var complete = terrain();
         var payload = target(complete);

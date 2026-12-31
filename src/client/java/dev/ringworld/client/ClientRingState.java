@@ -306,7 +306,7 @@ public final class ClientRingState {
         var client = Minecraft.getInstance();
         var connection = client.getConnection();
         var server = client.getSingleplayerServer();
-        var local = java.util.concurrent.CompletableFuture.<RingTerrainAtlas>completedFuture(null);
+        var local = java.util.concurrent.CompletableFuture.<AtlasInstall>completedFuture(null);
         if (server != null && connection != null && connection.getConnection().isMemoryConnection()
                 && metadata.complete()
                 && !Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)
@@ -319,8 +319,7 @@ public final class ClientRingState {
                     var overworld = server.getLevel(Level.OVERWORLD);
                     if (overworld == null) return null;
                     var atlas = RingAtlasPregenerationService.atlas(overworld);
-                    return atlas.snapshotIfMatching(current, metadata.worldHash(), metadata.revision(),
-                            metadata.sampleStep(), metadata.contentFingerprint()).orElse(null);
+                    return integratedAtlasInstall(current, metadata, atlas);
                 }, server).completeOnTimeout(null, 1, java.util.concurrent.TimeUnit.SECONDS)
                         .exceptionally(error -> {
                             RingWorldMod.LOGGER.debug("Local Atlas unavailable, checking client cache", error);
@@ -332,9 +331,9 @@ public final class ClientRingState {
         }
         local.thenAcceptAsync(snapshot -> {
             if (pendingAtlasInstall != request) return;
-            RingTerrainAtlas cached = snapshot != null ? snapshot : readAtlasCache(cache, current, metadata);
+            RingTerrainAtlas cached = snapshot == null ? readAtlasCache(cache, current, metadata) : null;
             if (pendingAtlasInstall != request) return;
-            var prepared = prepareAtlasInstall(current, metadata, cached);
+            var prepared = snapshot != null ? snapshot : prepareAtlasInstall(current, metadata, cached);
             var result = prepared.subscription();
             client.execute(() -> {
                 if (pendingAtlasInstall != request || client.getConnection() != connection
@@ -359,6 +358,20 @@ public final class ClientRingState {
 
     record AtlasInstall(RingTerrainAtlas visible, RingTerrainAtlas subscription) {
         boolean repair() { return visible != subscription; }
+    }
+
+    // Integrated server thread only. Spawn updates can advance the Atlas between
+    // sending metadata and servicing this callback. Take the newer revision and
+    // its fingerprint together from the owner. Never upgrade a disk candidate.
+    @Nullable
+    static AtlasInstall integratedAtlasInstall(RingGeometry geometry,
+            RingTerrainAtlasMetadataPayload metadata, RingTerrainAtlas live) {
+        if (!metadata.complete() || !metadata.matches(geometry) || live.revision() < metadata.revision()) return null;
+        long fingerprint = live.revision() == metadata.revision()
+                ? metadata.contentFingerprint() : live.contentFingerprint();
+        return live.snapshotIfMatching(geometry, metadata.worldHash(), live.revision(),
+                        metadata.sampleStep(), fingerprint)
+                .map(copy -> new AtlasInstall(copy, copy)).orElse(null);
     }
 
     // Runs on CACHE_READER after grid validation. A repair candidate must stay
