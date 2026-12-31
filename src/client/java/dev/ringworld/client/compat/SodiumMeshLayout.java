@@ -19,6 +19,35 @@ final class SodiumMeshLayout {
     private static final String INFO = BASE + "data/BuiltSectionInfo";
     private static final String MANAGER = BASE + "RenderSectionManager";
 
+    // Idle EMPTY sections are absent from this renderer's renderable tree.
+    static boolean airGraph(ClassLoader loader) {
+        try {
+            var manager = read(loader, MANAGER);
+            var section = read(loader, SECTION);
+            String tree = BASE + "tree/RemovableMultiForest";
+            return count(unique(manager, "updateSectionInfo"), tree, "remove", "(L" + SECTION + ";)V") == 1
+                    && count(unique(manager, "updateSectionInfo"), BASE + "RenderSectionFlags", "needsRender", "(I)Z") == 1
+                    && manager.fields.stream().anyMatch(f -> f.name.equals("sectionByPosition")
+                            && f.desc.equals("Lit/unimi/dsi/fastutil/longs/Long2ReferenceMap;"))
+                    && api(manager, "onChunkAdded", "(II)V") && api(manager, "onChunkRemoved", "(II)V")
+                    && count(unique(manager, "onChunkRemoved"), MANAGER, "onSectionRemoved", "(III)V") == 1
+                    && count(unique(manager, "onChunkAdded"), MANAGER, "onSectionAdded", "(III)V") == 1
+                    && count(unique(manager, "onSectionRemoved"), MANAGER, "disconnectNeighborNodes",
+                            "(L" + SECTION + ";)V") == 1
+                    && count(unique(manager, "disconnectNeighborNodes"), SECTION, "getAdjacent", null) == 1
+                    && count(unique(manager, "connectNeighborNodes"), MANAGER, "getRenderSection", null) == 1
+                    && api(section, "getAdjacentMask", "()I")
+                    && section.fields.stream().filter(f -> (f.name.equals("chunkX") || f.name.equals("chunkZ"))
+                        && f.desc.equals("I") && (f.access & (Opcodes.ACC_FINAL | Opcodes.ACC_STATIC)) == Opcodes.ACC_FINAL)
+                        .count() == 2
+                    && api(section, "getPendingUpdate", "()I")
+                    && api(section, "getRegion", "()L" + REGION + ";")
+                    && api(section, "getRunningJob", "()L" + BASE + "compile/executor/ChunkJob;");
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
     static boolean supports(ClassLoader loader) {
         try {
             var tracker = read(loader, BASE + "map/ChunkTracker");

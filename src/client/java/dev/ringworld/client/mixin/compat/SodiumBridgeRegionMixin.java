@@ -3,6 +3,7 @@ package dev.ringworld.client.mixin.compat;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.ringworld.client.compat.SodiumAirGraph;
 import dev.ringworld.client.compat.SodiumMeshBridge;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -14,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Pseudo
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion", remap = false)
-abstract class SodiumBridgeRegionMixin {
+abstract class SodiumBridgeRegionMixin implements SodiumAirGraph.Anchor {
     @Unique private boolean ringworld$hasOrigin;
     @Unique private int ringworld$x;
     @Unique private int ringworld$z;
@@ -23,8 +24,12 @@ abstract class SodiumBridgeRegionMixin {
     @Inject(method = "addSection", at = @At("HEAD"))
     private void ringworld$anchor(@Coerce Object value, CallbackInfo ci) {
         var section = (SodiumMeshBridge.Section) value;
-        ringworld$x = section.getChunkX() >> 3;
-        ringworld$z = section.getChunkZ() >> 3;
+        ringworld$anchorAt(section.getChunkX(), section.getChunkZ());
+    }
+
+    @Override public void ringworld$anchorAt(int x, int z) {
+        ringworld$x = x >> 3;
+        ringworld$z = z >> 3;
         ringworld$hasOrigin = true;
     }
 

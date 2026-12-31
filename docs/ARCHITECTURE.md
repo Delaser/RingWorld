@@ -340,6 +340,14 @@ Missing owners, unclaimed slots, repeated shifts, reloads and changed APIs
 keep the immediate rebuild. A caller requesting immediate rendering still
 gets its normal synchronous pass.
 
+On 0.8.15, native EMPTY nodes with zero flags are outside the renderable
+section tree. During a complete disjoint transfer they can move with the
+graph if both charts have matching ready columns, the same owner, no
+pending update or active job, and unchanged air. Leave the bottom section
+on the native path to advance region indexing. Reconnect any missing link
+at a region edge. Geometry and busy sections keep the ordinary tree,
+sorting and mesh lifecycle. Other layouts keep the existing GPU bridge.
+
 ## Seam movement
 
 Natural movement deliberately avoids a teleport.
