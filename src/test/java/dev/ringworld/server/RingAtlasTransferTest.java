@@ -244,4 +244,26 @@ class RingAtlasTransferTest {
         assertNotEquals(content, grid.contentFingerprint());
         assertEquals(content, copy.contentFingerprint());
     }
+
+    @Test void pendingOwnerIsSingleUseAndClearedOnTimeoutMetadataResetDisconnectOrUnload() {
+        var pending = new RingTerrainAtlasServer.LocalHandoffs();
+        var id = new java.util.UUID(1, 2);
+        var grid = atlas();
+        var first = new RingTerrainAtlasServer.LocalHandoff(null, null, grid, 10);
+        var second = new RingTerrainAtlasServer.LocalHandoff(null, null, grid, 15);
+        pending.put(id, first);
+        pending.put(id, second);
+        var edit = new TileCoordinate(7, 0);
+        pending.publish(null, 110, java.util.Set.of(edit));
+        assertFalse(first.stream.hasTiles());
+        assertEquals(edit, second.stream.nextTile());
+        assertSame(second, pending.remove(id));
+        assertNull(pending.remove(id));
+        pending.put(id, first);
+        pending.publish(null, 110, java.util.Set.of());
+        assertNull(pending.remove(id));
+        pending.put(id, second);
+        pending.unload(null);
+        assertNull(pending.remove(id));
+    }
 }

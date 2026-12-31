@@ -64,7 +64,7 @@ public final class RingTerrainAtlasServer {
     static final int STREAM_TILES_PER_TICK = 8;
     private static final int PROGRESS_INTERVAL_TICKS = 20;
     private static final Map<UUID, ClientStream> STREAMS = new HashMap<>();
-    private static final Map<UUID, LocalHandoff> HANDOFFS = new HashMap<>();
+    private static final LocalHandoffs HANDOFFS = new LocalHandoffs();
     private static final Map<UUID, ProgressObserver> PROGRESS_OBSERVERS = new HashMap<>();
     private static final Map<ServerLevel, PreviewJob> PREVIEW_JOBS = new WeakHashMap<>();
     private static final Map<ServerLevel, Overview> OVERVIEWS = new WeakHashMap<>();
@@ -289,7 +289,7 @@ public final class RingTerrainAtlasServer {
         RingUltraServer.unload(world);
         RingAtlasPregenerationService.unload(world);
         STREAMS.entrySet().removeIf(entry -> entry.getValue().world == world);
-        HANDOFFS.values().removeIf(h -> h.stream.world == world);
+        HANDOFFS.unload(world);
         PROGRESS_OBSERVERS.entrySet().removeIf(entry -> entry.getValue().world == world);
         PreviewJob previewJob = PREVIEW_JOBS.remove(world);
         if (previewJob != null) previewJob.cancel();
@@ -313,6 +313,7 @@ public final class RingTerrainAtlasServer {
 
     /** Sent after geometry acknowledgement, before the client asks for missing tiles. */
     public static void sendMetadata(ServerPlayer player) {
+        HANDOFFS.remove(player.getUUID());
         ServerLevel overworld = player.level().getServer().getLevel(Level.OVERWORLD);
         if (overworld == null) return;
         if (!transport.canSend(player, RingTerrainAtlasMetadataPayload.ID)
@@ -450,6 +451,23 @@ public final class RingTerrainAtlasServer {
             if (server.isSingleplayerOwner(player.getGameProfile())) {
                 HANDOFFS.put(player.getUUID(), new LocalHandoff(player, world, atlas, world.getGameTime()));
                 return;
+            }
+        }
+    }
+
+    static final class LocalHandoffs {
+        private final Map<UUID, LocalHandoff> pending = new HashMap<>();
+
+        void put(UUID id, LocalHandoff handoff) { pending.put(id, handoff); }
+        LocalHandoff remove(UUID id) { return pending.remove(id); }
+        void unload(ServerLevel world) { pending.values().removeIf(h -> h.stream.world == world); }
+
+        void publish(ServerLevel world, long now, Set<RingAtlasPregenerationService.TileCoordinate> dirty) {
+            if (pending.isEmpty()) return;
+            pending.values().removeIf(h -> h.stream.world == world && now >= h.deadline);
+            for (var held : pending.values()) {
+                if (held.stream.world != world) continue;
+                for (var tile : dirty) held.stream.queueChange(tile);
             }
         }
     }
@@ -741,12 +759,7 @@ public final class RingTerrainAtlasServer {
     }
 
     private static void queueDirtyTiles(ServerLevel world, Set<RingAtlasPregenerationService.TileCoordinate> dirty) {
-        if (!HANDOFFS.isEmpty()) {
-            HANDOFFS.values().removeIf(h -> h.stream.world == world && world.getGameTime() >= h.deadline);
-            for (var held : HANDOFFS.values()) {
-                if (held.stream.world == world) for (var tile : dirty) held.stream.queueChange(tile);
-            }
-        }
+        HANDOFFS.publish(world, world.getGameTime(), dirty);
         if (dirty.isEmpty()) return;
         for (ClientStream stream : STREAMS.values()) {
             if (stream.world != world) continue;
