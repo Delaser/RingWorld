@@ -33,7 +33,11 @@ import net.minecraft.world.level.entity.EntityAccess;
 
 /** Makes chunk visibility use the nearest periodic image for each player. */
 @Mixin(ChunkMap.class)
-abstract class ServerChunkLoadingManagerMixin {
+abstract class ServerChunkLoadingManagerMixin implements RingCameraSpace.Grants {
+    @Override public RingChunkFilter ringworld$cameraGrant(ServerPlayer player) {
+        return ringworld$cameras.get(player);
+    }
+
     @Shadow @Final private ServerLevel level;
 
     @Inject(method = "updateChunkScheduling", at = @At("HEAD"))

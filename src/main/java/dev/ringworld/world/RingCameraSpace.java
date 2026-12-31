@@ -6,6 +6,10 @@ public final class RingCameraSpace {
     public interface Secondary {
     }
 
+    public interface Grants {
+        RingChunkFilter ringworld$cameraGrant(net.minecraft.server.level.ServerPlayer player);
+    }
+
     private RingCameraSpace() {}
 
     public static double x(RingGeometry ring, double value, double eye) {
