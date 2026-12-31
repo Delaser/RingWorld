@@ -29,6 +29,15 @@ public final class RingAtlasColumnSurface {
         return built ? Material.BUILT : Material.TERRAIN;
     }
 
+    /**
+     * A detached manufactured roof is absent from the stored floor height.
+     * Sample every such column for one-block meshes. Natural tops already
+     * have a surface, so keep their secondary scan at one per 2x2 footprint.
+     */
+    public static boolean sampleLayer(int x, int z, int top, int selectedY) {
+        return selectedY < top || (x & z & 1) != 0;
+    }
+
     /** Returns a block Y, just like WORLD_SURFACE; never reads below the dimension minimum. */
     public static int select(int top, int minimumY, IntFunction<Material> column) {
         int candidate = top;

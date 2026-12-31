@@ -134,17 +134,22 @@ final class RingVoxelWindow {
             if (staged.containsKey(key)) continue;
             if (upload == null) upload = new RingSurfaceBuffers(
                     new RingSurfacePageKey.Layout(RingSurfacePatch.FULL, packed.keys(), packed.vertexCount()));
-            while (upload.uploadNext(packed, null)) {
+            while (upload.uploadNext(packed, loaded.get(key))) {
                 if (System.nanoTime() - start >= 900_000L) {
                     account(start);
                     return;
                 }
             }
-            upload.finish(null);
             staged.put(key, upload);
             upload = null;
         }
         account(start);
+        // The current window can still draw between upload slices. Only move
+        // identical pages when every replacement strip is ready to publish.
+        int rebuilt = staged.size(), reused = 0;
+        for (var entry : staged.entrySet()) {
+            reused += entry.getValue().finish(loaded.get(entry.getKey()));
+        }
         var next = new LinkedHashMap<Tile, RingSurfaceBuffers>();
         for (Tile key : plan(building)) {
             var fresh = staged.remove(key);
@@ -165,6 +170,7 @@ final class RingVoxelWindow {
                 for (var page : buffers.layout.keys()) bytes += page.uploadBytes();
                 vertices += buffers.layout.vertexCount();
             }
+            RingWorldMod.LOGGER.info("Hybrid reused pages={} rebuiltStrips={}", reused, rebuilt);
             RingWorldMod.LOGGER.info("Hybrid active center={} vertices={} bytes={} uploadMs={} maxSliceMs={} elapsedMs={}",
                     live.center, vertices, bytes, uploadNanos / 1e6, worstUpload / 1e6, (System.nanoTime() - started) / 1e6);
         }

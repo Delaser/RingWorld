@@ -1,11 +1,13 @@
 package dev.ringworld.client.mixin;
 
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.chart.ChartClouds;
 import dev.ringworld.world.RingCloudBounds;
 import java.nio.ByteBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.CloudRenderer;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -42,6 +44,17 @@ abstract class CloudRendererMixin {
         Minecraft client = Minecraft.getInstance();
         if (ClientRingState.geometry() == null || client.level == null) return vanillaHeight;
         return RingCloudBounds.baseHeight(client.level.getMinY(), ClientRingState.wallHeightBlocks());
+    }
+
+    // Anchor texture selection and fractional offsets to the same unwrapped
+    // camera. Leave wind, height, Z clipping and the actual camera untouched.
+    @ModifyVariable(method = {
+            "render(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V",
+            "prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"
+    }, at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private Vec3 ringworld$continuousCloudCamera(Vec3 eye) {
+        double x = ChartClouds.cameraX(eye.x());
+        return x == eye.x() ? eye : new Vec3(x, eye.y(), eye.z());
     }
 
     @Inject(method = "buildExtrudedCell", at = @At("HEAD"))

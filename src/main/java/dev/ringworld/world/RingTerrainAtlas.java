@@ -652,12 +652,54 @@ public final class RingTerrainAtlas {
 
     private void encodeCell(ByteBuffer output, int index) {
         Page page = pages[index >>> PAGE_SHIFT];
-        int i = index & PAGE_MASK;
+        encodeCell(output, page, index & PAGE_MASK);
+    }
+
+    private static void encodeCell(ByteBuffer output, Page page, int i) {
         output.put((byte)(page.present[i] ? 1 : 0));
         output.putShort(page.heights[i]);
         output.putInt(page.colors[i]);
         output.put(page.blockLights[i]);
         output.putInt(page.sideColors[i]);
+    }
+
+    /**
+     * A dense tile row is aligned to TILE_SIZE and fits in one page. Pin just
+     * those rows on the owner thread. A later write detaches the page as for a
+     * normal snapshot. Workers receive neither the live Atlas nor its page table.
+     */
+    static final class TileRows {
+        private final Page[] pages;
+        private final short[] offsets;
+
+        TileRows(int capacity) {
+            pages = new Page[capacity * TILE_SIZE];
+            offsets = new short[pages.length];
+        }
+
+        void capture(int slot, RingTerrainAtlas atlas, int tileX, int tileZ) {
+            atlas.checkTile(tileX, tileZ);
+            if (atlas.columns % TILE_SIZE != 0 || atlas.rows % TILE_SIZE != 0) {
+                throw new IllegalArgumentException("Expected full Atlas tiles");
+            }
+            int start = atlas.index(tileX * TILE_SIZE, tileZ * TILE_SIZE);
+            for (int z = 0; z < TILE_SIZE; z++, start += atlas.columns) {
+                int row = slot * TILE_SIZE + z;
+                int page = start >>> PAGE_SHIFT;
+                pages[row] = atlas.pages[page];
+                offsets[row] = (short)(start & PAGE_MASK);
+                atlas.writable.clear(page);
+            }
+        }
+
+        void encode(int slot, ByteBuffer out) {
+            for (int z = 0; z < TILE_SIZE; z++) {
+                int row = slot * TILE_SIZE + z;
+                Page page = pages[row];
+                int offset = offsets[row];
+                for (int x = 0; x < TILE_SIZE; x++) encodeCell(out, page, offset + x);
+            }
+        }
     }
 
     public byte[] encodeTile(int tileX, int tileZ) {

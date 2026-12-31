@@ -1,5 +1,6 @@
 package dev.ringworld.client.mixin.chart;
 
+import dev.ringworld.client.chart.ChartClouds;
 import dev.ringworld.client.chart.ChartLighting;
 import dev.ringworld.client.chart.ChartParticipant;
 import dev.ringworld.world.RingChartShift;
@@ -10,9 +11,15 @@ import net.minecraft.world.level.entity.TransientEntitySectionManager;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(ClientLevel.class)
-abstract class ChartLevelMixin implements ChartParticipant, ChartLighting {
+abstract class ChartLevelMixin implements ChartParticipant, ChartLighting, ChartClouds {
+    // Relative to the loaded level, never the player or the save. Do not
+    // assume a repeat period for a resource pack's cloud texture.
+    @Unique private long ringworld$cloudOriginX;
+    @Override public long ringworld$cloudOriginX() { return ringworld$cloudOriginX; }
+
     @Shadow @Final private Deque<Runnable> lightUpdateQueue;
     @Shadow @Final private TransientEntitySectionManager<Entity> entityStorage;
 
@@ -30,6 +37,7 @@ abstract class ChartLevelMixin implements ChartParticipant, ChartLighting {
 
     @Override
     public void ringworld$shiftChart(RingChartShift s) {
+        ringworld$cloudOriginX += s.dx();
         ClientLevel level = (ClientLevel) (Object) this;
         var light = level.getChunkSource().getLightEngine();
         for (var layer : net.minecraft.world.level.LightLayer.values()) {
