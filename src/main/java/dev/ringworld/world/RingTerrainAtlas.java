@@ -91,6 +91,9 @@ public final class RingTerrainAtlas {
     private final short[] missingByChunk;
     private final short[] samplesByTile;
     private final java.util.BitSet populatedTiles = new java.util.BitSet();
+    // Same per-cell contributions as the complete fingerprint. Only 16 KiB
+    // for a one-block Large ring. A reconnect never walks the server grid.
+    private final long[] resumeFingerprints;
     private long contentFingerprint;
     private int completeChunks;
     private int presentCount;
@@ -116,6 +119,7 @@ public final class RingTerrainAtlas {
         this.cellCount = Math.toIntExact(cells);
         missingByChunk = new short[Math.multiplyExact(geometry.circumferenceChunks(), geometry.widthChunks())];
         samplesByTile = new short[Math.multiplyExact(tileColumns(), tileRows())];
+        resumeFingerprints = new long[divideCeil(samplesByTile.length, RingAtlasResume.TILES)];
         resetCoverage();
         pages = new Page[divideCeil(cellCount, PAGE_SIZE)];
         Arrays.fill(pages, EMPTY);
@@ -157,6 +161,15 @@ public final class RingTerrainAtlas {
     public long revision() { return revision; }
     public java.util.BitSet populatedTiles() { return (java.util.BitSet)populatedTiles.clone(); }
     public long contentFingerprint() { return contentFingerprint; }
+
+    int tileSamples(int tile) { return samplesByTile[tile]; }
+    long resumeFingerprint(int group) { return resumeFingerprints[group]; }
+
+    private void updateFingerprint(int column, int row, long delta) {
+        contentFingerprint ^= delta;
+        int tile = (row / TILE_SIZE) * tileColumns() + column / TILE_SIZE;
+        resumeFingerprints[tile / RingAtlasResume.TILES] ^= delta;
+    }
 
     // Include position and every field that goes over the wire. XOR lets an edit replace just its own contribution.
     private static long sampleFingerprint(int index, Page page, int offset) {
@@ -287,6 +300,7 @@ public final class RingTerrainAtlas {
         pages = source.pages.clone();
         missingByChunk = source.missingByChunk.clone();
         samplesByTile = source.samplesByTile.clone();
+        resumeFingerprints = source.resumeFingerprints.clone();
         populatedTiles.or(source.populatedTiles);
         contentFingerprint = source.contentFingerprint;
         completeChunks = source.completeChunks;
@@ -379,7 +393,6 @@ public final class RingTerrainAtlas {
                 Page target = destination.writablePage(i);
                 // Account for the destination's actual bytes, including repairs of a
                 // previously copied slice. Equal cell counts do not prove equal content.
-                long delta = 0;
                 for (int j = offset; j < offset + length; j++) {
                     int index = i + j - offset;
                     if (source.present[j] != target.present[j]) {
@@ -389,9 +402,9 @@ public final class RingTerrainAtlas {
                             && source.blockLights[j] == target.blockLights[j])) {
                         continue;
                     }
-                    delta ^= sampleFingerprint(index, target, j) ^ sampleFingerprint(index, source, j);
+                    destination.updateFingerprint(index % columns, index / columns,
+                            sampleFingerprint(index, target, j) ^ sampleFingerprint(index, source, j));
                 }
-                destination.contentFingerprint ^= delta;
                 System.arraycopy(source.heights, offset, target.heights, offset, length);
                 System.arraycopy(source.colors, offset, target.colors, offset, length);
                 System.arraycopy(source.sideColors, offset, target.sideColors, offset, length);
@@ -493,7 +506,7 @@ public final class RingTerrainAtlas {
                 || page.colors[index & PAGE_MASK] != rgb || page.blockLights[index & PAGE_MASK] != light
                 || page.sideColors[index & PAGE_MASK] != side;
         if (!changed) return false;
-        contentFingerprint ^= sampleFingerprint(index, page, index & PAGE_MASK);
+        long previous = sampleFingerprint(index, page, index & PAGE_MASK);
         page = writablePage(index);
         if (!page.present[index & PAGE_MASK]) {
             page.present[index & PAGE_MASK] = true;
@@ -503,7 +516,7 @@ public final class RingTerrainAtlas {
         page.colors[index & PAGE_MASK] = rgb;
         page.sideColors[index & PAGE_MASK] = side;
         page.blockLights[index & PAGE_MASK] = light;
-        contentFingerprint ^= sampleFingerprint(index, page, index & PAGE_MASK);
+        updateFingerprint(column, row, previous ^ sampleFingerprint(index, page, index & PAGE_MASK));
         return true;
     }
 
@@ -511,7 +524,7 @@ public final class RingTerrainAtlas {
     public boolean invalidateCell(int column, int row) {
         if (!hasCell(column, row)) return false;
         int index = index(wrapColumn(column), row);
-        contentFingerprint ^= sampleFingerprint(index, pages[index >>> PAGE_SHIFT], index & PAGE_MASK);
+        updateFingerprint(wrapColumn(column), row, sampleFingerprint(index, pages[index >>> PAGE_SHIFT], index & PAGE_MASK));
         writablePage(index).present[index & PAGE_MASK] = false;
         changePresence(wrapColumn(column), row, -1);
         return true;
@@ -799,6 +812,13 @@ public final class RingTerrainAtlas {
         return readCache(path, expectedGeometry, expectedHash, -1L, -1L, null).orElseThrow();
     }
 
+    /** Untrusted partial grid. Never use as a complete-cache subscription. */
+    public static Optional<RingTerrainAtlas> loadPartial(Path path, RingGeometry geometry, long hash,
+                                                         int step) throws IOException {
+        return readCache(path, geometry, hash, 0L, 0L, step)
+                .filter(candidate -> !candidate.isComplete() && candidate.presentCount() > 0);
+    }
+
     /** A stale client cache is a normal miss. Its body can be skipped entirely. */
     public static Optional<RingTerrainAtlas> loadIfRevisionMatches(Path path, RingGeometry geometry,
                                                                    long hash, long revision) throws IOException {
@@ -871,7 +891,7 @@ public final class RingTerrainAtlas {
                     page.blockLights[i] = block.get();
                     page.sideColors[i] = block.getInt();
                     int index = start + i;
-                    atlas.contentFingerprint ^= sampleFingerprint(index, page, i);
+                    atlas.updateFingerprint(index % atlas.columns, index / atlas.columns, sampleFingerprint(index, page, i));
                     atlas.changePresence(index % atlas.columns, index / atlas.columns, 1);
                 }
             }
@@ -987,6 +1007,7 @@ public final class RingTerrainAtlas {
         writable.clear();
         presentCount = 0;
         contentFingerprint = 0;
+        Arrays.fill(resumeFingerprints, 0L);
         populatedTiles.clear();
         Arrays.fill(samplesByTile, (short)0);
         resetCoverage();

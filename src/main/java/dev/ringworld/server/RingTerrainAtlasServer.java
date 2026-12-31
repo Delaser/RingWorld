@@ -7,6 +7,9 @@ import dev.ringworld.net.RingTerrainAtlasRevisionPayload;
 import dev.ringworld.net.RingTerrainAtlasTilePayload;
 import dev.ringworld.net.RingAtlasBatchPayload;
 import dev.ringworld.net.RingAtlasBatchReceipt;
+import dev.ringworld.net.RingAtlasResumePayload;
+import dev.ringworld.net.RingAtlasResumeResult;
+import dev.ringworld.world.RingAtlasResume;
 import dev.ringworld.world.RingAtlasBatch;
 import dev.ringworld.net.RingTerrainPreviewPayload;
 import dev.ringworld.net.RingSkyProfilePayload;
@@ -431,6 +434,32 @@ public final class RingTerrainAtlasServer {
         }
     }
 
+    /** Subscribe first, then remove only groups verified against this owner's live contents.
+     * Both steps run on the server thread before the first capture. */
+    public static void requestResume(ServerPlayer player, RingAtlasResumePayload request) {
+        ServerLevel world = player.level().getServer().getLevel(Level.OVERWORLD);
+        if (world == null) return;
+        RingTerrainAtlas atlas;
+        try { atlas = RingAtlasPregenerationService.atlas(world); }
+        catch (IllegalStateException unavailable) { return; }
+        if (atlas.worldHash() != request.worldHash()) return;
+        requestTiles(player, request.worldHash(), 0L, false, 0L);
+        ClientStream stream = STREAMS.get(player.getUUID());
+        if (stream == null || stream.transfer == null || stream.world != world
+                || !transport.canSend(player, RingAtlasResumeResult.ID)) return;
+        if (request.sampleStep() != atlas.sampleStep() || request.columns() != atlas.columns()
+                || request.rows() != atlas.rows()) return;
+        byte[] selected = RingAtlasResume.select(atlas, request.offer());
+        // A cold response starts with a normal batch. The client never exposes
+        // a single cached sample unless this acceptance arrives first.
+        if (selected.length == 0) return;
+        int skipped = stream.resume(selected);
+        transport.send(player, new RingAtlasResumeResult(atlas.worldHash(), atlas.revision(),
+                atlas.contentFingerprint(), selected));
+        RingWorldMod.LOGGER.info("Resuming Atlas for {} at revision {} with {} verified tiles, {} remaining",
+                player.getName().getString(), atlas.revision(), skipped, stream.initialTiles.cardinality());
+    }
+
     public static void requestTiles(ServerPlayer player, long worldHash, long clientRevision,
                                     boolean cacheComplete, long cacheFingerprint) {
         ServerLevel overworld = player.level().getServer().getLevel(Level.OVERWORLD);
@@ -750,7 +779,9 @@ public final class RingTerrainAtlasServer {
                     // from the live grid before permitting an ordered revision.
                     RingWorldMod.LOGGER.warn("Retrying Atlas download with ordinary tiles for {}",
                             player.getName().getString());
+                    boolean verify = stream.verifyResume;
                     stream = new ClientStream(world, atlas, -1L, atlas.isComplete() ? stream.order : null);
+                    stream.verifyResume = verify;
                     STREAMS.put(player.getUUID(), stream);
                 } else {
                     RingWorldMod.LOGGER.info("Atlas bulk complete for {} batches={} bytes={} elapsedMs={} maxCaptureUs={}",
@@ -769,8 +800,15 @@ public final class RingTerrainAtlasServer {
                     && !RingAtlasPregenerationService.hasPendingDirtyTiles(world)) {
                 if (stream.committedRevision != atlas.revision()
                         && transport.canSend(player, RingTerrainAtlasRevisionPayload.ID)) {
-                    transport.send(player, new RingTerrainAtlasRevisionPayload(
-                            atlas.worldHash(), atlas.revision()));
+                    if (stream.verifyResume) {
+                        // Only the first commit following a resume needs this extra proof.
+                        transport.send(player, new RingAtlasResumeResult(atlas.worldHash(),
+                                atlas.revision(), atlas.contentFingerprint(), new byte[0]));
+                        stream.verifyResume = false;
+                    } else {
+                        transport.send(player, new RingTerrainAtlasRevisionPayload(
+                                atlas.worldHash(), atlas.revision()));
+                    }
                     stream.committedRevision = atlas.revision();
                 }
             }
@@ -816,6 +854,7 @@ public final class RingTerrainAtlasServer {
         private final LinkedHashSet<RingAtlasPregenerationService.TileCoordinate> changes = new LinkedHashSet<>();
         private long committedRevision;
         private RingAtlasTransfer transfer;
+        private boolean verifyResume;
 
         ClientStream(ServerLevel world, RingTerrainAtlas atlas, long committedRevision) {
             this(world, atlas, committedRevision, null);
@@ -831,6 +870,21 @@ public final class RingTerrainAtlasServer {
             this.order = committedRevision < 0 && atlas.isComplete() ? order : null;
             nextInitialTile = this.order == null ? initialTiles.nextSetBit(0) : this.order.index(0);
             this.committedRevision = committedRevision;
+        }
+
+        int resume(byte[] selected) {
+            int before = initialTiles.cardinality();
+            RingAtlasResume.skip(initialTiles, selected);
+            verifyResume = true;
+            advancePastRetained();
+            return before - initialTiles.cardinality();
+        }
+
+        private void advancePastRetained() {
+            while (nextInitialTile >= 0 && !initialTiles.get(nextInitialTile)) {
+                nextInitialTile = order == null ? initialTiles.nextSetBit(nextInitialTile + 1)
+                        : order.index(++initialOrdinal);
+            }
         }
 
         boolean awaitingOverview() { return awaitingOverview; }
@@ -860,6 +914,7 @@ public final class RingTerrainAtlasServer {
             int index = nextInitialTile;
             initialTiles.clear(index);
             nextInitialTile = order == null ? initialTiles.nextSetBit(index + 1) : order.index(++initialOrdinal);
+            if (verifyResume) advancePastRetained();
             return new RingAtlasPregenerationService.TileCoordinate(index % columns, index / columns);
         }
     }

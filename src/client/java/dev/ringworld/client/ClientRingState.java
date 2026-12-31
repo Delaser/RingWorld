@@ -3,6 +3,10 @@ package dev.ringworld.client;
 import dev.ringworld.RingWorldMod;
 import dev.ringworld.net.RingTerrainAtlasMetadataPayload;
 import dev.ringworld.net.RingTerrainAtlasRequestPayload;
+import dev.ringworld.net.RingAtlasResumePayload;
+import dev.ringworld.net.RingAtlasResumeResult;
+import dev.ringworld.world.RingAtlasResume;
+import dev.ringworld.world.RingAtlasCacheWriter;
 import dev.ringworld.net.RingTerrainPreviewPayload;
 import dev.ringworld.server.RingAtlasPregenerationService;
 import dev.ringworld.world.RingGeometry;
@@ -48,6 +52,10 @@ public final class ClientRingState {
     @Nullable private static volatile Object pendingAtlasInstall;
     @Nullable private static RingAtlasRepair pendingRepair;
     private static int batchStream, batchSequence;
+    private record Partial(RingTerrainAtlas grid, byte[] offer) {}
+    @Nullable private static Partial pendingResume;
+    private static boolean resumeEnabled;
+    private static boolean verifyResume;
     @Nullable private static volatile RingTerrainPreview terrainPreview;
     private static volatile int terrainPreviewStage = -1;
     private static volatile long serverAtlasWorldHash;
@@ -154,6 +162,8 @@ public final class ClientRingState {
         terrainAtlas = null;
         pendingRepair = null;
         batchStream = batchSequence = 0;
+        pendingResume = null;
+        resumeEnabled = verifyResume = false;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
@@ -293,6 +303,8 @@ public final class ClientRingState {
         terrainAtlas = null;
         pendingRepair = null;
         batchStream = batchSequence = 0;
+        pendingResume = null;
+        resumeEnabled = verifyResume = false;
         pendingAtlasInstall = request;
         serverAtlasWorldHash = metadata.worldHash();
         hasServerAtlasWorldHash = true;
@@ -306,6 +318,11 @@ public final class ClientRingState {
         var client = Minecraft.getInstance();
         var connection = client.getConnection();
         var server = client.getSingleplayerServer();
+        boolean remoteResume = metadata.complete() && connection != null
+                && !connection.getConnection().isMemoryConnection()
+                && !Boolean.getBoolean(CurvedObjectCaptureClient.ENABLE_PROPERTY)
+                && RingClientPayloadTransport.canSend(RingAtlasResumePayload.ID)
+                && RingClientPayloadTransport.canSend(dev.ringworld.net.RingAtlasBatchReceipt.ID);
         var local = java.util.concurrent.CompletableFuture.<AtlasInstall>completedFuture(null);
         if (server != null && connection != null && connection.getConnection().isMemoryConnection()
                 && metadata.complete()
@@ -337,12 +354,15 @@ public final class ClientRingState {
             if (pendingAtlasInstall != request) return;
             RingTerrainAtlas cached = snapshot == null ? readAtlasCache(cache, current, metadata) : null;
             if (pendingAtlasInstall != request) return;
+            Partial partial = remoteResume && snapshot == null && cached == null
+                    ? readPartial(cache, current, metadata) : null;
             var prepared = snapshot != null ? snapshot : prepareAtlasInstall(current, metadata, cached);
             var result = prepared.subscription();
             client.execute(() -> {
                 if (pendingAtlasInstall != request || client.getConnection() != connection
                         || client.getSingleplayerServer() != server) return;
                 pendingAtlasInstall = null;
+                resumeEnabled = remoteResume;
                 boolean repair = prepared.repair();
                 terrainAtlas = prepared.visible();
                 pendingRepair = repair ? new RingAtlasRepair(metadata, result, requestTiles) : null;
@@ -352,6 +372,12 @@ public final class ClientRingState {
                         terrainAtlas.presentCount(), terrainAtlas.cellCount(), Math.round(terrainAtlas.completion() * 1000.0) / 10.0,
                         snapshot != null ? "integrated snapshot" : repair ? "checking prior cache"
                                 : cached == null ? "tile stream" : "disk");
+                if (partial != null) {
+                    pendingResume = partial;
+                    RingClientPayloadTransport.send(new RingAtlasResumePayload(metadata.worldHash(),
+                            metadata.sampleStep(), metadata.columns(), metadata.rows(), partial.offer()));
+                    return;
+                }
                 // Even a local hit must subscribe. The server verifies the
                 // revision and fingerprint again and streams any intervening edits.
                 requestTiles.accept(new RingTerrainAtlasRequestPayload(metadata.worldHash(), result.revision(),
@@ -408,9 +434,68 @@ public final class ClientRingState {
         return null;
     }
 
+    @Nullable
+    private static Partial readPartial(Path cache, RingGeometry geometry, RingTerrainAtlasMetadataPayload metadata) {
+        CACHE_WRITER.awaitPartial();
+        Path path = RingAtlasCacheWriter.partialPath(cache);
+        if (!Files.isRegularFile(path)) return null;
+        try {
+            RingTerrainAtlas grid = RingTerrainAtlas.loadPartial(path, geometry, metadata.worldHash(),
+                    metadata.sampleStep()).orElse(null);
+            if (grid != null) {
+                byte[] offer = RingAtlasResume.prepare(grid);
+                if (offer.length != 0) return new Partial(grid, offer);
+            }
+        } catch (IOException invalid) {
+            RingWorldMod.LOGGER.warn("Ignoring unreadable partial Atlas {}", path, invalid);
+        }
+        return null;
+    }
+
+    /** A selection always precedes new batches. An ordered final proof replaces
+     * only the first revision marker after a successful selection. */
+    public static void applyAtlasResume(RingAtlasResumeResult result) {
+        RingTerrainAtlas atlas = terrainAtlas;
+        if (atlas == null || atlas.worldHash() != result.worldHash()) return;
+        if (result.groups().length != 0) {
+            Partial partial = pendingResume;
+            if (partial == null) return;
+            pendingResume = null;
+            if (!RingAtlasResume.retain(partial.grid(), partial.offer(), result.groups())) {
+                retryCold(atlas);
+                return;
+            }
+            terrainAtlas = partial.grid();
+            verifyResume = true;
+            terrainAtlasRevision++;
+            RingWorldMod.LOGGER.info("Resumed RingWorld terrain atlas with {} verified cells",
+                    partial.grid().presentCount());
+        } else if (verifyResume) {
+            if (!atlas.isComplete() || result.revision() < 0
+                    || result.contentFingerprint() != atlas.contentFingerprint()) {
+                retryCold(atlas);
+                return;
+            }
+            verifyResume = false;
+            commitTerrainAtlasRevision(atlas.worldHash(), result.revision());
+        }
+    }
+
+    private static void retryCold(RingTerrainAtlas atlas) {
+        RingWorldMod.LOGGER.warn("Atlas resume verification failed, requesting full replay");
+        pendingResume = null;
+        verifyResume = false;
+        batchStream = batchSequence = 0;
+        terrainAtlas = new RingTerrainAtlas(atlas.geometry(), atlas.worldHash(), atlas.sampleStep());
+        CACHE_POLICY.reset(true);
+        terrainAtlasRevision++;
+        RingClientPayloadTransport.send(new RingTerrainAtlasRequestPayload(atlas.worldHash(), 0L, false, 0L));
+    }
+
     public static void applyTerrainAtlasTile(long worldHash, int tileX, int tileZ, byte[] data) {
         RingTerrainAtlas atlas = terrainAtlas;
         if (atlas == null || atlas.worldHash() != worldHash) return;
+        pendingResume = null;
         try {
             boolean wasComplete = atlas.isComplete();
             boolean changed = atlas.applyTile(tileX, tileZ, data);
@@ -429,6 +514,7 @@ public final class ClientRingState {
         RingTerrainAtlas atlas = terrainAtlas;
         if (atlas == null || atlas.worldHash() != payload.worldHash()
                 || !RingClientPayloadTransport.canSend(dev.ringworld.net.RingAtlasBatchReceipt.ID)) return;
+        pendingResume = null;
         boolean accepted = false;
         if (payload.sequence() == 0 && (batchSequence == 0 || batchStream != payload.stream())) {
             batchStream = payload.stream();
@@ -476,6 +562,10 @@ public final class ClientRingState {
     public static void commitTerrainAtlasRevision(long worldHash, long revision) {
         RingTerrainAtlas atlas = terrainAtlas;
         if (atlas == null || atlas.worldHash() != worldHash) return;
+        if (verifyResume) {
+            retryCold(atlas);
+            return;
+        }
         try {
             if (!atlas.isComplete() && pendingRepair != null && revision >= 0L) {
                 RingAtlasRepair repair = pendingRepair;
@@ -558,6 +648,7 @@ public final class ClientRingState {
                 && terrainAtlas == null
                 && pendingAtlasInstall == null
                 && pendingRepair == null
+                && pendingResume == null && !verifyResume && !resumeEnabled
                 && terrainPreview == null
                 && terrainPreviewStage == -1
                 && serverAtlasWorldHash == 0L
@@ -630,6 +721,14 @@ public final class ClientRingState {
     }
 
     public static void clear() {
+        if (resumeEnabled && batchSequence > 0 && CACHE_POLICY.waitingForCommit()
+                && terrainAtlas != null && !terrainAtlas.isComplete() && terrainAtlasCachePath != null) {
+            int cells = terrainAtlas.presentCount();
+            CACHE_WRITER.interrupted(terrainAtlasCachePath, terrainAtlas).whenComplete((ignored, error) -> {
+                if (error == null) RingWorldMod.LOGGER.info("Saved interrupted Atlas with {} cells", cells);
+                else RingWorldMod.LOGGER.warn("Could not save interrupted Atlas", error);
+            });
+        }
         saveTerrainAtlasIfDue(true);
         netherGeometry = null;
         axisFlightEnabled = false;
@@ -653,6 +752,8 @@ public final class ClientRingState {
         terrainAtlas = null;
         pendingRepair = null;
         batchStream = batchSequence = 0;
+        pendingResume = null;
+        resumeEnabled = verifyResume = false;
         pendingAtlasInstall = null;
         terrainPreview = null;
         terrainPreviewStage = -1;
