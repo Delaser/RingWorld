@@ -23,12 +23,17 @@ final class RingSurfacePackedMesh implements AutoCloseable {
     private final RingSurfacePageKey[] keys;
 
     static RingSurfacePackedMesh pack(RingSurfaceMesh.Mesh mesh, int vertexArgb) {
-        var packed = new RingSurfacePackedMesh(mesh.packedVertexCount(), mesh.layerOffsets());
+        return pack(mesh.packedVertexCount(), mesh.layerOffsets(), vertexArgb, mesh::emitTriangles);
+    }
+
+    static RingSurfacePackedMesh pack(int count, int[] offsets, int vertexArgb,
+            java.util.function.Consumer<RingSurfaceMesh.VertexConsumer> emit) {
+        var packed = new RingSurfacePackedMesh(count, offsets);
         // The raw triangle list is temporary. Keep only the bytes the GPU
         // consumes, including the local indices, until the owner uploads them.
         try (var scratch = ByteBufferBuilder.exactlySized(Math.multiplyExact(packed.layout.batchVertices(0), STRIDE))) {
             var writer = packed.new Writer(vertexArgb, scratch);
-            mesh.emitTriangles(writer);
+            emit.accept(writer);
             if (writer.emitted != packed.vertexCount()) throw new IllegalStateException("surface vertex count mismatch");
             return packed;
         } catch (RuntimeException | Error failure) {
@@ -37,10 +42,70 @@ final class RingSurfacePackedMesh implements AutoCloseable {
         }
     }
 
+    static final int VOXEL_PAGE = RingSurfacePageIndices.PAGE_VERTICES / 2;
+    static final int VOXEL_GROUP = VOXEL_PAGE / 24;
+
+    /** Each strip emits exactly A B C A C D. Keep the four corners in order,
+     * with one fixed unsigned-short index pattern, no triangle hash table. */
+    static RingSurfacePackedMesh voxels(dev.ringworld.world.RingVoxelStrip strip) {
+        if (STRIDE != 24 || java.nio.ByteOrder.nativeOrder() != java.nio.ByteOrder.LITTLE_ENDIAN) {
+            throw new IllegalStateException("Unsupported Ultra vertex layout");
+        }
+        var result = new RingSurfacePackedMesh(strip.vertexCount(), null, VOXEL_PAGE);
+        try {
+            var writer = result.new Quads();
+            strip.emit(writer);
+            if (writer.emitted != result.vertexCount()) throw new IllegalStateException("short voxel mesh");
+            return result;
+        } catch (RuntimeException | Error failure) {
+            result.close();
+            throw failure;
+        }
+    }
+
+    private final class Quads implements RingSurfaceMesh.VertexConsumer {
+        private ByteBuffer data;
+        private int emitted, local, count, color = -1;
+
+        @Override public void sideColor(int rgb) {
+            color = rgb < 0 ? -1 : 0xff000000 | ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 255);
+        }
+
+        @Override public void vertex(float x, float y, float z, float u, float v) {
+            if (data == null) {
+                count = Math.min(vertexCount() - emitted, VOXEL_PAGE);
+                local = 0;
+                data = MemoryUtil.memAlloc(count / 6 * (4 * STRIDE)).order(java.nio.ByteOrder.nativeOrder());
+                pages[emitted / VOXEL_PAGE] = data;
+            }
+            int corner = local % 6;
+            if (corner != 3 && corner != 4) data.putFloat(x).putFloat(y).putFloat(z).putFloat(u).putFloat(v).putInt(color);
+            emitted++;
+            if (++local == count) finish();
+        }
+
+        private void finish() {
+            int unique = count / 6 * 4;
+            data.flip();
+            var bounds = new java.util.ArrayList<RingSurfacePageBounds>();
+            for (int i = 0; i < unique; i += VOXEL_GROUP / 6 * 4) {
+                int n = Math.min(unique - i, VOXEL_GROUP / 6 * 4);
+                bounds.add(RingSurfacePageBounds.read(data.slice(i * STRIDE, n * STRIDE), n, STRIDE));
+            }
+            var hash = com.google.common.hash.Hashing.murmur3_128().hashBytes(data.slice());
+            keys[(emitted - 1) / VOXEL_PAGE] = new RingSurfacePageKey(unique, 0, STRIDE, hash, java.util.List.copyOf(bounds));
+            data = null;
+        }
+    }
+
     private RingSurfacePackedMesh(int count, int[] offsets) {
+        this(count, offsets, RingSurfacePageIndices.PAGE_VERTICES);
+    }
+
+    private RingSurfacePackedMesh(int count, int[] offsets, int pageSize) {
         layout = new RingSurfacePageIndices.Batches(count);
         layerOffsets = offsets;
-        keys = new RingSurfacePageKey[layout.pageCount()];
+        keys = new RingSurfacePageKey[Math.ceilDiv(count, pageSize)];
         pages = new ByteBuffer[keys.length];
     }
 

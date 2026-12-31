@@ -47,7 +47,7 @@ class RingTerrainAtlasWaterTest {
             atlas.putCell(x, z, 90, 0x334455, 12, 0x665544, x % 2 == 0 ? 15 : 0);
         for (var quality : RingLodQuality.values()) {
             var display = quality.displaySnapshot(atlas);
-            assertEquals(quality == RingLodQuality.HIGH ? 15 : 8, display.cellWaterCoverage(0, 0));
+            assertEquals(quality.sampleStep() == 1 ? 15 : 8, display.cellWaterCoverage(0, 0));
             assertEquals(12, display.cellBlockLight(0, 0));
         }
         assertEquals(0, atlas.cellWaterCoverage(1, 0));

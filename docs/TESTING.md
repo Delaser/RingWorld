@@ -77,9 +77,9 @@ release qualification now follows from one fixed source revision. See
 
 ## Live client LOD command
 
-`/ringworld lod low|medium|high` selects local display quality.
+`/ringworld lod low|medium|high|ultra` selects local display quality.
 `show` reports the choice and source sampling; `reset` returns to Medium.
-The RingWorld Map's Detail button cycles the same three choices. The server
+The RingWorld Map's Display page offers the same four choices. See the [Ultra checks](ULTRA_ATLAS.md#verification). The server
 source is always one sample per block; High preserves that detail with one-block
 mesh spacing, subject to hardware texture limits.
 

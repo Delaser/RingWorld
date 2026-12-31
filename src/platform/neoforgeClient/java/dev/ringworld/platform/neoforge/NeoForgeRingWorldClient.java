@@ -100,6 +100,10 @@ public final class NeoForgeRingWorldClient {
         event.register(dev.ringworld.net.RingBuildingSettingsPayload.ID, (payload, context) ->
                 context.enqueueWork(() -> ClientRingState.setBuildingSettings(payload)));
         event.register(RingTerrainAtlasMetadataPayload.ID, NeoForgeRingWorldClient::handleAtlasMetadata);
+        event.register(dev.ringworld.net.RingAtlasBatchPayload.ID, (payload, context) ->
+                context.enqueueWork(() -> ClientRingState.applyAtlasBatch(payload)));
+        event.register(dev.ringworld.net.RingUltraPayload.ID, (payload, context) ->
+                context.enqueueWork(() -> dev.ringworld.client.render.RingUltraClient.receive(payload)));
         event.register(RingTerrainAtlasTilePayload.ID, NeoForgeRingWorldClient::handleAtlasTile);
         event.register(RingTerrainAtlasRevisionPayload.ID, NeoForgeRingWorldClient::handleAtlasRevision);
         event.register(RingTerrainPreviewPayload.ID, NeoForgeRingWorldClient::handleTerrainPreview);

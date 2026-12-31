@@ -25,10 +25,11 @@ class RingLodQualityTest {
         assertTrue(RingLodQuality.HIGH.usesSplitSurface());
     }
 
-    @Test void exposesOnlyTheThreeAgreedBudgets() {
-        assertArrayEquals(new String[]{"low", "medium", "high"},
+    @Test void ultraKeepsHighSourceResolutionAndAddsLiveDetail() {
+        assertArrayEquals(new String[]{"low", "medium", "high", "ultra"},
                 java.util.Arrays.stream(RingLodQuality.values()).map(RingLodQuality::command).toArray(String[]::new));
-        assertEquals(RingLodQuality.LOW, RingLodQuality.HIGH.next());
+        assertEquals(RingLodQuality.ULTRA, RingLodQuality.HIGH.next());
+        assertEquals(RingLodQuality.LOW, RingLodQuality.ULTRA.next());
         assertEquals(1, RingTerrainAtlas.SAMPLE_STEP_BLOCKS);
         assertEquals(8, RingLodQuality.LOW.sampleStep());
         assertEquals(2, RingLodQuality.MEDIUM.sampleStep());

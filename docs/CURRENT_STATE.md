@@ -367,9 +367,9 @@ See [publication record](RELEASE_1_2_PUBLICATION_2026-09-20.md). Modrinth remain
 The preparation notes below are historical and superseded by that record.
 
 Latest owner correction (September 20): publication is paused for the one-block
-master Atlas and three independent client detail levels. The obsolete Atlas
+master Atlas and independent client detail levels. The obsolete Atlas
 quality selector and Archipelago layout selector are removed from creation.
-Low / Medium / High are available on the RingWorld Map and through `/ringworld lod`;
+Low / Medium / High / [Ultra](ULTRA_ATLAS.md) are available on the RingWorld Map and through `/ringworld lod`;
 Medium is the client default and reset target. Master sampling, cache identity
 and size admission use one block regardless of legacy saved fidelity IDs.
 Both 26.3 loaders pass 441 Java cases, their builds, all 19 creation-screen
