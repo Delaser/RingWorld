@@ -59,6 +59,39 @@ final class SodiumMeshLayout {
         }
     }
 
+    // Only the Embeddium layout with ordinary section adjacency and explicit
+    // mesh-appender events can reuse idle nodes. Other renderers keep the bridge.
+    static boolean airGraph(ClassLoader loader) {
+        try {
+            var manager = read(loader, MANAGER);
+            var section = read(loader, SECTION);
+            var event = read(loader, "org/embeddedt/embeddium/api/ChunkMeshEvent");
+            var post = unique(event, "post");
+            return post != null && (post.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC)) == 9
+                    && post.desc.equals("(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/SectionPos;)Ljava/util/List;")
+                    && count(unique(manager, "onSectionAdded"), event.name, "post", post.desc) == 1
+                    && manager.fields.stream().anyMatch(f -> f.name.equals("sectionByPosition")
+                            && f.desc.equals("Lit/unimi/dsi/fastutil/longs/Long2ReferenceMap;"))
+                    && api(manager, "onChunkAdded", "(II)V") && api(manager, "onChunkRemoved", "(II)V")
+                    && api(manager, "scheduleRebuild", "(IIIZ)V")
+                    && count(unique(manager, "onChunkRemoved"), MANAGER, "onSectionRemoved", "(III)V") == 1
+                    && count(unique(manager, "onChunkAdded"), MANAGER, "onSectionAdded", "(III)V") == 1
+                    && count(unique(manager, "onSectionRemoved"), MANAGER, "disconnectNeighborNodes",
+                            "(L" + SECTION + ";)V") == 1
+                    && count(unique(manager, "disconnectNeighborNodes"), SECTION, "getAdjacent", null) == 1
+                    && count(unique(manager, "connectNeighborNodes"), MANAGER, "getRenderSection", null) == 1
+                    && api(section, "getAdjacentMask", "()I")
+                    && section.fields.stream().filter(f -> (f.name.equals("chunkX") || f.name.equals("chunkZ"))
+                        && f.desc.equals("I") && (f.access & (Opcodes.ACC_FINAL | Opcodes.ACC_STATIC)) == Opcodes.ACC_FINAL)
+                        .count() == 2
+                    && api(section, "getPendingUpdate", "()L" + BASE + "ChunkUpdateType;")
+                    && api(section, "getRegion", "()L" + REGION + ";")
+                    && api(section, "getBuildCancellationToken", "()Lme/jellysquid/mods/sodium/client/util/task/CancellationToken;");
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
     static boolean isClientLevel(String descriptor) {
         return descriptor.equals("Lnet/minecraft/client/multiplayer/ClientLevel;")
                 || descriptor.equals("Lnet/minecraft/class_638;");

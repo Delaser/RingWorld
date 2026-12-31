@@ -76,6 +76,8 @@
     "compat.FlywheelProgramMixin",
     "compat.SodiumChartMixin",
     "compat.SodiumChartFrameMixin",
+    "compat.EmbeddiumAirManagerMixin",
+    "compat.EmbeddiumAirSectionMixin",
     "compat.SodiumBridgeManagerMixin",
     "compat.SodiumBridgeTrackerMixin",
     "compat.SodiumBridgeRegionMixin",

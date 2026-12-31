@@ -330,8 +330,17 @@ charts with at least 128 incoming and outgoing columns, retire each old
 8×8 region immediately before installing its image. This keeps the section
 table populated during a shift. Small, adjacent and overlapping views keep
 the full removal pass. Reuse GPU slots only for the same ready chunk owner
-with a nonempty section. The renderer still builds new sections and owns
-visibility, sorting and mesh replacement.
+with a nonempty section. The renderer owns visibility, sorting and
+mesh replacement.
+
+Embeddium 0.3.31 can re-key idle air nodes in a complete disjoint transfer.
+The incoming and ready sets must match the translated old columns. Each
+reused node must belong to the same chunk, have the native EMPTY sentinel,
+lack pending work and a build token, and still contain only air. The bottom
+section always follows normal registration to advance region indexing.
+Recheck missing links across region edges and preserve the Forge mesh
+appender query at the translated position. Geometry, busy sections, partial
+batches, Fabric Sodium and unknown layouts keep the existing lifecycle.
 
 The cloud camera keeps a separate, level-owned X origin. Subtract the sum of
 actual chart translations from cloud sampling only. Real travel and wind still

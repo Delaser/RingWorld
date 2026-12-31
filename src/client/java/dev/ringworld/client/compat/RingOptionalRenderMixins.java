@@ -31,6 +31,7 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) { }
     public String getRefMapperConfig() { return null; }
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.contains(".EmbeddiumAir")) return MeshSupport.EMPTY;
         if (mixinClassName.contains(".SodiumBridge")) return MeshSupport.ENABLED;
         if (mixinClassName.endsWith(".SodiumChartRadiusMixin")) {
             try {
@@ -108,6 +109,7 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
 
     private static final class MeshSupport {
         static final boolean ENABLED = SodiumMeshLayout.supports(RingOptionalRenderMixins.class.getClassLoader());
+        static final boolean EMPTY = ENABLED && SodiumMeshLayout.airGraph(RingOptionalRenderMixins.class.getClassLoader());
     }
 
     static boolean supportsChart(ClassNode node) {
