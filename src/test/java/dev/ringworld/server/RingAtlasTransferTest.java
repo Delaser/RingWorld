@@ -220,4 +220,28 @@ class RingAtlasTransferTest {
         assertEquals(FALLBACK, tx.tick(grid, new ClientStream(null, grid, -1), p -> fail(), 1,
                 r -> { throw new RejectedExecutionException(); }));
     }
+
+    @Test void ownerCanResumeOnlyItsPinnedRevisionWithEveryInterveningChange() {
+        var grid = atlas();
+        var copy = grid.snapshot();
+        var pending = new RingTerrainAtlasServer.LocalHandoff(null, null, grid, 15);
+        long revision = copy.revision(), content = copy.contentFingerprint();
+        assertFalse(pending.matches(null, grid, revision, content, 16));
+        for (int col : new int[]{1, 15, 2047}) {
+            grid.putCell(col, 1, 87, 0xabcdef);
+            grid.advanceRevision();
+            pending.stream.queueChange(new TileCoordinate(col / 16, 0));
+        }
+        assertFalse(pending.matches(null, grid, revision + 1, content, 16));
+        assertFalse(pending.matches(null, grid, revision, content ^ 1, 16));
+        assertFalse(pending.matches(null, grid.snapshot(), revision, content, 16));
+        assertFalse(pending.matches(null, grid, revision, content, 115));
+        assertTrue(pending.matches(null, grid, revision, content, 114));
+        assertFalse(pending.stream.hasInitial());
+        assertEquals(new TileCoordinate(0, 0), pending.stream.nextTile());
+        assertEquals(new TileCoordinate(127, 0), pending.stream.nextTile());
+        assertFalse(pending.stream.hasTiles());
+        assertNotEquals(content, grid.contentFingerprint());
+        assertEquals(content, copy.contentFingerprint());
+    }
 }

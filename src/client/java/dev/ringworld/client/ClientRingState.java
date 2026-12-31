@@ -301,7 +301,11 @@ public final class ClientRingState {
                     var overworld = server.getLevel(Level.OVERWORLD);
                     if (overworld == null) return null;
                     var atlas = dev.ringworld.server.RingAtlasPregenerationService.atlas(overworld);
-                    return integratedAtlasInstall(current, metadata, atlas);
+                    var snapshot = integratedAtlasInstall(current, metadata, atlas);
+                    if (snapshot != null && pendingAtlasInstall == install) {
+                        dev.ringworld.server.RingTerrainAtlasServer.holdLocalChanges(overworld, atlas);
+                    }
+                    return snapshot;
                 }, server).completeOnTimeout(null, 1, java.util.concurrent.TimeUnit.SECONDS)
                         .exceptionally(error -> {
                             RingWorldMod.LOGGER.debug("Local Atlas unavailable, checking client cache", error);
