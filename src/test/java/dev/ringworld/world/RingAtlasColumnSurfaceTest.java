@@ -6,6 +6,21 @@ import static dev.ringworld.world.RingAtlasColumnSurface.Material.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RingAtlasColumnSurfaceTest {
+    @Test void oneBlockDeckCrossesTheWrapWithoutLosingThreeOfFourCells() {
+        int single = select(y -> y <= 150 ? TERRAIN : y >= 173 ? BUILT : AIR, 174);
+        assertEquals(150, single);
+        int natural = select(y -> y <= 150 || y >= 173 ? TERRAIN : AIR, 174);
+        assertEquals(174, natural);
+        int deck = 0, roof = 0;
+        for (int x : new int[]{32767, 0}) for (int z : new int[]{-98, -97}) {
+            if (RingAtlasColumnSurface.sampleLayer(x, z, 174, single)) deck++;
+            if (RingAtlasColumnSurface.sampleLayer(x, z, 174, natural)) roof++;
+        }
+        assertEquals(4, deck);
+        assertEquals(1, roof);
+        assertFalse(RingAtlasColumnSurface.sampleLayer(0, -98, 150, 150));
+    }
+
     @Test void omitsThinBuildsAndFindsTerrainUnderStackedPlatforms() {
         assertEquals(64, select(y -> y <= 64 ? TERRAIN : y >= 200 ? BUILT : AIR));
         assertEquals(64, select(y -> y <= 64 ? TERRAIN

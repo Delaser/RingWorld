@@ -53,9 +53,9 @@ final class RingAtlasSurfaceSampler implements IntFunction<RingAtlasColumnSurfac
         return selected;
     }
 
-    /** One sample per 2x2 footprint for Medium and High, using only this loaded chunk. */
+    /** Preserve each actual detached deck sample without extending an edge over air. */
     int layer() {
-        if ((probe.getX() & 1) == 0 || (probe.getZ() & 1) == 0) return 0;
+        if (!RingAtlasColumnSurface.sampleLayer(probe.getX(), probe.getZ(), top, selectedY)) return 0;
         int minimum = chunk.getMinY();
         if (top < minimum || top - selectedY > 47 || roof.isAir()) return 0;
         if (!roof.is(BlockTags.LEAVES) && !roof.is(BlockTags.LOGS)
