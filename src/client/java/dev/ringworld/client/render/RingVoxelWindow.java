@@ -6,7 +6,6 @@ import dev.ringworld.client.ClientRingState;
 import dev.ringworld.world.*;
 import dev.ringworld.world.RingVoxelStrip.Tile;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 
@@ -15,6 +14,7 @@ import static dev.ringworld.world.RingVoxelStrip.WIDTH;
 /** Opt-in live Ultra detail. Never cut the original draw until all
  * replacement pages exist. Only the render owner touches GPU objects. */
 final class RingVoxelWindow {
+    private static final int STRIPS_PER_GROUP = 4;
     private static final int NEAR = 3 * RingUltraCoverage.SNAP / WIDTH;
     private static final boolean PROFILE = Boolean.getBoolean("ringworld.profileSurfaceBuilds");
     private final RingSurfaceWorker worker;
@@ -22,7 +22,7 @@ final class RingVoxelWindow {
     private RingTerrainAtlas detail;
     private long checkedAt;
     private Target wanted, live, building;
-    private CompletableFuture<Batch> future;
+    private RingSurfaceWorker.Groups<Tile, Batch> groups;
     private final Map<Tile, RingSurfaceGpu.VoxelMesh> loaded = new LinkedHashMap<>();
     private final Map<Tile, RingSurfaceGpu.VoxelMesh> staged = new LinkedHashMap<>();
     private long started, uploadNanos, worstUpload;
@@ -91,8 +91,9 @@ final class RingVoxelWindow {
                 var strip = new RingVoxelStrip(tile, target.detail, src.rim, src.bands, cover, src.atlas);
                 batch.pieces.put(tile, new RingSurfaceGpu.Quads(strip));
             }
-            if (PROFILE) RingWorldMod.LOGGER.info("Hybrid build tiles={} workerMs={} enriched={}",
-                    dirty.size(), (System.nanoTime() - start) / 1e6, enriched);
+            if (PROFILE) RingWorldMod.LOGGER.info("Hybrid build tiles={} workerMs={} enriched={} packedBytes={}",
+                    dirty.size(), (System.nanoTime() - start) / 1e6, enriched,
+                    batch.pieces.values().stream().mapToLong(mesh -> mesh.count * 16L).sum());
             return batch;
         } catch (RuntimeException | Error failure) {
             batch.close();
@@ -119,12 +120,12 @@ final class RingVoxelWindow {
             return;
         }
         Target next = building;
-        future = CompletableFuture.supplyAsync(() -> pack(next, dirty), worker);
+        groups = worker.new Groups<>(dirty, STRIPS_PER_GROUP, part -> pack(next, part), Batch::close);
     }
 
     private void advance() {
-        if (!future.isDone()) return;
-        var batch = future.join();
+        var batch = groups.ready();
+        if (batch == null) return;
         long start = System.nanoTime();
         for (var entry : batch.pieces.entrySet()) {
             var key = entry.getKey();
@@ -141,6 +142,9 @@ final class RingVoxelWindow {
             upload = null;
         }
         account(start);
+        if (!groups.consumed()) return;
+        groups = null;
+        // Keep the entire old window drawable until all replacement meshes are uploaded.
         var next = new LinkedHashMap<Tile, RingSurfaceGpu.VoxelMesh>();
         for (Tile key : plan(building)) {
             var fresh = staged.remove(key);
@@ -152,8 +156,6 @@ final class RingVoxelWindow {
         loaded.putAll(next);
         live = building;
         building = null;
-        future = null;
-        worker.release(batch::close);
         if (PROFILE) {
             long bytes = RingSurfaceGpu.VOXEL_PAGE * 2L, vertices = 0;
             for (var buffers : loaded.values()) {
@@ -223,16 +225,16 @@ final class RingVoxelWindow {
         int length = source.atlas.columns();
         int center = RingUltraCoverage.center(geometry, eye.x);
         var coverage = RingUltraClient.request(geometry, source.atlas.worldHash(), center);
-        if (future != null) advance();
+        if (groups != null) advance();
         if (coverage == null) wanted = null;
-        else if (future == null) {
+        else if (groups == null) {
             refreshDetail();
             if (wanted == null || wanted.source != source || center != wanted.center
                     || coverage != wanted.coverage || detail != wanted.detail) {
                 wanted = new Target(source, center, coverage, detail);
             }
         }
-        if (future == null && wanted != null && !wanted.equals(live)) begin();
+        if (groups == null && wanted != null && !wanted.equals(live)) begin();
         if (live == null || live.source.atlas.worldHash() != source.atlas.worldHash()) return null;
         int distance = Math.abs(live.center - center);
         if (Math.min(distance, length - distance) > RingUltraCoverage.SNAP) return null;
@@ -268,7 +270,7 @@ final class RingVoxelWindow {
 
     void clear() {
         RingUltraClient.clear();
-        if (future != null) worker.abandon(future, Batch::close);
+        if (groups != null) groups.cancel();
         if (upload != null) upload.close();
         if (indices != null) indices.close();
         indices = null;
@@ -278,7 +280,7 @@ final class RingVoxelWindow {
         loaded.clear();
         staged.clear();
         wanted = live = building = null;
-        future = null;
+        groups = null;
         upload = null;
         source = null;
         detail = null;
