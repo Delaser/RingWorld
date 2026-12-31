@@ -34,6 +34,31 @@ class RingSurfacePlaceholderTest {
     }
 
     @Test
+    void mixedPreviewOverwritesScratchAcrossWholeAndPartialRowGroups() {
+        RingTerrainAtlas atlas = new RingTerrainAtlas(new RingGeometry(128, 2_048), 17L, 1);
+        RingTerrainPreview preview = new RingTerrainPreview(17L, 2, 2,
+                new int[]{0x135724, 0x246813, 0xABCD00, 0x00CDEF}, new short[]{61, 90, 68, 127});
+        int width = atlas.columns();
+        int rows = 131;
+        RingSurfacePlaceholder.Surface scratch = RingSurfacePlaceholder.resolve(atlas, width, rows);
+        for (int y = 0; y < atlas.rows(); y++) {
+            atlas.putCell(y, y, 80 + y, 0x101010 + y);
+        }
+        RingSurfacePlaceholder.Surface result = RingSurfacePlaceholder.resolve(atlas, width, rows, preview, scratch);
+        assertSame(scratch.argb(), result.argb());
+        assertSame(scratch.heights(), result.heights());
+        for (int y = 0; y < rows; y++) {
+            int sourceY = (int)((y + 0.5) * atlas.rows() / rows);
+            for (int x = 0; x < width; x++) {
+                int rgb = x == sourceY ? 0x101010 + sourceY : preview.sampleColor(x, y, width, rows);
+                float height = x == sourceY ? 80 + sourceY : preview.sampleHeight(x, y, width, rows);
+                assertEquals(0xFF000000 | rgb, result.argb()[y * width + x]);
+                assertEquals(height, result.heights()[y * width + x]);
+            }
+        }
+    }
+
+    @Test
     void resamplesToTheBoundedGpuProfileWithoutChangingOpacity() {
         RingTerrainAtlas atlas = new RingTerrainAtlas(new RingGeometry(512, 32_768), 91L);
         RingSurfacePlaceholder.Surface surface = RingSurfacePlaceholder.resolve(atlas, 256, 32);

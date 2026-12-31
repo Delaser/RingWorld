@@ -106,6 +106,11 @@ eight groups of individual cell updates. These limits bound render-thread
 work. Exceeding the applicable limit, an invalid offer or no verified groups
 triggers an ordinary full download. Any edits that arrive after the comparison still join the ordinary update queue.
 
+While the grid is incomplete, the surface worker yields between groups of
+whole rows (about 131,072 texels on Large). This gives the JVM opportunities
+to service pending safepoints during a long preview rebuild. It does not
+publish partial images or change the sampling resolution.
+
 The client displays retained groups only after the server selects them.
 The first commit requires all samples, a revision at least as new as the
 selection and the exact fingerprint of the final server grid. A mismatch
