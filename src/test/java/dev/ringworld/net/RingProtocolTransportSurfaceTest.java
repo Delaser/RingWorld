@@ -62,7 +62,11 @@ class RingProtocolTransportSurfaceTest {
             var create = transport.method("create");
             assertEquals(Set.of("dev/ringworld/net/RingAtlasBatchPayload",
                     "dev/ringworld/net/RingAtlasBatchReceipt", "dev/ringworld/net/RingUltraPayload",
-                    "dev/ringworld/net/RingUltraRequest"), create.idOwners);
+                    "dev/ringworld/net/RingUltraRequest"), transport.method("optional").idOwners);
+            assertTrue(create.calls(forgeServer, "optional"));
+            var negotiated = transport.method("negotiated");
+            assertTrue(negotiated.calls("net/minecraftforge/network/NetworkHooks", "getConnectionData"));
+            assertTrue(negotiated.calls("net/minecraftforge/network/ConnectionData", "getChannels"));
             assertTrue(create.calls("net/minecraftforge/network/NetworkRegistry", "acceptMissingOr"));
             var receive = transport.method("receive");
             assertTrue(receive.calls("net/minecraftforge/network/NetworkEvent$Context", "getDirection"));
