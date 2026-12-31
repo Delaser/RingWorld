@@ -23,16 +23,28 @@ public final class RingAtlasBatch {
         return atlas.columns() % SIDE == 0 && atlas.rows() % SIDE == 0;
     }
 
+    // Two compressor threads and one client owner. Reuse only scratch, never
+    // the bytes handed to the network. A short batch writes a complete prefix.
+    private static final ThreadLocal<Encoder> ENCODER = ThreadLocal.withInitial(Encoder::new);
+    private static final ThreadLocal<byte[]> DECODER = ThreadLocal.withInitial(() -> new byte[MAX_RAW + 1]);
+
+    private static final class Encoder {
+        final ByteBuffer tile = ByteBuffer.allocate(TILE);
+        final byte[] flat = new byte[MAX_RAW];
+        final byte[] output = new byte[MAX_BYTES];
+    }
+
     /** The owner captures only the selected tiles. No live Atlas reaches the compressor. */
     public static final class Writer {
         private final int[] index = new int[CAPACITY];
-        private final byte[][] tiles = new byte[CAPACITY][];
+        private final RingTerrainAtlas.TileRows rows = new RingTerrainAtlas.TileRows(CAPACITY);
         private int size;
 
         public void add(RingTerrainAtlas source, int x, int z) {
             if (size >= CAPACITY || !supported(source)) throw new IllegalArgumentException("Invalid bulk tile");
             index[size] = z * source.tileColumns() + x;
-            tiles[size++] = source.encodeTile(x, z);
+            rows.capture(size, source, x, z);
+            size++;
         }
 
         public int size() { return size; }
@@ -41,20 +53,22 @@ public final class RingAtlasBatch {
             if (size == 0) throw new IllegalStateException("Empty batch");
             int header = size * Integer.BYTES;
             int samples = size * CELLS;
-            byte[] flat = new byte[header + samples * STRIDE];
+            Encoder encoder = ENCODER.get();
+            byte[] flat = encoder.flat;
             ByteBuffer.wrap(flat).asIntBuffer().put(index, 0, size);
             for (int t = 0; t < size; t++) {
-                byte[] tile = tiles[t];
+                rows.encode(t, encoder.tile.clear());
+                byte[] tile = encoder.tile.array();
                 for (int k = 0; k < STRIDE; k++) {
                     int dst = header + k * samples + t * CELLS;
-                    for (int j = 0; j < CELLS; j++) flat[dst + j] = tile[2 + j * STRIDE + k];
+                    for (int j = 0; j < CELLS; j++) flat[dst + j] = tile[j * STRIDE + k];
                 }
             }
             Deflater zip = new Deflater(Deflater.BEST_SPEED);
             try {
-                zip.setInput(flat);
+                zip.setInput(flat, 0, header + samples * STRIDE);
                 zip.finish();
-                byte[] output = new byte[flat.length + 256];
+                byte[] output = encoder.output;
                 int n = zip.deflate(output);
                 if (!zip.finished()) throw new IllegalStateException("Atlas batch too large");
                 return java.util.Arrays.copyOf(output, n);
@@ -66,7 +80,7 @@ public final class RingAtlasBatch {
     public static boolean apply(RingTerrainAtlas target, byte[] payload) throws IOException {
         if (!supported(target) || payload.length > MAX_BYTES) throw new IOException("Invalid Atlas batch");
         Inflater zip = new Inflater();
-        byte[] flat = new byte[MAX_RAW + 1];
+        byte[] flat = DECODER.get();
         int n;
         try {
             zip.setInput(payload);
