@@ -5,6 +5,11 @@ frozen 1.21.11 implementation remains available at `mc-1.21.11-final`; port
 audit evidence is tracked in `PORTING_26_1_AUDIT.md`. Use this map to locate
 the owner of a behavior before adding another injection.
 
+On the 1.20.1 port, EmbeddiumAirManagerMixin pairs render-thread column
+events and EmbeddiumAirSectionMixin moves the idle air nodes described in
+ARCHITECTURE.md. SodiumMeshLayout checks this optional Embeddium graph and
+appender ABI separately from the ordinary Sodium GPU bridge.
+
 The authoritative mixin lists are:
 
 - `src/main/resources/ringworld.mixins.json`
