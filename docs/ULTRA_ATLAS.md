@@ -6,8 +6,8 @@ default, including after `/ringworld lod reset` and disconnect.
 
 ## What changes
 
-Ultra keeps High's whole-ring view and replaces the terrain near the player
-with block faces. On a Large ring the central 768 blocks use one-block samples.
+Ultra keeps High's whole-ring view and replaces the terrain near the main
+camera with block faces. On a Large ring the central 768 blocks use one-block samples.
 On either side a further 384 blocks use two-block samples. The centre moves
 in 128-block steps. Width and distance are measured on the curved surface.
 The wall, snow, water, sky, lighting, texture and transition settings still
@@ -25,9 +25,21 @@ The ordinary Atlas remains authoritative. Ultra needs a complete one-block
 Overworld Atlas, optional channel support on both ends and a compatible mesh.
 Partial worlds and older servers keep the usual High path. The current window
 supports circumferences divisible by 128 up to 65,536 blocks and widths up to
-1,024 blocks. Alternate views and deferred shader passes keep their normal
-renderer. The initial multiplayer transfer of the ordinary Atlas is shared by all
-detail levels. Ultra does not change the save format or force a second download.
+1,024 blocks. The initial multiplayer transfer of the ordinary Atlas is
+shared by all detail levels. Ultra does not change the save format or force a
+second download.
+
+Only the primary camera advances the Ultra window. With an active Iris pack,
+the renderer prepares the window for that camera and submits its draw later
+in the pack's lit terrain pass. It leaves out culling that depends on the
+ordinary projection. Alternate views still use the base surface.
+
+The server accepts a centre up to 256 blocks around the player, measured
+along the ring. A more distant request needs a live camera in the same level,
+inside the player's current server tracking window. The same 256-block limit
+applies around that camera. The server checks this grant each tick and retires
+the remote subscription when possession ends. See the [moving train
+check](REMOTE_CAMERA_98.md#checking-the-completed-view).
 
 On NeoForge, query the negotiated play channel for this connection before
 sending anything optional. Joining successfully establishes only baseline

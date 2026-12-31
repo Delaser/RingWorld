@@ -63,6 +63,24 @@ the same development JAR built from `7bf36719`, with SHA-256
 `f6c360bb791b2765add5a8e2d57d569ff2c1b0406aaf0e85295a663900583e29`.
 Repeat both profiles against the eventual release candidate.
 
+## Repeat on the integrated Ultra source
+
+Independent copies on Fabric 26.3 reproduced the failed 1.6.0 Sodium
+control. Both renderers showed the obsidian frame and surrounding
+netherrack on `a962efc6`. The table lists tiles with distributed detail
+out of 144. The three numbers follow the two stationary views and the turn.
+
+| Build | Renderer | Chunks at tick 210 | Detailed tiles | Visible views |
+| --- | --- | ---: | --- | ---: |
+| Published 1.6.0 | Sodium 0.9.4 | 1,057 | 14, 18, 26 | 0/3 |
+| `a962efc6` | Sodium 0.9.4 | 1,057 | 83, 86, 118 | 3/3 |
+| `a962efc6` | Stock | 1,054 | 89, 82, 114 | 3/3 |
+
+Each client matched its server at all 36,992 positions. The three
+clients returned through the portal, saved and exited. The same saved
+categories were present in each copy. Both positive checks used JAR
+SHA-256 `3fe0bc8cead6d5ffd0faf01c5bba7190f1a753d867f672862317c65b1729a4f9`.
+
 ## What changed
 
 The two diagnostic packages differ only in `SodiumTerrainShaders.class`.
