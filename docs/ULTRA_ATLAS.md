@@ -46,6 +46,11 @@ texture and light map retain their 3–10 second batching for complete grids. Th
 thread uploads in slices. It replaces the existing draw only after all
 replacement buffers are ready. A large teleport can briefly show High.
 
+The worker packs at most two groups of four strips at a time. It releases
+each consumed group before packing a replacement. A world change also
+queues cleanup of unfinished groups on that worker. The render thread
+retains ownership of GPU buffers and the existing per-frame upload budget.
+
 ## Verification
 
 * Run Fabric and NeoForge tests and builds on the supported renderer families.
