@@ -5,9 +5,12 @@ import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.client.RingMinecraftClientAccess;
 import dev.ringworld.client.RingShaderSupport;
 import dev.ringworld.world.RingNearbyProjection;
+import net.irisshaders.iris.gl.uniform.UniformHolder;
 import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency;
+import net.irisshaders.iris.shaderpack.IdMap;
+import net.irisshaders.iris.shaderpack.properties.PackDirectives;
 import net.irisshaders.iris.uniforms.CommonUniforms;
-import net.irisshaders.iris.uniforms.buffer.DrawUniforms;
+import net.irisshaders.iris.uniforms.FrameUpdateNotifier;
 import net.minecraft.client.Minecraft;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,8 +20,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = CommonUniforms.class, remap = false)
 abstract class IrisPackProjectionUniforms {
-    @Inject(method = "addDrawUniforms", at = @At("RETURN"))
-    private static void ringworld$register(DrawUniforms uniforms, CallbackInfo ci) {
+    // Iris 1.12 writes the world draw constants directly. Only composite and
+    // compute passes evaluate suppliers on DrawUniforms. Register with the
+    // frame holder so terrain and shadows read the same live camera values.
+    @Inject(method = "addNonDynamicUniforms", at = @At("RETURN"))
+    private static void ringworld$register(UniformHolder uniforms, IdMap ids, PackDirectives directives,
+                                           FrameUpdateNotifier notifier, CallbackInfo ci) {
         uniforms.uniform4f(UniformUpdateFrequency.PER_FRAME, "ringworldPackLayout", () -> {
             var client = Minecraft.getInstance();
             var geometry = client.level == null || !RingShaderSupport.enabled() ? null : ClientRingState.geometry(client.level);

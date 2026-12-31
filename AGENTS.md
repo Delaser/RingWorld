@@ -83,6 +83,12 @@ Tests/probes are opt-in
 and source-development evidence. Apply equivalent behaviour on all supported
 26.x lines and both loaders. See [design/evidence](docs/ATLAS_CONCURRENCY_253.md).
 
+## Ultra detail staging
+
+Keep at most two groups of four CPU strips outstanding on the serial surface
+worker. Queue release before replacement. The render owner must finish the
+whole window before moving any live GPU pages. See [Ultra](docs/ULTRA_ATLAS.md).
+
 ## Initial Atlas transfer
 
 Preserve ordered application, bounded in-flight work, copy-on-write page
@@ -158,10 +164,14 @@ The six `6ee5bd56` 1.4 JARs predate this fix and are on publication hold.
 Do not reuse their full-suite PASS to qualify replacements.
 
 
-Periodic checkpoints prepare one immutable Atlas snapshot across bounded server ticks;
-a world-owned `RingAtlasCheckpointWriter` allocates privately, then serializes, GZIP-compresses, replaces,
-and optionally verifies it on one worker. Never read the mutable live Atlas from
-a worker. Track edits to copied slices and repair them before finalizing metadata. Reuse the buffer only after its worker completes; at most one snapshot is outstanding; retain newer mutations as a dirty
+For complete one-block grids the server freezes the page directory and coverage
+counters at request time. Later writes must detach shared pages and remain dirty.
+Do not recycle this snapshot as a private buffer. Incomplete and coarser grids
+still use bounded owner ticks to copy and repair slices. Update the copy's
+fingerprint from the samples actually copied. Check both the count and
+fingerprint at finalization and during verified reopen. The world-owned
+`RingAtlasCheckpointWriter` serializes, GZIP-compresses, replaces and optionally
+verifies the file on one worker. Never read the mutable live Atlas from a worker. Reuse the buffer only after its worker completes; at most one snapshot is outstanding; retain newer mutations as a dirty
 generation, not queued snapshots. A completed write acknowledges only its captured
 mutation generation (network revision alone is insufficient during pregeneration).
 Poll worker results on the owning thread. Ordinary completion/cancellation remains

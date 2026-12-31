@@ -41,6 +41,31 @@ class RingTerrainAtlasTest {
     }
 
     @Test
+    void sameCountAndRevisionMustNotHideAnUncopiedChange(@TempDir Path dir) throws Exception {
+        var live = new RingTerrainAtlas(GEOMETRY, HASH);
+        live.putCell(1023, 0, 68, 0x112233, 3, 0x334455, 2);
+        live.putCell(0, 1, 84, 0x654321);
+        var checkpoint = live.snapshot();
+        long prior = checkpoint.contentFingerprint();
+        live.putCell(1023, 0, 68, 0x112233, 4, 0x334455, 2);
+        assertEquals(live.presentCount(), checkpoint.presentCount());
+        assertEquals(live.revision(), checkpoint.revision());
+        assertThrows(IllegalStateException.class,
+                () -> checkpoint.finishCheckpointCopy(live));
+        assertEquals(prior, checkpoint.contentFingerprint());
+        live.advanceRevision();
+        live.copyCheckpointCells(checkpoint, 1023, 2);
+        live.copyCheckpointCells(checkpoint, 1023, 2);
+        checkpoint.finishCheckpointCopy(live);
+        var file = dir.resolve("repaired.gz");
+        checkpoint.save(file);
+        var saved = RingTerrainAtlas.load(file, GEOMETRY, HASH);
+        assertEquals(live.revision(), saved.revision());
+        assertEquals(live.contentFingerprint(), saved.contentFingerprint());
+        assertEquals(live.contentFingerprint(), checkpoint.contentFingerprint());
+    }
+
+    @Test
     void partialChunkCountsFollowSnapshotRepairAndReload(@TempDir Path dir) throws Exception {
         var geometry = new RingGeometry(144, 2048);
         var live = new RingTerrainAtlas(geometry, HASH, 8);

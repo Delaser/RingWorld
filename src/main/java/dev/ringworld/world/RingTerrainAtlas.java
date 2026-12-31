@@ -377,12 +377,21 @@ public final class RingTerrainAtlas {
             Page source = pages[i >>> PAGE_SHIFT];
             if (source != destination.pages[i >>> PAGE_SHIFT]) {
                 Page target = destination.writablePage(i);
+                // Account for the destination's actual bytes, including repairs of a
+                // previously copied slice. Equal cell counts do not prove equal content.
+                long delta = 0;
                 for (int j = offset; j < offset + length; j++) {
+                    int index = i + j - offset;
                     if (source.present[j] != target.present[j]) {
-                        int index = i + j - offset;
                         destination.changePresence(index % columns, index / columns, source.present[j] ? 1 : -1);
+                    } else if (!source.present[j] || (source.heights[j] == target.heights[j]
+                            && source.colors[j] == target.colors[j] && source.sideColors[j] == target.sideColors[j]
+                            && source.blockLights[j] == target.blockLights[j])) {
+                        continue;
                     }
+                    delta ^= sampleFingerprint(index, target, j) ^ sampleFingerprint(index, source, j);
                 }
+                destination.contentFingerprint ^= delta;
                 System.arraycopy(source.heights, offset, target.heights, offset, length);
                 System.arraycopy(source.colors, offset, target.colors, offset, length);
                 System.arraycopy(source.sideColors, offset, target.sideColors, offset, length);
@@ -396,10 +405,10 @@ public final class RingTerrainAtlas {
     /** Call only after all slices and subsequently dirtied slices match this live source. */
     public void finishCheckpointCopy(RingTerrainAtlas source) {
         if (!geometry.equals(source.geometry) || worldHash != source.worldHash
-                || sampleStep != source.sampleStep || presentCount != source.presentCount) {
+                || sampleStep != source.sampleStep || presentCount != source.presentCount
+                || contentFingerprint != source.contentFingerprint) {
             throw new IllegalStateException("incomplete checkpoint copy");
         }
-        contentFingerprint = source.contentFingerprint;
         revision = source.revision;
     }
 

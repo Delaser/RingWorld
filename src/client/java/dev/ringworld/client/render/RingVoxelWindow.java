@@ -6,7 +6,6 @@ import dev.ringworld.client.ClientRingState;
 import dev.ringworld.world.*;
 import dev.ringworld.world.RingVoxelStrip.Tile;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 
@@ -15,6 +14,7 @@ import static dev.ringworld.world.RingVoxelStrip.WIDTH;
 /** Opt-in live Ultra detail. Never cut the original draw until all
  * replacement pages exist. Only the render owner touches GPU objects. */
 final class RingVoxelWindow {
+    private static final int STRIPS_PER_GROUP = 4;
     private static final int NEAR = 3 * RingUltraCoverage.SNAP / WIDTH;
     private static final boolean PROFILE = Boolean.getBoolean("ringworld.profileSurfaceBuilds");
     private final RingSurfaceWorker worker;
@@ -22,7 +22,7 @@ final class RingVoxelWindow {
     private RingTerrainAtlas detail;
     private long checkedAt;
     private Target wanted, live, building;
-    private CompletableFuture<Batch> future;
+    private RingSurfaceWorker.Groups<Tile, Batch> groups;
     private final Map<Tile, RingSurfaceBuffers> loaded = new LinkedHashMap<>();
     private final Map<Tile, RingSurfaceBuffers> staged = new LinkedHashMap<>();
     private long started, uploadNanos, worstUpload;
@@ -93,8 +93,14 @@ final class RingVoxelWindow {
                 var strip = new RingVoxelStrip(tile, target.detail, src.rim, src.bands, cover, src.atlas);
                 batch.pieces.put(tile, RingSurfacePackedMesh.voxels(strip));
             }
-            if (PROFILE) RingWorldMod.LOGGER.info("Hybrid build tiles={} workerMs={} enriched={}",
-                    dirty.size(), (System.nanoTime() - start) / 1e6, enriched);
+            if (PROFILE) {
+                long bytes = 0;
+                for (var mesh : batch.pieces.values()) {
+                    for (var page : mesh.keys()) bytes += page.uploadBytes();
+                }
+                RingWorldMod.LOGGER.info("Hybrid build tiles={} workerMs={} enriched={} packedBytes={}",
+                        dirty.size(), (System.nanoTime() - start) / 1e6, enriched, bytes);
+            }
             return batch;
         } catch (RuntimeException | Error failure) {
             batch.close();
@@ -121,12 +127,12 @@ final class RingVoxelWindow {
             return;
         }
         Target next = building;
-        future = CompletableFuture.supplyAsync(() -> pack(next, dirty), worker);
+        groups = worker.new Groups<>(dirty, STRIPS_PER_GROUP, part -> pack(next, part), Batch::close);
     }
 
-    private void advance() {
-        if (!future.isDone()) return;
-        var batch = future.join();
+    private boolean stageNext() {
+        var batch = groups.ready();
+        if (batch == null) return false;
         long start = System.nanoTime();
         for (var entry : batch.pieces.entrySet()) {
             var key = entry.getKey();
@@ -137,13 +143,37 @@ final class RingVoxelWindow {
             while (upload.uploadNext(packed, loaded.get(key))) {
                 if (System.nanoTime() - start >= 900_000L) {
                     account(start);
-                    return;
+                    return false;
                 }
             }
             staged.put(key, upload);
             upload = null;
         }
         account(start);
+        if (!groups.consumed()) return false;
+        groups = null;
+        return true;
+    }
+
+    private void discardStaging() {
+        if (groups != null) groups.cancel();
+        groups = null;
+        building = null;
+        if (upload != null) upload.close();
+        upload = null;
+        staged.values().forEach(RingSurfaceBuffers::close);
+        staged.clear();
+    }
+
+    private void advance() {
+        try {
+            if (!stageNext()) return;
+        } catch (RuntimeException | Error failure) {
+            // No displayed page has moved yet. Abandon both pending CPU groups
+            // and only the new GPU buffers, even if this session stays active.
+            discardStaging();
+            throw failure;
+        }
         // The current window can still draw between upload slices. Only move
         // identical pages when every replacement strip is ready to publish.
         int rebuilt = staged.size(), reused = 0;
@@ -162,8 +192,6 @@ final class RingVoxelWindow {
         loaded.putAll(next);
         live = building;
         building = null;
-        future = null;
-        worker.release(batch::close);
         if (PROFILE) {
             long bytes = RingSurfacePackedMesh.VOXEL_PAGE * 2L, vertices = 0;
             for (var buffers : loaded.values()) {
@@ -243,16 +271,16 @@ final class RingVoxelWindow {
         int length = source.atlas.columns();
         int center = RingUltraCoverage.center(geometry, eye.x);
         var coverage = RingUltraClient.request(geometry, source.atlas.worldHash(), center);
-        if (future != null) advance();
+        if (groups != null) advance();
         if (coverage == null) wanted = null;
-        else if (future == null) {
+        else if (groups == null) {
             refreshDetail();
             if (wanted == null || wanted.source != source || center != wanted.center
                     || coverage != wanted.coverage || detail != wanted.detail) {
                 wanted = new Target(source, center, coverage, detail);
             }
         }
-        if (future == null && wanted != null && !wanted.equals(live)) begin();
+        if (groups == null && wanted != null && !wanted.equals(live)) begin();
         if (live == null || live.source.atlas.worldHash() != source.atlas.worldHash()) return null;
         int distance = Math.abs(live.center - center);
         if (Math.min(distance, length - distance) > RingUltraCoverage.SNAP) return null;
@@ -295,20 +323,15 @@ final class RingVoxelWindow {
 
     void clear() {
         RingUltraClient.clear();
-        if (future != null) worker.abandon(future, Batch::close);
-        if (upload != null) upload.close();
+        discardStaging();
         if (indices != null) indices.close();
         indices = null;
         cachedDraw = null;
         cachedBase = null;
         cachedHidden = null;
         loaded.values().forEach(RingSurfaceBuffers::close);
-        staged.values().forEach(RingSurfaceBuffers::close);
         loaded.clear();
-        staged.clear();
-        wanted = live = building = null;
-        future = null;
-        upload = null;
+        wanted = live = null;
         source = null;
         detail = null;
         checkedAt = 0;

@@ -61,20 +61,30 @@ PASS does not qualify this changed source.
 
 ## Implementation
 
-`RingAtlasCheckpointWriter` owns one in-flight checkpoint per Overworld. The
-worker allocates a private Atlas buffer, then the server copies 16,384-cell slices
+`RingAtlasCheckpointWriter` owns one in-flight checkpoint per Overworld.
+For a complete one-block grid, the owner freezes the page directory, coverage,
+revision and fingerprint together when it accepts the request. The worker reads
+the frozen pages. The next live edit to any shared page first copies its 1,024
+cells. Later generations stay dirty until saved, including after a failed submit.
+The writer drops this snapshot after writing so old pages can be reclaimed.
+
+For incomplete and coarser grids, the worker allocates a private Atlas buffer,
+then the server copies 16,384-cell slices
 with a two-millisecond per-tick target, checked between slices. A slice is bounded
 to 192 KiB. Record the actual maximum copy step: scheduling and GC can exceed a
 soft time target. Never describe it as a hard real-time guarantee.
 
-The first direct-snapshot trial on the real server measured 202–673 ms copies
+The original deep-copy trial on the real server measured 202–673 ms copies
 and roughly four-second background writes. This evidence justified incremental
 copying rather than retaining one 192 MiB main-thread allocation/copy.
 
-Every changed cell in the authoritative capture and recapture paths marks an
+During a sliced copy, every changed cell in the authoritative capture and recapture paths marks an
 already copied slice for repair. Uncopied slices observe changes on their first
 pass. Once the initial pass and all repairs finish on the owner thread, copy the
-current revision and validate present-cell accounting. The resulting buffer is
+current revision only when both the cell count and the fingerprint computed
+from copied samples agree with the source. A missed repair can leave the same
+count while changing the light, surface or height. Optional verification also
+checks the fingerprint of the reopened file. The resulting buffer is
 coherent at that point. Only then hand it back to the worker for serialization,
 compression, replacement and optional complete-file verification. Workers never
 read the live Atlas or mutate service/job state.
