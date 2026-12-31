@@ -1,5 +1,6 @@
 package dev.ringworld.net;
 
+import dev.ringworld.world.RingAtlasResume;
 import dev.ringworld.world.RingGeometry;
 import dev.ringworld.world.RingSkyProfile;
 import dev.ringworld.world.RingTerrainNoiseMapping;
@@ -19,6 +20,57 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RingProtocolCodecTest {
+    @Test
+    void resumeOfferAndReplyUseBoundedArraysAndKeepTheFinalEmptyMarker() {
+        var offer = new byte[RingAtlasResume.MAX_OFFER];
+        offer[0] = 1;
+        offer[8] = -1;
+        var request = new RingAtlasResumePayload(Long.MIN_VALUE, 1, 32768, 512, offer);
+        var requestCodec = RingAtlasResumePayload.CODEC;
+        var wire = encode(requestCodec, request);
+        var decoded = decode(requestCodec, wire);
+        assertEquals(Long.MIN_VALUE, decoded.worldHash());
+        assertEquals(1, decoded.sampleStep());
+        assertEquals(32768, decoded.columns());
+        assertEquals(512, decoded.rows());
+        assertArrayEquals(offer, decoded.offer());
+        assertTruncatedRejected(requestCodec, request);
+
+        var resultCodec = RingAtlasResumeResult.CODEC;
+        for (int length : new int[]{0, RingAtlasResume.MAX_GROUPS}) {
+            byte[] groups = new byte[length];
+            if (length > 0) groups[length - 1] = 1;
+            var reply = new RingAtlasResumeResult(Long.MIN_VALUE, Long.MAX_VALUE, -17L, groups);
+            var received = decode(resultCodec, encode(resultCodec, reply));
+            assertEquals(Long.MIN_VALUE, received.worldHash());
+            assertEquals(Long.MAX_VALUE, received.revision());
+            assertEquals(-17L, received.contentFingerprint());
+            assertArrayEquals(groups, received.groups());
+            assertTruncatedRejected(resultCodec, reply);
+        }
+    }
+
+    @Test
+    void resumeOfferAndReplyRejectExcessLengthsBeforeInstallation() {
+        var fields = buffer();
+        try {
+            fields.writeLong(1L);
+            fields.writeVarInt(1);
+            fields.writeVarInt(32768);
+            fields.writeVarInt(512);
+            fields.writeByteArray(new byte[RingAtlasResume.MAX_OFFER + 1]);
+            assertThrows(RuntimeException.class, () -> RingAtlasResumePayload.CODEC.decode(fields));
+            fields.clear();
+            fields.writeLong(1L);
+            fields.writeVarLong(2L);
+            fields.writeLong(3L);
+            fields.writeByteArray(new byte[RingAtlasResume.MAX_GROUPS + 1]);
+            assertThrows(RuntimeException.class, () -> RingAtlasResumeResult.CODEC.decode(fields));
+        } finally {
+            fields.release();
+        }
+    }
+
     @Test
     void settingsV7RoundTripsInTheDocumentedFieldOrder() {
         RingWallStyle wall = RingWallStyle.custom(
