@@ -9,7 +9,10 @@ except ImportError:
     Image = None
 
 if Image is not None:
-    import check_terrain_frames as checker
+    if __package__:
+        from . import check_terrain_frames as checker
+    else:
+        import check_terrain_frames as checker
 
 
 @unittest.skipIf(Image is None, "optional screenshot tests need Pillow")
