@@ -81,9 +81,14 @@ The server keeps at most 12 outstanding or prepared batches per player. The
 in-flight budget is 192 KiB, with one oversized batch allowed on an empty
 window. An idle transfer falls back to ordinary tiles after 200 server ticks.
 If a batch was already acknowledged and another receipt is outstanding, the
-server waits up to 400 ticks from the last acknowledgement. A rejection
-still triggers ordinary replay immediately. Only a drained transfer and
-subsequent pending edits can advance the committed revision.
+server waits up to 400 ticks from the last acknowledgement. It then
+keeps verified progress and requeues only the unconfirmed window (at most
+12 × 64 positions, including any unfinished jobs) for live reads alongside
+the remaining tiles and edits. Ordinary tiles continue at the normal rate.
+Batches can resume on the same connection only after every outstanding
+receipt arrives in order. If receipts never resume, ordinary delivery can
+finish the grid on its own. Explicit rejection still triggers full replay.
+Only a drained queue and settled edits can advance the committed revision.
 
 ### Resuming a remote Atlas
 
