@@ -38,7 +38,9 @@ public final class RingWorldNetworking {
         PayloadTypeRegistry.playS2C().register(RingTerrainAtlasTilePayload.ID, RingTerrainAtlasTilePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RingTerrainAtlasRevisionPayload.ID,
                 RingTerrainAtlasRevisionPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(RingAtlasResumeResult.ID, RingAtlasResumeResult.CODEC);
         PayloadTypeRegistry.playS2C().register(RingAtlasBatchPayload.ID, RingAtlasBatchPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(RingAtlasResumePayload.ID, RingAtlasResumePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RingAtlasBatchReceipt.ID, RingAtlasBatchReceipt.CODEC);
         PayloadTypeRegistry.playS2C().register(RingUltraPayload.ID, RingUltraPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RingUltraRequest.ID, RingUltraRequest.CODEC);
@@ -70,6 +72,10 @@ public final class RingWorldNetworking {
                         context.player().getName().getString());
             });
         });
+        ServerPlayNetworking.registerGlobalReceiver(RingAtlasResumePayload.ID, (payload, context) ->
+                context.server().execute(() -> {
+                    if (requireAcknowledged(context.player())) RingTerrainAtlasServer.requestResume(context.player(), payload);
+                }));
         ServerPlayNetworking.registerGlobalReceiver(RingAtlasBatchReceipt.ID, (payload, context) ->
                 context.server().execute(() -> {
                     if (requireAcknowledged(context.player())) RingTerrainAtlasServer.acknowledgeBatch(context.player(), payload);

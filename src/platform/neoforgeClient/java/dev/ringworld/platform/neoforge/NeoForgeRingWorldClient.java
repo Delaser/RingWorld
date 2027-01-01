@@ -224,6 +224,8 @@ public final class NeoForgeRingWorldClient {
             handleBuildingSettings(building, context);
         else if (payload instanceof RingSkyProfilePayload sky) handleSkyProfile(sky, context);
         else if (payload instanceof RingTerrainAtlasMetadataPayload metadata) handleAtlasMetadata(metadata, context);
+        else if (payload instanceof dev.ringworld.net.RingAtlasResumeResult resume)
+            context.enqueueWork(() -> ClientRingState.applyAtlasResume(resume));
         else if (payload instanceof dev.ringworld.net.RingAtlasBatchPayload batch)
             context.enqueueWork(() -> ClientRingState.applyAtlasBatch(batch));
         else if (payload instanceof dev.ringworld.net.RingUltraPayload ultra)

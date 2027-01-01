@@ -79,8 +79,16 @@ public final class NeoForgeRingWorldNetworking {
                 RingAtlasPregenerationControlPayload.CODEC,
                 NeoForgeRingWorldNetworking::handleAtlasControl);
         var optional = registrar.optional();
+        optional.playToClient(dev.ringworld.net.RingAtlasResumeResult.ID, dev.ringworld.net.RingAtlasResumeResult.CODEC,
+                NeoForgeRingWorldNetworking::handleClientPayload);
         optional.playToClient(dev.ringworld.net.RingAtlasBatchPayload.ID, dev.ringworld.net.RingAtlasBatchPayload.CODEC,
                 NeoForgeRingWorldNetworking::handleClientPayload);
+        optional.playToServer(dev.ringworld.net.RingAtlasResumePayload.ID, dev.ringworld.net.RingAtlasResumePayload.CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player && requireAcknowledged(player, context)) {
+                        RingTerrainAtlasServer.requestResume(player, payload);
+                    }
+                }));
         optional.playToServer(dev.ringworld.net.RingAtlasBatchReceipt.ID, dev.ringworld.net.RingAtlasBatchReceipt.CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player && requireAcknowledged(player, context)) {
