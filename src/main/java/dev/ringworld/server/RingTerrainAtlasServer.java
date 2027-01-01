@@ -551,11 +551,11 @@ public final class RingTerrainAtlasServer {
         }
         ClientStream stream = new ClientStream(overworld, atlas,
                 exactCompleteCache ? clientRevision : -1L,
-                !exactCompleteCache && atlas.isComplete()
+                !exactCompleteCache && atlas.isComplete() && player.level() == overworld
                         ? RingAtlasTileOrder.around(atlas, player.getX(), player.getZ()) : null);
         STREAMS.put(player.getUUID(), stream);
-        if (!cacheComplete && stream.order != null && stream.awaitingOverview()
-                && RingAtlasBatch.supported(atlas) && transport.canSend(player, RingAtlasBatchPayload.ID)) {
+        // Away from the Overworld the normal cursor already walks canonical tiles.
+        if (!cacheComplete && stream.canBatch(atlas) && transport.canSend(player, RingAtlasBatchPayload.ID)) {
             stream.transfer = new RingAtlasTransfer(worldHash);
         }
         if (stream.awaitingOverview() && !Boolean.getBoolean("ringworld.disableSeedPreview")
@@ -807,7 +807,9 @@ public final class RingTerrainAtlasServer {
     /** Optional channel. A receipt can release only this player's next outstanding batch. */
     public static void acknowledgeBatch(ServerPlayer player, RingAtlasBatchReceipt receipt) {
         ClientStream stream = STREAMS.get(player.getUUID());
-        if (stream != null && stream.world == player.level() && stream.transfer != null) {
+        // A player can leave the Overworld after a send but before its receipt.
+        if (stream != null && stream.transfer != null
+                && stream.world == player.level().getServer().getLevel(Level.OVERWORLD)) {
             stream.transfer.receipt(receipt);
         }
     }
@@ -823,7 +825,11 @@ public final class RingTerrainAtlasServer {
         }
         TileBatch batch = null;
         int receivers = 0;
-        for (ClientStream s : STREAMS.values()) if (s.world == world && s.transfer != null) receivers++;
+        // Only players receiving this tick share the Overworld budget.
+        for (ServerPlayer player : world.players()) {
+            ClientStream stream = STREAMS.get(player.getUUID());
+            if (stream != null && stream.world == world && stream.transfer != null) receivers++;
+        }
         int burst = Math.min(RingAtlasTransfer.BURST, Math.max(1, 16 / Math.max(1, receivers)));
         for (ServerPlayer player : world.players()) {
             ClientStream stream = STREAMS.get(player.getUUID());
@@ -952,6 +958,10 @@ public final class RingTerrainAtlasServer {
         boolean awaitingOverview() {
             return committedRevision < 0 && completeAtStart
                     && initialTiles.cardinality() >= STREAM_TILES_PER_TICK * 40;
+        }
+
+        boolean canBatch(RingTerrainAtlas atlas) {
+            return awaitingOverview() && RingAtlasBatch.supported(atlas);
         }
 
         void attachOverview(Overview job) {
