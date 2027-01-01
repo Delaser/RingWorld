@@ -73,6 +73,17 @@ public final class SodiumAirGraph {
         return adjacency != 63 && ((x & 7) == 0 || (x & 7) == 7 || (z & 7) == 0 || (z & 7) == 7);
     }
 
+    // Renderer-owned tables contain non-null sections. Move only the observed
+    // node and restore it on a collision. Remove first so a table at its load
+    // threshold need not grow just to move a key.
+    static boolean moveKey(Long2ReferenceMap<Object> sections, long old, long target, Object node) {
+        if (old == target || node == null || sections.defaultReturnValue() != null
+                || !sections.remove(old, node)) return false;
+        if (sections.putIfAbsent(target, node) == null) return true;
+        sections.put(old, node);
+        return false;
+    }
+
     public void translate(MethodHandles.Lookup lookup, Object manager, ClientLevel world,
                           Long2ReferenceMap<Object> sections, int x, int z) {
         int minY = world.getMinSection();
@@ -101,14 +112,12 @@ public final class SodiumAirGraph {
             if (!idle(hooks.empty, section.ringworld$airInfo(), section.ringworld$owner(), owner,
                     node.getLastSubmittedFrame(), region, column[i].hasOnlyAir())) continue;
             long target = SectionPos.asLong(tx, minY + i, tz);
-            if (sections.containsKey(target)) continue;
             try {
                 // The region and local index are invariant under aligned translation.
                 // Retirement of a neighbour still disconnects its direct back-link.
-                sections.remove(old);
+                if (!moveKey(sections, old, target, value)) continue;
                 node.ringworld$translateAir(tx, tz);
                 region.ringworld$anchorAt(tx, tz);
-                sections.put(target, value);
                 if (reconnect(tx, tz, node.getAdjacentMask())) hooks.connect.invokeExact(manager, value);
             } catch (Throwable failure) {
                 throw new IllegalStateException("Cannot translate Sodium air node", failure);
