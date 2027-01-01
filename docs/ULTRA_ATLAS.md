@@ -82,6 +82,17 @@ finishes can still lose progress. A committed cache keeps its original path
 and format. An exact cache hit wins. After a successful complete write the
 client removes the partial file.
 
+If no partial exists, a complete one-block cache can still help after a
+server rollback, an independently edited copy at the same revision, or a
+gap beyond the 32-revision repair history. This requires the optional
+resume channel, chunk-aligned tiles and the existing repair memory budget.
+The cache worker reads the matching world and layout once. It clears one
+group and resets the revision on the private copy so even identical samples
+with a different revision require live data and a final proof. Only groups
+the server confirms can enter the visible grid. The committed file stays
+intact. Exact hits remain available. On this port recent older revisions within
+the 32-revision window still use the ordinary cold path.
+
 The client reads its partial file on the cache worker, validates the world,
 dimensions, sampling step and file contents, and offers only groups of 32
 complete tiles in canonical coordinate order. The offer is bounded to 18,432
