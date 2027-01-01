@@ -83,6 +83,44 @@ class RingAtlasResumeTest {
         }
     }
 
+    @Test void offWorldSubscriptionUsesCanonicalBatchesAndRetainsLateReceipts() throws IOException {
+        var atlas = full();
+        var copy = partial(atlas);
+        var offer = RingAtlasResume.prepare(copy);
+        var selected = RingAtlasResume.select(atlas, offer);
+        assertTrue(RingAtlasResume.retain(copy, offer, selected));
+        // No player-relative tile order is available until the Overworld loads.
+        var stream = new RingTerrainAtlasServer.ClientStream(null, atlas, -1, null);
+        assertTrue(stream.canBatch(atlas));
+        assertFalse(new RingTerrainAtlasServer.ClientStream(null, atlas, 12).canBatch(atlas));
+        assertEquals(512, stream.resume(selected));
+        var tx = new RingAtlasTransfer(atlas.worldHash());
+        var sent = new ArrayList<dev.ringworld.net.RingAtlasBatchPayload>();
+        for (int tick = 0; tick < 40; tick++) {
+            var state = tx.tick(atlas, stream, sent::add, 1, Runnable::run);
+            if (state == RingAtlasTransfer.Status.FINISHED) break;
+            assertEquals(RingAtlasTransfer.Status.BUSY, state);
+            for (var packet : sent) {
+                RingAtlasBatch.apply(copy, packet.data());
+                if (packet.sequence() == 1) {
+                    // No delivery ticks run away from the Overworld. Only the
+                    // in-flight receipt can release this slot while away.
+                    atlas.putCell(0, 0, 191, 0x123456);
+                    stream.queueChange(new TileCoordinate(0, 0));
+                }
+                tx.receipt(new RingAtlasBatchReceipt(packet.worldHash(), packet.stream(),
+                        packet.sequence(), true));
+            }
+            sent.clear();
+        }
+        assertEquals(RingAtlasTransfer.Status.FINISHED,
+                tx.tick(atlas, stream, p -> fail("unexpected replay"), 1, Runnable::run));
+        assertTrue(copy.isComplete());
+        assertFalse(stream.hasTiles());
+        assertEquals(9, tx.sent());
+        assertEquals(atlas.contentFingerprint(), copy.contentFingerprint());
+    }
+
     @Test void partialSaveNeverReplacesCommittedCache(@TempDir Path directory) throws Exception {
         Path path = directory.resolve("world.rwat.gz");
         Path side = RingAtlasCacheWriter.partialPath(path);
