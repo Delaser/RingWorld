@@ -2,6 +2,7 @@ package dev.ringworld.server;
 
 import dev.ringworld.net.RingAtlasBatchPayload;
 import dev.ringworld.net.RingAtlasBatchReceipt;
+import dev.ringworld.server.RingAtlasPregenerationService.TileCoordinate;
 import dev.ringworld.world.RingAtlasBatch;
 import dev.ringworld.world.RingTerrainAtlas;
 
@@ -14,7 +15,7 @@ import java.util.function.Consumer;
  * A position leaves the initial bitset at capture, so any later edit is
  * queued behind that capture, even if a later deflate finishes first. */
 final class RingAtlasTransfer {
-    enum Status { BUSY, FINISHED, FALLBACK }
+    enum Status { BUSY, ORDINARY, FINISHED, FALLBACK }
     static final int WINDOW = 12;
     static final int BURST = 4;
     static final int STALL_TICKS = 200;
@@ -35,6 +36,10 @@ final class RingAtlasTransfer {
     private final int id = SERIAL.incrementAndGet();
     private final ArrayDeque<CompletableFuture<byte[]>> ready = new ArrayDeque<>();
     private final ArrayDeque<Integer> outstanding = new ArrayDeque<>();
+    // One entry per sent or prepared batch, in wire order. Retain at most
+    // WINDOW * CAPACITY coordinates, never the pinned pages or encoded bytes.
+    private final ArrayDeque<TileCoordinate[]> pending = new ArrayDeque<>();
+    private boolean draining;
     private int sent, received, bytesInFlight, idle;
     private boolean failed;
     private long wireBytes;
@@ -48,6 +53,7 @@ final class RingAtlasTransfer {
                 || outstanding.isEmpty()) return;
         if (!receipt.accepted()) { failed = true; return; }
         bytesInFlight -= outstanding.removeFirst();
+        if (!draining) pending.removeFirst();
         received++;
         idle = 0;
     }
@@ -64,9 +70,30 @@ final class RingAtlasTransfer {
 
     Status tick(RingTerrainAtlas atlas, RingTerrainAtlasServer.ClientStream stream,
                 Consumer<RingAtlasBatchPayload> send, int burst, Executor worker) {
-        int timeout = received > 0 && !outstanding.isEmpty() ? ACTIVE_STALL_TICKS : STALL_TICKS;
-        if (failed || hash != atlas.worldHash() || !atlas.isComplete() || ++idle > timeout) {
-            return Status.FALLBACK;
+        if (failed || hash != atlas.worldHash() || !atlas.isComplete()) return Status.FALLBACK;
+        if (draining) {
+            // Ordinary delivery can finish on its own. Never open a second
+            // batch window while the client is still applying the first.
+            if (!stream.hasInitial()) return Status.FINISHED;
+            if (!outstanding.isEmpty()) return Status.ORDINARY;
+            draining = false;
+        }
+        boolean active = received > 0 && !outstanding.isEmpty();
+        if (++idle > (active ? ACTIVE_STALL_TICKS : STALL_TICKS)) {
+            if (!active) return Status.FALLBACK;
+            // Keep acknowledged tiles. Re-read all uncertain positions live,
+            // including edits captured by jobs that have not finished. Late
+            // compressor completions must never overwrite that newer data.
+            for (var batch : pending) {
+                for (var tile : batch) {
+                    if (tile == null) break;
+                    stream.queueChange(tile);
+                }
+            }
+            pending.clear();
+            ready.clear();
+            draining = true;
+            return Status.ORDINARY;
         }
         int bytes = 0;
         for (int i = 0; i < burst && !ready.isEmpty(); i++) {
@@ -94,10 +121,12 @@ final class RingAtlasTransfer {
             boolean submitted = false;
             try {
                 var block = new RingAtlasBatch.Writer();
+                var positions = new TileCoordinate[RingAtlasBatch.CAPACITY];
                 while (block.size() < RingAtlasBatch.CAPACITY && stream.hasInitial()) {
                     boolean normal = changes < RingTerrainAtlasServer.STREAM_TILES_PER_TICK;
                     var tile = normal ? stream.nextTile() : stream.nextInitial();
                     if (stream.tookChange()) changes++;
+                    positions[block.size()] = tile;
                     block.add(atlas, tile.x(), tile.z());
                 }
                 ready.addLast(CompletableFuture.supplyAsync(() -> {
@@ -105,6 +134,7 @@ final class RingAtlasTransfer {
                     finally { SLOTS.release(); }
                 }, worker));
                 submitted = true;
+                pending.addLast(positions);
             } catch (RejectedExecutionException unavailable) {
                 return Status.FALLBACK;
             } finally {
