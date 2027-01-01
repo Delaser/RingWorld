@@ -22,6 +22,14 @@ The [RingWorld comments](https://www.curseforge.com/minecraft/mc-mods/ringworld/
 
 The explosion crash reported with RingWorld alone is tracked in [#301](https://github.com/Delaser/RingWorld/issues/301). The [compatibility umbrella](https://github.com/Delaser/RingWorld/issues/98) covers broader interoperability.
 
+On 26.4 and 26.4.1 the Iris terrain adapter uses the loaded terrain fade for the
+solid and cutout passes when their vertex and fragment shaders link directly.
+The fade uses the flat camera-relative position and the same ordered threshold as
+stock rendering. It needs a complete Atlas on both sides of the texture transition,
+a dry camera and active shader support. Shadow, translucent and tessellated programs
+retain their original coverage. To check a pack, pan across distant trees against
+the sky and inspect the near edge of a rim with the same render distance and weather.
+
 For new work, keep projection, fog, handoff, water and visibility decisions shared. Compose with existing shader reads and preserve the active provider's material. Use a renderer-specific adapter only to translate an actual difference in inputs or pass lifecycle. The Iris interface exposes separate geometry and shadow passes. A candidate should project the same canonical position in both, keep block coordinates available for material sampling, and compare shadow alignment under motion. [Geometry passes](https://shaders.properties/current/reference/programs/gbuffers/) · [Coordinate spaces](https://shaders.properties/current/how-to/coordinate_spaces/)
 
 The November investigation traced the Atlas from its sky draw to the finished frame. The frame captures below distinguish a valid sky target from the separate buffers a deferred shader pack uses to light terrain.

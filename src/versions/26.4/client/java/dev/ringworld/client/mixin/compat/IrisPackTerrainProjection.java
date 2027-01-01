@@ -5,9 +5,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 import dev.ringworld.client.RingShaderSupport;
+import dev.ringworld.client.render.IrisTerrainCoverage;
 import dev.ringworld.client.render.RingShaderContract;
 
 import net.irisshaders.iris.pipeline.programs.ExtendedShader;
+import net.irisshaders.iris.pipeline.transform.PatchShaderType;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -26,12 +28,12 @@ abstract class IrisPackTerrainProjection {
     @Unique private static boolean ringworld$reportedDecoder;
 
     @Unique
-    private static String ringworld$projection() {
+    private static String ringworld$include(String file) {
         // A mixed-in class belongs to Iris on a modular loader. Resolve the actual RingWorld asset
         // through Minecraft.
         var path =
                 net.minecraft.resources.Identifier.fromNamespaceAndPath(
-                        "ringworld", "shaders/include/projection.glsl");
+                        "ringworld", "shaders/include/" + file);
         try (var in =
                 net.minecraft.client.Minecraft.getInstance()
                         .getResourceManager()
@@ -39,20 +41,32 @@ abstract class IrisPackTerrainProjection {
                         .open()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            com.mojang.logging.LogUtils.getLogger().warn("Could not load the RingWorld projection for this shader pack", e);
+            com.mojang.logging.LogUtils.getLogger().warn("Could not load the RingWorld shader include {}", file, e);
             return null;
         }
     }
 
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)
-    private static java.util.Map<net.irisshaders.iris.pipeline.transform.PatchShaderType, String> ringworld$stages(
-            java.util.Map<net.irisshaders.iris.pipeline.transform.PatchShaderType, String> stages,
+    private static java.util.Map<PatchShaderType, String> ringworld$stages(
+            java.util.Map<PatchShaderType, String> stages,
             @Local(argsOnly = true) String name) {
-        var key = net.irisshaders.iris.pipeline.transform.PatchShaderType.VERTEX;
+        var key = PatchShaderType.VERTEX;
         String old = stages.get(key);
         String vertex = ringworld$curve(old, name);
         if (vertex == old) return stages;
         var copy = new java.util.EnumMap<>(stages);
+        // Some Iris maps include null entries for all three intermediate stages.
+        if (IrisTerrainCoverage.supported(name)
+                && stages.get(PatchShaderType.GEOMETRY) == null
+                && stages.get(PatchShaderType.TESS_CONTROL) == null
+                && stages.get(PatchShaderType.TESS_EVAL) == null) {
+            var pair = IrisTerrainCoverage.pair(vertex, stages.get(PatchShaderType.FRAGMENT),
+                    ringworld$include("material.glsl"));
+            if (pair != null) {
+                vertex = pair.vertex();
+                copy.put(PatchShaderType.FRAGMENT, pair.fragment());
+            }
+        }
         copy.put(key, vertex);
         return copy;
     }
@@ -64,7 +78,7 @@ abstract class IrisPackTerrainProjection {
                 && vertex != null) {
             var decode = ringworld$decoded.matcher(vertex);
             if (decode.find() && !vertex.contains("ring_project_position")) {
-                String projection = ringworld$projection();
+                String projection = ringworld$include("projection.glsl");
                 if (projection == null) return vertex;
                 String flat = decode.group(1);
                 String decl = "vec4 ringworldProjectLocal(vec4 local);\n";
