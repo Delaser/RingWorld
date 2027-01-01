@@ -36,21 +36,37 @@ import net.minecraft.resources.Identifier;
 
 /** 26.3 GPU ABI calls isolated from the shared surface/atlas implementation. */
 public final class RingSurfaceGpu {
-    private static final RenderPipeline PIPELINE = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath("ringworld", "pipeline/textured_ring_surface"))
-            .withVertexShader(Identifier.fromNamespaceAndPath("ringworld", "core/ring_surface"))
-            .withFragmentShader(Identifier.fromNamespaceAndPath("ringworld", "core/ring_surface"))
-            .withShaderDefine("RINGWORLD_REVERSED_DEPTH")
-            // MATRICES_PROJECTION already contains DynamicTransforms as well
-            // as Projection. Adding DYNAMIC_TRANSFORMS duplicates that name.
-            .withBindGroupLayout(BindGroupLayouts.FOG)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER2)
-            .withBindGroupLayout(com.mojang.renderpearl.api.pipeline.BindGroupLayout.builder().withUniform("Sampler3", com.mojang.renderpearl.api.pipeline.UniformType.COMBINED_IMAGE_SAMPLER).build())
-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT)).withCull(false)
-            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+    private static final RenderPipeline PIPELINE = createPipeline(GpuFormat.RGBA8_UNORM);
+    private static final java.util.EnumMap<GpuFormat, RenderPipeline> LIT_PIPELINES =
+            new java.util.EnumMap<>(GpuFormat.class);
+
+    // In 26.3 the color format belongs to the pipeline itself. A pack can use
+    // an HDR scene target and select a different format after a reload.
+    static RenderPipeline pipelineFor(GpuFormat format) {
+        return format == GpuFormat.RGBA8_UNORM ? PIPELINE
+                : LIT_PIPELINES.computeIfAbsent(format, RingSurfaceGpu::createPipeline);
+    }
+
+    private static RenderPipeline createPipeline(GpuFormat format) {
+        String location = "pipeline/textured_ring_surface";
+        if (format != GpuFormat.RGBA8_UNORM) location += "_" + format.name().toLowerCase(java.util.Locale.ROOT);
+        return RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+                .withLocation(Identifier.fromNamespaceAndPath("ringworld", location))
+                .withVertexShader(Identifier.fromNamespaceAndPath("ringworld", "core/ring_surface"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath("ringworld", "core/ring_surface"))
+                .withShaderDefine("RINGWORLD_REVERSED_DEPTH")
+                // MATRICES_PROJECTION already contains DynamicTransforms as well
+                // as Projection. Adding DYNAMIC_TRANSFORMS duplicates that name.
+                .withBindGroupLayout(BindGroupLayouts.FOG)
+                .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
+                .withBindGroupLayout(BindGroupLayouts.SAMPLER2)
+                .withBindGroupLayout(com.mojang.renderpearl.api.pipeline.BindGroupLayout.builder().withUniform("Sampler3", com.mojang.renderpearl.api.pipeline.UniformType.COMBINED_IMAGE_SAMPLER).build())
+                .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT),
+                        format, ColorTargetState.WRITE_ALL)).withCull(false)
+                .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
+                .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+    }
 
     private static final boolean PHASE_TARGET = IrisProgramLayout.mapped(RingSurfaceGpu.class.getClassLoader());
 
@@ -134,7 +150,10 @@ public final class RingSurfaceGpu {
         GpuTextureView depth = target.getDepthTextureView();
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         try (RenderPass pass = encoder.createRenderPass(() -> "RingWorld textured surface", color, Optional.empty(), depth, OptionalDouble.empty())) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE)); RenderSystem.bindDefaultUniforms(pass); pass.setUniform("DynamicTransforms", transforms);
+            RenderPipeline pipeline = deferred && PHASE_TARGET ? pipelineFor(color.texture().getFormat()) : PIPELINE;
+            pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", transforms);
             if (alternateUniforms != null) pass.setUniform(RingShaderContract.UNIFORM, alternateUniforms);
             pass.setUniform("Sampler0", current, RenderSystem.getSamplerCache().getSampler(AddressMode.REPEAT, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, true));
             pass.setUniform("Sampler1", previous, RenderSystem.getSamplerCache().getSampler(AddressMode.REPEAT, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, true));

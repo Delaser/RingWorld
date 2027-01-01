@@ -71,6 +71,25 @@ final class IrisFrameBindingTest {
                 "liveFadeStartBlocks", "liveFadeEndBlocks", "glUniform4f")));
     }
 
+    @Test
+    void phaseDrawSelectsAPipelineByActualTextureFormat() throws IOException {
+        var node = new ClassNode(Opcodes.ASM9);
+        try (var bytes = getClass().getClassLoader().getResourceAsStream(
+                "dev/ringworld/client/render/RingSurfaceGpu.class")) {
+            assertNotNull(bytes);
+            new ClassReader(bytes).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        }
+        var draw = node.methods.stream().filter(m -> m.name.equals("drawNow")).findFirst().orElseThrow();
+        var calls = new ArrayList<String>();
+        for (var instruction : draw.instructions) {
+            if (instruction instanceof MethodInsnNode call) calls.add(call.name);
+        }
+        assertTrue(calls.indexOf("litColor") >= 0);
+        assertTrue(calls.indexOf("litColor") < calls.indexOf("getFormat"));
+        assertTrue(calls.indexOf("getFormat") < calls.indexOf("pipelineFor"));
+        assertTrue(calls.indexOf("pipelineFor") < calls.indexOf("setPipeline"));
+    }
+
     private static Stream<AnnotationNode> annotations(List<AnnotationNode> list) {
         return list == null ? Stream.empty() : list.stream();
     }
