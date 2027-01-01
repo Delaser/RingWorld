@@ -32,6 +32,7 @@ public final class SodiumMeshBridge {
         int getChunkY();
         int getChunkZ();
         Object ringworld$meshInfo();
+        Object ringworld$airInfo();
         void ringworld$refreshMesh();
         void ringworld$own(LevelChunk owner);
         LevelChunk ringworld$owner();
@@ -85,6 +86,7 @@ public final class SodiumMeshBridge {
         final RingChartShift shift;
         LongCollection loads, ready;
         int installed;
+        SodiumAirGraph air;
 
         Batch(ClientLevel level, Ready tracker, RingChartShift shift) {
             this.level = new WeakReference<>(level);
@@ -155,7 +157,11 @@ public final class SodiumMeshBridge {
         batch.ready = batch.tracker.get().getReadyChunks();
         active = batch;
         try {
-            transfer(batch.shift, unloads, loads, remove, add);
+            transfer(batch.shift, unloads, loads, remove, add, () -> {
+                if (unloads.size() == loads.size() && loads.size() == batch.ready.size()) {
+                    batch.air = new SodiumAirGraph(batch.shift, unloads, loads, batch.ready);
+                }
+            });
             installed = active == batch && batch.installed > 0 && batch.slots.isEmpty();
         } finally {
             active = null;
@@ -174,6 +180,15 @@ public final class SodiumMeshBridge {
     // 8x8 region before reusing its slots. No old/new graph edges may touch.
     static void transfer(RingChartShift shift, LongCollection unloads, LongCollection loads,
                          Consumer<LongCollection> remove, Consumer<LongCollection> add) {
+        transfer(shift, unloads, loads, remove, add, () -> { });
+    }
+
+    static SodiumAirGraph air(ClientLevel level) {
+        return active != null && active.level.refersTo(level) ? active.air : null;
+    }
+
+    private static void transfer(RingChartShift shift, LongCollection unloads, LongCollection loads,
+                                 Consumer<LongCollection> remove, Consumer<LongCollection> add, Runnable disjoint) {
         if (unloads.size() >= 128 && loads.size() >= 128 && aligned(shift)) {
             var groups = new Long2ObjectOpenHashMap<Region>();
             int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
@@ -195,6 +210,7 @@ public final class SodiumMeshBridge {
             }
             if (Math.abs(shift.chunkX()) > (long) maxX - minX + 1
                     || Math.abs(shift.chunkZ()) > (long) maxZ - minZ + 1) {
+                disjoint.run();
                 for (Region region : groups.values()) {
                     if (!region.before.isEmpty()) remove.accept(region.before);
                     if (!region.after.isEmpty()) add.accept(region.after);
