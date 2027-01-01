@@ -153,7 +153,9 @@ public final class SodiumAirGraph {
                 return null;
             }
             if (!(selected instanceof Storage storage)) return null;
-            return new Hooks(info.getField("EMPTY").get(null), storage,
+            var empty = info.getField("EMPTY");
+            if (!java.lang.reflect.Modifier.isStatic(empty.getModifiers()) || empty.getType() != info) return null;
+            return new Hooks(empty.get(null), storage,
                     lookup.findVirtual(lookup.lookupClass(), "connectNeighborNodes", MethodType.methodType(void.class, section))
                             .asType(MethodType.methodType(void.class, Object.class, Object.class)));
         }

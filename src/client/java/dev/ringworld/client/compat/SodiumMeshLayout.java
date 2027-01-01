@@ -30,6 +30,7 @@ final class SodiumMeshLayout {
             return count(unique(manager, "updateSectionInfo"), tree, "remove", "(L" + SECTION + ";)V") == 1
                     && count(unique(manager, "updateSectionInfo"), BASE + "RenderSectionFlags", "isInvisible", "(I)Z") == 1
                     && queueLayout(queue)
+                    && airMetadata(read(loader, BASE + "map/ChunkTracker"), read(loader, INFO))
                     && hasField(manager, "renderSections", "L" + storage + ";", true)
                     && count(unique(manager, "onSectionAdded"), storage, "hasSectionConsistent", "(J)Z") == 1
                     && count(unique(manager, "onSectionAdded"), storage, "queuePut", "(JL" + SECTION + ";)V") == 1
@@ -54,6 +55,16 @@ final class SodiumMeshLayout {
         int flags = Opcodes.ACC_FINAL | Opcodes.ACC_STATIC;
         return node.fields.stream().anyMatch(f -> f.name.equals(name) && f.desc.equals(descriptor)
                 && (f.access & flags) == (immutable ? Opcodes.ACC_FINAL : 0));
+    }
+
+    // The bridge copies the removal set before dispatch. A list with
+    // repeated coordinates would invalidate the resident-column count.
+    static boolean airMetadata(ClassNode tracker, ClassNode info) {
+        String set = "Lit/unimi/dsi/fastutil/longs/LongSet;";
+        int flags = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL;
+        return hasField(tracker, "unloadQueue", set, true) && hasField(tracker, "loadQueue", set, true)
+                && info.fields.stream().anyMatch(f -> f.name.equals("EMPTY") && f.desc.equals("L" + INFO + ";")
+                && (f.access & flags) == flags);
     }
 
     static boolean queueLayout(ClassNode queue) {

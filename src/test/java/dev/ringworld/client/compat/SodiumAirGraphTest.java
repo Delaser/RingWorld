@@ -93,6 +93,29 @@ class SodiumAirGraphTest {
         assertFalse(SodiumMeshLayout.airGraph(new ClassLoader(null) { }));
     }
 
+    @Test void airMetadataRequiresSetEventsAndStaticTypedEmptySentinel() {
+        var tracker = new ClassNode();
+        var info = new ClassNode();
+        String set = "Lit/unimi/dsi/fastutil/longs/LongSet;";
+        for (String name : new String[] { "loadQueue", "unloadQueue" }) {
+            tracker.fields.add(new FieldNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, name, set, null, null));
+        }
+        var empty = new FieldNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL, "EMPTY",
+                "Lnet/caffeinemc/mods/sodium/client/render/chunk/data/BuiltSectionInfo;", null, null);
+        info.fields.add(empty);
+        assertTrue(SodiumMeshLayout.airMetadata(tracker, info));
+        for (var field : tracker.fields) {
+            field.desc = "Lit/unimi/dsi/fastutil/longs/LongArrayList;";
+            assertFalse(SodiumMeshLayout.airMetadata(tracker, info));
+            field.desc = set;
+        }
+        empty.access &= ~Opcodes.ACC_STATIC;
+        assertFalse(SodiumMeshLayout.airMetadata(tracker, info));
+        empty.access |= Opcodes.ACC_STATIC;
+        empty.desc = "Ljava/lang/Object;";
+        assertFalse(SodiumMeshLayout.airMetadata(tracker, info));
+    }
+
     @Test void cannotTranslateAnActiveOrUnflushedTable() {
         for (int mask = 0; mask < 8; mask++) {
             assertEquals(mask == 0, SodiumAirGraph.available(

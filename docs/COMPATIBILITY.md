@@ -600,8 +600,9 @@ maps to a ready new column in a separate coordinate range. The section
 table must be complete with no active reader or queued changes. Each
 retained node belongs to the same chunk, still contains only air and has
 never entered Sodium's build queue. Other nodes follow the usual removal
-and addition callbacks. An unknown storage layout disables this shortcut
-independently of graphics allocation reuse.
+and addition callbacks. This shortcut requires set-based queues and a
+static empty-section marker of the expected type. An unknown layout
+disables this shortcut independently of graphics allocation reuse.
 
 RingWorld requests an immediate terrain update if the renderer reloads,
 if the transfer restores no allocations or if the layout fails the
