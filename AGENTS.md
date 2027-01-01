@@ -164,6 +164,13 @@ The six `6ee5bd56` 1.4 JARs predate this fix and are on publication hold.
 Do not reuse their full-suite PASS to qualify replacements.
 
 
+During a multiplayer transfer keep the interrupted download separate from
+the committed cache. Only server-verified canonical groups can skip the
+initial stream. Preserve subsequent edits, the ordered revision and final
+fingerprint check, the cold fallback and optional-channel compatibility.
+Preserve per-group fingerprints through snapshot, invalidation and sliced
+checkpoint repair. See [Atlas downloads](docs/ULTRA_ATLAS.md#resuming-a-remote-atlas).
+
 For complete one-block grids the server freezes the page directory and coverage
 counters at request time. Later writes must detach shared pages and remain dirty.
 Do not recycle this snapshot as a private buffer. Incomplete and coarser grids
@@ -1862,9 +1869,10 @@ version numbers.
   16,384-block default retains the atlas's eight-block height spacing; do not
   reduce it to the old visibly faceted 512-segment production mesh without a
   replacement visual/resource review.
-- `RingSurfaceMesh` owns the shared atlas mesh lattice. The GPU uses an
-  unindexed triangle list, but every repeated interior boundary vertex must
-  originate from that one lattice rather than a second atlas sample. Keep the
+- `RingSurfaceMesh` owns the shared atlas mesh lattice. The builder emits a
+  triangle list. GPU pages use compact 16-bit indices when they fit and
+  save space, with raw triangles as the fallback. Every repeated interior
+  boundary vertex must originate from that same lattice sample. Keep the
   physical X=0/C position exact while retaining distinct U=0/1 texture
   coordinates at that periodic seam, and preserve the focused
   production/safe-small continuity tests when changing mesh layout, height

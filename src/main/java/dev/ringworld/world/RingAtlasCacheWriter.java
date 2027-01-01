@@ -29,11 +29,40 @@ public final class RingAtlasCacheWriter {
 
     RingAtlasCacheWriter(Executor executor) { this.executor = executor; }
 
+    /** An interrupted grid is never a usable committed cache. One sibling per world. */
+    public static Path partialPath(Path cache) {
+        return cache.resolveSibling(cache.getFileName() + ".part");
+    }
+
+    private final java.util.Map<Path, CompletableFuture<Void>> partials = new java.util.HashMap<>();
+
+    public synchronized CompletableFuture<Void> interrupted(Path cache, RingTerrainAtlas atlas) {
+        if (atlas.isComplete()) throw new IllegalArgumentException("Expected a partial download");
+        Path target = partialPath(cache.toAbsolutePath().normalize());
+        var saved = submit(target, atlas);
+        partials.put(target, saved);
+        saved.whenComplete((done, error) -> {
+            synchronized (this) { partials.remove(target, saved); }
+        });
+        return saved;
+    }
+
+    /** Only the cache reader waits, and only for this world's pending checkpoint. */
+    public void awaitPartial(Path cache) {
+        CompletableFuture<Void> pendingWrite;
+        synchronized (this) {
+            pendingWrite = partials.get(partialPath(cache.toAbsolutePath().normalize()));
+        }
+        if (pendingWrite != null) pendingWrite.handle((ignored, failure) -> null).join();
+    }
+
     public CompletableFuture<Void> submit(Path path, RingTerrainAtlas atlas) {
         Path target = path.toAbsolutePath().normalize();
         RingTerrainAtlas snapshot = atlas.snapshot();
         synchronized (this) {
-            Write previous = pending.get(target);
+            // Preserve submission order between a cache and its partial sibling
+            // even when a pending write is replaced.
+            Write previous = pending.remove(target);
             CompletableFuture<Void> completion = previous == null
                     ? new CompletableFuture<>() : previous.completion();
             pending.put(target, new Write(snapshot, completion));
@@ -67,6 +96,13 @@ public final class RingAtlasCacheWriter {
             event.begin();
             try {
                 write.snapshot().save(path);
+                if (write.snapshot().isComplete()) {
+                    try {
+                        java.nio.file.Files.deleteIfExists(partialPath(path));
+                    } catch (java.io.IOException ignored) {
+                        // A stale candidate cannot override a complete hit.
+                    }
+                }
                 event.success = true;
                 write.completion().complete(null);
             } catch (Exception exception) {

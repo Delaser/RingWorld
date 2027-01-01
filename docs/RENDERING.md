@@ -106,6 +106,13 @@ and bounded patches separately. Both sides of an active fade stay intact.
 Only publish complete resources. Unchanged packed mesh pages transfer
 ownership at publication after matching shape and a 128-bit content hash.
 
+The page compactor reads each 24-byte vertex as three native-order words
+from a slice of the existing triangle buffer. Absolute reads and writes
+preserve the caller's position, limit and byte order even at unaligned
+offsets. The compact stream retains first-use order and 16-bit indices.
+If a page exceeds the index limit or gains no space, expansion runs in
+reverse order to restore the original triangles before upload.
+
 The mesh builder samples the height and layer grid in one pass. A comparison
 with the preceding builder matched 20,923,920 vertices over 240 cases.
 Wall generation streams paired rim rows through the mip chain and shares

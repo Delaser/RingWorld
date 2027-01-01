@@ -1,11 +1,8 @@
 package dev.ringworld.client.render;
 
-import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
-
-import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 
 /** Worker-side compaction of an already packed POSITION_TEX_COLOR triangle list.
  * Offsets used by layer culling remain offsets in the original triangle order. */
@@ -43,7 +40,6 @@ final class RingSurfacePageIndices {
         int[] counts = new int[Math.ceilDiv(vertices, PAGE_VERTICES)];
         if (vertices == 0 || stride != STRIDE) return counts;
         ByteBuffer bytes = data.slice().order(ByteOrder.nativeOrder());
-        MemorySegment packed = MemorySegment.ofBuffer(bytes);
         int maxUnique = Math.min(vertices, MAX_UNIQUE);
         // Slot zero means empty. A 16-bit slot holds the one-based index of
         // every supported vertex, including the last one (0xffff).
@@ -58,25 +54,25 @@ final class RingSurfacePageIndices {
             int scanned = 0;
             for (; scanned < length; scanned++) {
                 int origin = base + scanned * stride;
-                long a = packed.get(JAVA_LONG_UNALIGNED, origin);
-                long b = packed.get(JAVA_LONG_UNALIGNED, origin + 8);
-                long c = packed.get(JAVA_LONG_UNALIGNED, origin + 16);
+                long a = bytes.getLong(origin);
+                long b = bytes.getLong(origin + 8);
+                long c = bytes.getLong(origin + 16);
                 long hash = (a ^ Long.rotateLeft(b, 21) ^ Long.rotateLeft(c, 43)) * 0x9e3779b97f4a7c15L;
                 int slot = (int)(hash ^ (hash >>> 32)) & (table.length - 1);
                 while (table[slot] != 0) {
                     int previous = base + (Short.toUnsignedInt(table[slot]) - 1) * stride;
-                    if (packed.get(JAVA_LONG_UNALIGNED, previous) == a
-                            && packed.get(JAVA_LONG_UNALIGNED, previous + 8) == b
-                            && packed.get(JAVA_LONG_UNALIGNED, previous + 16) == c) break;
+                    if (bytes.getLong(previous) == a
+                            && bytes.getLong(previous + 8) == b
+                            && bytes.getLong(previous + 16) == c) break;
                     slot = (slot + 1) & (table.length - 1);
                 }
                 if (table[slot] == 0) {
                     if (unique == MAX_UNIQUE) break;
                     // In first-use order the destination cannot pass the current source.
                     int dest = base + unique * stride;
-                    packed.set(JAVA_LONG_UNALIGNED, dest, a);
-                    packed.set(JAVA_LONG_UNALIGNED, dest + 8, b);
-                    packed.set(JAVA_LONG_UNALIGNED, dest + 16, c);
+                    bytes.putLong(dest, a);
+                    bytes.putLong(dest + 8, b);
+                    bytes.putLong(dest + 16, c);
                     table[slot] = (short)++unique;
                 }
                 indices[scanned] = (short)(Short.toUnsignedInt(table[slot]) - 1);
@@ -89,7 +85,7 @@ final class RingSurfacePageIndices {
                     int src = base + Short.toUnsignedInt(indices[i]) * stride;
                     int dst = base + i * stride;
                     for (int j = 0; j < stride; j += Long.BYTES) {
-                        packed.set(JAVA_LONG_UNALIGNED, dst + j, packed.get(JAVA_LONG_UNALIGNED, src + j));
+                        bytes.putLong(dst + j, bytes.getLong(src + j));
                     }
                 }
                 continue;

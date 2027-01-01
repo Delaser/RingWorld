@@ -53,9 +53,10 @@ abstract class MinecraftMixin {
         RingSurfaceTextureRenderer.clear();
     }
 
-    /** Menu rendering does not reach either loader's level-render callback. */
+    /** Sample after terrain job submission. Menu tests also need frames without a level. */
     @Inject(method = "renderFrame", at = @At("TAIL"))
-    private void ringworld$recordCreationUiTestFrame(boolean advanceGameTime, CallbackInfo ci) {
+    private void ringworld$finishFrame(boolean advanceGameTime, CallbackInfo ci) {
+        RingSurfaceTextureRenderer.observeArrivalAtFrameEnd((Minecraft) (Object) this);
         RingWorldCreationUiTestClient.frameRendered();
     }
 }

@@ -85,6 +85,50 @@ server waits up to 400 ticks from the last acknowledgement. A rejection
 still triggers ordinary replay immediately. Only a drained transfer and
 subsequent pending edits can advance the committed revision.
 
+### Resuming a remote Atlas
+
+After a connection drops during a batch download, the client can save useful
+progress in a separate `.rwat.gz.part` file. Normal disconnect and network
+loss run the save hook. Killing the process or losing power before the write
+finishes can still lose progress. A committed cache keeps its original path
+and format. An exact cache hit wins. After a successful complete write the
+client removes the partial file.
+
+The client reads its partial file on the cache worker, validates the world,
+dimensions, sampling step and file contents, and offers only groups of 32
+complete tiles in canonical coordinate order. The offer is bounded to 18,432
+bytes of group data. The server compares fingerprints against the current
+live grid before omitting any tiles. It retains no per-player history between
+connections. A changed group streams again.
+For one-block samples aligned with chunks, the client can clear up to 256
+changed groups by updating the counters once per tile. Other layouts allow
+eight groups of individual cell updates. These limits bound render-thread
+work. Exceeding the applicable limit, an invalid offer or no verified groups
+triggers an ordinary full download. Any edits that arrive after the comparison still join the ordinary update queue.
+
+A change of dimension pauses delivery while the player is away. Receipts for
+already sent batches still count against that player's Overworld stream.
+Joining in the Nether or End uses canonical tile order and the same resume
+checks. Delivery continues when the player returns to the Overworld.
+
+While the grid is incomplete, the surface worker yields between groups of
+whole rows (about 131,072 texels on Large). This gives the JVM opportunities
+to service pending safepoints during a long preview rebuild. It does not
+publish partial images or change the sampling resolution.
+
+The client displays retained groups only after the server selects them.
+The first commit requires all samples, a revision at least as new as the
+selection and the exact fingerprint of the final server grid. A mismatch
+requests a fresh transfer. A second disconnect can save the newly received
+groups. The two optional messages are `terrain_atlas_resume_v1` and
+`terrain_atlas_resume_result_v1`. Peers without resume support keep their
+existing subscription and transfer paths. Integrated server handoff, Atlas
+world saves, Ultra detail requests and the default graphics settings are
+unchanged.
+
+
+### Ultra detail requests
+
 Only Ultra clients request the additional data. The server validates the world
 and proximity, shares samples across overlapping windows and retires unused
 subscriptions. It reads loaded chunks on the owning tick and previously saved
