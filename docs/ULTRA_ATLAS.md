@@ -51,6 +51,28 @@ each consumed group before packing a replacement. A world change also
 queues cleanup of unfinished groups on that worker. The render thread
 retains ownership of GPU buffers and the existing per-frame upload budget.
 
+## Remote Atlas transfers
+
+When both peers support batch transfers, a complete dense Atlas can stream
+as losslessly compressed groups of up to 64 tiles. The owner pins the selected
+16-cell rows on copy-on-write pages. Compressor workers read only those pinned
+rows. Each thread reuses private scratch buffers and copies exactly the used
+compressed prefix to each outgoing packet. The receiver checks the full batch
+before applying any cell and acknowledges only after application.
+
+The server keeps at most 12 outstanding or prepared batches per player. The
+in-flight budget is 192 KiB, with one oversized batch allowed on an empty
+window. An idle transfer falls back to ordinary tiles after 200 server ticks.
+If a batch was already acknowledged and another receipt is outstanding, the
+server waits up to 400 ticks from the last acknowledgement. It then
+keeps verified progress and requeues only the unconfirmed window (at most
+12 × 64 positions, including any unfinished jobs) for live reads alongside
+the remaining tiles and edits. Ordinary tiles continue at the normal rate.
+Batches can resume on the same connection only after every outstanding
+receipt arrives in order. If receipts never resume, ordinary delivery can
+finish the grid on its own. Explicit rejection still triggers full replay.
+Only a drained queue and settled edits can advance the committed revision.
+
 ## Resuming a remote Atlas
 
 After a connection drops during a batch download, the client can save useful
@@ -59,6 +81,17 @@ loss run the save hook. Killing the process or losing power before the write
 finishes can still lose progress. A committed cache keeps its original path
 and format. An exact cache hit wins. After a successful complete write the
 client removes the partial file.
+
+If no partial exists, a complete one-block cache can still help after a
+server rollback, an independently edited copy at the same revision, or a
+gap beyond the 32-revision repair history. This requires the optional
+resume channel, chunk-aligned tiles and the existing repair memory budget.
+The cache worker reads the matching world and layout once. It clears one
+group and resets the revision on the private copy so even identical samples
+with a different revision require live data and a final proof. Only groups
+the server confirms can enter the visible grid. The committed file stays
+intact. Exact hits remain available. On this port recent older revisions within
+the 32-revision window still use the ordinary cold path.
 
 The client reads its partial file on the cache worker, validates the world,
 dimensions, sampling step and file contents, and offers only groups of 32

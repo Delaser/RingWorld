@@ -917,8 +917,44 @@ public final class RingTerrainAtlas {
         if (revision < 0) throw new IllegalArgumentException("negative expected revision");
         long earliest = Math.max(0, revision - MAX_REPAIR_REVISIONS);
         return readCache(path, geometry, hash, earliest, revision, step)
-                .filter(atlas -> atlas.isComplete()
-                        && (atlas.revision < revision || atlas.contentFingerprint == fingerprint));
+                .filter(atlas -> atlas.canSubscribe(revision, fingerprint));
+    }
+
+    private boolean canSubscribe(long target, long fingerprint) {
+        return isComplete() && (revision == target ? contentFingerprint == fingerprint
+                : revision < target && target - revision <= MAX_REPAIR_REVISIONS);
+    }
+
+    /**
+     * Remote cache reader only, when both peers support verified tile groups.
+     * Return a normal complete join candidate or a private, uncommitted partial.
+     * A partial must go through the resume offer, never straight to the renderer.
+     */
+    public static Optional<RingTerrainAtlas> loadDownloadCandidate(Path path, RingGeometry geometry, long hash,
+            long revision, int step, long fingerprint) throws IOException {
+        if (revision < 0) throw new IllegalArgumentException("negative expected revision");
+        if (step != 1 || geometry.minWidthZ() % TILE_SIZE != 0) {
+            return loadMatchingCache(path, geometry, hash, revision, step, fingerprint);
+        }
+        var disk = readCache(path, geometry, hash, 0, Long.MAX_VALUE, step);
+        if (disk.isEmpty()) return disk;
+        var grid = disk.get();
+        // These ports subscribe only to exact complete cache identities.
+        // Keep recent nonmatching candidates on their previous cold path.
+        if (grid.canSubscribe(revision, fingerprint)) {
+            return grid.revision == revision ? disk : Optional.empty();
+        }
+        if (!grid.isComplete() || !RingAtlasBatch.supported(grid)
+                || grid.samplesByTile.length <= RingAtlasResume.TILES
+                || grid.samplesByTile.length > RingAtlasResume.TILES * RingAtlasResume.MAX_GROUPS) {
+            return Optional.empty();
+        }
+        // A fork, rollback or expired history can still share most terrain.
+        // Leave one group for the owner to send even if only the revision
+        // differs. This also keeps old resume peers on their partial path.
+        grid.discardResumeGroup(0);
+        grid.revision = 0;
+        return disk;
     }
 
     private static Optional<RingTerrainAtlas> readCache(Path path, RingGeometry geometry,

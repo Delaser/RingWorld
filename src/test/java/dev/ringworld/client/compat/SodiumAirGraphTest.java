@@ -10,6 +10,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SodiumAirGraphTest {
+    @Test void moveOnlyTheObservedNodeAndNeverOverwriteAnOccupiedTarget() {
+        var sections = new Long2ReferenceOpenHashMap<Object>();
+        var air = new String("air");
+        Object neighbor = new Object();
+        long from = SectionPos.asLong(0, 0, 0);
+        long to = SectionPos.asLong(-3072, 0, 1536);
+        sections.put(from, air);
+        sections.put(to, neighbor);
+        assertFalse(SodiumAirGraph.moveKey(sections, from, to, air));
+        assertSame(air, sections.get(from));
+        assertSame(neighbor, sections.remove(to));
+        assertFalse(SodiumAirGraph.moveKey(sections, from, to, new String("air")));
+        assertFalse(SodiumAirGraph.moveKey(sections, from, from, air));
+        assertTrue(SodiumAirGraph.moveKey(sections, from, to, air));
+        assertEquals(1, sections.size());
+        assertFalse(sections.containsKey(from));
+        assertSame(air, sections.get(to));
+        assertTrue(SodiumAirGraph.moveKey(sections, to, from, air));
+        assertSame(air, sections.get(from));
+    }
+
     @Test void requireWholeTranslatedGraphAndReadyColumnsOnBothAxes() {
         var before = new LongOpenHashSet();
         var after = new LongOpenHashSet();
