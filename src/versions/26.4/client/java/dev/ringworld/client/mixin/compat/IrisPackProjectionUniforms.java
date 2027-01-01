@@ -1,9 +1,11 @@
 package dev.ringworld.client.mixin.compat;
 
 import dev.ringworld.client.ClientRingState;
+import dev.ringworld.client.RingClientLodTuning;
 import dev.ringworld.client.RingDistortionTuning;
 import dev.ringworld.client.RingMinecraftClientAccess;
 import dev.ringworld.client.RingShaderSupport;
+import dev.ringworld.client.render.RingSurfaceTextureRenderer;
 import dev.ringworld.world.RingNearbyProjection;
 import net.irisshaders.iris.gl.uniform.UniformHolder;
 import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency;
@@ -12,6 +14,7 @@ import net.irisshaders.iris.shaderpack.properties.PackDirectives;
 import net.irisshaders.iris.uniforms.CommonUniforms;
 import net.irisshaders.iris.uniforms.FrameUpdateNotifier;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.material.FogType;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -40,6 +43,15 @@ abstract class IrisPackProjectionUniforms {
             var projection = RingNearbyProjection.create(geometry, RingMinecraftClientAccess.camera(client).position().y,
                     client.level.getMaxY() + 1, RingDistortionTuning.chunks());
             return new Vector4f(1, (float)projection.coreBlocks(), (float)projection.blendEnd(), (float)projection.referenceRadius());
+        });
+        uniforms.uniform4f(UniformUpdateFrequency.PER_FRAME, "ringworldCoverageRange", () -> {
+            var client = Minecraft.getInstance();
+            var geometry = client.level == null ? null : ClientRingState.geometry(client.level);
+            if (geometry == null || !RingShaderSupport.useDeferredAtlas()
+                    || RingMinecraftClientAccess.camera(client).getFogType() != FogType.NONE
+                    || !RingSurfaceTextureRenderer.completeSurfaceReady()) return new Vector4f();
+            var profile = RingClientLodTuning.profile(geometry, client.options.getEffectiveRenderDistance() * 16.0F);
+            return new Vector4f((float)profile.liveFadeStartBlocks(), (float)profile.liveFadeEndBlocks(), 0, 0);
         });
     }
 }

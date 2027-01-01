@@ -19,6 +19,62 @@ final class SodiumMeshLayout {
     private static final String INFO = BASE + "data/BuiltSectionInfo";
     private static final String MANAGER = BASE + "RenderSectionManager";
 
+    // Idle EMPTY sections are absent from this renderer's renderable tree.
+    static boolean airGraph(ClassLoader loader) {
+        try {
+            var manager = read(loader, MANAGER);
+            var section = read(loader, SECTION);
+            String tree = BASE + "tree/RemovableMultiForest";
+            String storage = BASE + "storage/SectionStorage";
+            var queue = read(loader, BASE + "storage/QueuedSectionStorage");
+            return count(unique(manager, "updateSectionInfo"), tree, "remove", "(L" + SECTION + ";)V") == 1
+                    && count(unique(manager, "updateSectionInfo"), BASE + "RenderSectionFlags", "isInvisible", "(I)Z") == 1
+                    && queueLayout(queue)
+                    && airMetadata(read(loader, BASE + "map/ChunkTracker"), read(loader, INFO))
+                    && hasField(manager, "renderSections", "L" + storage + ";", true)
+                    && count(unique(manager, "onSectionAdded"), storage, "hasSectionConsistent", "(J)Z") == 1
+                    && count(unique(manager, "onSectionAdded"), storage, "queuePut", "(JL" + SECTION + ";)V") == 1
+                    && count(unique(manager, "onSectionRemoved"), storage, "queueRemove", "(J)L" + SECTION + ";") == 1
+                    && api(manager, "onChunkAdded", "(II)V") && api(manager, "onChunkRemoved", "(II)V")
+                    && count(unique(manager, "onChunkRemoved"), MANAGER, "onSectionRemoved", "(III)V") == 1
+                    && count(unique(manager, "onChunkAdded"), MANAGER, "onSectionAdded", "(III)V") == 1
+                    && count(unique(manager, "onSectionRemoved"), MANAGER, "disconnectNeighborNodes",
+                            "(L" + SECTION + ";)V") == 1
+                    && count(unique(manager, "disconnectNeighborNodes"), SECTION, "getAdjacent", null) == 1
+                    && count(unique(manager, "connectNeighborNodes"), MANAGER, "getRenderSection", null) == 1
+                    && api(section, "getAdjacentMask", "()I")
+                    && hasField(section, "chunkX", "I", true) && hasField(section, "chunkZ", "I", true)
+                    && api(section, "getPendingUpdate", "()I")
+                    && api(section, "addRunningJob", "(L" + BASE + "compile/executor/ChunkJob;)V");
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean hasField(ClassNode node, String name, String descriptor, boolean immutable) {
+        int flags = Opcodes.ACC_FINAL | Opcodes.ACC_STATIC;
+        return node.fields.stream().anyMatch(f -> f.name.equals(name) && f.desc.equals(descriptor)
+                && (f.access & flags) == (immutable ? Opcodes.ACC_FINAL : 0));
+    }
+
+    // The bridge copies the removal set before dispatch. A list with
+    // repeated coordinates would invalidate the resident-column count.
+    static boolean airMetadata(ClassNode tracker, ClassNode info) {
+        String set = "Lit/unimi/dsi/fastutil/longs/LongSet;";
+        int flags = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL;
+        return hasField(tracker, "unloadQueue", set, true) && hasField(tracker, "loadQueue", set, true)
+                && info.fields.stream().anyMatch(f -> f.name.equals("EMPTY") && f.desc.equals("L" + INFO + ";")
+                && (f.access & flags) == flags);
+    }
+
+    static boolean queueLayout(ClassNode queue) {
+        String table = "Lit/unimi/dsi/fastutil/longs/Long2ReferenceMap;";
+        return hasField(queue, "sections", table, true) && hasField(queue, "queuedPuts", table, true)
+                && hasField(queue, "queuedRemovals", "Lit/unimi/dsi/fastutil/longs/LongSet;", true)
+                && hasField(queue, "isQueueing", "Z", false)
+                && api(queue, "startSafeReadPhase", "()V") && api(queue, "endSafeReadPhase", "()V");
+    }
+
     static boolean supports(ClassLoader loader) {
         try {
             var tracker = read(loader, BASE + "map/ChunkTracker");

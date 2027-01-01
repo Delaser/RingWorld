@@ -22,6 +22,24 @@ The [RingWorld comments](https://www.curseforge.com/minecraft/mc-mods/ringworld/
 
 The explosion crash reported with RingWorld alone is tracked in [#301](https://github.com/Delaser/RingWorld/issues/301). The [compatibility umbrella](https://github.com/Delaser/RingWorld/issues/98) covers broader interoperability.
 
+On 26.3, 26.4 and 26.4.1 the Iris terrain adapter uses the loaded terrain fade for the
+solid and cutout passes when their vertex and fragment shaders link directly.
+The fade uses the flat camera-relative position and the same ordered threshold as
+stock rendering. It needs a complete Atlas on both sides of the texture transition,
+a dry camera and active shader support. Shadow, translucent and tessellated programs
+retain their original coverage. To check a pack, pan across distant trees against
+the sky and inspect the near edge of a rim with the same render distance and weather.
+
+On 26.3, Iris changed both the shader linker and the layout of its lit terrain
+target. The client selects the adapter by the classes available at startup.
+The newer path builds the Atlas pipeline using the active color attachment's
+format. Check startup and a live world with the shader pack enabled. A clean
+title screen alone will miss a format mismatch on the first terrain draw.
+
+Fabric 26.3 checks used Complementary Reimagined r5.10 with Iris 1.11.7 and
+Sodium 0.9.2, then Iris 1.12.3 and Sodium 0.9.3. The second pair exercised
+the RG11B10_FLOAT target. Keep the two pairs separate when repeating the test.
+
 For new work, keep projection, fog, handoff, water and visibility decisions shared. Compose with existing shader reads and preserve the active provider's material. Use a renderer-specific adapter only to translate an actual difference in inputs or pass lifecycle. The Iris interface exposes separate geometry and shadow passes. A candidate should project the same canonical position in both, keep block coordinates available for material sampling, and compare shadow alignment under motion. [Geometry passes](https://shaders.properties/current/reference/programs/gbuffers/) · [Coordinate spaces](https://shaders.properties/current/how-to/coordinate_spaces/)
 
 The November investigation traced the Atlas from its sky draw to the finished frame. The frame captures below distinguish a valid sky target from the separate buffers a deferred shader pack uses to light terrain.
@@ -594,6 +612,15 @@ regions, a section can reuse its graphics allocation if both events are
 paired and the same ready chunk still owns a nonempty section. Sodium
 registers the new section and refreshes the geometry in the background.
 Unclaimed allocations are released at the end of the event batch.
+
+Large resets can also reuse empty visibility nodes when every old column
+maps to a ready new column in a separate coordinate range. The section
+table must be complete with no active reader or queued changes. Each
+retained node belongs to the same chunk, still contains only air and has
+never entered Sodium's build queue. Other nodes follow the usual removal
+and addition callbacks. This shortcut requires set-based queues and a
+static empty-section marker of the expected type. An unknown layout
+disables this shortcut independently of graphics allocation reuse.
 
 RingWorld requests an immediate terrain update if the renderer reloads,
 if the transfer restores no allocations or if the layout fails the

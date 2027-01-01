@@ -358,10 +358,19 @@ public final class ClientRingState {
             // A partial sibling is evidence of a subsequent cold download. Prefer an
             // exact hit, then reuse that progress instead of retrying an old revision.
             boolean interrupted = remoteResume && snapshot == null && hasPartial(cache);
-            RingTerrainAtlas cached = snapshot == null ? readAtlasCache(cache, current, metadata, !interrupted) : null;
+            RingTerrainAtlas cached = snapshot == null
+                    ? readAtlasCache(cache, current, metadata, !interrupted, remoteResume) : null;
             if (pendingAtlasInstall != request) return;
-            Partial partial = interrupted && cached == null
-                    ? readPartial(cache, current, metadata) : null;
+            Partial partial;
+            if (remoteResume && cached != null && !cached.isComplete()) {
+                // A stale complete file has been demoted to an unverified offer.
+                // Even a rejected offer must leave an empty visible grid.
+                partial = preparePartial(cached);
+                cached = null;
+            } else {
+                partial = interrupted && cached == null ? readPartial(cache, current, metadata) : null;
+            }
+            boolean diskHit = cached != null;
             var prepared = snapshot != null ? snapshot : prepareAtlasInstall(current, metadata, cached);
             var result = prepared.subscription();
             client.execute(() -> {
@@ -377,7 +386,7 @@ public final class ClientRingState {
                 RingWorldMod.LOGGER.info("RingWorld terrain atlas ready: {}/{} cached cells ({}%, {})",
                         terrainAtlas.presentCount(), terrainAtlas.cellCount(), Math.round(terrainAtlas.completion() * 1000.0) / 10.0,
                         snapshot != null ? "integrated snapshot" : repair ? "checking prior cache"
-                                : cached == null ? "tile stream" : "disk");
+                                : diskHit ? "disk" : "tile stream");
                 if (partial != null) {
                     pendingResume = partial;
                     RingClientPayloadTransport.send(new RingAtlasResumePayload(metadata.worldHash(),
@@ -428,11 +437,16 @@ public final class ClientRingState {
 
     @Nullable
     private static RingTerrainAtlas readAtlasCache(Path cache, RingGeometry geometry,
-                                                    RingTerrainAtlasMetadataPayload metadata, boolean allowRepair) {
+                                                    RingTerrainAtlasMetadataPayload metadata, boolean allowRepair,
+                                                    boolean remoteResume) {
         try {
             if (Files.exists(cache)) {
                 long bytes = (long)metadata.columns() * metadata.rows() * RingTerrainAtlas.ESTIMATED_BYTES_PER_CELL;
                 if (allowRepair && metadata.complete() && bytes <= Runtime.getRuntime().maxMemory() / 8) {
+                    if (remoteResume) {
+                        return RingTerrainAtlas.loadDownloadCandidate(cache, geometry, metadata.worldHash(),
+                                metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(null);
+                    }
                     return RingTerrainAtlas.loadJoinCandidate(cache, geometry, metadata.worldHash(),
                             metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(null);
                 }
@@ -451,14 +465,17 @@ public final class ClientRingState {
         try {
             RingTerrainAtlas grid = RingTerrainAtlas.loadPartial(path, geometry, metadata.worldHash(),
                     metadata.sampleStep()).orElse(null);
-            if (grid != null) {
-                byte[] offer = RingAtlasResume.prepare(grid);
-                if (offer.length != 0) return new Partial(grid, offer);
-            }
+            if (grid != null) return preparePartial(grid);
         } catch (IOException invalid) {
             RingWorldMod.LOGGER.warn("Ignoring unreadable partial Atlas {}", path, invalid);
         }
         return null;
+    }
+
+    @Nullable
+    private static Partial preparePartial(RingTerrainAtlas grid) {
+        byte[] offer = RingAtlasResume.prepare(grid);
+        return offer.length == 0 ? null : new Partial(grid, offer);
     }
 
     /** A selection always precedes new batches. An ordered final proof replaces

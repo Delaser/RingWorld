@@ -791,12 +791,14 @@ public final class RingTerrainAtlasServer {
                     stream = new ClientStream(world, atlas, -1L, atlas.isComplete() ? stream.order : null);
                     stream.verifyResume = verify;
                     STREAMS.put(player.getUUID(), stream);
-                } else {
+                } else if (status == RingAtlasTransfer.Status.FINISHED) {
                     RingWorldMod.LOGGER.info("Atlas bulk complete for {} batches={} bytes={} elapsedMs={} maxCaptureUs={}",
                             player.getName().getString(), transfer.sent(), transfer.wireBytes(),
                             transfer.elapsedMs(), transfer.maxCaptureMicros());
                     stream.transfer = null;
                 }
+                // ORDINARY retains the transfer only to accept late receipts.
+                // Its entire unconfirmed window is already in the live queue.
             }
             for (int count = 0; count < STREAM_TILES_PER_TICK && stream.hasTiles(); count++) {
                 RingAtlasPregenerationService.TileCoordinate tile = stream.nextTile();
