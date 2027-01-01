@@ -1,6 +1,6 @@
 package dev.ringworld.platform.forge.mixin;
 
-import dev.ringworld.platform.forge.ForgeLoginRead;
+import dev.ringworld.net.LoginRead;
 import net.minecraft.network.Connection;
 import net.minecraft.network.ConnectionProtocol;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,7 +15,7 @@ abstract class ForgeLoginReadMixin {
         if (protocol != ConnectionProtocol.LOGIN) return;
         Connection connection = (Connection) (Object) this;
         if (connection.channel() instanceof io.netty.channel.socket.SocketChannel socket) {
-            ForgeLoginRead.afterLogin(socket, connection.getReceiving());
+            LoginRead.afterLogin(socket, connection.getReceiving());
         }
     }
 }

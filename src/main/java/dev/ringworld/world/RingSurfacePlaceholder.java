@@ -6,6 +6,8 @@ import java.util.Arrays;
 public final class RingSurfacePlaceholder {
     public static final int NEUTRAL_GREY = 0x6B706F;
 
+    private static final int TEXELS_PER_SLICE = 1 << 17;
+
     private RingSurfacePlaceholder() { }
 
     public static Surface resolve(RingTerrainAtlas atlas) {
@@ -47,7 +49,16 @@ public final class RingSurfacePlaceholder {
             return new Surface(targetColumns, targetRows, argb, heights);
         }
 
+        // HotSpot can compile the full nested loop without a safepoint poll.
+        // On Large this delayed even unrelated render-thread GC for hundreds
+        // of milliseconds. Yield between row groups, outside the pixel loop.
+        int rowsPerSlice = Math.max(1, TEXELS_PER_SLICE / targetColumns);
+        int nextYield = rowsPerSlice;
         for (int row = 0; row < targetRows; row++) {
+            if (row == nextYield) {
+                Thread.yield();
+                nextYield += rowsPerSlice;
+            }
             int atlasRow = sampleIndex(row, targetRows, atlas.rows());
             for (int column = 0; column < targetColumns; column++) {
                 int atlasColumn = sampleIndex(column, targetColumns, atlas.columns());

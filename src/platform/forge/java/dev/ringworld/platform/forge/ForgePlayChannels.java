@@ -28,7 +28,7 @@ public final class ForgePlayChannels implements RingTerrainAtlasServer.PayloadTr
 
     public void register() {
         for (var type : List.of(RingSettingsPayload.ID, RingSkyProfilePayload.ID, RingBuildingSettingsPayload.ID,
-                RingAtlasBatchPayload.ID, RingUltraPayload.ID, RingTerrainPreviewPayload.ID, RingTerrainAtlasMetadataPayload.ID, RingTerrainAtlasTilePayload.ID,
+                RingAtlasBatchPayload.ID, RingAtlasResumeResult.ID, RingUltraPayload.ID, RingTerrainPreviewPayload.ID, RingTerrainAtlasMetadataPayload.ID, RingTerrainAtlasTilePayload.ID,
                 RingTerrainAtlasRevisionPayload.ID, RingAtlasPregenerationStatusPayload.ID)) {
             create(type).addListener((NetworkEvent.ClientCustomPayloadEvent event) -> rejectDirection(event));
         }
@@ -37,6 +37,7 @@ public final class ForgePlayChannels implements RingTerrainAtlasServer.PayloadTr
 
     private static boolean optional(RingPayload.Type<?> type) {
         return type == RingAtlasBatchPayload.ID || type == RingAtlasBatchReceipt.ID
+                || type == RingAtlasResumePayload.ID || type == RingAtlasResumeResult.ID
                 || type == RingUltraPayload.ID || type == RingUltraRequest.ID;
     }
 
