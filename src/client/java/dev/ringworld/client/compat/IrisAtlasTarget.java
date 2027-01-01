@@ -64,6 +64,12 @@ public final class IrisAtlasTarget {
         };
     }
 
+    /** The active primary camera scheduled the complete surface in this frame. */
+    public static boolean awaitingLitTerrain() {
+        return pending != null && owner != null && owner == Iris.getPipelineManager().getPipelineNullable()
+                && owner.isBeforeTranslucent;
+    }
+
     public static void clear(Object pipeline) {
         if (pipeline == owner) {
             pending = null;

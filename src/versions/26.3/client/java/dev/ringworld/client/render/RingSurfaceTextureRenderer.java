@@ -579,8 +579,14 @@ public final class RingSurfaceTextureRenderer {
      * Newer complete revisions may still be building; they do not invalidate
      * the coherent complete scene already displayed. Client-thread only. */
     public static boolean captureReady() {
+        return VOXELS.ready() && completeSurfaceReady();
+    }
+
+    /** The base surface must cover both sides of any current transition.
+     * Pending Ultra detail never removes the complete surface underneath. */
+    public static boolean completeSurfaceReady() {
         var atlas = DhAtlasSupport.displayedSource();
-        return VOXELS.ready() && atlas != null && atlas.isComplete()
+        return atlas != null && atlas.isComplete()
                 && vertexBuffer != null && vertexCount > 0 && surfaceTexture != null && bufferedMeshDetailed
                 && bufferedWorldHash == atlas.worldHash()
                 && bufferedGeometry != null && bufferedGeometry.equals(ClientRingState.geometry())

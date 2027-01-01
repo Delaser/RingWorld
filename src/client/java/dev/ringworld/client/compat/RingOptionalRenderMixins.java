@@ -25,6 +25,7 @@ public final class RingOptionalRenderMixins implements IMixinConfigPlugin {
             if (supportsBridge == null) supportsBridge = SodiumMeshLayout.supports(loader);
             return supportsBridge;
         }
+        if (mixinClassName.contains(".Iris") && !IrisProgramLayout.accepts(loader, mixinClassName)) return false;
         boolean frame = mixinClassName.endsWith(".SodiumChartFrameMixin");
         boolean cull = mixinClassName.endsWith(".SodiumChartCullMixin");
         if (!frame && !cull && !mixinClassName.endsWith(".SodiumChartMixin")) return true;

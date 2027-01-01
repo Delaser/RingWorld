@@ -1,5 +1,7 @@
 package dev.ringworld.client.render;
 
+import dev.ringworld.client.compat.IrisPhaseTarget;
+import dev.ringworld.client.compat.IrisProgramLayout;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.IndexType;
@@ -49,6 +51,8 @@ public final class RingSurfaceGpu {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
             .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+
+    private static final boolean PHASE_TARGET = IrisProgramLayout.mapped(RingSurfaceGpu.class.getClassLoader());
 
     private RingSurfaceGpu() { }
     public static RenderPipeline pipeline() { return PIPELINE; }
@@ -108,24 +112,25 @@ public final class RingSurfaceGpu {
 
     public static boolean useDeferredAtlas(Minecraft client, RenderTarget target) {
         return target == dev.ringworld.client.RingMinecraftClientAccess.mainRenderTarget(client)
-                && target.getColorTexture() instanceof GlTexture
-                && dev.ringworld.client.RingShaderSupport.useDeferredAtlas();
+                && (PHASE_TARGET ? IrisPhaseTarget.canDefer()
+                : target.getColorTexture() instanceof GlTexture && dev.ringworld.client.RingShaderSupport.useDeferredAtlas());
     }
 
     public static void draw(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
                             GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, boolean deferred, RingVoxelWindow.Draw voxels) {
         if (deferred) {
             dev.ringworld.client.compat.IrisAtlasTarget.schedule(() ->
-                    drawNow(client, target, mesh, hidden, vertexCount, offsets, first, end,
+                    drawNow(true, client, target, mesh, hidden, vertexCount, offsets, first, end,
                             current, previous, walls, transforms, alternateUniforms, voxels));
             return;
         }
-        drawNow(client, target, mesh, hidden, vertexCount, offsets, first, end, current, previous, walls, transforms, alternateUniforms, voxels);
+        drawNow(false, client, target, mesh, hidden, vertexCount, offsets, first, end, current, previous, walls, transforms, alternateUniforms, voxels);
     }
 
-    private static void drawNow(Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
+    private static void drawNow(boolean deferred, Minecraft client, RenderTarget target, RingSurfaceBuffers mesh, java.util.BitSet hidden, int vertexCount, int[] offsets, int first, int end,
                             GpuTextureView current, GpuTextureView previous, GpuTextureView walls, GpuBufferSlice transforms, GpuBuffer alternateUniforms, RingVoxelWindow.Draw voxels) {
         GpuTextureView color = target.getColorTextureView();
+        if (deferred && PHASE_TARGET) color = IrisPhaseTarget.litColor(color);
         GpuTextureView depth = target.getDepthTextureView();
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         try (RenderPass pass = encoder.createRenderPass(() -> "RingWorld textured surface", color, Optional.empty(), depth, OptionalDouble.empty())) {
@@ -135,7 +140,7 @@ public final class RingSurfaceGpu {
             pass.setUniform("Sampler1", previous, RenderSystem.getSamplerCache().getSampler(AddressMode.REPEAT, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, true));
             pass.setUniform("Sampler2", client.gameRenderer.levelLightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.setUniform("Sampler3", walls, RenderSystem.getSamplerCache().getSampler(AddressMode.REPEAT, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, true));
-            long original = target == dev.ringworld.client.RingMinecraftClientAccess.mainRenderTarget(client)
+            long original = !PHASE_TARGET && target == dev.ringworld.client.RingMinecraftClientAccess.mainRenderTarget(client)
                     && target.getColorTexture() instanceof GlTexture gl
                     ? dev.ringworld.client.RingShaderSupport.bindAtlas(gl.glId()) : 0;
             try {

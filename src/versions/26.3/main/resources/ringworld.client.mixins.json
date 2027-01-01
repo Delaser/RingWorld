@@ -80,6 +80,8 @@
     "compat.IrisPackTargetAccess",
     "compat.IrisPackProjectionUniforms",
     "compat.IrisPackTerrainProjection",
+    "compat.IrisPhaseProjection",
+    "compat.IrisPhaseUniforms",
     "compat.SodiumSimpleFrustumAccessor",
     "compat.SodiumViewportMixin",
     "compat.SodiumOcclusionMixin",
