@@ -61,7 +61,7 @@ class RingAtlasTransferTest {
         assertEquals(768, copy.presentCount());
     }
 
-    @Test void activeTransferResumesAfterAReceiptPauseButDoesNotWaitForever() {
+    @Test void activeTransferResumesAfterAShortPauseAndMakesOrdinaryProgressAfterALongPause() {
         var grid = atlas();
         for (boolean recover : new boolean[]{true, false}) {
             var stream = new ClientStream(null, grid, -1);
@@ -76,7 +76,21 @@ class RingAtlasTransferTest {
                 assertTrue(sent.size() <= RingAtlasTransfer.WINDOW);
             }
             if (!recover) {
-                assertEquals(FALLBACK, tx.tick(grid, stream, sent::add, 4, Runnable::run));
+                int ordinary = 0;
+                while (tx.tick(grid, stream, p -> fail(), 4, Runnable::run) == ORDINARY) {
+                    assertTrue(stream.hasTiles());
+                    for (int n = 0; n < 8 && stream.hasTiles(); n++) {
+                        var tile = stream.nextTile();
+                        assertTrue(tile.z() != 0 || tile.x() >= RingAtlasBatch.CAPACITY);
+                        ordinary++;
+                    }
+                }
+                while (stream.hasTiles()) {
+                    stream.nextTile();
+                    ordinary++;
+                }
+                assertEquals(FINISHED, tx.tick(grid, stream, p -> fail(), 4, Runnable::run));
+                assertEquals(grid.tileColumns() * grid.tileRows() - RingAtlasBatch.CAPACITY, ordinary);
                 continue;
             }
             var state = BUSY;
@@ -87,6 +101,80 @@ class RingAtlasTransferTest {
             }
             assertEquals(FINISHED, state);
         }
+    }
+
+    @Test void delayedReceiptsResumeOnlyAfterAllUncertainBatchesAndKeepNewerEdits() throws IOException {
+        var grid = atlas();
+        var copy = new RingTerrainAtlas(grid.geometry(), grid.worldHash(), 1);
+        var stream = new ClientStream(null, grid, -1);
+        var tx = new RingAtlasTransfer(grid.worldHash());
+        var sent = new ArrayList<RingAtlasBatchPayload>();
+        var delayed = new ArrayList<Runnable>();
+        for (int i = 0; i < 3; i++) tx.tick(grid, stream, sent::add, 1, Runnable::run);
+        tx.tick(grid, stream, sent::add, 1, delayed::add);
+        assertEquals(3, sent.size());
+        for (var payload : sent) RingAtlasBatch.apply(copy, payload.data());
+        tx.receipt(receipt(sent.get(0)));
+        // An acknowledged tile, an in-flight tile and a tile still being compressed.
+        for (int z : new int[]{0, 1, 2}) {
+            grid.putCell(0, z * 16, 170 + z, 32);
+            stream.queueChange(new TileCoordinate(0, z));
+        }
+        try {
+            for (int i = 0; i < RingAtlasTransfer.ACTIVE_STALL_TICKS; i++) {
+                assertEquals(BUSY, tx.tick(grid, stream, p -> fail(), 4, delayed::add));
+            }
+            assertEquals(ORDINARY, tx.tick(grid, stream, p -> fail(), 4, Runnable::run));
+            for (int i = 0; i < 8; i++) applyNext(stream, grid, copy);
+            tx.receipt(receipt(sent.get(sent.size() - 1))); // Future acknowledgement.
+            var second = sent.get(1);
+            tx.receipt(new RingAtlasBatchReceipt(43, second.stream(), second.sequence(), true));
+            tx.receipt(receipt(sent.get(0)));
+            tx.receipt(receipt(second));
+            assertEquals(ORDINARY, tx.tick(grid, stream, p -> fail(), 4, Runnable::run));
+            tx.receipt(receipt(sent.get(sent.size() - 1)));
+        } finally {
+            delayed.forEach(Runnable::run);
+        }
+        sent.clear();
+        int expectedSequence = 3;
+        for (int tick = 0; tick < 100; tick++) {
+            var state = tx.tick(grid, stream, sent::add, 4, Runnable::run);
+            if (state == FINISHED) break;
+            assertEquals(BUSY, state);
+            for (var payload : sent) {
+                assertEquals(expectedSequence++, payload.sequence());
+                RingAtlasBatch.apply(copy, payload.data());
+                tx.receipt(receipt(payload));
+            }
+            sent.clear();
+        }
+        assertTrue(expectedSequence > 3);
+        assertEquals(FINISHED, tx.tick(grid, stream, p -> fail(), 4, Runnable::run));
+        while (stream.hasTiles()) applyNext(stream, grid, copy);
+        assertTrue(copy.isComplete());
+        assertEquals(grid.contentFingerprint(), copy.contentFingerprint());
+    }
+
+    private static void applyNext(ClientStream stream, RingTerrainAtlas grid, RingTerrainAtlas copy) throws IOException {
+        var tile = stream.nextTile();
+        copy.applyTile(tile.x(), tile.z(), grid.encodeTile(tile.x(), tile.z()));
+    }
+
+    @Test void explicitRejectionDuringRecoveryStillRequiresFullReplay() {
+        var grid = atlas();
+        var stream = new ClientStream(null, grid, -1);
+        var tx = new RingAtlasTransfer(grid.worldHash());
+        var sent = new ArrayList<RingAtlasBatchPayload>();
+        tx.tick(grid, stream, sent::add, 2, Runnable::run);
+        tx.tick(grid, stream, sent::add, 2, Runnable::run);
+        tx.receipt(receipt(sent.get(0)));
+        for (int i = 0; i < RingAtlasTransfer.ACTIVE_STALL_TICKS; i++) {
+            assertEquals(BUSY, tx.tick(grid, stream, sent::add, 4, Runnable::run));
+        }
+        assertEquals(ORDINARY, tx.tick(grid, stream, p -> fail(), 4, Runnable::run));
+        tx.receipt(new RingAtlasBatchReceipt(42, sent.get(1).stream(), 1, false));
+        assertEquals(FALLBACK, tx.tick(grid, stream, p -> fail(), 4, Runnable::run));
     }
 
     @Test void transpositionPreservesEveryByteAcrossTheSeamAndHandlesShortBatches() throws IOException {
