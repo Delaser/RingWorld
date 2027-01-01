@@ -333,6 +333,9 @@ rights to imply that an unofficial fork is endorsed by the RingWorld project.
 RingWorld detects active Iris shader packs automatically. Enter `/ringworld shadersupport`
 to check the status or `/ringworld shadersupport on|off` to change it immediately.
 This preference is saved on the client. Shader-pack appearance varies by pack and GPU.
+On 26.4 and 26.4.1, supported Iris terrain shaders fade solid blocks and foliage into a
+complete Atlas at the usual distance. This reduces pale patches that can show through
+trees at the edge of loaded terrain. The pack still controls its own water and shadows.
 
 Use `/ringworld atlascontrast` to see the current shader pack’s setting.
 `/ringworld atlascontrast on` reduces clear-day Atlas haze and deepens midtones at full strength (100%).

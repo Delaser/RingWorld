@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Iris is compile-only. Verify the registration without loading the optional renderer. */
 final class IrisFrameBindingTest {
     @Test
-    void bothProjectionVectorsBelongToTheWorldFrame() throws IOException {
+    void projectionAndCoverageBelongToTheWorldFrame() throws IOException {
         String path = "dev/ringworld/client/mixin/compat/IrisPackProjectionUniforms.class";
         var node = new ClassNode(Opcodes.ASM9);
         try (var bytes = getClass().getClassLoader().getResourceAsStream(path)) {
@@ -48,7 +48,7 @@ final class IrisFrameBindingTest {
                 frequency = name = null;
             }
         }
-        assertEquals(List.of("ringworldPackLayout", "ringworldPackDistortion"), vectors);
+        assertEquals(List.of("ringworldPackLayout", "ringworldPackDistortion", "ringworldCoverageRange"), vectors);
     }
 
     private static Stream<AnnotationNode> annotations(List<AnnotationNode> list) {
