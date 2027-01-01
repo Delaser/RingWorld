@@ -81,6 +81,54 @@ clients returned through the portal, saved and exited. The same saved
 categories were present in each copy. Both positive checks used JAR
 SHA-256 `3fe0bc8cead6d5ffd0faf01c5bba7190f1a753d867f672862317c65b1729a4f9`.
 
+## Separate nearby blocks from the distant wall on return
+
+Use the same copied save and real portal transfer. Keep the unmodified
+fixture as the control. On separate disposable copies, verify the eight
+positions below are air. Place two four-block columns in front of the
+return camera on the server before entering the Nether.
+
+| X | Z | Y 116, 118 and 119 | Y 117 |
+| ---: | ---: | --- | --- |
+| 28 | −25 | Emerald block | Sea lantern |
+| 36 | −25 | Gold block | Sea lantern |
+
+Face yaw 0°, pitch 0° on return to `(32.5, 115, −31.5)`. The nearest
+column faces are 6.5 blocks ahead. The far wall is about 92 blocks
+away. The gold column appears on the left and the emerald column on the
+right. Preserve the same pose for the settled view at client tick 46.
+
+- Read the OpenGL back buffer immediately before swap. Keep the loading
+  overlay separate. Retain the first 12 consecutive frames without a
+  screen in each dimension, including multiple frames in a single tick.
+  Match each frame to the camera, tick, elapsed time and loaded chunk count.
+- Check the two markers visually and record their client block states and
+  section readiness. Separately sample the wall at X 16, 32 and 48,
+  Z 60, Y 64, 80 and 96. This spans three chunk columns and nine section
+  positions. For residency use the client chunk cache's
+  `getChunk(cx, cz, ChunkStatus.FULL, false)`. The 26.3
+  `ClientLevel.hasChunk` method always returns true. A coarse Atlas
+  wall can remain visible while live columns arrive and meshes finish.
+- With Sodium, count visible sections with geometry and record the
+  renderer's section-ready result. Vanilla's visible-section list uses
+  a different definition. Neither counter establishes what reached the
+  display. Keep the three [settled Nether checks](TERRAIN_FRAME_CHECKS.md#nether-arrival)
+  independent of nearby marker and wall detail.
+- After shutdown compare the 36,992 Nether states, all eight marked
+  blocks, 14 obsidian and six active Overworld portal blocks. Verify the
+  player survived in the Overworld at the expected return position.
+
+On the matched 26.3 Fabric runs at `39505ebe`, both renderers showed
+terrain on all 12 initial Nether frames and all three later views. Both
+columns appeared in every one of the first 12 Overworld frames. Stock
+opened at return tick 7 with the wall already detailed. Sodium 0.9.4
+opened at tick 1 with the continuous Atlas wall. Its nine wall sections
+reported 0 built on the first frame, 7 on the twelfth and 9 by tick 6.
+The settled image showed the detailed wall and water. These timings
+describe one instrumented run. An earlier stock attempt exited during
+resource reload before entering the world. Its retry used the same
+arguments and JARs on a fresh copy. Both completed trips saved cleanly.
+
 ## What changed
 
 The two diagnostic packages differ only in `SodiumTerrainShaders.class`.
