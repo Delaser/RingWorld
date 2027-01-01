@@ -44,6 +44,64 @@ class RingAtlasResumeTest {
         return client;
     }
 
+    @Test void staleFullCachesArePrivateOffersAcrossRollbackForkAndExpiredHistory(@TempDir Path temp) throws Exception {
+        var file = temp.resolve("old.rwat.gz");
+        var disk = full();
+        disk.commitRevision(51);
+        disk.save(file);
+        var original = Files.readAllBytes(file);
+        var live = full();
+        live.putCell(2047, 0, 149, 7);
+        for (long target : new long[]{20, 51, 52 + RingTerrainAtlas.MAX_REPAIR_REVISIONS}) {
+            var candidate = RingTerrainAtlas.loadDownloadCandidate(file, live.geometry(), 42, target,
+                    1, live.contentFingerprint()).orElseThrow();
+            assertFalse(candidate.isComplete());
+            assertEquals(0, candidate.revision());
+            assertFalse(candidate.hasCell(0, 0));
+            var offer = RingAtlasResume.prepare(candidate);
+            var selection = RingAtlasResume.select(live, offer);
+            assertTrue(RingAtlasResume.retain(candidate, offer, selection));
+            assertFalse(candidate.hasCell(2047, 0));
+            assertTrue(candidate.hasCell(1400, 0));
+            var stream = new RingTerrainAtlasServer.ClientStream(null, live, -1);
+            assertEquals(1024 - 2 * RingAtlasResume.TILES, stream.resume(selection));
+            assertFalse(RingAtlasResume.verified(candidate, target, target, live.contentFingerprint()));
+            while (stream.hasTiles()) {
+                var t = stream.nextTile();
+                candidate.applyTile(t.x(), t.z(), live.encodeTile(t.x(), t.z()));
+            }
+            assertTrue(RingAtlasResume.verified(candidate, target, target, live.contentFingerprint()));
+            assertTrue(candidate.commitRevision(target));
+            assertEquals(target, candidate.revision());
+            assertArrayEquals(original, Files.readAllBytes(file));
+        }
+    }
+
+    @Test void remoteOfferPreservesExactOnlyAdmissionAndRejectsBadBases(@TempDir Path temp) throws Exception {
+        var file = temp.resolve("old.rwat.gz");
+        var grid = full();
+        grid.commitRevision(5);
+        grid.save(file);
+        var geometry = grid.geometry();
+        long fp = grid.contentFingerprint();
+        assertTrue(RingTerrainAtlas.loadDownloadCandidate(file, geometry, 42, 5, 1, fp)
+                .orElseThrow().isComplete());
+        var recent = RingTerrainAtlas.loadDownloadCandidate(file, geometry, 42,
+                5 + RingTerrainAtlas.MAX_REPAIR_REVISIONS, 1, fp ^ 1);
+        assertTrue(recent.isEmpty());
+        var rewind = RingTerrainAtlas.loadDownloadCandidate(file, geometry, 42, 4, 1, fp).orElseThrow();
+        assertFalse(rewind.isComplete());
+        var selected = RingAtlasResume.select(grid, RingAtlasResume.prepare(rewind));
+        assertEquals(32, selected.length);
+        assertEquals(0, selected[0]);
+        for (int i = 1; i < selected.length; i++) assertEquals(1, selected[i]);
+        assertThrows(IOException.class, () -> RingTerrainAtlas.loadDownloadCandidate(file, geometry, 41, 5, 1, fp));
+        assertTrue(RingTerrainAtlas.loadDownloadCandidate(file, geometry, 42, 5, 2, fp).isEmpty());
+        grid.invalidateCell(0, 0);
+        grid.save(file);
+        assertTrue(RingTerrainAtlas.loadDownloadCandidate(file, geometry, 42, 2, 1, fp).isEmpty());
+    }
+
     @Test void reconnectAfterMoveRepairsOldEditsAndStreamsNewEdits() throws IOException {
         var a = full();
         var copy = partial(a);

@@ -338,17 +338,30 @@ public final class ClientRingState {
         local.thenAcceptAsync(snapshot -> {
             if (pendingAtlasInstall != install) return;
             RingTerrainAtlas cached = snapshot;
+            boolean interrupted = false;
+            if (remoteResume && snapshot == null) {
+                CACHE_WRITER.awaitPartial(cache);
+                interrupted = Files.isRegularFile(RingAtlasCacheWriter.partialPath(cache));
+            }
             try {
                 if (snapshot == null && Files.exists(cache)) {
-                    cached = RingTerrainAtlas.loadMatchingCache(cache, current, metadata.worldHash(),
-                            metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(null);
+                    cached = remoteResume && !interrupted
+                            ? RingTerrainAtlas.loadDownloadCandidate(cache, current, metadata.worldHash(),
+                                    metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(null)
+                            : RingTerrainAtlas.loadMatchingCache(cache, current, metadata.worldHash(),
+                                    metadata.revision(), metadata.sampleStep(), metadata.contentFingerprint()).orElse(null);
                 }
             } catch (IOException exception) {
                 RingWorldMod.LOGGER.warn("Ignoring invalid client RingWorld terrain cache {}", cache, exception);
             }
             if (pendingAtlasInstall != install) return;
-            Partial partial = remoteResume && snapshot == null && cached == null
-                    ? readPartial(cache, current, metadata) : null;
+            Partial partial;
+            if (remoteResume && cached != null && !cached.isComplete()) {
+                partial = preparePartial(cached);
+                cached = null;
+            } else {
+                partial = interrupted && cached == null ? readPartial(cache, current, metadata) : null;
+            }
             // Allocate the grid and initialize coverage only on the reader and only on a miss.
             RingTerrainAtlas result = cached != null ? cached
                     : new RingTerrainAtlas(current, metadata.worldHash(), metadata.sampleStep());
@@ -400,20 +413,22 @@ public final class ClientRingState {
 
     @Nullable
     private static Partial readPartial(Path cache, RingGeometry geometry, RingTerrainAtlasMetadataPayload metadata) {
-        CACHE_WRITER.awaitPartial(cache);
         Path path = RingAtlasCacheWriter.partialPath(cache);
         if (!Files.isRegularFile(path)) return null;
         try {
             RingTerrainAtlas grid = RingTerrainAtlas.loadPartial(path, geometry, metadata.worldHash(),
                     metadata.sampleStep()).orElse(null);
-            if (grid != null) {
-                byte[] offer = RingAtlasResume.prepare(grid);
-                if (offer.length != 0) return new Partial(grid, offer);
-            }
+            if (grid != null) return preparePartial(grid);
         } catch (IOException invalid) {
             RingWorldMod.LOGGER.warn("Ignoring unreadable partial Atlas {}", path, invalid);
         }
         return null;
+    }
+
+    @Nullable
+    private static Partial preparePartial(RingTerrainAtlas grid) {
+        byte[] offer = RingAtlasResume.prepare(grid);
+        return offer.length == 0 ? null : new Partial(grid, offer);
     }
 
     /** A selection always precedes new batches. An ordered final proof replaces
